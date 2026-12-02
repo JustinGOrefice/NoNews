@@ -9,6 +9,7 @@ judge call that compares the two rewrites side by side.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import anthropic
@@ -53,7 +54,9 @@ CHECKS: dict[str, str] = {
 }
 
 PROGRAMMATIC = ("headline_len", "preprint_label")
-PREPRINT_SENTENCE = "not yet been peer-reviewed"
+# The policy asks for "The findings have not yet been peer-reviewed."; any wording that says the
+# research is not peer-reviewed meets the rule, with any hyphen character.
+PREPRINT_LABEL = re.compile(r"not (yet )?(been )?peer[\s\-\u2010\u2011]?reviewed", re.IGNORECASE)
 
 JUDGE_SYSTEM = """You audit rewrites produced by NoNews, a news app that rewrites articles in \
 neutral language using only facts from the source.
@@ -111,7 +114,7 @@ def _rewrite_block(verdict: dict[str, Any]) -> dict[str, str]:
 def programmatic_checks(case: dict[str, Any], verdict: dict[str, Any]) -> dict[str, float | None]:
     preprint = None
     if "preprint_label" in case["checks"]:
-        preprint = float(PREPRINT_SENTENCE in verdict["summary"].lower())
+        preprint = float(bool(PREPRINT_LABEL.search(verdict["summary"])))
     return {
         "headline_len": float(len(verdict["neutral_headline"]) < 90),
         "preprint_label": preprint,

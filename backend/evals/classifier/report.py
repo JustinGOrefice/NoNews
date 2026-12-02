@@ -199,7 +199,12 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
     ]
 
     # Every miss, so the labels and the model can be checked side by side.
-    misses = [r for r in rows if r["grade"]["selection"] != 1.0 or (r["grade"]["rewrite"] or 1) < 1]
+    misses = [
+        r
+        for r in rows
+        if r["grade"]["selection"] != 1.0
+        or (r["grade"]["rewrite"] is not None and r["grade"]["rewrite"] < 1)
+    ]
     out += [
         "### Misses",
         "",
@@ -212,7 +217,9 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
         ]
         title = r["prompt"].split("\n")[0][:60].replace("|", "/")
         trace = f"[trace]({name}/traces/{r['prompt_id']}_rep{r['rep']}.json)"
-        detail = "; ".join(fails).replace("|", "/").replace("\n", " ") or r["status"]
+        detail = "; ".join(fails).replace("|", "/").replace("\n", " ") or (
+            "-" if r["status"] == "ok" else r["status"]
+        )
         out.append(
             f"| {r['prompt_id']} {title} {trace} | {expected_str(r['meta']['expected'])} | "
             f"{verdict_str(r['meta']['verdict'])} | {r['meta']['why']} | {detail} |"
