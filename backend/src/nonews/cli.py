@@ -25,7 +25,11 @@ def main() -> None:
     )
 
     serve = sub.add_parser("serve", help="run the HTTP API")
-    serve.add_argument("--host", default="0.0.0.0")
+    serve.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="use 0.0.0.0 to allow phones on your network to connect",
+    )
     serve.add_argument("--port", type=int, default=8000)
 
     args = parser.parse_args()

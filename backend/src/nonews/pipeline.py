@@ -11,8 +11,8 @@ from pathlib import Path
 
 import anthropic
 
-from .classify import Classifier
-from .fetch import fetch_source
+from .classify import Classifier, Verdict
+from .fetch import RawArticle, fetch_source
 from .prefilter import prefilter_reason
 from .sources import SOURCES, SOURCES_BY_ID, Source
 from .store import Store
@@ -68,7 +68,7 @@ def classify_pending(
         else:
             to_classify.append(article)
 
-    def work(article):
+    def work(article: RawArticle) -> tuple[RawArticle, Verdict | None]:
         return article, classifier.classify(article, SOURCES_BY_ID[article.source_id])
 
     with ThreadPoolExecutor(max_workers=workers) as pool:

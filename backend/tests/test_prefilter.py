@@ -4,7 +4,7 @@ from nonews.prefilter import prefilter_reason
 
 
 @pytest.mark.parametrize(
-    "title,reason",
+    ("title", "reason"),
     [
         ("Pop star walks red carpet", "celebrity"),
         ("Senator slams colleague over remarks", "drama_conflict"),

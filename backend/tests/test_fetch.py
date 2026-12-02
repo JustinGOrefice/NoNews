@@ -22,3 +22,15 @@ def test_canonical_url_dedupes_tracking_variants():
 def test_clean_text_strips_html_and_truncates():
     assert clean_text("<b>Hi</b>&nbsp; there", 5) == "Hi th"
     assert clean_text(None) == ""
+
+
+def test_fetch_refuses_non_https_urls():
+    import pytest
+
+    from nonews.fetch import fetch_source
+    from nonews.sources import Source
+    from tests.conftest import NOW
+
+    local = Source("x", "x", "file:///etc/passwd", "https://x", "primary", "decisions")
+    with pytest.raises(ValueError, match="non-HTTPS"):
+        fetch_source(local, NOW)

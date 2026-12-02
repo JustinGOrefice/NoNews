@@ -87,8 +87,13 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
 
 
 def fetch_source(source: Source, now: datetime) -> list[RawArticle]:
-    req = urllib.request.Request(source.feed_url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S) as resp:
+    # urlopen also accepts file:// and other schemes; only ever fetch over HTTPS.
+    if urlsplit(source.feed_url).scheme != "https":
+        raise ValueError(f"refusing non-HTTPS feed URL: {source.feed_url}")
+    req = urllib.request.Request(  # noqa: S310 - scheme checked above
+        source.feed_url, headers={"User-Agent": USER_AGENT}
+    )
+    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S) as resp:  # noqa: S310
         payload = resp.read()
     if payload[:2] == b"\x1f\x8b":  # some servers gzip even without Accept-Encoding
         payload = gzip.decompress(payload)

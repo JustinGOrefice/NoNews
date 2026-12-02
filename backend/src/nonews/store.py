@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from .classify import Verdict
 from .fetch import RawArticle
@@ -151,12 +152,13 @@ class Store:
         before: str | None = None,
         min_substance: int = 3,
         max_sensationalism: int = 2,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         sql = (
-            f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE status = 'included' AND category = ? "
+            # Only a constant column list is interpolated; all values are bound parameters.
+            f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE status = 'included' AND category = ? "  # noqa: S608
             "AND substance >= ? AND sensationalism <= ?"
         )
-        params: list = [category, min_substance, max_sensationalism]
+        params: list[Any] = [category, min_substance, max_sensationalism]
         if before:
             sql += " AND published_at < ?"
             params.append(before)
@@ -165,10 +167,10 @@ class Store:
         with self._conn() as conn:
             return [_public(r) for r in conn.execute(sql, params).fetchall()]
 
-    def get(self, article_id: str) -> dict | None:
+    def get(self, article_id: str) -> dict[str, Any] | None:
         with self._conn() as conn:
             row = conn.execute(
-                f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE id = ? AND status = 'included'",
+                f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE id = ? AND status = 'included'",  # noqa: S608
                 (article_id,),
             ).fetchone()
         return _public(row) if row else None
@@ -179,7 +181,7 @@ class Store:
             return {r["status"]: r["n"] for r in rows}
 
 
-def _public(row: sqlite3.Row) -> dict:
+def _public(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     d["topics"] = json.loads(d["topics"] or "[]")
     return d

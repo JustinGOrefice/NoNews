@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,7 +20,7 @@ def create_app(store: Store | None = None) -> FastAPI:
     # The API is public and read-only; allow the Expo web preview to call it.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
 
-    def with_source(article: dict) -> dict:
+    def with_source(article: dict[str, Any]) -> dict[str, Any]:
         s = SOURCES_BY_ID.get(article["source_id"])
         article["source"] = (
             {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage}
@@ -30,7 +30,7 @@ def create_app(store: Store | None = None) -> FastAPI:
         return article
 
     @app.get("/health")
-    def health() -> dict:
+    def health() -> dict[str, Any]:
         return {"ok": True, "articles": store.stats()}
 
     @app.get("/v1/feed/{category}")
@@ -38,20 +38,20 @@ def create_app(store: Store | None = None) -> FastAPI:
         category: FeedCategory,
         limit: int = Query(30, ge=1, le=100),
         before: str | None = Query(None, description="ISO timestamp cursor for pagination"),
-    ) -> dict:
+    ) -> dict[str, Any]:
         items = [with_source(a) for a in store.feed(category, limit=limit, before=before)]
         next_cursor = items[-1]["published_at"] if len(items) == limit else None
         return {"items": items, "next_cursor": next_cursor}
 
     @app.get("/v1/articles/{article_id}")
-    def article(article_id: str) -> dict:
+    def article(article_id: str) -> dict[str, Any]:
         found = store.get(article_id)
         if not found:
             raise HTTPException(404, "article not found")
         return with_source(found)
 
     @app.get("/v1/sources")
-    def sources() -> list[dict]:
+    def sources() -> list[dict[str, Any]]:
         return [
             {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage} for s in SOURCES
         ]

@@ -17,7 +17,8 @@ def _ingest(store, raw_articles, client):
 def test_prefilter_skips_llm_and_verdicts_are_stored(store, raw_articles):
     client = FakeClient()
     report = _ingest(store, raw_articles, client)
-    assert report.prefiltered == 1 and report.included == 1
+    assert report.prefiltered == 1
+    assert report.included == 1
     assert len(client.requests) == 1  # the celebrity feud never reached Claude
     assert store.stats() == {"included": 1, "rejected": 1}
 

@@ -12,7 +12,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, cast, get_args
 
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -25,7 +25,17 @@ log = logging.getLogger(__name__)
 MODEL = os.environ.get("NONEWS_MODEL", "claude-opus-5-5")
 # Classification is a short, well-specified task; low effort keeps cost and latency down.
 # Raise to "medium" if you see misclassifications.
-EFFORT = os.environ.get("NONEWS_EFFORT", "low")
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
+def _effort_from_env() -> Effort:
+    value = os.environ.get("NONEWS_EFFORT", "low")
+    if value not in get_args(Effort):
+        raise ValueError(f"NONEWS_EFFORT must be one of {get_args(Effort)}, got {value!r}")
+    return cast(Effort, value)
+
+
+EFFORT = _effort_from_env()
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
@@ -67,7 +77,7 @@ SYSTEM_PROMPT = re.sub(
 )
 
 
-def _verdict_schema() -> dict:
+def _verdict_schema() -> dict[str, Any]:
     return Verdict.model_json_schema()
 
 
