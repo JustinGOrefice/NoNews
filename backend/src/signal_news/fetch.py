@@ -1,0 +1,95 @@
+"""Fetch and normalize RSS/Atom feeds into RawArticle records."""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import html
+import logging
+import re
+import urllib.request
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from time import struct_time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+import feedparser
+
+from .sources import Source
+
+log = logging.getLogger(__name__)
+
+USER_AGENT = "SignalNewsBot/0.1 (+https://github.com/; RSS reader)"
+FETCH_TIMEOUT_S = 20
+_TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)")
+_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+
+
+@dataclass(frozen=True)
+class RawArticle:
+    id: str
+    source_id: str
+    url: str
+    title: str
+    description: str
+    published_at: datetime
+
+
+def canonical_url(url: str) -> str:
+    """Strip tracking params and fragments so the same story dedupes across fetches."""
+    parts = urlsplit(url.strip())
+    query = [(k, v) for k, v in parse_qsl(parts.query) if not _TRACKING_PARAMS.match(k)]
+    return urlunsplit(
+        (parts.scheme.lower(), parts.netloc.lower(), parts.path, urlencode(query), "")
+    )
+
+
+def article_id(url: str) -> str:
+    return hashlib.sha256(canonical_url(url).encode()).hexdigest()[:16]
+
+
+def clean_text(raw: str | None, max_chars: int = 2000) -> str:
+    text = html.unescape(_TAG_RE.sub(" ", raw or ""))
+    return _WS_RE.sub(" ", text).strip()[:max_chars]
+
+
+def _published(entry: feedparser.FeedParserDict, fallback: datetime) -> datetime:
+    for key in ("published_parsed", "updated_parsed"):
+        value: struct_time | None = entry.get(key)
+        if value:
+            return datetime(*value[:6], tzinfo=UTC)
+    return fallback
+
+
+def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle]:
+    parsed = feedparser.parse(payload)
+    if parsed.bozo and not parsed.entries:
+        raise ValueError(f"unparseable feed: {parsed.bozo_exception!r}")
+    articles: list[RawArticle] = []
+    for entry in parsed.entries:
+        url = entry.get("link")
+        title = clean_text(entry.get("title"), 300)
+        if not url or not title:
+            continue
+        description = clean_text(entry.get("summary") or entry.get("description"))
+        articles.append(
+            RawArticle(
+                id=article_id(url),
+                source_id=source.id,
+                url=canonical_url(url),
+                title=title,
+                description=description,
+                published_at=_published(entry, now),
+            )
+        )
+    return articles
+
+
+def fetch_source(source: Source, now: datetime) -> list[RawArticle]:
+    req = urllib.request.Request(source.feed_url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S) as resp:  # noqa: S310 - allowlisted URLs
+        payload = resp.read()
+    if payload[:2] == b"\x1f\x8b":  # some servers gzip even without Accept-Encoding
+        payload = gzip.decompress(payload)
+    return parse_feed(source, payload, now)

@@ -1,0 +1,54 @@
+"""Command line entry point: `signal-news ingest` and `signal-news serve`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+from dataclasses import asdict
+
+from .store import Store
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="signal-news")
+    parser.add_argument("--db", default=os.environ.get("SIGNAL_DB", "signal.db"))
+    parser.add_argument("-v", "--verbose", action="store_true")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    ingest = sub.add_parser("ingest", help="fetch feeds and classify new articles")
+    ingest.add_argument("--per-source", type=int, default=15)
+    ingest.add_argument("--classify-limit", type=int, default=200)
+    ingest.add_argument(
+        "--fetch-only", action="store_true", help="fetch and store without calling Claude"
+    )
+
+    serve = sub.add_parser("serve", help="run the HTTP API")
+    serve.add_argument("--host", default="0.0.0.0")
+    serve.add_argument("--port", type=int, default=8000)
+
+    args = parser.parse_args()
+    logging.basicConfig(
+        level=logging.INFO if args.verbose else logging.WARNING,
+        format="%(levelname)s %(name)s: %(message)s",
+    )
+    store = Store(args.db)
+
+    if args.command == "ingest":
+        from .classify import Classifier
+        from .pipeline import run_ingest
+
+        classifier = None if args.fetch_only else Classifier()
+        report = run_ingest(store, classifier, args.per_source, args.classify_limit)
+        print(json.dumps(asdict(report), indent=2))
+    elif args.command == "serve":
+        import uvicorn
+
+        from .api import create_app
+
+        uvicorn.run(create_app(store), host=args.host, port=args.port)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,146 @@
+"""Claude-powered editorial filter.
+
+For each article, Claude decides whether it belongs in Signal, which section it
+goes in, and rewrites the headline and summary in neutral, non-partisan language
+using only facts present in the source text.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+from pathlib import Path
+from typing import Literal
+
+import anthropic
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from .fetch import RawArticle
+from .sources import Source
+
+log = logging.getLogger(__name__)
+
+MODEL = os.environ.get("SIGNAL_MODEL", "claude-opus-5-5")
+# Classification is a short, well-specified task; low effort keeps cost and latency down.
+# Raise to "medium" if you see misclassifications.
+EFFORT = os.environ.get("SIGNAL_EFFORT", "low")
+
+Category = Literal["decisions", "good_news", "deep_dives", "none"]
+RejectReason = Literal[
+    "none",
+    "celebrity",
+    "drama_conflict",
+    "sensational",
+    "opinion",
+    "partisan_framing",
+    "unverified_claims",
+    "trivial",
+    "commercial",
+    "crime_or_tragedy_spectacle",
+    "insufficient_information",
+]
+
+
+class Verdict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    include: bool
+    category: Category
+    reject_reason: RejectReason
+    neutral_headline: str
+    summary: str
+    why_it_matters: str
+    substance: int
+    sensationalism: int
+    topics: list[str]
+
+
+# The policy lives in its own file so it can be reviewed and versioned apart from code.
+# HTML comments are stripped so reviewer notes never reach the model.
+SYSTEM_PROMPT = re.sub(
+    r"<!--.*?-->\s*", "", (Path(__file__).parent / "editorial_policy.md").read_text(), flags=re.S
+)
+
+
+def _verdict_schema() -> dict:
+    return Verdict.model_json_schema()
+
+
+def build_user_message(article: RawArticle, source: Source) -> str:
+    return json.dumps(
+        {
+            "source": source.name,
+            "source_kind": source.kind,
+            "headline": article.title,
+            "summary": article.description or "(no summary provided)",
+            "published": article.published_at.date().isoformat(),
+        },
+        ensure_ascii=False,
+    )
+
+
+class Classifier:
+    """Wraps the Anthropic client so the pipeline and tests can swap it out."""
+
+    def __init__(self, client: anthropic.Anthropic | None = None) -> None:
+        self.client = client or anthropic.Anthropic()
+
+    def classify(self, article: RawArticle, source: Source) -> Verdict | None:
+        """Return a Verdict, or None if Claude declined or the output was unusable."""
+        try:
+            response = self.client.beta.messages.create(
+                model=MODEL,
+                max_tokens=4000,
+                betas=["server-side-fallback-2026-07-01"],
+                # If a safety classifier declines (e.g. an article about a weapons
+                # program), the API retries on a fallback model in the same call.
+                fallbacks="default",
+                system=SYSTEM_PROMPT,
+                # The system prompt is identical for every article: cache it.
+                cache_control={"type": "ephemeral"},
+                output_config={
+                    "effort": EFFORT,
+                    "format": {"type": "json_schema", "schema": _verdict_schema()},
+                },
+                messages=[{"role": "user", "content": build_user_message(article, source)}],
+            )
+        except anthropic.RateLimitError:
+            raise  # Let the pipeline back off; the SDK has already retried.
+        except anthropic.APIStatusError as e:
+            log.warning("classify failed for %s: %s %s", article.id, e.status_code, e.message)
+            return None
+        except anthropic.APIConnectionError as e:
+            log.warning("classify connection error for %s: %s", article.id, e)
+            return None
+
+        if response.stop_reason != "end_turn":
+            log.info("classify for %s stopped with %s", article.id, response.stop_reason)
+            return None
+
+        text = next((b.text for b in response.content if b.type == "text"), None)
+        if text is None:
+            return None
+        try:
+            verdict = Verdict.model_validate_json(text)
+        except ValidationError as e:
+            log.warning("invalid verdict for %s: %s", article.id, e)
+            return None
+        return _normalize(verdict)
+
+
+def _normalize(v: Verdict) -> Verdict:
+    """Clamp scores and keep include/category/reason mutually consistent."""
+    substance = min(5, max(1, v.substance))
+    sensationalism = min(5, max(1, v.sensationalism))
+    include = v.include and v.category != "none" and v.reject_reason == "none"
+    return v.model_copy(
+        update={
+            "substance": substance,
+            "sensationalism": sensationalism,
+            "include": include,
+            "category": v.category if include else "none",
+            "topics": [t.strip().lower() for t in v.topics if t.strip()][:4],
+        }
+    )

@@ -1,0 +1,58 @@
+from fastapi.testclient import TestClient
+
+from signal_news import pipeline
+from signal_news.api import create_app
+from signal_news.classify import Classifier
+from tests.conftest import NOW
+from tests.fakes import FakeClient
+
+
+def _ingest(store, raw_articles, client):
+    store.add_raw(raw_articles, NOW)
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, Classifier(client), 50, report)
+    return report
+
+
+def test_prefilter_skips_llm_and_verdicts_are_stored(store, raw_articles):
+    client = FakeClient()
+    report = _ingest(store, raw_articles, client)
+    assert report.prefiltered == 1 and report.included == 1
+    assert len(client.requests) == 1  # the celebrity feud never reached Claude
+    assert store.stats() == {"included": 1, "rejected": 1}
+
+
+def test_duplicate_urls_and_titles_are_skipped(store, raw_articles):
+    assert store.add_raw(raw_articles, NOW) == 2
+    assert store.add_raw(raw_articles, NOW) == 0
+
+
+def test_failed_classification_retries_then_gives_up(store, raw_articles):
+    for _ in range(3):
+        _ingest(store, raw_articles, FakeClient(text="garbage"))
+    assert store.stats()["failed"] == 1
+    assert store.pending(50) == []
+
+
+def test_api_serves_feed_with_source_info(store, raw_articles):
+    _ingest(store, raw_articles, FakeClient())
+    api = TestClient(create_app(store))
+
+    body = api.get("/v1/feed/decisions").json()
+    assert len(body["items"]) == 1
+    item = body["items"][0]
+    assert item["headline"] == "City council adopts 2027 water budget"
+    assert item["source"]["name"] == "NPR Politics"
+    assert "original_title" not in item  # only the neutral rewrite is exposed
+
+    assert api.get(f"/v1/articles/{item['id']}").status_code == 200
+    assert api.get("/v1/feed/good_news").json()["items"] == []
+    assert api.get("/v1/feed/celebrity").status_code == 422
+    assert api.get("/v1/articles/nope").status_code == 404
+
+
+def test_low_substance_stories_are_hidden(store, raw_articles):
+    from tests.fakes import verdict_json
+
+    _ingest(store, raw_articles, FakeClient(verdict_json(substance=2)))
+    assert TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"] == []
