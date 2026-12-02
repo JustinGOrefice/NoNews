@@ -39,9 +39,8 @@ export default function TabLayout() {
   );
 }
 
-function TabButton({ children, isFocused, ref: _ref, ...props }: TabTriggerSlotProps) {
-  // The trigger's ref targets a View; Pressable doesn't need it on web.
-  void _ref;
+// The trigger passes a ref typed for View, which Pressable rejects. Tabs work without it.
+function TabButton({ children, isFocused, ...props }: Omit<TabTriggerSlotProps, 'ref'>) {
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView

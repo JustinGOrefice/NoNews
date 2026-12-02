@@ -1,4 +1,11 @@
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ArticleCard } from '@/components/article-card';
@@ -65,9 +72,7 @@ export function FeedScreen({ category }: { category: Category }) {
           contentContainerStyle={styles.list}
           onEndReached={feed.loadMore}
           onEndReachedThreshold={0.5}
-          refreshControl={
-            <RefreshControl refreshing={feed.refreshing} onRefresh={feed.refresh} />
-          }
+          refreshControl={<RefreshControl refreshing={feed.refreshing} onRefresh={feed.refresh} />}
         />
       </SafeAreaView>
     </ThemedView>

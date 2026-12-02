@@ -13,11 +13,7 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:800
 export type Category = 'decisions' | 'good_news' | 'deep_dives' | 'sports';
 
 export type SourceKind =
-  | 'primary'
-  | 'public_broadcaster'
-  | 'science'
-  | 'solutions_journalism'
-  | 'sports_media';
+  'primary' | 'public_broadcaster' | 'science' | 'solutions_journalism' | 'sports_media';
 
 export type Source = {
   id: string;

@@ -80,7 +80,11 @@ export default function ArticleScreen() {
 
         <Pressable
           onPress={openOriginal}
-          style={({ pressed }) => [styles.button, { backgroundColor: theme.text }, pressed && styles.pressed]}>
+          style={({ pressed }) => [
+            styles.button,
+            { backgroundColor: theme.text },
+            pressed && styles.pressed,
+          ]}>
           <ThemedText type="smallBold" style={{ color: theme.background }}>
             Read the original at {article.source.name}
           </ThemedText>
