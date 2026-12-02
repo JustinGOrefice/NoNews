@@ -43,7 +43,7 @@ using only facts from the source, and every story links to the original.
 ```
 backend/   Python 3.12 + uv: ingest pipeline, Claude classifier, FastAPI read-only API, tests
 app/       Expo SDK 58 (React Native + TypeScript, Expo Router): iOS, Android, web
-docs/      Editorial policy review agenda
+docs/      Philosophy, monetization, editorial policy review, personalization
 ```
 
 ## Setup
@@ -164,6 +164,10 @@ Once the repo is on GitHub, every push and pull request runs:
   with `npx expo install --fix`, not one at a time.
 
 ## Next steps
+
+The thinking behind these is in [docs/PHILOSOPHY.md](docs/PHILOSOPHY.md) (what a story is for)
+and [docs/MONETIZATION.md](docs/MONETIZATION.md) (how NoNews pays for itself). Both are drafts
+for discussion.
 
 1. **Editorial policy review** (planned): neutrality, source balance, section scope. See
    [docs/EDITORIAL_POLICY_REVIEW.md](docs/EDITORIAL_POLICY_REVIEW.md).
