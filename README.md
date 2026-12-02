@@ -13,7 +13,7 @@ clickbait. It aims to be apolitical: headlines and summaries are rewritten in ne
 using only facts from the source, and every story links to the original.
 
 > **Status: MVP.** The editorial policy is a first draft and needs a full review before launch.
-> See [docs/EDITORIAL_POLICY_REVIEW.md](docs/EDITORIAL_POLICY_REVIEW.md).
+> See [Editorial Policy Review](https://github.com/JustinGOrefice/NoNews/wiki/Editorial-Policy-Review) in the wiki.
 
 ## How it works
 
@@ -43,8 +43,9 @@ using only facts from the source, and every story links to the original.
 ```
 backend/   Python 3.12 + uv: ingest pipeline, Claude classifier, FastAPI read-only API, tests
 app/       Expo SDK 58 (React Native + TypeScript, Expo Router): iOS, Android, web
-docs/      Editorial policy review agenda
 ```
+
+Planning and design notes live in the [wiki](https://github.com/JustinGOrefice/NoNews/wiki).
 
 ## Setup
 
@@ -166,9 +167,9 @@ Once the repo is on GitHub, every push and pull request runs:
 ## Next steps
 
 1. **Editorial policy review** (planned): neutrality, source balance, section scope. See
-   [docs/EDITORIAL_POLICY_REVIEW.md](docs/EDITORIAL_POLICY_REVIEW.md).
+   [Editorial Policy Review](https://github.com/JustinGOrefice/NoNews/wiki/Editorial-Policy-Review) in the wiki.
 2. **Personalization** (planned): topics, teams, and region, without filter bubbles. See
-   [docs/PERSONALIZATION.md](docs/PERSONALIZATION.md).
+   [Personalization](https://github.com/JustinGOrefice/NoNews/wiki/Personalization) in the wiki.
 3. An eval set of labelled headlines, so policy changes can be measured.
 4. Host the backend (any small VM or container) and schedule `ingest`.
 5. Merge the same story when several sources cover it.
