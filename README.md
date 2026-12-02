@@ -29,7 +29,7 @@ neutrally, and scores it. The API serves only stories that pass. Details are in
 # Backend: API on http://localhost:8000
 cd backend && uv sync
 export ANTHROPIC_API_KEY=sk-ant-...
-uv run nonews ingest -v && uv run nonews serve
+uv run nonews -v ingest && uv run nonews serve
 
 # App
 cd app && cp .env.example .env && npm install && npx expo start
@@ -44,8 +44,8 @@ Everything else is in the **[wiki](https://github.com/JustinGOrefice/NoNews/wiki
   [Publishing](https://github.com/JustinGOrefice/NoNews/wiki/Publishing)
 - Working on NoNews: [Development](https://github.com/JustinGOrefice/NoNews/wiki/Development) (pre-commit, checks, CI),
   [Contributing](https://github.com/JustinGOrefice/NoNews/wiki/Contributing)
-- Planning: [Roadmap](https://github.com/JustinGOrefice/NoNews/wiki/Roadmap), [Editorial Policy Review](https://github.com/JustinGOrefice/NoNews/wiki/Editorial-Policy-Review),
-  [Personalization](https://github.com/JustinGOrefice/NoNews/wiki/Personalization)
+- Planning: [Philosophy](https://github.com/JustinGOrefice/NoNews/wiki/Philosophy), [Monetization](https://github.com/JustinGOrefice/NoNews/wiki/Monetization), [Roadmap](https://github.com/JustinGOrefice/NoNews/wiki/Roadmap),
+  [Editorial Policy Review](https://github.com/JustinGOrefice/NoNews/wiki/Editorial-Policy-Review), [Personalization](https://github.com/JustinGOrefice/NoNews/wiki/Personalization)
 
 ## Repository layout
 
