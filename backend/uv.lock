@@ -524,7 +524,7 @@ wheels = [
 ]
 
 [[package]]
-name = "signal-news"
+name = "nonews"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

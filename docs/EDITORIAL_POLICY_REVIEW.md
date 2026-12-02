@@ -1,7 +1,7 @@
 # Editorial policy review (to do)
 
 The policy Claude applies to each article lives in
-[`backend/src/signal_news/editorial_policy.md`](../backend/src/signal_news/editorial_policy.md).
+[`backend/src/nonews/editorial_policy.md`](../backend/src/nonews/editorial_policy.md).
 It is a **draft (v0.1)**, written to get the pipeline running. It needs a dedicated
 review before launch. These are the open questions for that review.
 

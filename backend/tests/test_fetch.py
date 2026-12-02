@@ -1,4 +1,4 @@
-from signal_news.fetch import article_id, canonical_url, clean_text
+from nonews.fetch import article_id, canonical_url, clean_text
 
 
 def test_parse_feed_normalizes_entries(raw_articles):

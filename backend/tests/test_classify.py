@@ -1,4 +1,4 @@
-from signal_news.classify import SYSTEM_PROMPT, Classifier, build_user_message
+from nonews.classify import SYSTEM_PROMPT, Classifier, build_user_message
 from tests.fakes import FakeClient, verdict_json
 
 
@@ -19,7 +19,7 @@ def test_request_shape(raw_articles, source):
     assert req["output_config"]["format"]["type"] == "json_schema"
     assert req["output_config"]["format"]["schema"]["additionalProperties"] is False
     assert "thinking" not in req  # always on for this model; effort controls depth
-    assert "editorial filter for Signal" in req["system"]
+    assert "editorial filter for NoNews" in req["system"]
     assert "<!--" not in SYSTEM_PROMPT  # reviewer notes stay out of the prompt
 
 

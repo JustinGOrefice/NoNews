@@ -1,4 +1,4 @@
-"""Command line entry point: `signal-news ingest` and `signal-news serve`."""
+"""Command line entry point: `nonews ingest` and `nonews serve`."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from .store import Store
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="signal-news")
-    parser.add_argument("--db", default=os.environ.get("SIGNAL_DB", "signal.db"))
+    parser = argparse.ArgumentParser(prog="nonews")
+    parser.add_argument("--db", default=os.environ.get("NONEWS_DB", "nonews.db"))
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
 

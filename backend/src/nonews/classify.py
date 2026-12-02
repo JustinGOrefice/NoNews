@@ -1,6 +1,6 @@
 """Claude-powered editorial filter.
 
-For each article, Claude decides whether it belongs in Signal, which section it
+For each article, Claude decides whether it belongs in NoNews, which section it
 goes in, and rewrites the headline and summary in neutral, non-partisan language
 using only facts present in the source text.
 """
@@ -22,10 +22,10 @@ from .sources import Source
 
 log = logging.getLogger(__name__)
 
-MODEL = os.environ.get("SIGNAL_MODEL", "claude-opus-5-5")
+MODEL = os.environ.get("NONEWS_MODEL", "claude-opus-5-5")
 # Classification is a short, well-specified task; low effort keeps cost and latency down.
 # Raise to "medium" if you see misclassifications.
-EFFORT = os.environ.get("SIGNAL_EFFORT", "low")
+EFFORT = os.environ.get("NONEWS_EFFORT", "low")
 
 Category = Literal["decisions", "good_news", "deep_dives", "none"]
 RejectReason = Literal[
@@ -60,7 +60,10 @@ class Verdict(BaseModel):
 # The policy lives in its own file so it can be reviewed and versioned apart from code.
 # HTML comments are stripped so reviewer notes never reach the model.
 SYSTEM_PROMPT = re.sub(
-    r"<!--.*?-->\s*", "", (Path(__file__).parent / "editorial_policy.md").read_text(), flags=re.S
+    r"<!--.*?-->\s*",
+    "",
+    (Path(__file__).parent / "editorial_policy.md").read_text(),
+    flags=re.DOTALL,
 )
 
 

@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 
-from signal_news import pipeline
-from signal_news.api import create_app
-from signal_news.classify import Classifier
+from nonews import pipeline
+from nonews.api import create_app
+from nonews.classify import Classifier
 from tests.conftest import NOW
 from tests.fakes import FakeClient
 

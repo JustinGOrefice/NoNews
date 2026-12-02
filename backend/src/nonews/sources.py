@@ -1,6 +1,6 @@
 """Curated source list.
 
-Misinformation control starts here: Signal only ingests from an allowlist of
+Misinformation control starts here: NoNews only ingests from an allowlist of
 primary sources (governments, international bodies, research journals) and
 outlets with a track record of factual, corrected-when-wrong reporting. Nothing
 is scraped from social media or aggregators.

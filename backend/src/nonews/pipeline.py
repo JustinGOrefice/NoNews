@@ -44,7 +44,7 @@ def fetch_all(
         for future, source in futures.items():
             try:
                 articles = future.result()[:per_source]
-            except Exception as e:  # one broken feed must not stop the others
+            except Exception as e:  # noqa: BLE001 - one broken feed must not stop the others
                 report.source_errors[source.id] = f"{type(e).__name__}: {e}"
                 log.warning("fetch failed for %s: %s", source.id, e)
                 continue

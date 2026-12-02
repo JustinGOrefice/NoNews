@@ -1,0 +1,120 @@
+import { useLocalSearchParams } from 'expo-router';
+import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { SourceKindPill } from '@/components/article-card';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { type Article, CATEGORY_INFO, fetchArticle, formatDate } from '@/lib/api';
+
+export default function ArticleScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const theme = useTheme();
+  const [article, setArticle] = useState<Article | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchArticle(id, controller.signal)
+      .then(setArticle)
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Error');
+      });
+    return () => controller.abort();
+  }, [id]);
+
+  if (error) {
+    return (
+      <ThemedView style={styles.center}>
+        <ThemedText type="small">Couldn’t load this story ({error}).</ThemedText>
+      </ThemedView>
+    );
+  }
+  if (!article) {
+    return (
+      <ThemedView style={styles.center}>
+        <ActivityIndicator color={theme.textSecondary} />
+      </ThemedView>
+    );
+  }
+
+  const openOriginal = () => {
+    if (process.env.EXPO_OS === 'web') {
+      Linking.openURL(article.url);
+    } else {
+      openBrowserAsync(article.url, {
+        presentationStyle: WebBrowserPresentationStyle.AUTOMATIC,
+      });
+    }
+  };
+
+  return (
+    <ThemedView style={styles.flex}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          {CATEGORY_INFO[article.category].title.toUpperCase()}
+        </ThemedText>
+        <ThemedText style={styles.headline}>{article.headline}</ThemedText>
+        <View style={styles.meta}>
+          <SourceKindPill kind={article.source.kind} />
+          <ThemedText type="small" themeColor="textSecondary">
+            {article.source.name} · {formatDate(article.published_at)}
+          </ThemedText>
+        </View>
+
+        <ThemedText style={styles.body}>{article.summary}</ThemedText>
+
+        <ThemedView type="backgroundElement" style={styles.callout}>
+          <ThemedText type="smallBold">Why it matters</ThemedText>
+          <ThemedText type="small">{article.why_it_matters}</ThemedText>
+        </ThemedView>
+
+        {article.topics.length > 0 && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {article.topics.map((t) => `#${t}`).join('  ')}
+          </ThemedText>
+        )}
+
+        <Pressable
+          onPress={openOriginal}
+          style={({ pressed }) => [styles.button, { backgroundColor: theme.text }, pressed && styles.pressed]}>
+          <ThemedText type="smallBold" style={{ color: theme.background }}>
+            Read the original at {article.source.name}
+          </ThemedText>
+        </Pressable>
+
+        <ThemedText type="small" themeColor="textSecondary">
+          This summary was written by AI from the source’s own text and checked against NoNews’s
+          neutrality rules. Always read the original for the full story.
+        </ThemedText>
+      </ScrollView>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
+  content: {
+    padding: Spacing.three,
+    paddingBottom: Spacing.six,
+    gap: Spacing.three,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+  },
+  headline: { fontSize: 26, lineHeight: 32, fontWeight: 700 },
+  meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two },
+  body: { fontSize: 17, lineHeight: 26, fontWeight: 400 },
+  callout: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
+  button: {
+    borderRadius: Spacing.three,
+    paddingVertical: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    alignItems: 'center',
+  },
+  pressed: { opacity: 0.8 },
+});

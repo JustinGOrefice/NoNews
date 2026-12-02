@@ -1,6 +1,6 @@
 import pytest
 
-from signal_news.prefilter import prefilter_reason
+from nonews.prefilter import prefilter_reason
 
 
 @pytest.mark.parametrize(

@@ -19,7 +19,7 @@ from .sources import Source
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "SignalNewsBot/0.1 (+https://github.com/; RSS reader)"
+USER_AGENT = "NoNewsBot/0.1 (+https://github.com/; RSS reader)"
 FETCH_TIMEOUT_S = 20
 _TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)")
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -88,7 +88,7 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
 
 def fetch_source(source: Source, now: datetime) -> list[RawArticle]:
     req = urllib.request.Request(source.feed_url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S) as resp:  # noqa: S310 - allowlisted URLs
+    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S) as resp:
         payload = resp.read()
     if payload[:2] == b"\x1f\x8b":  # some servers gzip even without Accept-Encoding
         payload = gzip.decompress(payload)

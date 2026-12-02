@@ -15,8 +15,8 @@ FeedCategory = Literal["decisions", "good_news", "deep_dives"]
 
 
 def create_app(store: Store | None = None) -> FastAPI:
-    store = store or Store(os.environ.get("SIGNAL_DB", "signal.db"))
-    app = FastAPI(title="Signal API", version="0.1.0")
+    store = store or Store(os.environ.get("NONEWS_DB", "nonews.db"))
+    app = FastAPI(title="NoNews API", version="0.1.0")
     # The API is public and read-only; allow the Expo web preview to call it.
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
 

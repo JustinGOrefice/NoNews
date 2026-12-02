@@ -1,0 +1,75 @@
+import { Link } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { type Article, formatDate, SOURCE_KIND_LABEL } from '@/lib/api';
+
+export function ArticleCard({ article }: { article: Article }) {
+  return (
+    <Link href={{ pathname: '/article/[id]', params: { id: article.id } }} asChild>
+      <Pressable style={({ pressed }) => pressed && styles.pressed}>
+        <ThemedView type="backgroundElement" style={styles.card}>
+          <ThemedText type="small" themeColor="textSecondary">
+            {article.source.name} · {formatDate(article.published_at)}
+          </ThemedText>
+          <ThemedText style={styles.headline}>{article.headline}</ThemedText>
+          <ThemedText type="small" numberOfLines={3}>
+            {article.summary}
+          </ThemedText>
+          <View style={styles.footer}>
+            <SourceKindPill kind={article.source.kind} />
+            {article.topics.slice(0, 2).map((t) => (
+              <ThemedText key={t} type="small" themeColor="textSecondary">
+                #{t}
+              </ThemedText>
+            ))}
+          </View>
+        </ThemedView>
+      </Pressable>
+    </Link>
+  );
+}
+
+export function SourceKindPill({ kind }: { kind: Article['source']['kind'] }) {
+  return (
+    <ThemedView type="backgroundSelected" style={styles.pill}>
+      <ThemedText type="smallBold" style={styles.pillText}>
+        {SOURCE_KIND_LABEL[kind]}
+      </ThemedText>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: Spacing.three,
+    padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  headline: {
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: 700,
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    marginTop: Spacing.one,
+  },
+  pill: {
+    borderRadius: Spacing.two,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.half,
+  },
+  pillText: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+});

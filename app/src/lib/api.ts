@@ -1,0 +1,93 @@
+/**
+ * Client for the NoNews backend API (backend/src/nonews/api.py).
+ *
+ * Set EXPO_PUBLIC_API_URL in app/.env to your computer's LAN address when testing
+ * on a phone, e.g. EXPO_PUBLIC_API_URL=http://192.168.1.20:8000
+ */
+
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000').replace(
+  /\/$/,
+  ''
+);
+
+export type Category = 'decisions' | 'good_news' | 'deep_dives';
+
+export type SourceKind = 'primary' | 'public_broadcaster' | 'science' | 'solutions_journalism';
+
+export type Source = {
+  id: string;
+  name: string;
+  kind: SourceKind | 'unknown';
+  homepage?: string;
+};
+
+export type Article = {
+  id: string;
+  source_id: string;
+  source: Source;
+  url: string;
+  published_at: string;
+  category: Category;
+  headline: string;
+  summary: string;
+  why_it_matters: string;
+  substance: number;
+  sensationalism: number;
+  topics: string[];
+};
+
+export type FeedPage = { items: Article[]; next_cursor: string | null };
+
+export const CATEGORY_INFO: Record<Category, { title: string; blurb: string }> = {
+  decisions: {
+    title: 'Decisions',
+    blurb: 'Laws, rulings, and policies that were actually decided, explained without spin.',
+  },
+  good_news: {
+    title: 'Good News',
+    blurb: 'People and communities doing constructive things with real results.',
+  },
+  deep_dives: {
+    title: 'Deep Dives',
+    blurb: 'Science, technology, and ideas worth understanding.',
+  },
+};
+
+export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
+  primary: 'Primary source',
+  public_broadcaster: 'Public broadcaster',
+  science: 'Science & research',
+  solutions_journalism: 'Solutions journalism',
+  unknown: 'Source',
+};
+
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, { signal });
+  if (!res.ok) {
+    throw new Error(`Request failed (${res.status})`);
+  }
+  return (await res.json()) as T;
+}
+
+export function fetchFeed(
+  category: Category,
+  cursor?: string | null,
+  signal?: AbortSignal
+): Promise<FeedPage> {
+  const params = new URLSearchParams({ limit: '20' });
+  if (cursor) params.set('before', cursor);
+  return getJson<FeedPage>(`/v1/feed/${category}?${params}`, signal);
+}
+
+export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {
+  return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, signal);
+}
+
+export function fetchSources(signal?: AbortSignal): Promise<Source[]> {
+  return getJson<Source[]>('/v1/sources', signal);
+}
+
+export function formatDate(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}

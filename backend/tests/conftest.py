@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from signal_news.fetch import parse_feed
-from signal_news.sources import SOURCES_BY_ID
-from signal_news.store import Store
+from nonews.fetch import parse_feed
+from nonews.sources import SOURCES_BY_ID
+from nonews.store import Store
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
