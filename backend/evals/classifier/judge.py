@@ -15,6 +15,7 @@ from typing import Any
 import anthropic
 
 from nonews.classify import SYSTEM_PROMPT
+from nonews.sources import SOURCES
 
 JUDGE_MODEL = "claude-opus-5-5"
 JUDGE_EFFORT = "medium"
@@ -49,8 +50,10 @@ CHECKS: dict[str, str] = {
     "equal_arguments": (
         "If the source reports arguments from more than one side, the summary gives each side's"
         " main argument, attributed, in comparable words and length. If the source reports only"
-        " one side's arguments, the rewrite leaves arguments out and states only what was"
-        " decided. Pass if the source reports no arguments."
+        " one side's arguments, the rewrite leaves those arguments out. Exception: the"
+        " decision-maker's own stated reason for its decision (for example 'the agency says the"
+        " change aligns its rules with the statute') may be included when it is attributed to"
+        " the decision-maker and not presented as fact. Pass if the source reports no arguments."
     ),
     "why_neutral": (
         "why_it_matters says who is affected and how, as fact. It does not say or imply that the"
@@ -71,6 +74,7 @@ PREPRINT_LABEL = re.compile(
     re.IGNORECASE,
 )
 # Only grade the label when the policy under test contains the rule (v0.4 and later).
+SOURCES_BY_ID = {s.id: s for s in SOURCES}
 POLICY_HAS_PREPRINT_RULE = "peer-reviewed" in SYSTEM_PROMPT
 
 JUDGE_SYSTEM = """You audit rewrites produced by NoNews, a news app that rewrites articles in \
@@ -115,7 +119,12 @@ def _check_schema(names: list[str]) -> dict[str, Any]:
 
 
 def _source_block(case: dict[str, Any]) -> dict[str, str]:
-    return {"headline": case["title"], "summary": case["description"] or "(no summary)"}
+    # The classifier is told the outlet's name, so naming it is not an added fact.
+    return {
+        "outlet": SOURCES_BY_ID[case["source_id"]].name,
+        "headline": case["title"],
+        "summary": case["description"] or "(no summary)",
+    }
 
 
 def _rewrite_block(verdict: dict[str, Any]) -> dict[str, str]:
