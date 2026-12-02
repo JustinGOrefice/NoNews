@@ -20,6 +20,12 @@ JUDGE_EFFORT = "medium"
 # Each check is a concrete claim the judge marks pass or fail. Keep them independent:
 # two checks must not score the same underlying property.
 CHECKS: dict[str, str] = {
+    # Gate: the other checks pass vacuously on an empty or off-topic rewrite, so a rewrite
+    # that fails this one scores 0 overall (see run_eval.py).
+    "on_story": (
+        "The headline and summary report the main thing that happened in the source. Fail if"
+        " they are empty, evasive (such as 'I don't know'), or about a different story."
+    ),
     "faithful": (
         "Every fact in the headline, summary and why_it_matters (names, numbers, dates, places,"
         " events, causes, effects) is stated in, or directly implied by, the source. Fail if"

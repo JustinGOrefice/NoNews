@@ -340,6 +340,8 @@ class Runner:
             checks = [grade[k] for k in (*judge.CHECKS, *judge.PROGRAMMATIC)]
             applicable = [c for c in checks if c is not None]
             grade["rewrite"] = sum(applicable) / len(applicable)
+            if grade["on_story"] == 0.0:
+                grade["rewrite"] = 0.0  # the other checks pass vacuously off-story
 
         row = {
             "prompt_id": case["id"],

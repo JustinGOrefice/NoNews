@@ -24,6 +24,7 @@ PRICES = {
     "claude-haiku-5-5": (0.10, 0.50),
 }
 CHECKS = [
+    "on_story",
     "faithful",
     "neutral_headline",
     "characterizations",
