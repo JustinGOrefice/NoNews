@@ -1,0 +1,30 @@
+name: Story problem
+description: A story was misclassified, slanted, inaccurate, or shouldn't be in NoNews.
+labels: [editorial]
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Link to the original article
+    validations:
+      required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What's wrong?
+      options:
+        - Shouldn't be in NoNews (gossip, outrage, opinion, rumor...)
+        - Wrong section
+        - Headline or summary isn't neutral
+        - Headline or summary isn't accurate to the source
+        - A good story was left out
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Quote the NoNews headline or summary if relevant, and explain the problem.
+    validations:
+      required: true
