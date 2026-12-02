@@ -141,7 +141,7 @@ though NoNews links to every original.
       rule for all future revenue ideas?
 - [ ] Rule out ads, affiliate links and hard paywalls permanently, and say so publicly?
 - [ ] Publish a costs-and-funding page?
-- [ ] Which model runs production classification, once measured: Opus 5.5, Opus 5.5 batched,
-      or a cheaper model that passes the eval set?
+- [x] Production model: **decided 2026-12-02.** Use the cheapest model that matches Opus 5.5's
+      results on the eval set, batched where possible. Until the eval set exists, Opus 5.5 stays.
 - [ ] Explore a fiscal sponsor or nonprofit structure now, or after launch?
 - [ ] Who handles donor and funder relations, and the independence policy?

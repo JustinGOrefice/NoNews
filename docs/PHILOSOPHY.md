@@ -5,7 +5,9 @@ the rules in [`editorial_policy.md`](../backend/src/nonews/editorial_policy.md).
 says *what* the filter does. This document says *why*, so that future changes to the policy can
 be checked against it.
 
-Status: draft. Each section ends with the decisions it asks for. The agenda in
+Status: draft. Decided on 2026-12-02: balanced coverage (2.1), Decisions chosen by everyday
+impact (2.3), and production model chosen by eval score (2.6). The other sections still end
+with the decisions they ask for. The agenda in
 [EDITORIAL_POLICY_REVIEW.md](EDITORIAL_POLICY_REVIEW.md) still applies. This document should
 settle its "why" questions first.
 
@@ -29,30 +31,42 @@ be bent to fit.
 
 ## 2. Principles and the tensions inside them
 
-### 2.1 Neutral, not "balanced"
+### 2.1 Neutral and balanced
 
-The policy promises that NoNews "takes no side". There are two ways to read that:
+**Decided:** NoNews aims for **balanced counts** and **equal evaluation of all arguments**.
+Neutral wording alone isn't enough: if the sources cover one side's decisions more often, or
+Good News keeps landing on one side's causes, the feed is slanted even when every headline is
+neutral.
 
-- **Neutral wording:** each story is described without judgment. NoNews does this today.
-- **Balanced selection:** the *set* of stories doesn't favor anyone. NoNews doesn't measure
-  this yet.
+What this means in practice:
 
-Neutral wording alone doesn't make a neutral feed. If the sources cover one party's decisions
-more often, or "Good News" keeps landing on one side's causes, the feed is slanted even when
-every headline is neutral.
+- **Equal evaluation.** The filter applies every rule with the same strictness whatever side a
+  story concerns. Its test: "would I make the same call if the sides were swapped?" (now in
+  policy v0.3).
+- **Equal arguments.** When a decision is contested and the source reports the arguments,
+  the summary gives each main side's reasoning, attributed, in matching words and equal space.
+  If the source reports only one side, the summary states only what was decided (policy v0.3).
+- **Balanced counts.** Over a rolling window, coverage of each side's decisions and causes
+  should be roughly even. This is measured, not assumed.
 
-**The risk on the other side is false balance:** adding stories, or softening facts, to make the
-two sides look even. That's also spin.
+How to get balanced counts without lowering the bar for one side:
 
-**Recommendation:** commit to *procedural* neutrality, not *outcome* balance. NoNews applies
-the same tests to everyone and publishes how it does so. It audits selection on a regular
-schedule, and fixes any *process* that's skewed, such as sources or rules. It never adjusts
-individual stories to even up a count.
+1. **Measure first.** The classifier tags each Decisions and Good News story with the
+   political actors involved: who decided, and whose cause it advances, where that's stated in
+   the source. A monthly report counts them. (Needs a classifier field; not built yet.)
+2. **Fix the inputs, not the stories.** When counts are uneven, first add sources that cover the
+   under-represented side's decisions well, especially primary sources such as state
+   legislatures, court opinions and agency records, which aren't slanted by an outlet's choices.
+3. **Rebalance the feed only after that.** If the inputs are fixed and the counts are still
+   uneven, ranking can promote stories from the under-covered side, among stories that already
+   passed the filter. Never let a story in that would otherwise be rejected just to even the
+   count.
+4. **Publish the counts** on the About tab or a transparency page.
 
-Decide:
-- [ ] Is procedural neutrality the commitment, stated publicly on the About tab?
-- [ ] What gets audited, and how often? (Suggested: monthly counts of Decisions stories by
-      branch, level of government, and party of the deciding body, published.)
+Still to decide:
+- [ ] What counts as a "side" for counting: parties only, or also branches, levels of
+      government, and countries?
+- [ ] What window and tolerance trigger action (e.g. 30 days, more than 60/40)?
 
 ### 2.2 Facts from the source, and only the source
 
@@ -70,24 +84,23 @@ primary document, does exactly that. Item 5, merging coverage of the same story,
 Decide:
 - [ ] Keep "facts only from the source" absolute, with no exceptions for well-known context?
 
-### 2.3 "When in doubt, reject"
+### 2.3 "When in doubt, reject", and which decisions matter
 
 The filter prefers missing a good story to showing a bad one. That fits the brand: a calm feed
 that rarely wastes your time is worth more than a complete one.
 
-There is a downside, though. Rejections are uneven across topics. Contested subjects, like
-immigration, guns and abortion, produce more stories whose facts "cannot be separated from
-framing". So those topics quietly disappear from the feed, even when real decisions are made
-on them. Leaving out a whole area of public life is itself a slant.
+**Decided:** Decisions are chosen because they **affect society and everyday life**, not
+because they are officially important. A decision qualifies when it changes what many people
+pay, what they may or must do, their rights, safety, health, schools, work, or public services.
+Procedural votes, internal appointments and technical corrections don't qualify, however
+official (policy v0.3).
 
-**Recommendation:** keep the bias toward rejecting, but add an exception for important
-decisions. If a story is a final law, ruling or rule with high substance, it should be included
-with a strictly factual rewrite rather than rejected for `partisan_framing`. If the article is
-too slanted to rewrite, the primary-source feeds (Federal Register, court opinions) should
-supply a neutral version. Track the reject rate for each topic, so silent gaps show up.
+That also closes a gap. Contested subjects produce more stories whose facts "cannot be
+separated from framing", so they used to disappear from the feed even when real decisions were
+made. In policy v0.3, a final decision that affects everyday life is never rejected for framing
+alone. The framing is dropped, and the summary states what was decided and who it affects.
 
-Decide:
-- [ ] Should final, high-substance decisions override `partisan_framing`?
+Still to decide:
 - [ ] What reject rate for one topic should trigger a review?
 
 ### 2.4 Attention is the reader's, not ours
@@ -135,7 +148,11 @@ mistakes and can be manipulated through article text.
   An early local run already showed differences, such as an obituary included as Sports and a
   transfer analysis rejected as "trivial".
 
-Decide:
+**Decided:** the production model is whichever model scores best for its cost on the eval set.
+A cheaper model replaces Opus 5.5 only if it matches Opus 5.5's eval results. See
+[MONETIZATION.md](MONETIZATION.md) section 2.
+
+Still to decide:
 - [ ] Who is the named human editor?
 - [ ] What eval score must a policy or model change reach before it ships?
 
@@ -154,15 +171,24 @@ an eval-set entry with the agreed answer.
 | A government announcement, not yet in effect | Unclear | Is an announced plan a "decision", or only a final, enacted one? |
 | International decisions | Allowed, no rule on scope | US-first, or treat all jurisdictions equally? |
 | A scientific preprint | Allowed under Deep Dives | Should unreviewed findings be labelled as such? |
+| A technical correction to a rule (Federal Register) | Policy v0.3 says none; the local model still included two | Add explicit examples to the policy, and eval cases. |
+| A roundup covering several stories (e.g. a PBS segment) | The local model wrote up only one item, so the headline no longer matched the link | Reject roundups, or require the rewrite to match the item the headline is about? |
+| The source's loaded verb stated as fact (e.g. a bill "weakens" laws) | The local model kept it | Attribute or neutralize characterizations ("would change", "critics say it weakens"). |
 
 ## 4. What this means for the policy text
 
-When the decisions above are made, these changes to `editorial_policy.md` follow:
+Policy v0.3 (2026-12-02) applies the decisions in 2.1 and 2.3: Decisions by everyday impact,
+equal treatment of all sides, equal arguments in summaries, and no framing rejections for final
+decisions that affect everyday life.
+
+A first test of v0.3 with the local model (gpt-oss:20b) on 45 real articles produced the new
+hard cases in section 3. It also shows that some rules need worked examples in the policy, not
+just definitions. Claude has not been tested on v0.3 yet.
+
+Still to come:
 
 1. A one-paragraph statement of the core promise and the three tests, at the top of the policy.
-2. An exception for final, high-substance decisions in the `partisan_framing` rule (if 2.3
-   is adopted).
-3. Explicit rulings for the hard cases in section 3.
-4. A version bump. Every story already records the policy version that classified it.
+2. Explicit rulings and short examples for the hard cases in section 3.
+3. A classifier field for the political actors in a story, so counts can be balanced (2.1).
 
 The policy change ships only with the eval set (roadmap item 3), so the change can be measured.
