@@ -146,3 +146,10 @@ Once the repo is on GitHub, every push and pull request runs:
 6. Link Decisions stories to the primary document (bill text, ruling, rule).
 7. App polish: icon and splash screen, saved stories, "report a problem" button, and an
    optional daily digest notification.
+
+## License
+
+NoNews, including the editorial policy, is licensed under the
+[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You may use, modify, and
+share it. If you distribute a modified version, or run one as a service that others use over a
+network, you must make its source code available under the same license.
