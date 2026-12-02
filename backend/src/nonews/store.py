@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS articles (
     sensationalism  INTEGER,
     topics          TEXT,
     policy_version  TEXT,
+    classified_by   TEXT,  -- model that wrote the verdict, e.g. claude-opus-5-5, gpt-oss:20b
     attempts        INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at DESC);
@@ -51,6 +52,9 @@ class Store:
         self.path = str(path)
         with self._conn() as conn:
             conn.executescript(SCHEMA)
+            columns = {r["name"] for r in conn.execute("PRAGMA table_info(articles)")}
+            if "classified_by" not in columns:  # databases created before this column
+                conn.execute("ALTER TABLE articles ADD COLUMN classified_by TEXT")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -108,12 +112,14 @@ class Store:
             for r in rows
         ]
 
-    def save_verdict(self, article_id: str, verdict: Verdict, policy_version: str) -> None:
+    def save_verdict(
+        self, article_id: str, verdict: Verdict, policy_version: str, classified_by: str
+    ) -> None:
         with self._conn() as conn:
             conn.execute(
                 "UPDATE articles SET status = ?, category = ?, reject_reason = ?, headline = ?, "
                 "summary = ?, why_it_matters = ?, substance = ?, sensationalism = ?, topics = ?, "
-                "policy_version = ?, attempts = attempts + 1 WHERE id = ?",
+                "policy_version = ?, classified_by = ?, attempts = attempts + 1 WHERE id = ?",
                 (
                     "included" if verdict.include else "rejected",
                     verdict.category,
@@ -125,6 +131,7 @@ class Store:
                     verdict.sensationalism,
                     json.dumps(verdict.topics),
                     policy_version,
+                    classified_by,
                     article_id,
                 ),
             )

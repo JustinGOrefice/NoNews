@@ -12,7 +12,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any, Literal, cast, get_args
+from typing import Any, Literal, Protocol, cast, get_args
 
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -94,8 +94,24 @@ def build_user_message(article: RawArticle, source: Source) -> str:
     )
 
 
+class ClassifierUnavailable(Exception):  # noqa: N818 - reads naturally at raise sites
+    """The model backend cannot serve any request right now; stop and retry next run."""
+
+
+class VerdictClassifier(Protocol):
+    """What the pipeline needs from a classifier backend."""
+
+    model: str
+    workers: int
+
+    def classify(self, article: RawArticle, source: Source) -> Verdict | None: ...
+
+
 class Classifier:
     """Wraps the Anthropic client so the pipeline and tests can swap it out."""
+
+    model = MODEL
+    workers = 4
 
     def __init__(self, client: anthropic.Anthropic | None = None) -> None:
         self.client = client or anthropic.Anthropic()
