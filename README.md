@@ -103,8 +103,9 @@ npm install
 npx expo start                              # press w for web, or scan the QR code with Expo Go
 ```
 
-**Donate button:** set `EXPO_PUBLIC_DONATE_URL` in `app/.env` to the Ko-fi page, and the About
-tab shows a "Support NoNews" card. It always appears on web. On iOS and Android it appears only
+**Donate button:** the About tab shows a "Support NoNews" card that links to the
+[NoNews Ko-fi page](https://ko-fi.com/justino93266). Set `EXPO_PUBLIC_DONATE_URL` to use a
+different page, or to an empty string to hide it. It always appears on web. On iOS and Android it appears only
 if you also set `EXPO_PUBLIC_DONATE_ON_NATIVE=true`. App Store and Google Play rules on donation
 links to individuals vary by country and are enforced unevenly, so check both before turning it on
 for a store build.
