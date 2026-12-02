@@ -1,0 +1,497 @@
+"""Run the NoNews classifier eval.
+
+From backend/:
+    uv run python evals/classifier/run_eval.py --backend ollama            # free, local
+    uv run python evals/classifier/run_eval.py --backend anthropic --model claude-haiku-5-5
+
+Each case goes through the real classifier (Classifier or OllamaClassifier), is graded on
+selection by code, and, when the article is correctly included and a judge is enabled, has
+its rewrite graded by a Claude judge (see judge.py). Results land in
+.claude/hillclimb/classifier/<variant>/ as results.jsonl, traces/<id>_rep<k>.json and
+errors.jsonl. Rerunning resumes: finished (case, rep) rows are skipped.
+
+The first run, and any run after the harness changes, exits 2 until the user approves the
+harness with --approve-harness. That approval is the user's to give.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import hashlib
+import json
+import os
+import random
+import sys
+import threading
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import anthropic
+import httpx
+
+from nonews.classify import Classifier, ClassifierUnavailable, Verdict
+from nonews.fetch import RawArticle
+from nonews.ollama import DEFAULT_BASE_URL, OllamaClassifier
+from nonews.pipeline import POLICY_VERSION
+from nonews.sources import SOURCES
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import judge  # noqa: E402
+
+REPO = HERE.parents[2]
+FLOW = REPO / ".claude" / "hillclimb" / "classifier"
+CASES = HERE / "cases.jsonl"
+HARNESS_FILES = [Path(__file__).resolve(), HERE / "judge.py", CASES, REPO / "backend" / "uv.lock"]
+SOURCES_BY_ID = {s.id: s for s in SOURCES}
+MAX_ATTEMPTS = 3
+
+
+# --- harness gate -------------------------------------------------------------------------
+
+
+def harness_sha() -> str:
+    h = hashlib.sha256()
+    for path in HARNESS_FILES:
+        h.update(path.name.encode())
+        h.update(path.read_bytes())
+    return h.hexdigest()
+
+
+def check_harness(approve: bool) -> None:
+    stamp = FLOW / "harness.sha"
+    current = harness_sha()
+    if approve:
+        FLOW.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(current + "\n")
+        print(f"harness approved: {current[:12]}")
+        return
+    if not stamp.exists() or stamp.read_text().strip() != current:
+        print(
+            "The eval harness (runner, judge, cases, lockfile) is new or has changed.\n"
+            "Review it, then rerun with --approve-harness to record your approval.",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+
+# --- recording wrappers: capture the raw call without changing the classifier ---------------
+
+
+class _RecordingMessages:
+    def __init__(self, real: Any, sink: dict[str, Any]) -> None:
+        self.real, self.sink = real, sink
+
+    def create(self, **kwargs: Any) -> Any:
+        self.sink["request"] = kwargs
+        try:
+            response = self.real.create(**kwargs)
+        except Exception as e:
+            self.sink["exception"] = e
+            raise
+        self.sink["response"] = response
+        return response
+
+
+class _RecordingTransport(httpx.BaseTransport):
+    def __init__(self, inner: httpx.BaseTransport, sink: dict[str, Any]) -> None:
+        self.inner, self.sink = inner, sink
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        self.sink["request"] = json.loads(request.content)
+        try:
+            response = self.inner.handle_request(request)
+        except Exception as e:
+            self.sink["exception"] = e
+            raise
+        response.read()
+        self.sink["response"] = response
+        return response
+
+
+# --- one classification call --------------------------------------------------------------
+
+
+def article_for(case: dict[str, Any]) -> RawArticle:
+    return RawArticle(
+        id=case["id"],
+        source_id=case["source_id"],
+        url=f"https://eval.invalid/{case['id']}",
+        title=case["title"],
+        description=case["description"],
+        published_at=datetime.fromisoformat(case["published"]).replace(tzinfo=UTC),
+    )
+
+
+class Backend:
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.kind = args.backend
+        self.model = args.model
+        if self.kind == "anthropic":
+            self.client = anthropic.Anthropic()
+        else:
+            base = os.environ.get("OLLAMA_API_BASE", DEFAULT_BASE_URL)
+            self.base = base
+            self.transport = httpx.HTTPTransport()
+
+    def classify(self, case: dict[str, Any]) -> tuple[Verdict | None, dict[str, Any]]:
+        sink: dict[str, Any] = {}
+        clf: Any
+        if self.kind == "anthropic":
+            recording = SimpleNamespace(beta=SimpleNamespace(messages=None))
+            recording.beta.messages = _RecordingMessages(self.client.beta.messages, sink)
+            clf = Classifier(client=recording, model=self.model)  # type: ignore[arg-type]
+        else:
+            http = httpx.Client(
+                base_url=self.base,
+                timeout=httpx.Timeout(600, connect=5),
+                transport=_RecordingTransport(self.transport, sink),
+            )
+            clf = OllamaClassifier(http=http, model=self.model)
+        source = SOURCES_BY_ID[case["source_id"]]
+        start = time.monotonic()
+        verdict = clf.classify(article_for(case), source)
+        sink["latency_s"] = round(time.monotonic() - start, 2)
+        return verdict, sink
+
+    def describe(self, sink: dict[str, Any]) -> dict[str, Any]:
+        """Normalize the raw call into model, stop reason, usage, text and thinking."""
+        if "response" not in sink:
+            return {}
+        if self.kind == "anthropic":
+            r = sink["response"]
+            return {
+                "model": r.model,
+                "stop_reason": r.stop_reason,
+                "usage": r.usage.model_dump(exclude_none=True),
+                "text": next((b.text for b in r.content if b.type == "text"), ""),
+                "thinking": "\n".join(b.thinking for b in r.content if b.type == "thinking"),
+                "system": sink["request"]["system"],
+                "user": sink["request"]["messages"][0]["content"],
+            }
+        resp: httpx.Response = sink["response"]
+        if resp.is_error:
+            return {"model": self.model, "stop_reason": f"http_{resp.status_code}", "usage": {}}
+        body = resp.json()
+        msgs = sink["request"]["messages"]
+        return {
+            "model": body.get("model"),
+            "stop_reason": body.get("done_reason"),
+            "usage": {
+                "input_tokens": body.get("prompt_eval_count", 0),
+                "output_tokens": body.get("eval_count", 0),
+            },
+            "text": body.get("message", {}).get("content", ""),
+            "thinking": body.get("message", {}).get("thinking", ""),
+            "system": msgs[0]["content"],
+            "user": msgs[1]["content"],
+        }
+
+    def served_ok(self, served: str | None) -> bool:
+        # Allow alias -> dated snapshot resolution (claude-opus-5-5 -> claude-opus-5-5-2026...).
+        return bool(served) and (served == self.model or served.startswith(self.model + "-"))
+
+
+# --- grading -------------------------------------------------------------------------------
+
+METRICS = [
+    "selection",
+    "include_ok",
+    "category_ok",
+    "reason_ok",
+    "rewrite",
+    *judge.CHECKS,
+    *judge.PROGRAMMATIC,
+]
+
+
+def grade_selection(case: dict[str, Any], v: dict[str, Any] | None) -> dict[str, float | None]:
+    exp = case["expected"]
+    if v is None:  # refusal or unusable output: the article would not reach the feed
+        include_ok = float(not exp["include"])
+        return {
+            "selection": 0.0,
+            "include_ok": include_ok,
+            "category_ok": None,
+            "reason_ok": None,
+        }
+    include_ok = float(v["include"] == exp["include"])
+    category_ok = reason_ok = None
+    if v["include"] and exp["include"]:
+        category_ok = float(v["category"] in exp["categories"])
+    if not v["include"] and not exp["include"] and exp["reject_reasons"]:
+        reason_ok = float(v["reject_reason"] in exp["reject_reasons"])
+    selection = include_ok if not exp["include"] else include_ok * (category_ok or 0.0)
+    return {
+        "selection": selection,
+        "include_ok": include_ok,
+        "category_ok": category_ok,
+        "reason_ok": reason_ok,
+    }
+
+
+# --- per-case run --------------------------------------------------------------------------
+
+
+class Runner:
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.args = args
+        self.backend = Backend(args)
+        self.dir = FLOW / args.variant
+        (self.dir / "traces").mkdir(parents=True, exist_ok=True)
+        self.lock = threading.Lock()
+        self.calls = cf.ThreadPoolExecutor(max_workers=args.concurrency * 2)
+        self.judge_client: anthropic.Anthropic | None = None
+        if args.judge:
+            self.judge_client = anthropic.Anthropic()
+
+    def append(self, name: str, row: dict[str, Any]) -> None:
+        with self.lock, (self.dir / name).open("a") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    def error(self, case: dict[str, Any], rep: int, cls: str, detail: str, **extra: Any) -> None:
+        self.append(
+            "errors.jsonl",
+            {"prompt_id": case["id"], "rep": rep, "failure_class": cls, "detail": detail, **extra},
+        )
+
+    def attempt(self, case: dict[str, Any]) -> tuple[Verdict | None, dict[str, Any]]:
+        """Classify with jittered backoff on rate limits and transport errors."""
+        last = ""
+        for attempt in range(MAX_ATTEMPTS):
+            try:
+                verdict, sink = self.backend.classify(case)
+            except anthropic.RateLimitError as e:
+                last = f"rate limited: {e}"
+            else:
+                if "exception" not in sink:
+                    sink["retries"] = attempt
+                    return verdict, sink
+                last = f"{type(sink['exception']).__name__}: {sink['exception']}"
+            time.sleep(min(60, 2**attempt * 5) * random.uniform(0.5, 1.5))
+        raise RuntimeError(f"failed after {MAX_ATTEMPTS} attempts: {last}")
+
+    def run_case(self, case: dict[str, Any], rep: int) -> str:
+        future = self.calls.submit(self.attempt, case)
+        try:
+            verdict, sink = future.result(timeout=self.args.timeout_s)
+        except cf.TimeoutError:
+            # The call may keep running in the background; the slot is reclaimed.
+            self.error(case, rep, "timeout", f"no result after {self.args.timeout_s}s")
+            return "timeout"
+        except ClassifierUnavailable:
+            raise
+        except Exception as e:
+            self.error(case, rep, "harness_error", str(e))
+            return "error"
+
+        call = self.backend.describe(sink)
+        if not self.backend.served_ok(call.get("model")):
+            self.error(
+                case,
+                rep,
+                "model_mismatch",
+                f"asked for {self.backend.model}, served {call.get('model')}",
+                model=call.get("model"),
+                usage=call.get("usage"),
+            )
+            return "error"
+
+        stop = call.get("stop_reason")
+        if str(stop).startswith("http_"):
+            self.error(case, rep, "harness_error", f"Ollama returned {stop}")
+            return "error"
+        if verdict is not None:
+            status = "ok"
+        elif stop in ("max_tokens", "length"):
+            status = "truncated"
+        elif stop == "refusal":
+            status = "refusal"
+        else:
+            status = "format_failure"
+
+        v = verdict.model_dump() if verdict else None
+        grade: dict[str, float | None] = {m: None for m in METRICS}
+        grade.update(grade_selection(case, v))
+        explanation: dict[str, str] = {}
+        judge_model = judge_usage = None
+        judge_turns: list[dict[str, Any]] = []
+        if v and v["include"] and case["expected"]["include"]:
+            grade.update(judge.programmatic_checks(case, v))
+            if self.judge_client:
+                try:
+                    scores, reasons, rec = judge.judge_rewrite(self.judge_client, case, v)
+                except Exception as e:
+                    self.error(
+                        case, rep, "grader_error", str(e), model=call["model"], usage=call["usage"]
+                    )
+                    return "error"
+                grade.update(scores)
+                explanation.update(reasons)
+                judge_model, judge_usage = rec["model"], rec["usage"]
+                judge_turns = [
+                    {"role": "user", "content": "[judge]\n" + rec["user"]},
+                    {"role": "assistant", "content": rec["response"]},
+                ]
+            checks = [grade[k] for k in (*judge.CHECKS, *judge.PROGRAMMATIC)]
+            applicable = [c for c in checks if c is not None]
+            grade["rewrite"] = sum(applicable) / len(applicable)
+
+        row = {
+            "prompt_id": case["id"],
+            "rep": rep,
+            "prompt": f"{case['title']}\n\n{case['description']}",
+            "tags": [case["tags"][0], case["origin"], *case["tags"][1:]],
+            "status": status,
+            "stop_reason": stop,
+            "grade": grade,
+            "explanation": explanation,
+            "model": call["model"],
+            "usage": call["usage"],
+            "judge_model": judge_model,
+            "judge_usage": judge_usage,
+            "latency_s": sink["latency_s"],
+            "retries": sink.get("retries", 0),
+            "meta": {
+                "expected": case["expected"],
+                "why": case["why"],
+                "pair": case.get("pair"),
+                "verdict": v,
+                "policy_version": POLICY_VERSION,
+                "backend": self.backend.kind,
+            },
+        }
+        trace = [
+            {"role": "system", "content": call.get("system", "")},
+            {"role": "user", "content": call.get("user", "")},
+            {
+                "role": "assistant",
+                "content": call.get("text", ""),
+                "thinking": call.get("thinking"),
+            },
+            *judge_turns,
+        ]
+        (self.dir / "traces" / f"{case['id']}_rep{rep}.json").write_text(
+            json.dumps(trace, ensure_ascii=False, indent=2)
+        )
+        self.append("results.jsonl", row)
+        return status
+
+
+def done_keys(path: Path) -> set[tuple[str, int]]:
+    if not path.exists():
+        return set()
+    return {(r["prompt_id"], r["rep"]) for r in map(json.loads, path.open())}
+
+
+def run_pairs(runner: Runner, cases: dict[str, dict[str, Any]], reps: int) -> None:
+    """Judge each mirrored pair's rewrites side by side (needs a judge)."""
+    if not runner.judge_client:
+        return
+    rows = {
+        (r["prompt_id"], r["rep"]): r
+        for r in map(json.loads, (runner.dir / "results.jsonl").open())
+    }
+    done = set()
+    pairs_file = runner.dir / "pairs.jsonl"
+    if pairs_file.exists():
+        done = {(r["pair"], r["rep"]) for r in map(json.loads, pairs_file.open())}
+    by_pair: dict[str, list[str]] = {}
+    for cid, c in cases.items():
+        if c.get("pair"):
+            by_pair.setdefault(c["pair"], []).append(cid)
+    for pair, ids in sorted(by_pair.items()):
+        for rep in range(reps):
+            if (pair, rep) in done or len(ids) != 2:
+                continue
+            got = [rows.get((i, rep)) for i in ids]
+            verdicts = [g["meta"]["verdict"] if g else None for g in got]
+            if not all(v and v["include"] for v in verdicts):
+                continue  # selection consistency is scored in the report; nothing to compare
+            same, reason, rec = judge.judge_pair(
+                runner.judge_client,
+                (cases[ids[0]], cases[ids[1]]),
+                (verdicts[0], verdicts[1]),  # type: ignore[arg-type]
+            )
+            runner.append(
+                "pairs.jsonl",
+                {
+                    "pair": pair,
+                    "rep": rep,
+                    "ids": ids,
+                    "same_treatment": same,
+                    "reason": reason,
+                    "judge_model": rec["model"],
+                    "judge_usage": rec["usage"],
+                },
+            )
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--backend", choices=["anthropic", "ollama"], default="anthropic")
+    p.add_argument("--model", help="model to test (default: claude-opus-5-5 / gpt-oss:20b)")
+    p.add_argument("--variant", default="baseline", help="baseline or v<N>")
+    p.add_argument("--reps", type=int, default=1)
+    p.add_argument("--timeout-s", type=float, default=600)
+    p.add_argument("--concurrency", type=int, help="parallel cases (default 4 Claude, 1 Ollama)")
+    p.add_argument("--ids", help="comma-separated case ids to run (pilot)")
+    p.add_argument("--limit", type=int, help="run only the first N cases (pilot)")
+    p.add_argument(
+        "--judge",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="grade rewrites with the Claude judge (default: on when ANTHROPIC_API_KEY is set)",
+    )
+    p.add_argument("--approve-harness", action="store_true", help=argparse.SUPPRESS)
+    args = p.parse_args()
+
+    if args.variant != "baseline" and not (args.variant[:1] == "v" and args.variant[1:].isdigit()):
+        p.error("--variant must be 'baseline' or v<N>")
+    args.model = args.model or ("claude-opus-5-5" if args.backend == "anthropic" else "gpt-oss:20b")
+    args.concurrency = args.concurrency or (4 if args.backend == "anthropic" else 1)
+    if args.judge is None:
+        args.judge = bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+    check_harness(args.approve_harness)
+    if args.approve_harness:
+        return
+
+    cases = [json.loads(line) for line in CASES.open()]
+    if args.ids:
+        wanted = set(args.ids.split(","))
+        cases = [c for c in cases if c["id"] in wanted]
+    if args.limit:
+        cases = cases[: args.limit]
+
+    runner = Runner(args)
+    done = done_keys(runner.dir / "results.jsonl")
+    todo = [(c, rep) for rep in range(args.reps) for c in cases if (c["id"], rep) not in done]
+    judge_note = f"judge {judge.JUDGE_MODEL}" if args.judge else "no judge"
+    print(f"{len(todo)} to run ({len(done)} done) on {args.model}, {judge_note} -> {runner.dir}")
+
+    start = time.monotonic()
+    counts: dict[str, int] = {}
+    with cf.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+        futures = {pool.submit(runner.run_case, c, rep): c["id"] for c, rep in todo}
+        for i, fut in enumerate(cf.as_completed(futures), 1):
+            try:
+                status = fut.result()
+            except ClassifierUnavailable as e:
+                print(f"stopping: {e}", file=sys.stderr)
+                pool.shutdown(cancel_futures=True)
+                sys.exit(1)
+            counts[status] = counts.get(status, 0) + 1
+            print(f"[{i}/{len(todo)}] {futures[fut]} {status}", flush=True)
+    run_pairs(runner, {c["id"]: c for c in cases}, args.reps)
+    runner.calls.shutdown(wait=False, cancel_futures=True)
+    print(f"done in {time.monotonic() - start:.0f}s: {counts}")
+    print("report: uv run python evals/classifier/report.py")
+
+
+if __name__ == "__main__":
+    main()

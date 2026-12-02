@@ -60,6 +60,9 @@ max-complexity = 10
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "PLR2004", "PLC0415"]  # asserts, literal values, local imports
 "src/nonews/cli.py" = ["T201", "PLC0415"]    # the CLI prints its report; lazy imports keep startup fast
+# Eval scripts print progress and reports; jittered backoff needs no crypto random; the runner
+# must record any grader or call failure rather than crash mid-run.
+"evals/**" = ["T201", "S311", "BLE001", "PLR2004", "C901", "PLR0915"]
 
 [tool.mypy]
 python_version = "3.12"

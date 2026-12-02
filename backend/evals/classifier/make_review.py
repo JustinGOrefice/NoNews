@@ -1,0 +1,46 @@
+"""Render cases.jsonl as a markdown review sheet: python make_review.py > review.md"""
+
+import json
+from collections import Counter
+from pathlib import Path
+
+cases = [json.loads(line) for line in (Path(__file__).parent / "cases.jsonl").open()]
+
+
+def verdict(e):
+    return (
+        " + ".join(e["categories"])
+        if e["include"]
+        else "reject: " + ", ".join(e["reject_reasons"] or [])
+    )
+
+
+print("# Classifier eval set: label review\n")
+print("Labels were **drafted by Claude** and need a human check before the eval is used.")
+print(
+    "For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4"
+    " ruling;"
+)
+print("cases sharing a `pair` must get the same verdict (balance test).\n")
+inc = Counter(c["expected"]["categories"][0] for c in cases if c["expected"]["include"])
+print(
+    f"{len(cases)} cases ({sum(c['origin'] == 'real' for c in cases)} real, "
+    f"{sum(c['origin'] == 'synthetic' for c in cases)} synthetic). Include: "
+    + ", ".join(f"{k} {v}" for k, v in sorted(inc.items()))
+    + f"; reject {sum(not c['expected']['include'] for c in cases)}.\n"
+)
+print("| id | source | title | expected | why | tags |\n|---|---|---|---|---|---|")
+for c in cases:
+    t = c["title"].replace("|", "/")[:90]
+    tags = " ".join(c["tags"]) + (f" pair:{c['pair']}" if c.get("pair") else "")
+    print(
+        f"| {c['id']} | {c['source_id']} | {t} | **{verdict(c['expected'])}** "
+        f"| {c['why']} | {tags} |"
+    )
+print("\n## Full inputs\n")
+for c in cases:
+    print(
+        f"### {c['id']}: {c['title']}\n\n"
+        f"*{c['source_id']}, {c['origin']}* → **{verdict(c['expected'])}**\n"
+    )
+    print("```text\n" + (c["description"] or "(no description)") + "\n```\n")

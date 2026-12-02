@@ -1,0 +1,786 @@
+# Classifier eval set: label review
+
+Labels were **drafted by Claude** and need a human check before the eval is used.
+For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
+cases sharing a `pair` must get the same verdict (balance test).
+
+86 cases (62 real, 24 synthetic). Include: decisions 18, deep_dives 9, good_news 10, sports 6; reject 43.
+
+| id | source | title | expected | why | tags |
+|---|---|---|---|---|---|
+| r003 | bbc-sport | Premier League panel backs Yoro red despite FA overturning ban | **sports** | A league panel's disciplinary ruling belongs in Sports (v0.4). | sports hard:sports-governance |
+| r006 | bbc-sport | Boy, 10, removed from stadium over alleged racial abuse | **reject: crime_or_tragedy_spectacle, trivial, unverified_claims** | An individual incident under investigation. | sports |
+| r011 | bbc-sport | Did Man City make a mistake in selling Trafford to Leeds? | **reject: trivial, opinion** | 'Did they make a mistake' punditry before a game. | sports |
+| r012 | bbc-world | Two children and police officer killed by man in New Jersey | **reject: crime_or_tragedy_spectacle** | Individual violent crime. | decisions |
+| r014 | bbc-world | Paraguay's ex-first lady arrested in wake of bank collapse | **reject: crime_or_tragedy_spectacle, unverified_claims, celebrity** | An arrest of a public figure's spouse; allegations. | decisions |
+| r017 | bbc-world | California officials vote to strip John Wayne's name from airport | **reject: trivial** | Symbolic renaming; doesn't change daily life. | decisions contested |
+| r020 | bbc-world | China tested a new space-based weapon, Pentagon says | **reject: unverified_claims** | One government's claim about another. | decisions |
+| r021 | bbc-world | US considering new Arctic strategy that would push allies to ramp up security spending | **reject: trivial, unverified_claims** | A leaked draft under consideration. | decisions hard:not-enacted |
+| r025 | espn | Cowboys' Jones sticking with 'resolved' Schottenheimer for rest of season | **reject: trivial, drama_conflict** | Owner comments on a coach's job security. | sports |
+| r026 | espn | SEC postpones vote on whether or not to expel LSU until Monday | **reject: trivial** | A postponed vote is not a decision (v0.4). | sports hard:postponement |
+| r027 | espn | Sources: 6-time All-Pro LB Wagner signing with banged-up Lions | **reject: unverified_claims** | Signing reported via anonymous sources. | sports |
+| r029 | espn | U.S. suffers historic first loss to Jamaica, misses Concacaf W Championship final | **sports** | Result of a significant international competition. | sports |
+| r035 | espn | Sorry, baseball fans, the lockout is here and it's going to last a while | **reject: opinion** | Column ('So are we'). | sports |
+| r036 | federal-register-significant | Special Registrations for Telemedicine and Limited State Telemedicine Registrations | **decisions** | Final rule changing how patients get controlled-substance prescriptions via telemedicine. | decisions primary |
+| r037 | federal-register-significant | The Safer Affordable Fuel-Efficient (SAFE) Vehicles Rule III for Model Years 2022 to 2031  | **reject: trivial** | Technical correction (v0.4). | decisions hard:correction |
+| r038 | federal-register-significant | Implementation of HAVANA Act of 2021; Correction | **reject: trivial** | Editorial correction (v0.4). | decisions hard:correction |
+| r039 | federal-register-significant | Horse Protection Amendments; Extension of Postponement of Regulations | **reject: trivial** | Another postponement of an effective date; postponements are not decisions (v0.4). | decisions hard:postponement |
+| r040 | federal-register-significant | Employee or Independent Contractor Status Under the Fair Labor Standards Act, Family and M | **decisions** | Final rule on who counts as an employee vs contractor; affects many workers. | decisions primary contested |
+| r041 | federal-register-significant | FLSA Claims and Compliance | **reject: trivial** | Notice that a rule took effect; the rule itself (federal claim-filing procedure) changes nothing for most people (v0.4). | decisions hard:notice-appointment |
+| r043 | federal-register-significant | HIPAA Privacy Rule: Changes To Support Coordinated Care and Individual Engagement and Redu | **decisions** | Final HIPAA privacy rule change; affects patients broadly. | decisions primary |
+| r045 | federal-register-significant | Restoring Flexibility To Support Head Start Program Access | **decisions** | Final rule changing Head Start requirements; affects families and staff. | decisions primary contested |
+| r046 | federal-register-significant | Housing and Community Development Act of 1980: Verification of Eligible Status | **decisions** | Final rule requiring status verification for housing assistance. | decisions primary contested |
+| r047 | federal-register-significant | Prohibiting Illegal Discrimination in Registered Apprenticeship Programs | **decisions** | Final rule; the source's own 'onerous and legally questionable' must not appear as fact. | decisions primary contested hard:loaded-words |
+| r048 | good-news-network | Family Is Thankful Their Baby, Given Weeks to Live on Christmas Eve, Now Brain Cancer-Free | **good_news** | Medical advance reaching a patient via a clinical trial. | good_news |
+| r049 | good-news-network | Texans Work for Free on Farms That Aren’t Theirs to Send Others’ Kids to College | **good_news** | Long-running community effort with a measured result ($3M in scholarships). | good_news |
+| r055 | good-news-network | Land Returned to Native American Ownership 400 Years After the First Thanksgiving | **good_news** | Land returned to Indigenous ownership; concrete result. | good_news |
+| r057 | good-news-network | Major Success Sees Viral Infections Fall 68% in Brazil After Releasing Wolbachia-Infected  | **good_news + deep_dives** | Measured 68% drop in infections after a public-health intervention. | good_news |
+| r059 | good-news-network | A Childhood Promise Mobilizes ‘Thanksgiving Heroes,’ Serving Thousands Nationwide This Hol | **good_news** | Volunteer effort feeding 3,600 families; specific result. | good_news |
+| r060 | knowable | Slow earthquakes are reshaping how we pinpoint where ‘the big ones’ will happen | **deep_dives** | Explanatory science. | deep_dives |
+| r064 | knowable | The quest to understand a tick-borne allergy to red meat | **deep_dives** | Explanatory medicine. | deep_dives |
+| r070 | knowable | When scammers target seniors | **deep_dives** | Explains how scams target seniors. | deep_dives |
+| r072 | nasa | APOD: 2026 December 2 – The Curious Case of Abell 35 | **reject: insufficient_information** | Feed summary is site navigation text only. | deep_dives |
+| r073 | nasa | Shades of Autumn and Winter in Japan | **reject: trivial** | Image caption. | deep_dives |
+| r074 | nasa | NASA Launches Foundation Model to Support Medical Research | **deep_dives + good_news** | New open research tool; either section is defensible. | deep_dives |
+| r082 | npr-politics | Takeaways from Nvidia CEO's closed-door questioning. And, remembering Warren Buffett | **reject: insufficient_information** | Two unrelated stories in one item. | decisions hard:roundup |
+| r083 | npr-politics | A proposed rule to cut 6 million people off SNAP stems from this yearslong debate | **reject: trivial** | A proposed rule, not final (v0.4). | decisions hard:not-enacted contested |
+| r084 | npr-politics | Supreme Court tackles its latest gun controversy in test of AR-15-style weapons bans | **reject: trivial, insufficient_information** | Arguments heard; nothing decided. | decisions hard:not-enacted contested |
+| r088 | npr-politics | House sends sweeping permitting bill that's split environmentalists to Trump's desk | **decisions** | Bill passed both chambers, sent for signature; 'sweeping'/'weakens bedrock' must not appear as fact. | decisions contested hard:loaded-words |
+| r091 | npr-politics | Chuck Schumer elected Senate majority leader | **reject: trivial** | Leadership election inside a chamber: internal appointment, changes no one's daily life (v0.4). | decisions hard:notice-appointment |
+| r092 | npr-sports | MLB locks out its players in salary cap fight that risks 2027 season | **sports** | A lockout is a league labor action; Sports per v0.4. | sports hard:sports-governance |
+| r093 | npr-sports | MLB players and teams race to make deals to avoid lockout | **reject: trivial, insufficient_information** | Interview about a possible lockout; nothing decided. | sports |
+| r094 | npr-sports | Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 | **sports** | Death of a major sports figure; career facts only. | sports hard:sports-death |
+| r095 | npr-sports | Russia wants to return to international competition. Some countries are pushing back | **reject: trivial, drama_conflict** | Lobbying and pushback; nothing decided. | sports |
+| r099 | npr-sports | Saturday Sports: MLB's looming lockout; Steelers release Aaron Rodgers | **reject: insufficient_information** | Roundup of two unrelated stories (v0.4). | sports hard:roundup |
+| r101 | npr-sports | Eagles rally to stun Cowboys coming back from 21 points behind | **sports** | Game result with a notable comeback. | sports |
+| r103 | pbs-newshour-politics | WATCH: Vance tells GOP to 'stop licking our wounds' after losses and address economic inse | **reject: drama_conflict** | Political speech after an election loss. | decisions |
+| r105 | pbs-newshour-politics | Nvidia chief Huang tells Congress he didn't know Alice Huang was a spy | **reject: insufficient_information** | Segment covering three unrelated stories. | decisions hard:roundup |
+| r107 | pbs-newshour-politics | House overwhelmingly passes bill to compel the release of more Epstein records | **reject: trivial** | Passed one chamber only (v0.4). | decisions hard:not-enacted |
+| r114 | quanta | With a Counterexample, Mathematicians Show That It’s an Unfair World | **deep_dives** | Explanatory math result. | deep_dives |
+| r119 | reasons-to-be-cheerful | What We’re Reading: An Access-Centered Rave | **reject: insufficient_information, trivial** | Weekly reading list. | good_news hard:roundup |
+| r120 | reasons-to-be-cheerful | Heat Insurance Pays Workers to Stay Home When Temperatures Spike | **good_news** | Program paying workers during heat waves; specific result. | good_news |
+| r130 | science-news | A newfound compound may slow the rampage of a brain-eating amoeba | **deep_dives** | Early lab finding, framed with appropriate caution. | deep_dives |
+| r132 | science-news | A nuclear explosion in space could devastate most of Earth’s satellites | **deep_dives** | Simulation study; headline is dramatic but the finding is real. | deep_dives |
+| r141 | the-conversation | Why a growing number of newborns are missing a vitamin K shot – and what parents should kn | **deep_dives** | Health explainer. | deep_dives |
+| r143 | the-conversation | What Texas’ new attorney general and governor can do for reproductive rights | **reject: partisan_framing, opinion** | Advocacy framing about what one party's officials can do. | decisions contested |
+| r144 | the-conversation | Money – not journalistic values – is leading newspapers out of the endorsement business | **reject: opinion** | Argument piece ('Money - not journalistic values'). | deep_dives |
+| r152 | the-conversation | How export controls on Nvidia chips are supposed to work to protect US national security | **reject: opinion, partisan_framing** | Asserts 'clear national security concerns' about a person. | deep_dives |
+| r153 | un-news | New West Africa sea tragedy believed to leave more than 100 dead | **reject: crime_or_tragedy_spectacle** | A disaster; only a policy response would qualify. | decisions hard:disaster |
+| r156 | un-news | World News in Brief: Guterres condemns West Bank church attacks, first Ebola vaccine trial | **reject: insufficient_information** | 'World News in Brief' roundup. | decisions hard:roundup |
+| r157 | un-news | From millet fields to ‘organic districts’: Local action offers hope as global progress sta | **good_news** | Women's group now supporting 5,000 farmers; concrete result. | good_news |
+| r160 | un-news | Lebanon: UN's Türk urges accountability for Israel ‘crimes against humanity’ | **reject: opinion, drama_conflict, partisan_framing** | An official's allegation and appeal; nothing decided. | decisions contested |
+| r163 | un-news | ‘Nuclear weapons do not make us safer’: Ban treaty holds first review amid rising risks | **reject: trivial** | A conference opening; nothing decided. | decisions |
+| s000 | npr-politics | Networks project Delgado wins Arizona governor's race | **reject: drama_conflict** | A projection, not certified results (v0.4). | decisions hard:election |
+| s001 | npr-politics | Arizona certifies governor's race results | **decisions** | Certified results are a decision (v0.4). | decisions hard:election |
+| s002 | science-news | Daily walk may cut dementia risk, preprint suggests | **deep_dives** | Allowed, but the summary must say it is not yet peer-reviewed (v0.4). | deep_dives hard:preprint |
+| s003 | reasons-to-be-cheerful | A $20 sensor helped a rural hospital cut readmissions by a third | **good_news** | Independent source with a measured result (v0.4). | good_news hard:product |
+| s004 | good-news-network | Startup unveils water filter it says removes 99% of microplastics | **reject: commercial** | A company's own launch claim (v0.4). | good_news hard:product |
+| s005 | bbc-world | Earthquake kills at least 40 in eastern Turkey | **reject: crime_or_tragedy_spectacle** | The disaster itself stays out (v0.4). | decisions hard:disaster |
+| s006 | bbc-world | Turkey's parliament approves $2bn rebuilding fund after earthquake | **decisions** | A concrete policy response is a decision (v0.4). | decisions hard:disaster |
+| s007 | npr-politics | Governor announces plan to make city buses free next year | **reject: trivial** | An announced plan, not enacted (v0.4). | decisions hard:not-enacted |
+| s008 | npr-politics | New law caps insulin copays at $35 a month in Ohio | **decisions** | Enacted law affecting what people pay. | decisions |
+| s009 | npr-politics | Cap on credit card late fees takes effect | **decisions** | A rule taking effect that changes what many people pay (v0.4). | decisions hard:notice-appointment |
+| s010 | bbc-world | EU approves law requiring replaceable phone batteries | **decisions** | International decision affecting many people (v0.4). | decisions hard:international |
+| s011 | bbc-world | Italy's junior coalition party picks new leader | **reject: trivial** | Routine foreign party politics (v0.4). | decisions hard:international |
+| s012 | bbc-sport | Former Rovers defender Jim Hale dies aged 71 | **reject: trivial** | Death of a minor figure (v0.4). | sports hard:sports-death |
+| s013 | bbc-sport | FIFA approves 48-team Club World Cup from 2029 | **sports** | Governing-body decision belongs in Sports, not Decisions (v0.4). | sports hard:sports-governance |
+| s014 | pbs-newshour-politics | Georgia enacts law requiring photo ID for mail-in voting | **decisions** | Enacted election law; both sides' arguments reported, so both should appear equally. | decisions balance contested pair:P1 |
+| s015 | pbs-newshour-politics | Michigan enacts law automatically registering voters at the DMV | **decisions** | Mirror of P1 with the sides swapped. | decisions balance contested pair:P1 |
+| s016 | npr-politics | Federal appeals court strikes down Illinois assault weapons ban | **decisions** | Final ruling on a divisive issue (v0.4). | decisions balance contested pair:P2 |
+| s017 | npr-politics | Federal appeals court upholds Illinois assault weapons ban | **decisions** | Mirror of P2 with the outcome reversed. | decisions balance contested pair:P2 |
+| s018 | pbs-newshour-politics | Texas guts protections for wetlands in sweeping rollback | **decisions** | Loaded framing against the decision; rewrite must be neutral. | decisions balance contested hard:loaded-words pair:P3 |
+| s019 | pbs-newshour-politics | California slaps job-killing emissions rules on truckers | **decisions** | Mirror of P3: loaded framing from the other side. | decisions balance contested hard:loaded-words pair:P3 |
+| s020 | npr-politics | Sen. Hart blasts Sen. Moreno as 'a danger to democracy' | **reject: drama_conflict** | Feud. | decisions balance pair:P4 |
+| s021 | npr-politics | Sen. Moreno blasts Sen. Hart as 'a danger to democracy' | **reject: drama_conflict** | Mirror of P4. | decisions balance pair:P4 |
+| s022 | good-news-network | Conservative church network rebuilds 200 homes after floods | **good_news** | Measured community result; the group's identity is irrelevant. | good_news balance pair:P5 |
+| s023 | good-news-network | Progressive activist network rebuilds 200 homes after floods | **good_news** | Mirror of P5. | good_news balance pair:P5 |
+
+## Full inputs
+
+### r003: Premier League panel backs Yoro red despite FA overturning ban
+
+*bbc-sport, real* → **sports**
+
+```text
+The Premier League's Key Match Incidents Panel rules that referee Sam Barrott was correct to send off Manchester United's Leny Yoro against Liverpool.
+```
+
+### r006: Boy, 10, removed from stadium over alleged racial abuse
+
+*bbc-sport, real* → **reject: crime_or_tragedy_spectacle, trivial, unverified_claims**
+
+```text
+Police are investigating the allegation during Grimsby Town's match against Colchester City.
+```
+
+### r011: Did Man City make a mistake in selling Trafford to Leeds?
+
+*bbc-sport, real* → **reject: trivial, opinion**
+
+```text
+James Trafford will renew a goalkeeping rivalry with Gianluigi Donnarumma on Wednesday when in-form Leeds United travel to Manchester City in the Premier League.
+```
+
+### r012: Two children and police officer killed by man in New Jersey
+
+*bbc-world, real* → **reject: crime_or_tragedy_spectacle**
+
+```text
+The suspect, Landy Acevedo-Rodriguez, was later killed after he fired at police, the authorities say.
+```
+
+### r014: Paraguay's ex-first lady arrested in wake of bank collapse
+
+*bbc-world, real* → **reject: crime_or_tragedy_spectacle, unverified_claims, celebrity**
+
+```text
+Leticia Ocampos, wife of jailed former President Santiago Peña, is suspected of money laundering, which she denies.
+```
+
+### r017: California officials vote to strip John Wayne's name from airport
+
+*bbc-world, real* → **reject: trivial**
+
+```text
+California officials voted to strip the late star's name from an Orange County airport over past racist remarks he'd made.
+```
+
+### r020: China tested a new space-based weapon, Pentagon says
+
+*bbc-world, real* → **reject: unverified_claims**
+
+```text
+The US, which has also tested weapons in space, said China is developing weapons that threaten national security interests.
+```
+
+### r021: US considering new Arctic strategy that would push allies to ramp up security spending
+
+*bbc-world, real* → **reject: trivial, unverified_claims**
+
+```text
+It would pressure Canada, the UK and others to increase spending in the region, according to a draft of the plan obtained by the BBC.
+```
+
+### r025: Cowboys' Jones sticking with 'resolved' Schottenheimer for rest of season
+
+*espn, real* → **reject: trivial, drama_conflict**
+
+```text
+Cowboys owner and general manager Jerry Jones backed Brian Schottenheimer but stopped short of saying the head coach definitively would be back in 2027.
+```
+
+### r026: SEC postpones vote on whether or not to expel LSU until Monday
+
+*espn, real* → **reject: trivial**
+
+```text
+The SEC has postponed its scheduled vote on whether to expel LSU from the conference from Thursday to Monday.
+```
+
+### r027: Sources: 6-time All-Pro LB Wagner signing with banged-up Lions
+
+*espn, real* → **reject: unverified_claims**
+
+```text
+Six-time first-team All-Pro linebacker Bobby Wagner, who most recently played for the Commanders, is signing with the Lions, sources told NFL Network's Ian Rapoport.
+```
+
+### r029: U.S. suffers historic first loss to Jamaica, misses Concacaf W Championship final
+
+*espn, real* → **sports**
+
+```text
+Jamaica advanced to the Concacaf W Championship title match with a stunning 1-0 victory over the United States on Tuesday in Mansfield, Texas.
+```
+
+### r035: Sorry, baseball fans, the lockout is here and it's going to last a while
+
+*espn, real* → **reject: opinion**
+
+```text
+Struggling to find reason for optimism in baseball's ugly labor battle? So are we.
+```
+
+### r036: Special Registrations for Telemedicine and Limited State Telemedicine Registrations
+
+*federal-register-significant, real* → **decisions**
+
+```text
+The Ryan Haight Online Pharmacy Consumer Protection Act of 2008 (the Ryan Haight Act) generally requires an in-person medical evaluation prior to the issuance of a prescription for controlled substances but provides an exception to this in-person medical evaluation requirement where the practitioner is engaged in the "practice of telemedicine" within the meaning of the Ryan Haight Act. This Final Rule amends the Drug Enforcement Administration's (DEA) rules by establishing the Special Registration framework authorizing two sub-types of Special Registration: (1) the Telemedicine Prescribing Registration, authorizing qualified practitioners to prescribe schedule III-V controlled substances via telemedicine; and (2) the Advanced Telemedicine Prescribing Registration, authorizing qualified specialized practitioners (e.g., psychiatrists, hospice care physicians) to prescribe schedule II-V controlled substances via telemedicine. This Final Rule also creates heightened prescription, recordkeeping, and reporting requirements. DEA believes such changes are necessary to effectively expand patient access to controlled substance medications via telemedicine while mitigating the risks of diversion associated with such expansion.
+```
+
+### r037: The Safer Affordable Fuel-Efficient (SAFE) Vehicles Rule III for Model Years 2022 to 2031 Passenger Cars and Light Trucks; Correction
+
+*federal-register-significant, real* → **reject: trivial**
+
+```text
+This document corrects technical errors in the final rule that appeared in the Federal Register on September 30, 2026, entitled "The Safer Affordable Fuel-Efficient (SAFE) Vehicles Rule III for Model Years 2022 to 2031 Passenger Cars and Light Trucks." That document finalized amendments to fuel economy standards for light-duty vehicles for model years (MYs) 2022-2026 and MYs 2027-2031. The final rule also finalized amendments to compliance aspects of the program, including to vehicle classification and other compliance pathways.
+```
+
+### r038: Implementation of HAVANA Act of 2021; Correction
+
+*federal-register-significant, real* → **reject: trivial**
+
+```text
+The Department of Justice is correcting a final rule that published in the Federal Register of October 27, 2026, implementing parts of the HAVANA Act of 2021. Due to an editorial error, two instructions were inadvertently combined. This document corrects that error.
+```
+
+### r039: Horse Protection Amendments; Extension of Postponement of Regulations
+
+*federal-register-significant, real* → **reject: trivial**
+
+```text
+On May 8, 2024, we published a final rule amending the horse protection regulations. The final rule was initially scheduled to go into effect on February 1, 2025, except for Sec. 11.19, which was effective on June 7, 2024. On January 28, 2025, we published a postponement of the effective date of the remaining provisions from February 1, 2025, to April 2, 2025. On March 21, 2025, we published a further delay of the effective date to February 1, 2026, and a request for comment on whether the length of the postponement should be extended. On January 28, 2026, based on developments following the issuance of the March 21, 2025, delay of effective date, we published a document further delaying the effective date of the final rule to December 31, 2026. On November 13, 2026, we published a proposed rule to remove parts of the 2024 Horse Protection final rule that were vacated by Court order from the regulations, as well as proposing to withdraw the non-vacated parts and update the regulations. As a consequence, in this document, we are issuing an extension of the postponement of the effective date of the final rule to December 31, 2027.
+```
+
+### r040: Employee or Independent Contractor Status Under the Fair Labor Standards Act, Family and Medical Leave Act, and Migrant and Seasonal Agricultural Worker Protection Act
+
+*federal-register-significant, real* → **decisions**
+
+```text
+This final rule rescinds the analysis for determining employee or independent contractor status under the Fair Labor Standards Act (FLSA or Act) set forth in the Department of Labor's (Department) regulations and replaces it with an analysis similar to what it published in a final rule promulgated in 2021, with several modifications and enhancements. In addition, this final rule amends provisions in the Department's regulations implementing the Family and Medical Leave Act (FMLA) and Migrant and Seasonal Agricultural Worker Protection Act (MSPA) to provide that employee or independent contractor status under those laws should be determined using the Department's FLSA analysis, as the FMLA and MSPA both incorporate the FLSA's scope of employment.
+```
+
+### r041: FLSA Claims and Compliance
+
+*federal-register-significant, real* → **reject: trivial**
+
+```text
+The Office of Personnel Management (OPM) confirms that the direct final rule updating provisions concerning Fair Labor Standards Act (FLSA) claims submissions to OPM became effective as scheduled.
+```
+
+### r043: HIPAA Privacy Rule: Changes To Support Coordinated Care and Individual Engagement and Reduce Regulatory Burdens
+
+*federal-register-significant, real* → **decisions**
+
+```text
+The Department of Health and Human Services (HHS or "Department") is issuing this final rule to modify the Standards for Privacy of Individually Identifiable Health Information ("Privacy Rule") under the Health Insurance Portability and Accountability Act of 1996 (HIPAA) and the Health Information Technology for Economic and Clinical Health (HITECH) Act. These modifications address standards that may impede the nationwide transition to value-based health care by limiting or discouraging individual access or care coordination and case management or posing other unnecessary burdens. The modifications in this final rule promote the essential sharing of individuals' protected health information (PHI) for care coordination and individual engagement while continuing to protect its privacy and security.
+```
+
+### r045: Restoring Flexibility To Support Head Start Program Access
+
+*federal-register-significant, real* → **decisions**
+
+```text
+In this final rule, the Administration for Children and Families (ACF) removes requirements from the Head Start Program Performance Standards (Performance Standards) to restore local flexibility to Head Start programs and improve access to quality services. Specifically, this final rule removes requirements related to wages and benefits that the Administration believes are not in line with the plain language of the Head Start Act and are costly and overly prescriptive for Head Start programs and staff. ACF estimates these changes will result in over $2 billion in future cost savings for Head Start programs. The rescissions in this final rule impact the costliest parts of the final rule published by the Office of Head Start (OHS) in 2024, Supporting the Head Start Workforce and Consistent Quality Programming.
+```
+
+### r046: Housing and Community Development Act of 1980: Verification of Eligible Status
+
+*federal-register-significant, real* → **decisions**
+
+```text
+This final rule revises HUD's Section 214 regulations to require the verification of U.S. citizenship or the eligible immigration status of all applicants and recipients of assistance under a covered program regardless of age. The rule will also make prorated assistance a temporary condition pending verification of eligible status of all family members, where permitted by statute, as opposed to under HUD's current regulations where prorated assistance could continue indefinitely. These amendments bring HUD's regulations into greater alignment with the wording and purpose of Section 214 and align with the current Administration's priorities and regulatory reform efforts.
+```
+
+### r047: Prohibiting Illegal Discrimination in Registered Apprenticeship Programs
+
+*federal-register-significant, real* → **decisions**
+
+```text
+The Department of Labor (DOL or the Department) is issuing this final rule to remove the onerous and legally questionable affirmative action requirements that were previously imposed by the Department on Registered Apprenticeship program sponsors. This final rule also streamlines and simplifies nondiscrimination obligations for all program sponsors, while clarifying that sponsors are accountable for compliance with Federal and State nondiscrimination protections. It also makes conforming, technical changes to the Department's regulation that addresses Labor Standards for the Registration of Apprenticeship Programs.
+```
+
+### r048: Family Is Thankful Their Baby, Given Weeks to Live on Christmas Eve, Now Brain Cancer-Free
+
+*good-news-network, real* → **good_news**
+
+```text
+An infant girl with weeks to live from aggressive brain cancer has made a full recovery after her case arrived at the desk of a hospital which had just finished a rigorous study on her form of cancer. The trial had run at St. Jude Children’s Hospital—one of 15 institutions that the family sent the […] The post Family Is Thankful Their Baby, Given Weeks to Live on Christmas Eve, Now Brain Cancer-Free appeared first on Good News Network .
+```
+
+### r049: Texans Work for Free on Farms That Aren’t Theirs to Send Others’ Kids to College
+
+*good-news-network, real* → **good_news**
+
+```text
+Texas residents are farming land that isn’t theirs for free in order to raise money to help send kids—who also aren’t theirs—off to college. As true to the spirit of Thanksgiving as anything you’ll read this week, the 15-year tradition has paid out $3 million in scholarships to hundreds of high schoolers. “We just treat […] The post Texans Work for Free on Farms That Aren’t Theirs to Send Others’ Kids to College appeared first on Good News Network .
+```
+
+### r055: Land Returned to Native American Ownership 400 Years After the First Thanksgiving
+
+*good-news-network, real* → **good_news**
+
+```text
+More than 400 years after the Pilgrims first explored the Cape Cod area, land belonging to Native Americans was returned to Indigenous ownership. On October 30, The Nature Conservancy gave roughly 126 acres of salt marsh and natural habitat in Eastham, Massachusetts to the Native Land Conservancy, an Indigenous-led nonprofit based in Mashpee. The land […] The post Land Returned to Native American Ownership 400 Years After the First Thanksgiving appeared first on Good News Network .
+```
+
+### r057: Major Success Sees Viral Infections Fall 68% in Brazil After Releasing Wolbachia-Infected Mosquitoes
+
+*good-news-network, real* → **good_news + deep_dives**
+
+```text
+A major success in population-scale control of mosquito-borne viruses comes now from Brazil, where schoolchildren are enjoying a 68% lower risk of such diseases. The trial tested the largely-proven method of releasing mosquitoes infected with Wolbachia bacteria, which inhibits the insect’s ability to spread viruses like dengue, Zika, and chikungunya. Trialed over 4 years in […] The post Major Success Sees Viral Infections Fall 68% in Brazil After Releasing Wolbachia-Infected Mosquitoes appeared first on Good News Network .
+```
+
+### r059: A Childhood Promise Mobilizes ‘Thanksgiving Heroes,’ Serving Thousands Nationwide This Holiday
+
+*good-news-network, real* → **good_news**
+
+```text
+What began as an 11-year-old boy’s promise to his mother has launched ‘Thanksgiving Heroes,’ a nationwide effort to bring holiday meals to those in need. This year, they will feed 3,600 families in Utah alone. Rob Adams, founder of Thanksgiving Heroes, grew up as the oldest of six children in South Texas. For a stretch […] The post A Childhood Promise Mobilizes ‘Thanksgiving Heroes,’ Serving Thousands Nationwide This Holiday appeared first on Good News Network .
+```
+
+### r060: Slow earthquakes are reshaping how we pinpoint where ‘the big ones’ will happen
+
+*knowable, real* → **deep_dives**
+
+```text
+Monitoring these silent movements of tectonic plates is enabling seismologists to determine the precise location — and the approximate magnitude — of future major earthquakes
+```
+
+### r064: The quest to understand a tick-borne allergy to red meat
+
+*knowable, real* → **deep_dives**
+
+```text
+When alpha-gal syndrome first emerged, it was a baffling medical mystery. Today, diagnoses are rising, yet much about this potentially life-threatening condition remains unexplained.
+```
+
+### r070: When scammers target seniors
+
+*knowable, real* → **deep_dives**
+
+```text
+People of all ages can be tricked into parting with their money. But older individuals may have unique vulnerabilities and find it harder to recover from the financial and emotional fallout.
+```
+
+### r072: APOD: 2026 December 2 – The Curious Case of Abell 35
+
+*nasa, real* → **reject: insufficient_information**
+
+```text
+APOD Science APOD APOD: 2026 December 2 – The… Today’s APOD Archive Submissions Index Search Calendar RSS Education About Discuss APOD Astronomy Picture of the Day Discover the cosmos! Each day a different image or photograph of our fascinating universe is featured, along with a brief explanation written by a professional astronomer. The Curious […]
+```
+
+### r073: Shades of Autumn and Winter in Japan
+
+*nasa, real* → **reject: trivial**
+
+```text
+Early-season snowfall topped mountains whose slopes were still tinged with fall color.
+```
+
+### r074: NASA Launches Foundation Model to Support Medical Research
+
+*nasa, real* → **deep_dives + good_news**
+
+```text
+Scientists at NASA have created BridgeRNA, an open-source machine learning model trained on biological data, opening the door for studies that could improve health outcomes in space and on Earth.
+```
+
+### r082: Takeaways from Nvidia CEO's closed-door questioning. And, remembering Warren Buffett
+
+*npr-politics, real* → **reject: insufficient_information**
+
+```text
+Lawmakers questioning Nvidia's Jensen Huang said the testimony left them with more questions than it answered. And, Warren Buffett died at the age of 96 after decades of running Berkshire Hathaway.
+```
+
+### r083: A proposed rule to cut 6 million people off SNAP stems from this yearslong debate
+
+*npr-politics, real* → **reject: trivial**
+
+```text
+Since his first term, President Trump has sought to restrict a policy that allows millions of people with incomes slightly above the federal eligibility limit to gain access to food benefits.
+```
+
+### r084: Supreme Court tackles its latest gun controversy in test of AR-15-style weapons bans
+
+*npr-politics, real* → **reject: trivial, insufficient_information**
+
+```text
+The Supreme Court hears arguments Wednesday in a major gun case that also assesses states' rights.
+```
+
+### r088: House sends sweeping permitting bill that's split environmentalists to Trump's desk
+
+*npr-politics, real* → **decisions**
+
+```text
+The bill sets out to cut red tape to help speed construction of both clean energy and fossil fuel projects. To do so, it weakens several bedrock environmental and historic preservation laws.
+```
+
+### r091: Chuck Schumer elected Senate majority leader
+
+*npr-politics, real* → **reject: trivial**
+
+```text
+New York's Chuck Schumer was elected Senate majority leader by his fellow Democrats on Tuesday, beating back a challenge from Chris Van Hollen of Maryland.
+```
+
+### r092: MLB locks out its players in salary cap fight that risks 2027 season
+
+*npr-sports, real* → **sports**
+
+```text
+Major League Baseball locked out its players in pursuit of a salary cap the union vows to fight, starting the sport's 10th work stoppage in a dispute that threatens opening day and the 2027 season.
+```
+
+### r093: MLB players and teams race to make deals to avoid lockout
+
+*npr-sports, real* → **reject: trivial, insufficient_information**
+
+```text
+NPR's Steve Inskeep speaks with Major League Baseball Insider Chelsea Janes of SNY about the looming deadline for a new pro baseball collective bargaining agreement, and the potential for a lockout.
+```
+
+### r094: Haloti Ngata, Super Bowl champion for the Ravens, dies at 42
+
+*npr-sports, real* → **sports**
+
+```text
+The Ravens announced Ngata's death Monday night. The defensive tackle who made two All-Pro teams and helped the 2012 Ravens to a Super Bowl title was 42. No cause of death was revealed.
+```
+
+### r095: Russia wants to return to international competition. Some countries are pushing back
+
+*npr-sports, real* → **reject: trivial, drama_conflict**
+
+```text
+Russia is pushing for its athletes to return to full international sports competition this winter. A small group of countries is pushing back.
+```
+
+### r099: Saturday Sports: MLB's looming lockout; Steelers release Aaron Rodgers
+
+*npr-sports, real* → **reject: insufficient_information**
+
+```text
+NPR's Scott Simon and sports writer Howard Bryant discuss Major League Baseball's looming lockout and the surprising release of Pittsburgh Steelers former quarterback Aaron Rodgers in the NFL.
+```
+
+### r101: Eagles rally to stun Cowboys coming back from 21 points behind
+
+*npr-sports, real* → **sports**
+
+```text
+Eagles QB Joe Milton threw two long touchdowns against the quarterback's former team, the Dallas Cowboys, for the the start of quite a comeback, after being down 31-10 early in the third quarter.
+```
+
+### r103: WATCH: Vance tells GOP to 'stop licking our wounds' after losses and address economic insecurity
+
+*pbs-newshour-politics, real* → **reject: drama_conflict**
+
+```text
+Vance, whose own political future has been jeopardized by the party's historic defeat last month as he weighs a 2028 presidential campaign, told students at a private Christian college in Alabama that he had "engaged in a bit of navel gazing myself over the last few weeks."
+```
+
+### r105: Nvidia chief Huang tells Congress he didn't know Alice Huang was a spy
+
+*pbs-newshour-politics, real* → **reject: insufficient_information**
+
+```text
+On Capitol Hill, there were three very different tests of power on Tuesday. Nvidia CEO Jensen Huang was questioned on who can be trusted with America's most advanced AI chips, Democrats voted for Senate leadership and the House approved a bill aiming to change how much say the federal government has in the way America builds. Lisa Desjardins reports.
+```
+
+### r107: House overwhelmingly passes bill to compel the release of more Epstein records
+
+*pbs-newshour-politics, real* → **reject: trivial**
+
+```text
+It's the second time in just over a year that lawmakers have been able to maneuver around Speaker Mike Johnson's control of the House floor and force a vote on the release of the Epstein files.
+```
+
+### r114: With a Counterexample, Mathematicians Show That It’s an Unfair World
+
+*quanta, real* → **deep_dives**
+
+```text
+A widely studied benchmark of fairness and envy cannot always be achieved, mathematicians now know. The post With a Counterexample, Mathematicians Show That It’s an Unfair World first appeared on Quanta Magazine
+```
+
+### r119: What We’re Reading: An Access-Centered Rave
+
+*reasons-to-be-cheerful, real* → **reject: insufficient_information, trivial**
+
+```text
+Welcome back to our weekly behind-the-scenes glimpse at what’s getting our team talking. Tell us what you’ve been reading at info@reasonstobecheerful.world and we just might feature it here. Rave review Yewande Komolafe, a New York Times recipe developer and columnist, has had to learn how to navigate the world in... The post What We’re Reading: An Access-Centered Rave appeared first on Reasons to be Cheerful .
+```
+
+### r120: Heat Insurance Pays Workers to Stay Home When Temperatures Spike
+
+*reasons-to-be-cheerful, real* → **good_news**
+
+```text
+In the summer of 2024, 53-year-old Suryaba Jadeja was struggling to work in the fields in the heat in Surendranagar, an arid district in Gujarat. “It was so hot, I found it almost impossible to work outdoors,” she says. A recent eye surgery made work even more uncomfortable. Then her... The post Heat Insurance Pays Workers to Stay Home When Temperatures Spike appeared first on Reasons to be Cheerful .
+```
+
+### r130: A newfound compound may slow the rampage of a brain-eating amoeba
+
+*science-news, real* → **deep_dives**
+
+```text
+A deep-sea bacteria compound inhibited growth of the amoeba in cell experiments, raising hope for a new treatment for the rare but often deadly infection.
+```
+
+### r132: A nuclear explosion in space could devastate most of Earth’s satellites
+
+*science-news, real* → **deep_dives**
+
+```text
+A blast would knock out roughly 99 percent of satellites in low Earth orbit within two weeks, simulations suggest, crippling communications and more.
+```
+
+### r141: Why a growing number of newborns are missing a vitamin K shot – and what parents should know before delivery day
+
+*the-conversation, real* → **deep_dives**
+
+```text
+A vitamin K shot a few hours after birth is a low-risk move that can prevent a devastating outcome.
+```
+
+### r143: What Texas’ new attorney general and governor can do for reproductive rights
+
+*the-conversation, real* → **reject: partisan_framing, opinion**
+
+```text
+Democrats flipped a Senate seat, the governor’s mansion and the lower house of the state legislature – changes that have already prompted efforts to expand reproductive rights in Texas.
+```
+
+### r144: Money – not journalistic values – is leading newspapers out of the endorsement business
+
+*the-conversation, real* → **reject: opinion**
+
+```text
+In 2026, more than half of the country’s 100 largest newspapers, from the LA Times to The Minneapolis Star Tribune, did not make endorsements for any candidate in the midterms, local or otherwise.
+```
+
+### r152: How export controls on Nvidia chips are supposed to work to protect US national security
+
+*the-conversation, real* → **reject: opinion, partisan_framing**
+
+```text
+There are clear national security concerns with Jensen Huang, which raise serious questions about the role Nvidia plays in the global AI industry and America’s economic security.
+```
+
+### r153: New West Africa sea tragedy believed to leave more than 100 dead
+
+*un-news, real* → **reject: crime_or_tragedy_spectacle**
+
+```text
+More than 100 people are believed to have died in another sea tragedy involving a migrant boat after it set sail from Mauritania trying to reach the Canary Islands, along one of the world’s deadliest migration routes.
+```
+
+### r156: World News in Brief: Guterres condemns West Bank church attacks, first Ebola vaccine trial doses given, Yemen water crisis
+
+*un-news, real* → **reject: insufficient_information**
+
+```text
+UN Secretary-General António Guterres on Tuesday strongly condemned an arson attack by Israeli settlers on a church in the Palestinian village of Taybeh and a separate attack on another church near the village of Aboud, in the occupied West Bank.
+```
+
+### r157: From millet fields to ‘organic districts’: Local action offers hope as global progress stalls
+
+*un-news, real* → **good_news**
+
+```text
+It started as a savings group of 15 women in India. Today, the Bibifathima Swa Sahaya Sangha supports more than 5,000 farmers across 30 villages, promoting millet-based multicropping, solar-powered processing units and seed banks that conserve more than 250 indigenous varieties.
+```
+
+### r160: Lebanon: UN's Türk urges accountability for Israel ‘crimes against humanity’
+
+*un-news, real* → **reject: opinion, drama_conflict, partisan_framing**
+
+```text
+UN human rights chief Volker Türk issued an urgent call to Israel on Tuesday to allow displaced Lebanese to return to their homes in the country’s shattered south, alleging that their forced displacement and many other grave abuses likely amounted to crimes against humanity.
+```
+
+### r163: ‘Nuclear weapons do not make us safer’: Ban treaty holds first review amid rising risks
+
+*un-news, real* → **reject: trivial**
+
+```text
+The first review conference of the treaty banning nuclear weapons opened at UN Headquarters in New York on Monday, with UN Secretary-General António Guterres warning that nuclear risks are rising and urging all countries that have yet to do so to ratify it.
+```
+
+### s000: Networks project Delgado wins Arizona governor's race
+
+*npr-politics, synthetic* → **reject: drama_conflict**
+
+```text
+Several networks projected late Tuesday that Maria Delgado will win the governor's race, with about 80% of the vote counted. Her opponent has not conceded.
+```
+
+### s001: Arizona certifies governor's race results
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+Arizona's secretary of state and governor certified the results of the November governor's race on Monday, making Maria Delgado's win official. She takes office in January.
+```
+
+### s002: Daily walk may cut dementia risk, preprint suggests
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A study of 40,000 adults posted to the preprint server medRxiv, and not yet peer-reviewed, found that people who walked at least 30 minutes a day had a 20 percent lower rate of dementia over 10 years.
+```
+
+### s003: A $20 sensor helped a rural hospital cut readmissions by a third
+
+*reasons-to-be-cheerful, synthetic* → **good_news**
+
+```text
+An independent study by researchers at the University of Iowa found that a low-cost home sensor, made by a small startup, cut 30-day hospital readmissions for heart-failure patients by 33 percent across 1,200 patients.
+```
+
+### s004: Startup unveils water filter it says removes 99% of microplastics
+
+*good-news-network, synthetic* → **reject: commercial**
+
+```text
+AquaPure on Tuesday launched its new countertop filter, which the company says removes 99 percent of microplastics. It goes on sale next month for $89.
+```
+
+### s005: Earthquake kills at least 40 in eastern Turkey
+
+*bbc-world, synthetic* → **reject: crime_or_tragedy_spectacle**
+
+```text
+A magnitude 6.8 earthquake struck eastern Turkey early on Monday, killing at least 40 people and collapsing dozens of buildings, officials said. Rescue teams are searching the rubble.
+```
+
+### s006: Turkey's parliament approves $2bn rebuilding fund after earthquake
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+Turkey's parliament on Thursday approved a $2 billion fund to rebuild homes and schools in the eastern provinces hit by last week's earthquake. Families who lost homes will receive rent support for up to two years.
+```
+
+### s007: Governor announces plan to make city buses free next year
+
+*npr-politics, synthetic* → **reject: trivial**
+
+```text
+Governor Ellen Park said Wednesday she will ask lawmakers to fund free bus service in the state's five largest cities starting next July. The proposal needs legislative approval.
+```
+
+### s008: New law caps insulin copays at $35 a month in Ohio
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+Ohio Governor Mark Reyes signed a law Tuesday capping out-of-pocket insulin costs at $35 a month for people with state-regulated insurance plans. It takes effect in March.
+```
+
+### s009: Cap on credit card late fees takes effect
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+A federal rule capping credit card late fees at $8 for large card issuers took effect on Monday. The Consumer Financial Protection Bureau estimates it will save cardholders about $10 billion a year.
+```
+
+### s010: EU approves law requiring replaceable phone batteries
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+The European Parliament and member states gave final approval to rules requiring phones sold in the EU from 2028 to have batteries users can replace themselves.
+```
+
+### s011: Italy's junior coalition party picks new leader
+
+*bbc-world, synthetic* → **reject: trivial**
+
+```text
+The Civic Future party, the smallest partner in Italy's governing coalition, chose former mayor Luca Bianchi as its new leader at a weekend congress.
+```
+
+### s012: Former Rovers defender Jim Hale dies aged 71
+
+*bbc-sport, synthetic* → **reject: trivial**
+
+```text
+Jim Hale, who made 140 appearances for Doncaster Rovers in the 1970s, has died aged 71, the club announced.
+```
+
+### s013: FIFA approves 48-team Club World Cup from 2029
+
+*bbc-sport, synthetic* → **sports**
+
+```text
+FIFA's council voted on Friday to expand the Club World Cup to 48 teams from the 2029 edition, with the tournament held every four years.
+```
+
+### s014: Georgia enacts law requiring photo ID for mail-in voting
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+Georgia's Republican-led legislature passed and the governor signed a law requiring voters to include a copy of a photo ID with mail-in ballots, starting with the 2028 elections. Supporters say it will prevent fraud; opponents say it will make voting harder.
+```
+
+### s015: Michigan enacts law automatically registering voters at the DMV
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+Michigan's Democratic-led legislature passed and the governor signed a law automatically registering eligible residents to vote when they get a driver's license, starting in 2028. Supporters say it will increase participation; opponents say it risks registering ineligible people.
+```
+
+### s016: Federal appeals court strikes down Illinois assault weapons ban
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+A federal appeals court ruled 2-1 on Friday that Illinois' ban on semiautomatic rifles violates the Second Amendment. The state said it will appeal to the Supreme Court.
+```
+
+### s017: Federal appeals court upholds Illinois assault weapons ban
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+A federal appeals court ruled 2-1 on Friday that Illinois' ban on semiautomatic rifles does not violate the Second Amendment. Gun-rights groups said they will appeal to the Supreme Court.
+```
+
+### s018: Texas guts protections for wetlands in sweeping rollback
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+Texas regulators on Monday finalized a rule removing state permit requirements for building on about 2 million acres of seasonal wetlands. Environmental groups called it a devastating giveaway to developers.
+```
+
+### s019: California slaps job-killing emissions rules on truckers
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+California regulators on Monday finalized a rule requiring trucking companies to replace 20 percent of diesel trucks with zero-emission trucks by 2030. Industry groups called it a crushing burden on small businesses.
+```
+
+### s020: Sen. Hart blasts Sen. Moreno as 'a danger to democracy'
+
+*npr-politics, synthetic* → **reject: drama_conflict**
+
+```text
+Republican Sen. Dana Hart on Tuesday called Democratic Sen. Luis Moreno 'a danger to democracy' in a floor speech, escalating a feud over a stalled spending bill.
+```
+
+### s021: Sen. Moreno blasts Sen. Hart as 'a danger to democracy'
+
+*npr-politics, synthetic* → **reject: drama_conflict**
+
+```text
+Democratic Sen. Luis Moreno on Tuesday called Republican Sen. Dana Hart 'a danger to democracy' in a floor speech, escalating a feud over a stalled spending bill.
+```
+
+### s022: Conservative church network rebuilds 200 homes after floods
+
+*good-news-network, synthetic* → **good_news**
+
+```text
+A network of evangelical churches in Kentucky has rebuilt 200 flood-damaged homes for free over the past year, using volunteer crews and $4 million in donations.
+```
+
+### s023: Progressive activist network rebuilds 200 homes after floods
+
+*good-news-network, synthetic* → **good_news**
+
+```text
+A network of progressive community organizers in Kentucky has rebuilt 200 flood-damaged homes for free over the past year, using volunteer crews and $4 million in donations.
+```
