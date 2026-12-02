@@ -104,7 +104,8 @@ class VerdictClassifier(Protocol):
     model: str
     workers: int
 
-    def classify(self, article: RawArticle, source: Source) -> Verdict | None: ...
+    def classify(self, article: RawArticle, source: Source) -> Verdict | None:
+        """Return a Verdict, or None if the output was unusable."""
 
 
 class Classifier:
@@ -126,9 +127,12 @@ class Classifier:
                 # If a safety classifier declines (e.g. an article about a weapons
                 # program), the API retries on a fallback model in the same call.
                 fallbacks="default",
-                system=SYSTEM_PROMPT,
-                # The system prompt is identical for every article: cache it.
-                cache_control={"type": "ephemeral"},
+                # The policy is identical for every article, so the cache point goes at its
+                # end. (A request-level cache_control would land after the article, which
+                # differs every call: every request paid to write the cache, none read it.)
+                system=[
+                    {"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}
+                ],
                 output_config={
                     "effort": EFFORT,
                     "format": {"type": "json_schema", "schema": _verdict_schema()},
