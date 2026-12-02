@@ -1,0 +1,60 @@
+# Install once with: pre-commit install --hook-type pre-commit --hook-type pre-push
+# Run everything by hand: pre-commit run --all-files
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-yaml
+      - id: check-json
+        exclude: ^app/tsconfig\.json$  # JSON with comments is allowed there
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key
+
+  # Secret scanning: blocks commits containing API keys, tokens, or passwords.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  # Python tools run through uv so hooks, CI, and your editor use the same locked versions.
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff lint + format (backend)
+        entry: bash -c 'cd backend && uv run --quiet ruff check --fix && uv run --quiet ruff format'
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false
+
+      - id: mypy
+        name: mypy (backend)
+        entry: bash -c 'cd backend && uv run --quiet mypy'
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false
+
+      - id: app-checks
+        name: typecheck, lint, format (app)
+        # npm comes from nvm, which non-interactive shells (e.g. VS Code's git panel) don't load.
+        entry: bash -c 'command -v npm >/dev/null || . "$HOME/.nvm/nvm.sh"; cd app && npm run --silent check'
+        language: system
+        files: ^app/.*\.(ts|tsx|js|json)$
+        pass_filenames: false
+
+      - id: pytest
+        name: pytest (backend)
+        entry: bash -c 'cd backend && uv run --quiet pytest -q --no-cov'
+        language: system
+        files: ^backend/
+        pass_filenames: false
+        stages: [pre-push]
