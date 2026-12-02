@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SourceKindPill } from '@/components/article-card';
 import { ExternalLink } from '@/components/external-link';
+import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -54,6 +55,8 @@ export default function AboutScreen() {
               <ThemedText type="small">{body}</ThemedText>
             </View>
           ))}
+
+          <SupportCard />
 
           <ThemedText type="smallBold" style={styles.sourcesHeading}>
             Sources

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import anthropic
 
-from .classify import Classifier, Verdict
+from .classify import ClassifierUnavailable, Verdict, VerdictClassifier
 from .fetch import RawArticle, fetch_source
 from .prefilter import prefilter_reason
 from .sources import SOURCES, SOURCES_BY_ID, Source
@@ -32,6 +32,7 @@ class IngestReport:
     included: int = 0
     rejected: int = 0
     failed: int = 0
+    classifier_error: str | None = None
     source_errors: dict[str, str] = field(default_factory=dict)
 
 
@@ -53,7 +54,7 @@ def fetch_all(
 
 
 def classify_pending(
-    store: Store, classifier: Classifier, limit: int, report: IngestReport, workers: int = 4
+    store: Store, classifier: VerdictClassifier, limit: int, report: IngestReport
 ) -> None:
     pending = store.pending(limit)
     to_classify = []
@@ -71,18 +72,22 @@ def classify_pending(
     def work(article: RawArticle) -> tuple[RawArticle, Verdict | None]:
         return article, classifier.classify(article, SOURCES_BY_ID[article.source_id])
 
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    with ThreadPoolExecutor(max_workers=classifier.workers) as pool:
         for future in [pool.submit(work, a) for a in to_classify]:
             try:
                 article, verdict = future.result()
             except anthropic.RateLimitError:
                 log.warning("rate limited; leaving remaining articles for the next run")
                 break
+            except ClassifierUnavailable as e:
+                log.error("%s; leaving remaining articles for the next run", e)
+                report.classifier_error = str(e)
+                break
             if verdict is None:
                 store.mark_attempt_failed(article.id)
                 report.failed += 1
                 continue
-            store.save_verdict(article.id, verdict, POLICY_VERSION)
+            store.save_verdict(article.id, verdict, POLICY_VERSION, classifier.model)
             if verdict.include:
                 report.included += 1
             else:
@@ -91,7 +96,7 @@ def classify_pending(
 
 def run_ingest(
     store: Store,
-    classifier: Classifier | None,
+    classifier: VerdictClassifier | None,
     per_source: int = 15,
     classify_limit: int = 200,
     sources: tuple[Source, ...] = SOURCES,

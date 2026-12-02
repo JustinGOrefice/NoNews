@@ -1,0 +1,126 @@
+"""The local Ollama backend, with Ollama's HTTP API replaced by httpx.MockTransport."""
+
+import json
+import sqlite3
+
+import httpx
+import pytest
+
+from nonews import pipeline
+from nonews.backends import make_classifier
+from nonews.classify import Classifier, ClassifierUnavailable
+from nonews.ollama import OllamaClassifier
+from nonews.store import SCHEMA, Store
+from tests.conftest import NOW
+from tests.fakes import verdict_json
+
+
+def _ollama(handler, **kwargs):
+    http = httpx.Client(base_url="http://ollama.test", transport=httpx.MockTransport(handler))
+    return OllamaClassifier(http=http, model="gpt-oss:20b", num_ctx=8192, **kwargs)
+
+
+def _reply(content, done_reason="stop", status=200):
+    def handler(request):
+        handler.requests.append(json.loads(request.content))
+        body = {"message": {"role": "assistant", "content": content}, "done_reason": done_reason}
+        return httpx.Response(status, json=body)
+
+    handler.requests = []
+    return handler
+
+
+def test_classify_parses_and_normalizes(raw_articles, source):
+    handler = _reply(verdict_json(substance=9, sensationalism=0))
+    v = _ollama(handler).classify(raw_articles[0], source)
+    assert v.include
+    assert (v.substance, v.sensationalism) == (5, 1)  # clamped, same as Claude's path
+    assert v.topics == ["local government", "water"]
+
+
+def test_request_shape(raw_articles, source):
+    handler = _reply(verdict_json())
+    _ollama(handler).classify(raw_articles[0], source)
+    req = handler.requests[0]
+    assert req["model"] == "gpt-oss:20b"
+    assert req["stream"] is False
+    assert req["think"] == "low"
+    assert req["format"] == "json"
+    assert req["options"] == {"num_ctx": 8192, "temperature": 0}
+    assert req["messages"][0]["role"] == "system"
+    assert "editorial filter for NoNews" in req["messages"][0]["content"]
+    assert '"neutral_headline"' in req["messages"][0]["content"]  # schema is in the prompt
+    assert '"source": "NPR Politics"' in req["messages"][1]["content"]
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        _reply("not json"),
+        _reply(verdict_json(), done_reason="length"),
+        _reply("", status=500),
+        lambda request: httpx.Response(200, json={"done_reason": "stop"}),
+        lambda request: (_ for _ in ()).throw(httpx.ReadTimeout("slow", request=request)),
+    ],
+    ids=["bad-json", "truncated", "server-error", "no-message", "read-timeout"],
+)
+def test_unusable_output_returns_none(raw_articles, source, handler):
+    assert _ollama(handler).classify(raw_articles[0], source) is None
+
+
+def test_ollama_down_or_model_missing_is_unavailable(raw_articles, source):
+    def refused(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    with pytest.raises(ClassifierUnavailable, match="ollama serve"):
+        _ollama(refused).classify(raw_articles[0], source)
+    with pytest.raises(ClassifierUnavailable, match="ollama pull gpt-oss:20b"):
+        _ollama(_reply("", status=404)).classify(raw_articles[0], source)
+
+
+def test_unavailable_stops_run_without_using_up_attempts(store, raw_articles):
+    def refused(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    store.add_raw(raw_articles, NOW)
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _ollama(refused), 50, report)
+    assert report.failed == 0
+    assert "ollama serve" in report.classifier_error
+    assert len(store.pending(50)) == 1
+
+
+def test_verdicts_record_which_model_made_them(store, raw_articles):
+    store.add_raw(raw_articles, NOW)
+    pipeline.classify_pending(store, _ollama(_reply(verdict_json())), 50, pipeline.IngestReport())
+    with sqlite3.connect(store.path) as conn:
+        rows = conn.execute("SELECT classified_by FROM articles WHERE status = 'included'")
+        assert rows.fetchall() == [("gpt-oss:20b",)]
+
+
+def test_old_database_gains_classified_by_column(tmp_path):
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as conn:
+        old_schema = "\n".join(line for line in SCHEMA.splitlines() if "classified_by" not in line)
+        conn.executescript(old_schema)
+    Store(path)
+    with sqlite3.connect(path) as conn:
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(articles)")}
+    assert "classified_by" in columns
+
+
+def test_backend_env_var_selects_classifier(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.delenv("NONEWS_BACKEND", raising=False)
+    assert isinstance(make_classifier(), Classifier)
+    monkeypatch.setenv("NONEWS_BACKEND", "ollama")
+    monkeypatch.setenv("OLLAMA_API_BASE", "http://gpu-box:11434")
+    monkeypatch.setenv("NONEWS_OLLAMA_MODEL", "qwen3:14b")
+    local = make_classifier()
+    assert isinstance(local, OllamaClassifier)
+    assert local.model == "qwen3:14b"
+    assert str(local.http.base_url) == "http://gpu-box:11434"
+    assert local.workers == 1
+    monkeypatch.setenv("NONEWS_BACKEND", "olama")
+    with pytest.raises(ValueError, match="NONEWS_BACKEND"):
+        make_classifier()

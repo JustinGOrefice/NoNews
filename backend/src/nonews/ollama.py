@@ -1,0 +1,131 @@
+"""Local editorial filter backed by an Ollama model (default: gpt-oss:20b).
+
+Same policy, same Verdict schema and normalization as the Claude classifier, so the
+pipeline and API cannot tell them apart. Useful for free local runs and for comparing
+a local model's verdicts with Claude's. Every stored verdict records which model made it.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from typing import Any, Literal
+
+import httpx
+from pydantic import ValidationError
+
+from .classify import (
+    EFFORT,
+    SYSTEM_PROMPT,
+    ClassifierUnavailable,
+    Effort,
+    Verdict,
+    _normalize,
+    _verdict_schema,
+    build_user_message,
+)
+from .fetch import RawArticle
+from .sources import Source
+
+log = logging.getLogger(__name__)
+
+# OLLAMA_API_BASE is the same variable aider reads, so one setting serves both tools.
+DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+DEFAULT_MODEL = "gpt-oss:20b"
+# The policy plus one article is about 1.5k tokens; 8K leaves room for reasoning while
+# keeping the KV cache small enough that a 20B model stays fully in 16 GB of VRAM.
+DEFAULT_NUM_CTX = 8192
+
+# gpt-oss takes a reasoning level instead of on/off thinking.
+_THINK: dict[Effort, Literal["low", "medium", "high"]] = {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "xhigh": "high",
+    "max": "high",
+}
+
+
+# Ollama's schema-constrained decoding (format=<schema>) drops the final answer of
+# reasoning models like gpt-oss about a third of the time: the reply has thinking but
+# empty content. Plain JSON mode with the schema in the prompt was valid 30/30 times.
+LOCAL_SYSTEM_PROMPT = (
+    SYSTEM_PROMPT
+    + "\n\nReply with only a JSON object that matches this JSON schema:\n"
+    + json.dumps(_verdict_schema())
+)
+
+
+class OllamaClassifier:
+    """Classifies articles with a model served by a local Ollama."""
+
+    # A single local GPU works through requests one at a time; parallel requests only
+    # multiply KV-cache memory and can push the model out of VRAM.
+    workers = 1
+
+    def __init__(
+        self,
+        http: httpx.Client | None = None,
+        model: str | None = None,
+        base_url: str | None = None,
+        num_ctx: int | None = None,
+    ) -> None:
+        self.model = model or os.environ.get("NONEWS_OLLAMA_MODEL", DEFAULT_MODEL)
+        base = base_url or os.environ.get("OLLAMA_API_BASE", DEFAULT_BASE_URL)
+        self.num_ctx = num_ctx or int(os.environ.get("NONEWS_OLLAMA_NUM_CTX", DEFAULT_NUM_CTX))
+        # Local generation of a reasoning model can take a while on a busy GPU.
+        self.http = http or httpx.Client(base_url=base, timeout=httpx.Timeout(300, connect=5))
+
+    def _request(self, article: RawArticle, source: Source) -> dict[str, Any]:
+        return {
+            "model": self.model,
+            "stream": False,
+            "think": _THINK[EFFORT],
+            "format": "json",
+            "options": {"num_ctx": self.num_ctx, "temperature": 0},
+            "messages": [
+                {"role": "system", "content": LOCAL_SYSTEM_PROMPT},
+                {"role": "user", "content": build_user_message(article, source)},
+            ],
+        }
+
+    def classify(self, article: RawArticle, source: Source) -> Verdict | None:
+        """Return a Verdict, or None if the output was unusable.
+
+        Raises ClassifierUnavailable when Ollama is not running or lacks the model,
+        so the run stops instead of burning every article's retry attempts.
+        """
+        try:
+            response = self.http.post("/api/chat", json=self._request(article, source))
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            raise ClassifierUnavailable(
+                f"cannot reach Ollama at {self.http.base_url} (is `ollama serve` running?)"
+            ) from e
+        except httpx.HTTPError as e:
+            log.warning("ollama classify failed for %s: %s", article.id, e)
+            return None
+
+        if response.status_code == httpx.codes.NOT_FOUND:
+            raise ClassifierUnavailable(
+                f"Ollama has no model {self.model!r}; run `ollama pull {self.model}`"
+            )
+        if response.is_error:
+            log.warning(
+                "ollama classify failed for %s: %s %s",
+                article.id,
+                response.status_code,
+                response.text[:200],
+            )
+            return None
+
+        body = response.json()
+        if body.get("done_reason") != "stop":
+            log.info("ollama classify for %s stopped with %s", article.id, body.get("done_reason"))
+            return None
+        try:
+            verdict = Verdict.model_validate_json(body["message"]["content"])
+        except (KeyError, TypeError, ValidationError) as e:
+            log.warning("invalid verdict from %s for %s: %s", self.model, article.id, e)
+            return None
+        return _normalize(verdict)

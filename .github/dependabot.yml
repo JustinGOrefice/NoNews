@@ -19,6 +19,13 @@ updates:
         patterns: ["expo", "expo-*", "@expo/*", "react", "react-dom", "react-native", "react-native-*"]
       dev-tools:
         dependency-type: development
+    ignore:
+      # eslint-config-expo's plugins only support ESLint <= 9, and TypeScript 7 drops the
+      # JS API that typescript-eslint loads. Take these majors when Expo's lint config does.
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
