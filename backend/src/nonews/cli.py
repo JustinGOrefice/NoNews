@@ -21,7 +21,7 @@ def main() -> None:
     ingest.add_argument("--per-source", type=int, default=15)
     ingest.add_argument("--classify-limit", type=int, default=200)
     ingest.add_argument(
-        "--fetch-only", action="store_true", help="fetch and store without calling Claude"
+        "--fetch-only", action="store_true", help="fetch and store without classifying"
     )
 
     serve = sub.add_parser("serve", help="run the HTTP API")
@@ -40,10 +40,10 @@ def main() -> None:
     store = Store(args.db)
 
     if args.command == "ingest":
-        from .classify import Classifier
+        from .backends import make_classifier
         from .pipeline import run_ingest
 
-        classifier = None if args.fetch_only else Classifier()
+        classifier = None if args.fetch_only else make_classifier()
         report = run_ingest(store, classifier, args.per_source, args.classify_limit)
         print(json.dumps(asdict(report), indent=2))
     elif args.command == "serve":

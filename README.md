@@ -33,9 +33,10 @@ using only facts from the source, and every story links to the original.
    reads each headline and feed summary and applies the
    [editorial policy](backend/src/nonews/editorial_policy.md). It returns structured JSON: the
    section or a reject reason, a neutral headline, a 2–3 sentence summary, "why it matters", and
-   substance/sensationalism scores.
+   substance/sensationalism scores. For local runs, a model served by Ollama can do this step
+   instead (see [Classifying with a local model](#classifying-with-a-local-model-ollama)).
 4. **Feed**: the API shows only included stories with substance ≥ 3 and sensationalism ≤ 2.
-   Each story records which policy version classified it.
+   Each story records which policy version and which model classified it.
 
 ## Repository layout
 
@@ -53,7 +54,7 @@ docs/      Editorial policy review agenda
 cd backend
 uv sync
 export ANTHROPIC_API_KEY=sk-ant-...        # from https://platform.claude.com
-uv run nonews ingest -v                    # fetch feeds and classify new articles
+uv run nonews -v ingest                    # fetch feeds and classify new articles
 uv run nonews serve                        # API on http://localhost:8000
 ```
 
@@ -63,6 +64,28 @@ Useful options:
 - `--per-source 15 --classify-limit 200`: cap how much one run fetches and classifies.
 - `NONEWS_EFFORT=medium`: more careful classification at higher cost (default `low`).
 - `NONEWS_DB=path/to/nonews.db`: database location (default `./nonews.db`).
+
+### Classifying with a local model (Ollama)
+
+`ingest` can use a model running on your own GPU instead of Claude. It's free and private,
+and useful for development and for comparing verdicts. Claude is still the default, and the
+editorial policy and quality checks are the same for both.
+
+```bash
+ollama pull gpt-oss:20b                    # once; about 14 GB, fits in 16 GB of VRAM
+NONEWS_BACKEND=ollama uv run nonews -v ingest
+```
+
+- `NONEWS_OLLAMA_MODEL`: another Ollama model (default `gpt-oss:20b`).
+- `OLLAMA_API_BASE`: where Ollama listens (default `http://127.0.0.1:11434`). aider reads
+  the same variable.
+- `NONEWS_OLLAMA_NUM_CTX`: context size (default `8192`, enough for the policy and one article).
+- `NONEWS_EFFORT` sets gpt-oss's reasoning level (`xhigh` and `max` map to `high`).
+
+Each stored verdict records the model that made it, in the `classified_by` column. If Ollama
+isn't running, the run stops and leaves articles pending, so they don't use up retries.
+Small local models make more judgment errors than Claude, so check the feed before you rely on
+them in production.
 
 Run `ingest` on a schedule (for example, cron every 30 minutes). Each run classifies only new
 articles. Failed classifications are retried up to 3 times.
