@@ -10,9 +10,14 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:800
   ''
 );
 
-export type Category = 'decisions' | 'good_news' | 'deep_dives';
+export type Category = 'decisions' | 'good_news' | 'deep_dives' | 'sports';
 
-export type SourceKind = 'primary' | 'public_broadcaster' | 'science' | 'solutions_journalism';
+export type SourceKind =
+  | 'primary'
+  | 'public_broadcaster'
+  | 'science'
+  | 'solutions_journalism'
+  | 'sports_media';
 
 export type Source = {
   id: string;
@@ -51,6 +56,10 @@ export const CATEGORY_INFO: Record<Category, { title: string; blurb: string }> =
     title: 'Deep Dives',
     blurb: 'Science, technology, and ideas worth understanding.',
   },
+  sports: {
+    title: 'Sports',
+    blurb: 'Results, records, and real achievements. No rumors, hot takes, or drama.',
+  },
 };
 
 export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
@@ -58,6 +67,7 @@ export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
   public_broadcaster: 'Public broadcaster',
   science: 'Science & research',
   solutions_journalism: 'Solutions journalism',
+  sports_media: 'Sports media',
   unknown: 'Source',
 };
 

@@ -23,7 +23,7 @@ _PATTERNS: dict[str, tuple[str, ...]] = {
         r"\bwardrobe malfunction\b",
     ),
     "drama_conflict": (
-        r"\bslams?\b",
+        r"(?<!grand )\bslams?\b(?! dunk)",
         r"\bclaps? back\b",
         r"\bfeud\b",
         r"\bmeltdown\b",

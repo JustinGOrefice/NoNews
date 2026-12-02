@@ -30,6 +30,14 @@ export default function TabLayout() {
         <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} md="menu_book" />
       </NativeTabs.Trigger>
 
+      <NativeTabs.Trigger name="sports">
+        <NativeTabs.Trigger.Label>Sports</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'trophy', selected: 'trophy.fill' }}
+          md="emoji_events"
+        />
+      </NativeTabs.Trigger>
+
       <NativeTabs.Trigger name="about">
         <NativeTabs.Trigger.Label>About</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon

@@ -27,7 +27,7 @@ MODEL = os.environ.get("NONEWS_MODEL", "claude-opus-5-5")
 # Raise to "medium" if you see misclassifications.
 EFFORT = os.environ.get("NONEWS_EFFORT", "low")
 
-Category = Literal["decisions", "good_news", "deep_dives", "none"]
+Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
     "none",
     "celebrity",

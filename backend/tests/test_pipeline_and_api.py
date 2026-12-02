@@ -56,3 +56,19 @@ def test_low_substance_stories_are_hidden(store, raw_articles):
 
     _ingest(store, raw_articles, FakeClient(verdict_json(substance=2)))
     assert TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"] == []
+
+
+def test_sports_section_is_served(store, raw_articles):
+    from tests.fakes import verdict_json
+
+    _ingest(store, raw_articles, FakeClient(verdict_json(category="sports")))
+    api = TestClient(create_app(store))
+    assert len(api.get("/v1/feed/sports").json()["items"]) == 1
+    assert api.get("/v1/feed/decisions").json()["items"] == []
+
+
+def test_sports_sources_are_registered():
+    from nonews.sources import SOURCES
+
+    sports = [s for s in SOURCES if s.leaning_category == "sports"]
+    assert {s.id for s in sports} == {"bbc-sport", "npr-sports", "espn"}

@@ -14,7 +14,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-SourceKind = Literal["primary", "public_broadcaster", "science", "solutions_journalism"]
+SourceKind = Literal[
+    "primary", "public_broadcaster", "science", "solutions_journalism", "sports_media"
+]
 
 
 @dataclass(frozen=True)
@@ -25,7 +27,7 @@ class Source:
     homepage: str
     kind: SourceKind
     # Hint only; the classifier makes the final category decision.
-    leaning_category: Literal["decisions", "good_news", "deep_dives"]
+    leaning_category: Literal["decisions", "good_news", "deep_dives", "sports"]
 
 
 SOURCES: tuple[Source, ...] = (
@@ -129,6 +131,31 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.nasa.gov/news/",
         kind="primary",
         leaning_category="deep_dives",
+    ),
+    # --- Sports: results, achievements, and decisions by governing bodies ---
+    Source(
+        id="bbc-sport",
+        name="BBC Sport",
+        feed_url="https://feeds.bbci.co.uk/sport/rss.xml",
+        homepage="https://www.bbc.com/sport",
+        kind="public_broadcaster",
+        leaning_category="sports",
+    ),
+    Source(
+        id="npr-sports",
+        name="NPR Sports",
+        feed_url="https://feeds.npr.org/1055/rss.xml",
+        homepage="https://www.npr.org/sections/sports/",
+        kind="public_broadcaster",
+        leaning_category="sports",
+    ),
+    Source(
+        id="espn",
+        name="ESPN",
+        feed_url="https://www.espn.com/espn/rss/news",
+        homepage="https://www.espn.com",
+        kind="sports_media",
+        leaning_category="sports",
     ),
 )
 

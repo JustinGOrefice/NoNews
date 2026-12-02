@@ -2,7 +2,7 @@
 
 The policy Claude applies to each article lives in
 [`backend/src/nonews/editorial_policy.md`](../backend/src/nonews/editorial_policy.md).
-It is a **draft (v0.1)**, written to get the pipeline running. It needs a dedicated
+It is a **draft (v0.2: sports added)**, written to get the pipeline running. It needs a dedicated
 review before launch. These are the open questions for that review.
 
 ## Neutrality ("apolitical")
@@ -24,7 +24,15 @@ review before launch. These are the open questions for that review.
 - Good news: where is the line between substantive good news and fluff or PR?
 - Deep dives: should academic outlets that publish opinion (e.g. The Conversation)
   be filtered per article?
-- Are sports results, markets, and weather always out?
+- Are markets and weather always out?
+
+## Sports (added in v0.2)
+- Which sports and competitions count as "significant"? Global only, or also
+  college and local teams?
+- Do completed trades and signings belong, or only results and achievements?
+- Obituaries of major sports figures: include them, and how?
+- ESPN carries a lot of punditry. Watch its reject rate and drop it if the filter
+  isn't enough.
 
 ## Misinformation
 - The allowlist is the main defence. Who maintains it, and what are the criteria

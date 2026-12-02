@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .sources import SOURCES, SOURCES_BY_ID
 from .store import Store
 
-FeedCategory = Literal["decisions", "good_news", "deep_dives"]
+FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
 
 
 def create_app(store: Store | None = None) -> FastAPI:

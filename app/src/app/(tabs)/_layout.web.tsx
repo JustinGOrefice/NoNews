@@ -27,6 +27,9 @@ export default function TabLayout() {
           <TabTrigger name="deep-dives" href="/deep-dives" asChild>
             <TabButton>Deep Dives</TabButton>
           </TabTrigger>
+          <TabTrigger name="sports" href="/sports" asChild>
+            <TabButton>Sports</TabButton>
+          </TabTrigger>
           <TabTrigger name="about" href="/about" asChild>
             <TabButton>About</TabButton>
           </TabTrigger>

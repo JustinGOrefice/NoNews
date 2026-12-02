@@ -1,11 +1,12 @@
 # NoNews
 
 **News that matters, without the noise.** NoNews is an iPhone and Android app that collects
-news from trusted sources and keeps only three kinds of stories:
+news from trusted sources and keeps only four kinds of stories:
 
 - **Decisions**: laws, court rulings, regulations, and treaties that were actually decided.
 - **Good News**: people and communities doing constructive things with real results.
 - **Deep Dives**: science, technology, and ideas worth understanding.
+- **Sports**: results, records, achievements, and league decisions, without rumors or hot takes.
 
 It leaves out celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors, and
 clickbait. It aims to be apolitical: headlines and summaries are rewritten in neutral language
@@ -17,9 +18,10 @@ using only facts from the source, and every story links to the original.
 ## How it works
 
 ```
- 12 allowlisted RSS feeds ──► fetch & dedupe ──► keyword prefilter ──► Claude classifier ──► SQLite ──► API ──► app
+ 15 allowlisted RSS feeds ──► fetch & dedupe ──► keyword prefilter ──► Claude classifier ──► SQLite ──► API ──► app
  (primary sources, public     (canonical URLs,    (drops obvious         (section, reject reason,
-  broadcasters, science)       same headline)      celebrity/drama)       neutral rewrite, scores)
+  broadcasters, science,       same headline)      celebrity/drama)       neutral rewrite, scores)
+  sports)
 ```
 
 1. **Sources** ([`backend/src/nonews/sources.py`](backend/src/nonews/sources.py)): a short
@@ -92,29 +94,15 @@ builds in the cloud, so no Mac is needed for the iOS build. You'll need an Apple
 account ($99/yr) and a Google Play developer account ($25 once). First set
 `ios.bundleIdentifier` and `android.package` in `app/app.json`.
 
-### Node.js on this WSL machine
-
-Node was installed with nvm. It needs the system library `libatomic1`, which wasn't
-installed. Until you run `sudo apt install libatomic1`, prefix Node commands with:
-
-```bash
-export LD_LIBRARY_PATH=$HOME/.local/opt/libatomic/usr/lib/x86_64-linux-gnu
-```
-
-## Development
-
-```bash
-cd backend && uv run pytest && uv run ruff check     # backend tests and lint
-cd app && npx tsc --noEmit && npx expo lint          # app typecheck and lint
-```
-
 ## Next steps
 
 1. **Editorial policy review** (planned): neutrality, source balance, section scope. See
    [docs/EDITORIAL_POLICY_REVIEW.md](docs/EDITORIAL_POLICY_REVIEW.md).
-2. An eval set of labelled headlines, so policy changes can be measured.
-3. Host the backend (any small VM or container) and schedule `ingest`.
-4. Merge the same story when several sources cover it.
-5. Link Decisions stories to the primary document (bill text, ruling, rule).
-6. App polish: icon and splash screen, saved stories, "report a problem" button, and an
+2. **Personalization** (planned): topics, teams, and region, without filter bubbles. See
+   [docs/PERSONALIZATION.md](docs/PERSONALIZATION.md).
+3. An eval set of labelled headlines, so policy changes can be measured.
+4. Host the backend (any small VM or container) and schedule `ingest`.
+5. Merge the same story when several sources cover it.
+6. Link Decisions stories to the primary document (bill text, ruling, rule).
+7. App polish: icon and splash screen, saved stories, "report a problem" button, and an
    optional daily digest notification.

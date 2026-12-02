@@ -10,8 +10,8 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { fetchSources, type Source } from '@/lib/api';
 
 const PRINCIPLES = [
-  ['What gets in', 'Decisions that were actually made, people doing good with real results, and deep dives into ideas worth understanding.'],
-  ['What stays out', 'Celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors, and clickbait.'],
+  ['What gets in', 'Decisions that were actually made, people doing good with real results, deep dives into ideas worth understanding, and sports told straight.'],
+  ['What stays out', 'Celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors, betting, and clickbait.'],
   ['No sides', 'Headlines and summaries are rewritten in plain, neutral language using only facts from the source. We describe what was decided, not whether it was good.'],
   ['Trusted sources only', 'Stories come only from the sources listed below: primary documents, public broadcasters, and science outlets. Every story links to the original.'],
 ] as const;

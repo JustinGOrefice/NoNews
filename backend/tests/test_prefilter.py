@@ -22,6 +22,8 @@ def test_rejects_obvious_noise(title, reason):
         "Researchers map the shadow of a black hole",
         "Volunteers restore 40 acres of wetland",
         "Parliament passes landslide prevention bill",  # 'slides' must not match 'slams'
+        "Swiatek wins fourth Grand Slam title in Paris",
+        "Rookie completes first slam dunk contest sweep",
     ],
 )
 def test_lets_substantive_headlines_through(title):
