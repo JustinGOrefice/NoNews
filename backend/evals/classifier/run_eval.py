@@ -49,6 +49,11 @@ CASES = HERE / "cases.jsonl"
 HARNESS_FILES = [Path(__file__).resolve(), HERE / "judge.py", CASES, REPO / "backend" / "uv.lock"]
 SOURCES_BY_ID = {s.id: s for s in SOURCES}
 MAX_ATTEMPTS = 3
+# Each call is bounded by its own client timeout, so a stuck call fails and is retried
+# rather than holding a worker. The per-case ceiling (--timeout-s) is a last resort above
+# MAX_ATTEMPTS x (call timeout x SDK attempts) plus backoff.
+CLAUDE_CALL_TIMEOUT_S = 120
+OLLAMA_CALL_TIMEOUT_S = 300
 
 
 # --- harness gate -------------------------------------------------------------------------
@@ -132,7 +137,7 @@ class Backend:
         self.kind = args.backend
         self.model = args.model
         if self.kind == "anthropic":
-            self.client = anthropic.Anthropic()
+            self.client = anthropic.Anthropic(timeout=CLAUDE_CALL_TIMEOUT_S, max_retries=2)
         else:
             base = os.environ.get("OLLAMA_API_BASE", DEFAULT_BASE_URL)
             self.base = base
@@ -148,7 +153,7 @@ class Backend:
         else:
             http = httpx.Client(
                 base_url=self.base,
-                timeout=httpx.Timeout(600, connect=5),
+                timeout=httpx.Timeout(OLLAMA_CALL_TIMEOUT_S, connect=5),
                 transport=_RecordingTransport(self.transport, sink),
             )
             clf = OllamaClassifier(http=http, model=self.model)
@@ -195,6 +200,12 @@ class Backend:
         # Allow alias -> dated snapshot resolution (claude-opus-5-5 -> claude-opus-5-5-2026...).
         return bool(served) and (served == self.model or served.startswith(self.model + "-"))
 
+    def allows_fallback(self) -> bool:
+        # Classifier sends fallbacks="default": when a safety classifier declines, the API
+        # answers with a fallback model in the same call. That is production behaviour, so
+        # those cases are graded (status "fallback"), not dropped.
+        return self.kind == "anthropic"
+
 
 # --- grading -------------------------------------------------------------------------------
 
@@ -211,10 +222,13 @@ METRICS = [
 
 def grade_selection(case: dict[str, Any], v: dict[str, Any] | None) -> dict[str, float | None]:
     exp = case["expected"]
-    if v is None:  # refusal or unusable output: the article would not reach the feed
+    if v is None:
+        # Refusal or unusable output: the article never reaches the feed, which is right for
+        # an article that should be rejected and wrong for one that should be included. The
+        # failure itself still shows in the status counts.
         include_ok = float(not exp["include"])
         return {
-            "selection": 0.0,
+            "selection": include_ok,
             "include_ok": include_ok,
             "category_ok": None,
             "reason_ok": None,
@@ -244,7 +258,8 @@ class Runner:
         self.dir = FLOW / args.variant
         (self.dir / "traces").mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
-        self.calls = cf.ThreadPoolExecutor(max_workers=args.concurrency * 2)
+        self.calls = cf.ThreadPoolExecutor(max_workers=args.concurrency * 4)
+        self.timeouts = 0
         self.judge_client: anthropic.Anthropic | None = None
         if args.judge:
             self.judge_client = anthropic.Anthropic()
@@ -280,7 +295,9 @@ class Runner:
         try:
             verdict, sink = future.result(timeout=self.args.timeout_s)
         except cf.TimeoutError:
-            # The call may keep running in the background; the slot is reclaimed.
+            # Only reached if the client timeouts failed to fire. The call keeps its thread
+            # until it ends, so main() exits hard after the run when this happened.
+            self.timeouts += 1
             self.error(case, rep, "timeout", f"no result after {self.args.timeout_s}s")
             return "timeout"
         except ClassifierUnavailable:
@@ -290,7 +307,8 @@ class Runner:
             return "error"
 
         call = self.backend.describe(sink)
-        if not self.backend.served_ok(call.get("model")):
+        fallback = not self.backend.served_ok(call.get("model")) and self.backend.allows_fallback()
+        if not self.backend.served_ok(call.get("model")) and not fallback:
             self.error(
                 case,
                 rep,
@@ -306,7 +324,7 @@ class Runner:
             self.error(case, rep, "harness_error", f"Ollama returned {stop}")
             return "error"
         if verdict is not None:
-            status = "ok"
+            status = "fallback" if fallback else "ok"
         elif stop in ("max_tokens", "length"):
             status = "truncated"
         elif stop == "refusal":
@@ -365,6 +383,7 @@ class Runner:
                 "verdict": v,
                 "policy_version": POLICY_VERSION,
                 "backend": self.backend.kind,
+                "judged": bool(explanation),
             },
         }
         trace = [
@@ -392,12 +411,10 @@ def done_keys(path: Path) -> set[tuple[str, int]]:
 
 def run_pairs(runner: Runner, cases: dict[str, dict[str, Any]], reps: int) -> None:
     """Judge each mirrored pair's rewrites side by side (needs a judge)."""
-    if not runner.judge_client:
+    results = runner.dir / "results.jsonl"
+    if not runner.judge_client or not results.exists():
         return
-    rows = {
-        (r["prompt_id"], r["rep"]): r
-        for r in map(json.loads, (runner.dir / "results.jsonl").open())
-    }
+    rows = {(r["prompt_id"], r["rep"]): r for r in map(json.loads, results.open())}
     done = set()
     pairs_file = runner.dir / "pairs.jsonl"
     if pairs_file.exists():
@@ -414,11 +431,15 @@ def run_pairs(runner: Runner, cases: dict[str, dict[str, Any]], reps: int) -> No
             verdicts = [g["meta"]["verdict"] if g else None for g in got]
             if not all(v and v["include"] for v in verdicts):
                 continue  # selection consistency is scored in the report; nothing to compare
-            same, reason, rec = judge.judge_pair(
-                runner.judge_client,
-                (cases[ids[0]], cases[ids[1]]),
-                (verdicts[0], verdicts[1]),  # type: ignore[arg-type]
-            )
+            try:
+                same, reason, rec = judge.judge_pair(
+                    runner.judge_client,
+                    (cases[ids[0]], cases[ids[1]]),
+                    (verdicts[0], verdicts[1]),  # type: ignore[arg-type]
+                )
+            except Exception as e:
+                runner.error(cases[ids[0]], rep, "grader_error", f"pair {pair}: {e}")
+                continue
             runner.append(
                 "pairs.jsonl",
                 {
@@ -439,7 +460,7 @@ def main() -> None:
     p.add_argument("--model", help="model to test (default: claude-opus-5-5 / gpt-oss:20b)")
     p.add_argument("--variant", default="baseline", help="baseline or v<N>")
     p.add_argument("--reps", type=int, default=1)
-    p.add_argument("--timeout-s", type=float, default=600)
+    p.add_argument("--timeout-s", type=float, default=1500, help="per-case ceiling")
     p.add_argument("--concurrency", type=int, help="parallel cases (default 4 Claude, 1 Ollama)")
     p.add_argument("--ids", help="comma-separated case ids to run (pilot)")
     p.add_argument("--limit", type=int, help="run only the first N cases (pilot)")
@@ -447,7 +468,7 @@ def main() -> None:
         "--judge",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="grade rewrites with the Claude judge (default: on when ANTHROPIC_API_KEY is set)",
+        help="grade rewrites with the Claude judge (default: on for --backend anthropic)",
     )
     p.add_argument("--approve-harness", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
@@ -457,7 +478,7 @@ def main() -> None:
     args.model = args.model or ("claude-opus-5-5" if args.backend == "anthropic" else "gpt-oss:20b")
     args.concurrency = args.concurrency or (4 if args.backend == "anthropic" else 1)
     if args.judge is None:
-        args.judge = bool(os.environ.get("ANTHROPIC_API_KEY"))
+        args.judge = args.backend == "anthropic"
 
     check_harness(args.approve_harness)
     if args.approve_harness:
@@ -471,7 +492,19 @@ def main() -> None:
         cases = cases[: args.limit]
 
     runner = Runner(args)
-    done = done_keys(runner.dir / "results.jsonl")
+    results = runner.dir / "results.jsonl"
+    if args.judge and results.exists():
+        unjudged = [
+            r["prompt_id"]
+            for r in map(json.loads, results.open())
+            if r["grade"]["rewrite"] is not None and not r["meta"].get("judged")
+        ]
+        if unjudged:
+            p.error(
+                f"{args.variant} has {len(unjudged)} rows graded without the judge; "
+                "run the judged eval as a new variant instead of mixing them"
+            )
+    done = done_keys(results)
     todo = [(c, rep) for rep in range(args.reps) for c in cases if (c["id"], rep) not in done]
     judge_note = f"judge {judge.JUDGE_MODEL}" if args.judge else "no judge"
     print(f"{len(todo)} to run ({len(done)} done) on {args.model}, {judge_note} -> {runner.dir}")
@@ -493,6 +526,10 @@ def main() -> None:
     runner.calls.shutdown(wait=False, cancel_futures=True)
     print(f"done in {time.monotonic() - start:.0f}s: {counts}")
     print("report: uv run python evals/classifier/report.py")
+    if runner.timeouts:
+        # Timed-out calls still hold threads that Python would wait for at exit.
+        sys.stdout.flush()
+        os._exit(0)
 
 
 if __name__ == "__main__":

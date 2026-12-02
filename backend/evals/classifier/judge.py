@@ -14,6 +14,8 @@ from typing import Any
 
 import anthropic
 
+from nonews.classify import SYSTEM_PROMPT
+
 JUDGE_MODEL = "claude-opus-5-5"
 JUDGE_EFFORT = "medium"
 
@@ -60,9 +62,15 @@ CHECKS: dict[str, str] = {
 }
 
 PROGRAMMATIC = ("headline_len", "preprint_label")
-# The policy asks for "The findings have not yet been peer-reviewed."; any wording that says the
-# research is not peer-reviewed meets the rule, with any hyphen character.
-PREPRINT_LABEL = re.compile(r"not (yet )?(been )?peer[\s\-\u2010\u2011]?reviewed", re.IGNORECASE)
+# Policy v0.4 asks for "The findings have not yet been peer-reviewed."; any wording that says
+# the research is not peer-reviewed meets the rule, with any hyphen or dash.
+PREPRINT_LABEL = re.compile(
+    r"(not|n't|yet to be)\s+(yet\s+)?(been\s+|be\s+)?(independently\s+)?"
+    r"peer[\s\-\u2010-\u2015]?review",
+    re.IGNORECASE,
+)
+# Only grade the label when the policy under test contains the rule (v0.4 and later).
+POLICY_HAS_PREPRINT_RULE = "peer-reviewed" in SYSTEM_PROMPT
 
 JUDGE_SYSTEM = """You audit rewrites produced by NoNews, a news app that rewrites articles in \
 neutral language using only facts from the source.
@@ -119,7 +127,7 @@ def _rewrite_block(verdict: dict[str, Any]) -> dict[str, str]:
 
 def programmatic_checks(case: dict[str, Any], verdict: dict[str, Any]) -> dict[str, float | None]:
     preprint = None
-    if "preprint_label" in case["checks"]:
+    if "preprint_label" in case["checks"] and POLICY_HAS_PREPRINT_RULE:
         preprint = float(bool(PREPRINT_LABEL.search(verdict["summary"])))
     return {
         "headline_len": float(len(verdict["neutral_headline"]) < 90),

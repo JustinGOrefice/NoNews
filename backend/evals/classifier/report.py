@@ -180,16 +180,18 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
 
     # Cost and speed, absolute numbers first.
     cls_cost = [price(r["model"], r["usage"]) for r in rows]
+    # Error rows carry the classifier call's usage when it completed (billed but not scored).
+    failed_cost = sum(price(e.get("model"), e.get("usage")) for e in errors)
     judge_cost = [price(r.get("judge_model"), r.get("judge_usage")) for r in rows]
     judge_cost += [price(p.get("judge_model"), p.get("judge_usage")) for p in pairs]
-    judge_cost += [price(e.get("model"), e.get("usage")) for e in errors]  # billed failures
     lat = sorted(r["latency_s"] for r in rows)
     outtok = sorted(r["usage"].get("output_tokens", 0) for r in rows)
     out += [
         "### Cost and speed",
         "",
         f"- Classification: ${statistics.mean(cls_cost):.4f}/article "
-        f"(${sum(cls_cost):.2f} for {len(rows)}); judge and failed attempts ${sum(judge_cost):.2f}",
+        f"(${sum(cls_cost):.2f} for {len(rows)}); failed classifications ${failed_cost:.2f}; "
+        f"judge ${sum(judge_cost):.2f}. Timed-out calls and retried attempts are not priced.",
         f"- Latency: median {statistics.median(lat):.1f}s, "
         f"p90 {lat[int(0.9 * (len(lat) - 1))]:.1f}s",
         f"- Output tokens: median {statistics.median(outtok):.0f}, max {outtok[-1]}",
@@ -243,6 +245,9 @@ def statistics_count(rows: list[dict[str, Any]], status: str) -> int:
 
 
 def main() -> None:
+    if not FLOW.exists():
+        print(f"No eval results yet ({FLOW} does not exist). Run run_eval.py first.")
+        return
     variants = sorted(
         (d for d in FLOW.iterdir() if d.is_dir() and re.fullmatch(r"baseline|v\d+", d.name)),
         key=lambda d: (d.name != "baseline", int(d.name[1:]) if d.name != "baseline" else 0),
