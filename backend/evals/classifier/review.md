@@ -1,6 +1,6 @@
 # Classifier eval set: label review
 
-Labels were **drafted by Claude** and need a human check before the eval is used.
+Labels were drafted by Claude and checked by the project owner on 2026-12-02. Changes to a label need the same review.
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
