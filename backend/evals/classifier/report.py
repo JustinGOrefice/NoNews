@@ -35,6 +35,7 @@ CHECKS = [
     "headline_len",
     "preprint_label",
     "no_source_mention",
+    "headline_identity",
 ]
 
 

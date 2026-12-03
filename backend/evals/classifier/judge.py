@@ -75,7 +75,17 @@ CHECKS: dict[str, str] = {
     ),
 }
 
-PROGRAMMATIC = ("headline_len", "preprint_label", "no_source_mention")
+PROGRAMMATIC = ("headline_len", "preprint_label", "no_source_mention", "headline_identity")
+# Religious, political or ideological labels for a group or person, which a headline should
+# leave to the summary. Case-sensitive, so that names ("Christian Pulisic") and the Democratic
+# Republic of the Congo don't match.
+IDENTITY_LABEL = re.compile(
+    r"\b(?:Muslims?|Islamic|Catholics?|Christians|Christian(?! [A-Z])|Jewish|Jews"
+    r"|Evangelicals?|Protestants?|Mormons?|Hindus?|Sikhs?|Buddhists?"
+    r"|Republicans?|Democrats?|Democratic(?! Republic)|GOP"
+    r"|[Cc]onservatives?|[Pp]rogressives?|[Ll]iberals?(?! arts)"
+    r"|[Ll]eft-wing|[Rr]ight-wing|[Ff]ar-(?:left|right))\b"
+)
 # The rewrite should attribute to the outlet or the speaker, never to "the source" or "the
 # article" itself. "The report" is left out: it is often a real report the story is about.
 SOURCE_MENTION = re.compile(
@@ -177,6 +187,7 @@ def programmatic_checks(case: dict[str, Any], verdict: dict[str, Any]) -> dict[s
         "no_source_mention": float(
             not any(SOURCE_MENTION.search(verdict[k]) for k in REWRITE_FIELDS)
         ),
+        "headline_identity": float(not IDENTITY_LABEL.search(verdict["neutral_headline"])),
     }
 
 
