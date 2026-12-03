@@ -19,8 +19,10 @@ from .store import Store
 
 log = logging.getLogger(__name__)
 
+# Both prompts count: a change to either is a new policy version.
 POLICY_VERSION = hashlib.sha256(
     (Path(__file__).parent / "editorial_policy.md").read_bytes()
+    + (Path(__file__).parent / "review_policy.md").read_bytes()
 ).hexdigest()[:12]
 
 
