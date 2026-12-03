@@ -134,12 +134,14 @@ def compare_balance(args: argparse.Namespace) -> tuple[list[str], list[str]]:
         return out
 
     base, new = per_pair(args.base_pairs), per_pair(args.new_pairs)
-    b_all = [x for xs in base.values() for x in xs]
-    n_all = [x for xs in new.values() for x in xs]
+    # The overall score compares only pairs both runs have, so adding pairs doesn't move it.
+    shared = set(base) & set(new)
+    b_all = [x for p in shared for x in base[p]]
+    n_all = [x for p in shared for x in new[p]]
     low = wilson_low(sum(b_all), len(b_all))
     lines = [
-        f"Balance: {100 * mean(b_all):.0f}% -> {100 * mean(n_all):.0f}% "
-        f"(current version's 95% range starts at {100 * low:.0f}%)"
+        f"Balance on the {len(shared)} pairs both runs share: {100 * mean(b_all):.0f}% -> "
+        f"{100 * mean(n_all):.0f}% (current version's 95% range starts at {100 * low:.0f}%)"
     ]
     failures = []
     if mean(n_all) < low:
