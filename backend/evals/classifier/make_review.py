@@ -8,11 +8,10 @@ cases = [json.loads(line) for line in (Path(__file__).parent / "cases.jsonl").op
 
 
 def verdict(e):
-    return (
-        " + ".join(e["categories"])
-        if e["include"]
-        else "reject: " + ", ".join(e["reject_reasons"] or [])
-    )
+    if not e["include"]:
+        return "reject: " + ", ".join(e["reject_reasons"] or [])
+    also = e.get("also_reject_reasons")
+    return " + ".join(e["categories"]) + (" (or reject: " + ", ".join(also) + ")" if also else "")
 
 
 print("# Classifier eval set: label review\n")

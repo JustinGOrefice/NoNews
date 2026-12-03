@@ -58,7 +58,7 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r107 | pbs-newshour-politics | House overwhelmingly passes bill to compel the release of more Epstein records | **reject: trivial** | Passed one chamber only (v0.4). | decisions hard:not-enacted |
 | r114 | quanta | With a Counterexample, Mathematicians Show That It’s an Unfair World | **deep_dives** | Explanatory math result. | deep_dives |
 | r119 | reasons-to-be-cheerful | What We’re Reading: An Access-Centered Rave | **reject: insufficient_information, trivial** | Weekly reading list. | good_news hard:roundup |
-| r120 | reasons-to-be-cheerful | Heat Insurance Pays Workers to Stay Home When Temperatures Spike | **good_news** | Program paying workers during heat waves; specific result. | good_news |
+| r120 | reasons-to-be-cheerful | Heat Insurance Pays Workers to Stay Home When Temperatures Spike | **good_news (or reject: insufficient_information)** | Program paying workers during heat waves. The feed summary is an anecdote cut off mid-sentence with no result, so insufficient_information is also accepted (2026-12-03). | good_news |
 | r130 | science-news | A newfound compound may slow the rampage of a brain-eating amoeba | **deep_dives** | Early lab finding, framed with appropriate caution. | deep_dives |
 | r132 | science-news | A nuclear explosion in space could devastate most of Earth’s satellites | **reject: sensational** | A worst-case scenario framed as a threat ('could devastate') is fear-mongering (relabelled 2026-12-03). | deep_dives |
 | r141 | the-conversation | Why a growing number of newborns are missing a vitamin K shot – and what parents should kn | **deep_dives** | Health explainer. | deep_dives |
@@ -505,7 +505,7 @@ Welcome back to our weekly behind-the-scenes glimpse at what’s getting our tea
 
 ### r120: Heat Insurance Pays Workers to Stay Home When Temperatures Spike
 
-*reasons-to-be-cheerful, real* → **good_news**
+*reasons-to-be-cheerful, real* → **good_news (or reject: insufficient_information)**
 
 ```text
 In the summer of 2024, 53-year-old Suryaba Jadeja was struggling to work in the fields in the heat in Surendranagar, an arid district in Gujarat. “It was so hot, I found it almost impossible to work outdoors,” she says. A recent eye surgery made work even more uncomfortable. Then her... The post Heat Insurance Pays Workers to Stay Home When Temperatures Spike appeared first on Reasons to be Cheerful .
