@@ -53,7 +53,13 @@ import judge  # noqa: E402
 REPO = HERE.parents[2]
 FLOW = REPO / ".claude" / "hillclimb" / "classifier"
 CASES = HERE / "cases.jsonl"
-HARNESS_FILES = [Path(__file__).resolve(), HERE / "judge.py", CASES, REPO / "backend" / "uv.lock"]
+HARNESS_FILES = [
+    Path(__file__).resolve(),
+    HERE / "judge.py",
+    HERE / "compare.py",
+    CASES,
+    REPO / "backend" / "uv.lock",
+]
 SOURCES_BY_ID = {s.id: s for s in SOURCES}
 MAX_ATTEMPTS = 3
 # Each call is bounded by its own client timeout, so a stuck call fails and is retried
