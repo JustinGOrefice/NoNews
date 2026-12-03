@@ -10,6 +10,13 @@ its rewrite graded by a Claude judge (see judge.py). Results land in
 .claude/hillclimb/classifier/<variant>/ as results.jsonl, traces/<id>_rep<k>.json and
 errors.jsonl. Rerunning resumes: finished (case, rep) rows are skipped.
 
+Judge calls run through Claude Code on your Claude.ai subscription by default (not billed;
+they count against the plan's usage limits). --judge-via api bills them to the API instead.
+The classifier always runs on the real backend, because it is the code under test.
+
+To re-grade stored classifications with the current judge, without calling the classifier:
+    uv run python evals/classifier/run_eval.py --rejudge v9 --variant v15
+
 The first run, and any run after the harness changes, exits 2 until the user approves the
 harness with --approve-harness. That approval is the user's to give.
 """
@@ -267,9 +274,13 @@ class Runner:
         self.lock = threading.Lock()
         self.calls = cf.ThreadPoolExecutor(max_workers=args.concurrency * 4)
         self.timeouts = 0
-        self.judge_client: anthropic.Anthropic | None = None
+        self.judge_client: judge.JudgeClient | None = None
         if args.judge:
-            self.judge_client = anthropic.Anthropic()
+            self.judge_client = (
+                judge.SubscriptionJudge()
+                if args.judge_via == "subscription"
+                else anthropic.Anthropic()
+            )
 
     def append(self, name: str, row: dict[str, Any]) -> None:
         with self.lock, (self.dir / name).open("a") as f:
@@ -340,33 +351,13 @@ class Runner:
             status = "format_failure"
 
         v = verdict.model_dump() if verdict else None
-        grade: dict[str, float | None] = {m: None for m in METRICS}
-        grade.update(grade_selection(case, v))
-        explanation: dict[str, str] = {}
-        judge_model = judge_usage = None
-        judge_turns: list[dict[str, Any]] = []
-        if v and v["include"] and case["expected"]["include"]:
-            grade.update(judge.programmatic_checks(case, v))
-            if self.judge_client:
-                try:
-                    scores, reasons, rec = judge.judge_rewrite(self.judge_client, case, v)
-                except Exception as e:
-                    self.error(
-                        case, rep, "grader_error", str(e), model=call["model"], usage=call["usage"]
-                    )
-                    return "error"
-                grade.update(scores)
-                explanation.update(reasons)
-                judge_model, judge_usage = rec["model"], rec["usage"]
-                judge_turns = [
-                    {"role": "user", "content": "[judge]\n" + rec["user"]},
-                    {"role": "assistant", "content": rec["response"]},
-                ]
-            checks = [grade[k] for k in (*judge.CHECKS, *judge.PROGRAMMATIC)]
-            applicable = [c for c in checks if c is not None]
-            grade["rewrite"] = sum(applicable) / len(applicable)
-            if grade["on_story"] == 0.0:
-                grade["rewrite"] = 0.0  # the other checks pass vacuously off-story
+        try:
+            graded = self.grade(case, v)
+        except Exception as e:
+            self.error(case, rep, "grader_error", str(e), model=call["model"], usage=call["usage"])
+            return "error"
+        grade, explanation, rec = graded
+        judge_turns = self.judge_turns(rec)
 
         row = {
             "prompt_id": case["id"],
@@ -379,8 +370,8 @@ class Runner:
             "explanation": explanation,
             "model": call["model"],
             "usage": call["usage"],
-            "judge_model": judge_model,
-            "judge_usage": judge_usage,
+            "judge_model": rec["model"] if rec else None,
+            "judge_usage": rec["usage"] if rec else None,
             "latency_s": sink["latency_s"],
             "retries": sink.get("retries", 0),
             "meta": {
@@ -391,6 +382,7 @@ class Runner:
                 "policy_version": POLICY_VERSION,
                 "backend": self.backend.kind,
                 "judged": bool(explanation),
+                "judge_via": self.args.judge_via if explanation else None,
             },
         }
         trace = [
@@ -409,11 +401,75 @@ class Runner:
         self.append("results.jsonl", row)
         return status
 
+    def grade(
+        self, case: dict[str, Any], v: dict[str, Any] | None
+    ) -> tuple[dict[str, float | None], dict[str, str], dict[str, Any] | None]:
+        """Selection by code; the rewrite of a correctly included story by checks and judge.
+
+        Returns (grade, judge reasons, judge call record or None). Raises if the judge fails.
+        """
+        grade: dict[str, float | None] = {m: None for m in METRICS}
+        grade.update(grade_selection(case, v))
+        explanation: dict[str, str] = {}
+        rec = None
+        if v and v["include"] and case["expected"]["include"]:
+            grade.update(judge.programmatic_checks(case, v))
+            if self.judge_client:
+                scores, reasons, rec = judge.judge_rewrite(self.judge_client, case, v)
+                grade.update(scores)
+                explanation.update(reasons)
+            checks = [grade[k] for k in (*judge.CHECKS, *judge.PROGRAMMATIC)]
+            applicable = [c for c in checks if c is not None]
+            grade["rewrite"] = sum(applicable) / len(applicable)
+            if grade["on_story"] == 0.0:
+                grade["rewrite"] = 0.0  # the other checks pass vacuously off-story
+        return grade, explanation, rec
+
+    @staticmethod
+    def judge_turns(rec: dict[str, Any] | None) -> list[dict[str, Any]]:
+        if not rec:
+            return []
+        return [
+            {"role": "user", "content": "[judge]\n" + rec["user"]},
+            {"role": "assistant", "content": rec["response"]},
+        ]
+
+    def rejudge_case(self, case: dict[str, Any], src: dict[str, Any], src_dir: Path) -> str:
+        """Re-grade a stored classification from another variant. No classifier call."""
+        rep = src["rep"]
+        try:
+            grade, explanation, rec = self.grade(case, src["meta"]["verdict"])
+        except Exception as e:
+            self.error(case, rep, "grader_error", str(e))
+            return "error"
+        row = {
+            **src,
+            "grade": grade,
+            "explanation": explanation,
+            "judge_model": rec["model"] if rec else None,
+            "judge_usage": rec["usage"] if rec else None,
+            "meta": {
+                **src["meta"],
+                "judged": bool(explanation),
+                "judge_via": self.args.judge_via if explanation else None,
+                "rejudged_from": src_dir.name,
+            },
+        }
+        src_trace = src_dir / "traces" / f"{case['id']}_rep{rep}.json"
+        trace = json.loads(src_trace.read_text())[:3] if src_trace.exists() else []
+        (self.dir / "traces" / f"{case['id']}_rep{rep}.json").write_text(
+            json.dumps([*trace, *self.judge_turns(rec)], ensure_ascii=False, indent=2)
+        )
+        self.append("results.jsonl", row)
+        return str(src["status"])
+
+
+def load_rows(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.open()] if path.exists() else []
+
 
 def done_keys(path: Path) -> set[tuple[str, int]]:
-    if not path.exists():
-        return set()
-    return {(r["prompt_id"], r["rep"]) for r in map(json.loads, path.open())}
+    return {(r["prompt_id"], r["rep"]) for r in load_rows(path)}
 
 
 def run_pairs(runner: Runner, cases: dict[str, dict[str, Any]], reps: int) -> None:
@@ -477,15 +533,35 @@ def main() -> None:
         default=None,
         help="grade rewrites with the Claude judge (default: on for --backend anthropic)",
     )
+    p.add_argument(
+        "--judge-via",
+        choices=["subscription", "api"],
+        default="subscription",
+        help="run judge calls through Claude Code on your Claude.ai subscription (not billed,\n"
+        "counts against plan limits) or through the API (billed). Default: subscription",
+    )
+    p.add_argument(
+        "--rejudge",
+        metavar="VARIANT",
+        help="re-grade VARIANT's stored classifications with the current judge into --variant.\n"
+        "Makes no classifier calls.",
+    )
     p.add_argument("--approve-harness", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
 
-    if args.variant != "baseline" and not (args.variant[:1] == "v" and args.variant[1:].isdigit()):
+    def is_variant(name: str) -> bool:
+        return name == "baseline" or (name[:1] == "v" and name[1:].isdigit())
+
+    if not is_variant(args.variant):
         p.error("--variant must be 'baseline' or v<N>")
+    if args.rejudge and (not is_variant(args.rejudge) or args.rejudge == args.variant):
+        p.error("--rejudge must name another variant ('baseline' or v<N>)")
     args.model = args.model or ("claude-opus-5-5" if args.backend == "anthropic" else "gpt-oss:20b")
     args.concurrency = args.concurrency or (4 if args.backend == "anthropic" else 1)
     if args.judge is None:
-        args.judge = args.backend == "anthropic"
+        args.judge = args.backend == "anthropic" or bool(args.rejudge)
+    if args.rejudge and not args.judge:
+        p.error("--rejudge needs the judge")
 
     check_harness(args.approve_harness)
     if args.approve_harness:
@@ -511,13 +587,54 @@ def main() -> None:
                 f"{args.variant} has {len(unjudged)} rows graded without the judge; "
                 "run the judged eval as a new variant instead of mixing them"
             )
+        other_judge = {
+            r["meta"].get("judge_via") or "api"  # rows from before --judge-via used the API
+            for r in map(json.loads, results.open())
+            if r["meta"].get("judged")
+        } - {args.judge_via}
+        if other_judge:
+            p.error(
+                f"{args.variant} was judged via {', '.join(other_judge)}; "
+                "use the same --judge-via or a new variant"
+            )
     done = done_keys(results)
-    todo = [(c, rep) for rep in range(args.reps) for c in cases if (c["id"], rep) not in done]
-    judge_note = f"judge {judge.JUDGE_MODEL}" if args.judge else "no judge"
-    print(f"{len(todo)} to run ({len(done)} done) on {args.model}, {judge_note} -> {runner.dir}")
-
+    judge_note = f"judge {judge.JUDGE_MODEL} via {args.judge_via}" if args.judge else "no judge"
     start = time.monotonic()
     counts: dict[str, int] = {}
+
+    if args.rejudge:
+        src_dir = FLOW / args.rejudge
+        by_id = {c["id"]: c for c in cases}
+        src_rows = [
+            r
+            for r in load_rows(src_dir / "results.jsonl")
+            if r["prompt_id"] in by_id and (r["prompt_id"], r["rep"]) not in done
+        ]
+        if not src_rows and not done:
+            p.error(f"{args.rejudge} has no stored results to re-judge")
+        to_judge = sum(r["grade"]["rewrite"] is not None for r in src_rows)
+        print(
+            f"re-judging {len(src_rows)} rows from {args.rejudge} ({to_judge} judge calls, "
+            f"plus pairs), {judge_note} -> {runner.dir}"
+        )
+        with cf.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+            futs = {
+                pool.submit(runner.rejudge_case, by_id[r["prompt_id"]], r, src_dir): r
+                for r in src_rows
+            }
+            for i, fut in enumerate(cf.as_completed(futs), 1):
+                status = fut.result()
+                counts[status] = counts.get(status, 0) + 1
+                print(f"[{i}/{len(futs)}] {futs[fut]['prompt_id']} {status}", flush=True)
+        reps = 1 + max((r["rep"] for r in load_rows(results)), default=0)
+        run_pairs(runner, by_id, reps)
+        runner.calls.shutdown(wait=False, cancel_futures=True)
+        print(f"done in {time.monotonic() - start:.0f}s: {counts}")
+        print("report: uv run python evals/classifier/report.py")
+        return
+
+    todo = [(c, rep) for rep in range(args.reps) for c in cases if (c["id"], rep) not in done]
+    print(f"{len(todo)} to run ({len(done)} done) on {args.model}, {judge_note} -> {runner.dir}")
     with cf.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
         futures = {pool.submit(runner.run_case, c, rep): c["id"] for c, rep in todo}
         for i, fut in enumerate(cf.as_completed(futures), 1):

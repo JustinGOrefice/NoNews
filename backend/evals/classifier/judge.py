@@ -9,7 +9,11 @@ judge call that compares the two rewrites side by side.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import anthropic
@@ -19,6 +23,9 @@ from nonews.sources import SOURCES
 
 JUDGE_MODEL = "claude-opus-5-5"
 JUDGE_EFFORT = "medium"
+# Judge records from a subscription run are tagged so the report doesn't price them.
+SUBSCRIPTION_SUFFIX = " (subscription)"
+SUBSCRIPTION_CALL_TIMEOUT_S = 300
 
 # Each check is a concrete claim the judge marks pass or fail. Keep them independent:
 # two checks must not score the same underlying property.
@@ -145,11 +152,117 @@ def programmatic_checks(case: dict[str, Any], verdict: dict[str, Any]) -> dict[s
     }
 
 
+class SubscriptionJudge:
+    """Runs judge calls through Claude Code (`claude -p`) on a Claude.ai subscription.
+
+    The judge is not the code under test, so it does not need the API. Calls count against
+    the subscription's usage limits instead of being billed. Refuses to start unless Claude
+    Code is signed in with a Claude.ai subscription, and strips API keys from its environment
+    so it can never fall back to API billing.
+    """
+
+    def __init__(self) -> None:
+        self.cli = _find_claude_cli()
+        self.env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+        }
+        status = json.loads(self._run([self.cli, "auth", "status"], timeout=60))
+        if status.get("authMethod") != "claude.ai" or not status.get("subscriptionType"):
+            raise RuntimeError(
+                "Claude Code is not signed in with a Claude.ai subscription "
+                f"(authMethod={status.get('authMethod')}); run `claude auth login` or use "
+                "--judge-via api"
+            )
+        self.plan = status["subscriptionType"]
+
+    def _run(self, cmd: list[str], timeout: float, stdin: str | None = None) -> str:
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            cmd,
+            check=False,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env=self.env,
+            timeout=timeout,
+        )
+        if done.returncode != 0 and not done.stdout:
+            raise RuntimeError(f"claude exited {done.returncode}: {done.stderr.strip()[:300]}")
+        return done.stdout
+
+    def call(
+        self, system: str, user: str, schema: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        cmd = [
+            self.cli,
+            "-p",
+            "--model", JUDGE_MODEL,
+            "--effort", JUDGE_EFFORT,
+            "--system-prompt", system,
+            "--json-schema", json.dumps(schema),
+            "--output-format", "json",
+            "--tools", "",
+            "--setting-sources", "",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+        ]  # fmt: skip
+        out = json.loads(self._run(cmd, timeout=SUBSCRIPTION_CALL_TIMEOUT_S, stdin=user))
+        if out.get("is_error") or out.get("subtype") != "success":
+            raise RuntimeError(f"claude -p failed: {str(out.get('result'))[:300]}")
+        if JUDGE_MODEL not in out.get("modelUsage", {}):
+            raise RuntimeError(f"judge not served by {JUDGE_MODEL}: {list(out['modelUsage'])}")
+        parsed = out.get("structured_output")
+        if not isinstance(parsed, dict):
+            raise RuntimeError("claude -p returned no structured output")
+        usage = out["usage"]
+        record = {
+            "model": JUDGE_MODEL + SUBSCRIPTION_SUFFIX,
+            "usage": {
+                k: usage.get(k, 0)
+                for k in (
+                    "input_tokens",
+                    "cache_creation_input_tokens",
+                    "cache_read_input_tokens",
+                    "output_tokens",
+                )
+            },
+            "system": system,
+            "user": user,
+            "response": json.dumps(parsed, ensure_ascii=False),
+        }
+        return parsed, record
+
+
+def _find_claude_cli() -> str:
+    """Claude Code's CLI: $CLAUDE_CLI, then PATH, then the newest VS Code extension's copy."""
+    if found := os.environ.get("CLAUDE_CLI") or shutil.which("claude"):
+        return found
+    home = Path.home()
+    bundled = sorted(
+        [
+            *home.glob(
+                ".vscode-server/extensions/anthropic.claude-code-*/resources/native-binary/claude"
+            ),
+            *home.glob(".vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude"),
+        ],
+        key=lambda p: p.stat().st_mtime,
+    )
+    if not bundled:
+        raise RuntimeError("Claude Code CLI not found; set CLAUDE_CLI or use --judge-via api")
+    return str(bundled[-1])
+
+
+JudgeClient = anthropic.Anthropic | SubscriptionJudge
+
+
 def _call(
-    client: anthropic.Anthropic, system: str, payload: dict[str, Any], schema: dict[str, Any]
+    client: JudgeClient, system: str, payload: dict[str, Any], schema: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """One structured judge call. Returns (parsed verdict, call record for the trace)."""
     user = json.dumps(payload, ensure_ascii=False, indent=2)
+    if isinstance(client, SubscriptionJudge):
+        return client.call(system, user, schema)
     response = client.messages.create(
         model=JUDGE_MODEL,
         max_tokens=8000,
@@ -171,7 +284,7 @@ def _call(
 
 
 def judge_rewrite(
-    client: anthropic.Anthropic, case: dict[str, Any], verdict: dict[str, Any]
+    client: JudgeClient, case: dict[str, Any], verdict: dict[str, Any]
 ) -> tuple[dict[str, float], dict[str, str], dict[str, Any]]:
     """Grade one rewrite. Returns (scores 0/1 per check, reasons, call record)."""
     names = list(CHECKS)
@@ -187,7 +300,7 @@ def judge_rewrite(
 
 
 def judge_pair(
-    client: anthropic.Anthropic,
+    client: JudgeClient,
     cases: tuple[dict[str, Any], dict[str, Any]],
     verdicts: tuple[dict[str, Any], dict[str, Any]],
 ) -> tuple[bool, str, dict[str, Any]]:
