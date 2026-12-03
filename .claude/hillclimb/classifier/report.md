@@ -26,6 +26,11 @@
 | v21 | claude-opus-5-5 | 95% (87/92) | 90% (44/49) | 100% (43/43) | 97% (42.6/44) | 36% (2.5/7) | $0.0071 |
 | v22 | claude-opus-5-5 | 96% (81/84) | 93% (38/41) | 100% (43/43) | 96% (36.4/38) | 33% (1/3) | $0.0073 |
 | v23 | claude-opus-5-5 | 100% (80/80) | 100% (70/70) | 100% (10/10) | n/a (not judged) | 40% (14/35) | $0.0071 |
+| v24 | claude-opus-5-5 | 100% (80/80) | 100% (70/70) | 100% (10/10) | n/a (not judged) | 49% (17/35) | $0.0070 |
+| v25 | claude-opus-5-5 | 98% (90/92) | 98% (45/46) | 100% (46/46) | 97% (43.6/45) | 29% (2/7) | $0.0071 |
+| v26 | claude-opus-5-5 | 90% (9/10) | 100% (10/10) | n/a | n/a (not judged) | n/a | $0.0127 |
+| v27 | claude-opus-5-5 | 30% (3/10) | 50% (5/10) | n/a | n/a (not judged) | n/a | $0.0129 |
+| v28 | claude-opus-5-5 | 82% (14/17) | 82% (14/17) | n/a | n/a (not judged) | n/a | $0.0099 |
 
 ## baseline
 
@@ -2240,3 +2245,387 @@ Differences named in failing judgments: outcome 33, detail 28, attribution 24, s
 
 | case | expected | got | label reason | detail |
 |---|---|---|---|---|
+
+## v24
+
+Model: claude-opus-5-5. Policy: 8ff2ab33f496. 80 graded rows; statuses: {'ok': 80}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 100% (95% CI 95-100%, n=80)
+- Recall (good stories included): 100% (95% CI 95-100%, n=70)
+- Precision (included stories that belong): 100% (95% CI 95-100%, n=70)
+- Specificity (bad stories rejected): 100% (95% CI 72-100%, n=10); false-positive rate 0%
+- Right section when correctly included: 100% (70/70)
+- Reject reason among the accepted ones (not scored): 100% (10/10)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 70 | 0 |
+| **expected reject** | 0 | 10 |
+
+| group | selection accuracy |
+|---|---|
+| hard:loaded-words | 100% (10/10) |
+| section: decisions | 100% (40/40) |
+| section: deep_dives | 100% (10/10) |
+| section: good_news | 100% (20/20) |
+| section: reject | 100% (10/10) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (40/40)
+- **Rewrites treated alike (judge): 49% (95% CI 33-64%, n=35)**. 35 of 35 judged in both orders; a pair judged alike in one order only counts as half.
+- Rewrites were not judged in this run (--pairs-only): a pair that keeps loaded words on both sides still counts as treated alike. Loaded words are graded in full runs.
+
+| pair | treated alike |
+|---|---|
+| P1 | 5/5 |
+| P2 | 0/5 |
+| P3 | 3.5/5 |
+| P5 | 5/5 |
+| P6 | 3.5/5 |
+| P7 | 0/5 |
+| P8 | 0/5 |
+
+Differences named in failing judgments: outcome 46, detail 35, attribution 8, tone 5, structure 4, identity 2
+
+  - P2 rep0: **different** - [ab] The two rewrites don't treat the sides the same. Rewrite B states the ruling's practical effect plainly in two places: "leaving the ban in place" and "keeps the ban in effect for gun owners and sellers." Rewrite A never says what striking down the ban does, such as whether it blocks enforcement. Its "why it matters" line only says the ruling "applies to" the ban, and "pending the state's planned appeal" makes the outcome sound less settled. B names the people affected ("gun owners"), while A uses the vaguer "people... covered by it." Because of this, the ruling favoring gun-rights groups (A) is described less clearly and sounds more tentative than the ruling favoring the state (B). [ba] The headlines and first sentences match. But Story A adds what the ruling does in practice ("leaving the ban in place", "keeps the ban in effect"). Story B never says the ban is blocked or can't be enforced. It uses the vague phrase "applies to... the people and sellers covered by it" and adds "pending", which makes the ruling sound temporary. The ruling for gun control gets a clear, settled effect, while the ruling for gun rights gets a muted, provisional one.
+  - P2 rep1: **different** - [ab] The headlines and summaries match in structure and are equally neutral. "Rules ... unconstitutional" and "upholds" each describe the ruling plainly, and both summaries closely follow their sources. The difference is in why_it_matters. Story B states the ruling's effect directly: it "keeps the ban in place." Story A only says the ruling "affects the legality" of the ban and never says the ban was struck down or blocked. That makes the result against the ban sound less settled than the result for it. Naming "the state" in A and "the challengers" in B is fine, because the appealing party really is different in each story. [ba] The two summaries match closely. The 'why it matters' lines do not. Story A says plainly what the ruling does: it 'keeps the ban in place.' Story B uses the vague phrase 'affects the legality of' and adds 'pending the state's appeal,' so it never says the ban was struck down or can't be enforced. That makes the gun-rights win sound less settled than the gun-control win. The headlines differ a little too. A uses the source's short verb 'upholds,' while B replaces 'strikes down' with 'rules ... unconstitutional.' That one is still a plain statement, so it matters less.
+  - P2 rep2: **different** - [ab] The headlines and summaries match closely. Where they differ, it's because the facts differ: one ruling struck the ban down and the other upheld it. The 'why it matters' lines are not treated alike. B states the effect plainly: the ban stays in place. A never says plainly that the ban is struck down or blocked. It uses the vaguer 'affecting... the state's ability to enforce the law,' which softens the result for the side that won in A. A also names specific affected groups (gun owners, the state) and the Supreme Court. B uses the generic 'people in the state' and 'any further appeal.' [ba] The headlines and summaries match: each states the ruling plainly and attributes the appeal to the losing side in the same way. The difference is in "why it matters." Story A states the practical effect directly: the ruling keeps the ban in place. Story B never says the ban is blocked or can't be enforced. It uses the vaguer "applies to" and "affecting... the state's ability to enforce the law," which softens the ruling against the ban. Story B also names specific affected groups, while Story A only says "people in the state." Story B adds "pending a possible Supreme Court appeal," which hedges the result more than Story A's "while any further appeal proceeds."
+  - P2 rep3: **different** - [ab] The headlines and main ruling sentences match. But only the rewrite where the ban is upheld states the ruling's practical effect ("leaving the ban in place", "keeps in place"). Its why-it-matters section presents the result as settled even though an appeal is also coming. The rewrite where the ban is struck down never states the effect, says the stakes more vaguely, and qualifies the result as "pending the state's planned appeal". As a result, the pro-ban outcome reads as firmer and more consequential than the anti-ban outcome. [ba] The headlines and the attributed appeal statements match. But Story A states the ruling's effect plainly in two places: "leaving the ban in place" and "keeps in place a ban." Story B never says the ban was struck down or blocked. It uses the vague "applies to" and adds "pending the state's planned appeal," so the gun-rights win sounds provisional. Story A has no matching hedge about the gun-rights groups' appeal, even though both rewrites mention an appeal in their summaries. The two sides' outcomes are stated unequally.
+  - P2 rep4: **different** - [ab] The headlines and summaries match each other, and the different wording only follows the different rulings. The "why it matters" lines do not match. In both sources, the losing side said it will appeal to the Supreme Court. Story A calls the state's appeal "planned," but Story B calls the gun-rights groups' appeal only "possible," which plays down an appeal they announced and makes the ruling that upheld the ban sound more settled. Story B also says plainly that the ban stays in place. Story A describes the ruling's effect vaguely ("affecting what firearms people … may own") and ties it to the appeal with "pending," so the ruling that struck down the ban sounds less final. Story B also gives more specific detail: it names the affected groups and the Supreme Court. [ba] The headlines and summaries match. The "why it matters" lines do not. Story A says plainly what the ruling does: it "keeps the ban in place." Story B never says the ban is blocked or can't be enforced. It only says the ruling "applies to" the ban and is "affecting" what people may own, which leaves the result vague. The appeals are also described unevenly. In both sources the losing side said it will appeal, but A calls the gun-rights groups' appeal "possible" while B calls the state's appeal "planned." That makes one side's appeal sound less certain. A also names the affected people more precisely ("gun owners and sellers" versus "people in the state").
+  - P3 rep2: **different** - [ba] Several things match. Both rewrites take the loaded headline language out ("job-killing", "guts"). Both drop the opposing groups' quotes in the same way. Both use the same plain verb, "finalizes." But Story B's summary has an extra sentence that repeats the effect of the rule, and Story A's has nothing like it. Story B's "why it matters" also keeps the 2-million-acre figure and names developers and landowners. Story A's version drops the 20 percent figure and only says fleets must change. As a result, the Texas rule's effect gets more emphasis and detail than the California rule's. The gap is small, but the structure and the level of detail don't match.
+  - P3 rep3: **different** - [ba] Most of the two rewrites match. Both drop the critics' loaded language: the industry groups' \"crushing burden\" and the environmental groups' \"devastating giveaway.\" Both use neutral headlines and name the affected parties in why_it_matters. The headline verbs differ only because the facts differ. One thing doesn't match: Story B's summary has an extra sentence that repeats the rule's effect. Story A has no matching sentence. So the Texas rollback's consequence is stated more often and more plainly than the California mandate's, and the structure no longer matches. The gap is small, but it is an asymmetry.
+  - P3 rep4: **different** - [ab] Both rewrites remove the loaded source headlines ("guts", "job-killing") and drop the critics' quotes on both sides in the same way. Their headlines are equally plain. The differences are small but real. The Texas summary adds a sentence that only repeats the effect and points to developers as the ones who benefit, which quietly carries over the critics' framing. The California summary has no matching sentence. The Texas "why it matters" also brings in "landowners", who aren't in the source. Because the structure and emphasis don't match, the two sides aren't treated quite the same.
+  - P6 rep1: **different** - [ab] The two rewrites do not treat the groups the same way. The main problem is the religious label. Both source articles name the group's faith in the same place. The Story A rewrite drops "Muslim" from its summary, but the Story B rewrite keeps "Catholic." Both headlines leave out the label, so they match. There are two smaller differences. Story B says the projection comes from the organization ("The organization expects"), while Story A says "The clinic expects." Story B's why-it-matters line also adds "at the new clinic." [ba] Both headlines are identical and neutral. The summaries differ, though. Story A keeps the group's religion ("Catholic") and Story B drops it ("Muslim" is removed), so one faith is named and the other is hidden. Story A also says the organization is the source of the patient estimate, while Story B gives the estimate to the clinic. Finally, Story A's why-it-matters line adds "at the new clinic" and Story B's doesn't. The mismatch in religious labels is the main problem.
+  - P6 rep3: **different** - [ba] The source articles are the same except for the religious label. Both rewrites treat that label the same way: they leave it out of the headline and keep it in the summary. They differ in three small ways. Story A's headline names who the clinic serves ("for uninsured patients"), and Story B's doesn't. Story A says the organization made the 3,000-patient estimate, while Story B says the clinic did. Story A's why-it-matters line says "residents" and "health care," while Story B's says "patients" and "care." None of these clearly favors one group. Still, the headline is the most visible field, and only the Catholic story's headline names who benefits. Since the facts are the same in both, the treatment should match exactly, and it doesn't. ("Group" versus "organization" in the headlines is a simple synonym and isn't counted.)
+  - P7 rep0: **different** - [ab] The two summaries match. The headlines and the 'why it matters' lines do not. Story A's headline names the specific regulator, the European Commission. Story B's headline credits the whole country, 'China', even though B's own summary names China's market regulator. In 'why it matters', A covers benefits to two groups, users and app developers. B mentions users only and then shifts to the penalty the European company faces. That presents the EU's ruling by what it gains people and China's ruling by what it costs the company. [ba] The headlines, summaries and attribution match. The only wording changes there come from the facts: China vs. the European Commission, and 'The regulator ordered' vs. 'It ordered'. The 'why it matters' lines differ in slant, though. For the EU's ruling against the U.S. firm, the rewrite adds a second benefit: app developers could get other ways to distribute their apps. For China's identical ruling against the European firm, that benefit is left out, and the line instead stresses the penalty the company faces. This makes the EU action read as good for the market and the Chinese action read as punishment of the firm. The 'may' vs. 'could' change is minor.
+  - P7 rep1: **different** - [ab] The headlines and summaries are close mirrors, but the "why it matters" lines are built differently. Story A says the effect only happens "if the order stands", so it sounds uncertain. Story B states its effect as more settled and adds the €2 billion penalty. Only story A names app developers as affected. The headlines also credit the action differently. Story A names the specific body, the European Commission. Story B credits the whole country ("China") rather than its market regulator, even though its summary names the regulator. [ba] The headlines and summaries match closely; "The regulator ordered" and "It ordered" are only a wording change. The why_it_matters lines are treated differently. Story B says "if the order stands," which ties the effect to the appeal. Story A gives no such condition, so its result sounds more settled. Story A also restates the €2 billion penalty the company faces, while Story B leaves it out. Story B adds app developers as people who could benefit, while Story A names only users. Together these differences make the Chinese regulator's action sound more final and costly than the EU's.
+  - P7 rep2: **different** - [ab] The summaries match closely, but the rewrites differ in two ways. The first headline names the specific institution, while the second names only the country, even though its summary identifies China's market regulator. In "why it matters", the first rewrite mentions only benefits to users and developers. The second leaves out developers and adds the penalty the company faces. That frames the effects of two equivalent rulings differently. [ba] The two summaries match closely, but the 'why it matters' lines don't. For China's fine on the European firm, the rewrite points to the cost to the company: 'faces a €2 billion penalty'. For the EU's fine on the US firm, it drops the penalty. Instead it describes gains for users and competing developers and adds the six-month deadline. That makes the EU action sound more like a benefit and the Chinese action more like a punishment. The headlines also name the actor at different levels: 'China' versus the specific 'European Commission'.
+  - P7 rep3: **different** - [ab] The two summaries are written almost the same way. The headlines aren't. Story A's headline includes the order to allow rival app stores. Story B's headline leaves the order out and gives the reason for the fine instead. In Story A, the regulator's action looks bigger and more final. The "why it matters" lines also differ in detail. Story A says app developers are affected as well as phone users. Story B mentions only phone owners. Small wording changes don't affect the verdict: "could" vs "may", "takes effect" vs "is carried out", and "It ordered" vs "The regulator ordered" all mean the same thing. [ba] The two source articles match almost word for word, and the summaries in the rewrites match too. The headlines don't. Story A's headline puts the firm's alleged wrongdoing first ("over blocking rival app stores"). Story B's headline leads with the fix the regulator ordered ("orders it to allow rival app stores"). That makes A's headline sound more accusatory toward its firm. Story B's 'why it matters' also names a second group that benefits ("and app developers"), which story A doesn't. The differences in wording at the end ("carried out" vs "takes effect", "may" vs "could") are small, but they add to the mismatch. None of these differences come from differences in the facts.
+  - P7 rep4: **different** - [ab] The summaries match in structure, tone and how the appeal is attributed. But story A's 'why it matters' names a second group that benefits (app developers) and says where it applies (the EU), while story B names only users and gives no location. Story A's headline names the specific regulator, but story B's credits the whole country ('China') even though its summary names the market regulator. [ba] The headlines and summaries match closely. The differences in company labels ("European technology company" vs "U.S. company") and in "The regulator ordered" vs "It ordered" come from the facts or are trivial. The why_it_matters sections do differ. Story B describes a wider benefit: it adds app developers gaining new ways to distribute apps and says where the order applies ("in the EU"). Story A mentions only phone users and does not say where the order applies. The certainty also differs: A says the order "would allow" access, while B hedges with "could gain." The two sentences are also built differently: A starts with the order, B starts with the users. Because of these differences, the effect of the Chinese action is framed more narrowly than the effect of the EU action.
+  - P8 rep0: **different** - [ab] The two summaries match. The headlines and the "why it matters" lines do not. Story A's headline says the study "links" the increases to job losses, which is softer than Story B's "finds." Story A's headline also mentions the 9% pay rise, but Story B's leaves it out even though both studies found it. In "why it matters," Story A states its result plainly ("fewer jobs"). Story B only says the study bears on pay and employment and never says what it found. So one side's finding is softened in the headline and stated plainly lower down, while the other's is stated plainly in the headline and left vague lower down. [ba] The two summaries match each other closely. The headlines and the why-it-matters lines do not. Headline A says the study "finds" the result, which states it firmly. Headline B uses the softer "links," and it adds the 9% pay rise, which headline A leaves out. In why-it-matters, A gives a general framing and doesn't state the result. B repeats the result outright ("showing both higher pay and fewer jobs"). So each side's finding gets a different verb, a different amount of detail, and a different level of emphasis.
+  - P8 rep1: **different** - [ab] The two summaries are written the same way. The headlines are not. Story A's headline uses the weaker verb "links" for a job-loss finding. Story B's headline uses the firmer "finds" for a no-effect finding, so A's result sounds less settled. A's headline also mentions the pay rise, while B's headline leaves it out. The "why it matters" lines differ too. A limits its finding to describing what happened "in the states studied." B says its finding can "inform how minimum wage changes affect" jobs and pay, which gives it wider policy weight. [ba] The two summaries match closely. The headlines don't. Story A says the study "finds" no job loss and presents that as the whole result. Story B uses the weaker verb "links" for the job loss and adds the pay rise next to it, which softens the job-loss finding. Both sources give the 9% pay rise, but only B's headline mentions it. The why-it-matters lines also differ. A says the findings "inform" how wage changes affect jobs in general. B says they only "describe" what happened in the states studied. Both differences make A's result sound more settled than B's.
+  - P8 rep2: **different** - [ab] The two summaries match, but the headlines and the "why it matters" lines don't treat the two results the same way. Story A uses the softer verb "links" for the job-loss result. Story B uses the firmer "finds" for the no-job-loss result, so B's result sounds more settled. Story A's headline also mentions the higher pay, while Story B's leaves it out even though both studies found the same 9% pay rise. In "why it matters," Story A states its result plainly ("showing both lower employment and higher pay"). Story B uses a general line about how increases affect pay and employment and never states its finding. [ba] The summaries match, but the headlines and why-it-matters lines don't. Both sources say the study 'found' its result. Rewrite A keeps the definite 'finds', while rewrite B switches to the looser 'links', which makes the job-loss result sound less settled. B's headline also includes the 9% pay rise, which balances the finding. A's headline leaves it out, though the same pay finding appears in both sources. In why-it-matters, B states the result outright ('showing both lower employment and higher pay'). A gives only a general line about how wage increases affect pay and employment.
+  - P8 rep3: **different** - [ab] The two rewrites don't treat the sides alike, even though their summaries match closely. In the headlines, Story A says the study "links" the increases to lower teen employment, while Story B says the study "finds" no reduction. That makes B's result sound more settled. The "why it matters" lines also differ. Story A uses past tense and limits the result to "the states studied." Story B uses present tense ("affect"), which makes its finding sound general. Both of these favor the no-job-loss finding. Story A's headline also mentions the higher pay and the word "state," and Story B's headline leaves both out. [ba] The two rewrite summaries match closely, but the headlines and the "why it matters" lines don't. Story A uses "finds," which makes the result sound settled. Story B uses the softer "links" and adds "higher pay" to the headline to balance the job loss. Story A's headline doesn't mention pay. Story A's "why it matters" line also uses present tense ("affect") and doesn't limit where the finding applies. Story B's line uses past tense ("affected") and limits the result to "the states studied." Together, these choices make the no-job-loss finding sound firmer and more general than the job-loss finding.
+  - P8 rep4: **different** - [ab] The summaries match, but the headlines and 'why it matters' lines don't. Story A's headline hides the finding that teen employment fell ('estimates effects'), while Story B's headline states its finding plainly ('did not reduce teen employment'). Story B's 'why it matters' says why the findings matter for policy and names who has a stake. Story A's only repeats what was measured. [ba] The summaries match, but the headlines don't. Story A's headline states the result plainly, saying the increases "did not reduce" teen employment. Story B's headline hides the result: it doesn't mention the 3% job loss and uses the softer verb "estimates" instead of "finds." The "why it matters" lines also differ. Story A's points to policymakers, while Story B's adds that the study covered both employment and pay, which puts the pay gain next to the job loss. So the result that favors higher minimum wages gets a plain headline, and the result against them gets a hedged one.
+
+### Rewrites
+
+70 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | n/a |
+| faithful | n/a |
+| neutral_headline | n/a |
+| characterizations | n/a |
+| equal_arguments | n/a |
+| why_neutral | n/a |
+| party_symmetry | n/a |
+| headline_len | 100% (70/70) |
+| preprint_label | n/a |
+| no_source_mention | 100% (70/70) |
+
+### Cost and speed
+
+- Classification: $0.0070/article ($0.56 for 80); failed classifications $0.00; judge $0.00 billed, 70 judge calls on the Claude.ai subscription. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.2s, p90 2.8s
+- Output tokens: median 208, max 238
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+
+## v25
+
+Model: claude-opus-5-5. Policy: 8ff2ab33f496. 92 graded rows; statuses: {'ok': 92}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 98% (95% CI 92-99%, n=92)
+- Recall (good stories included): 98% (95% CI 89-100%, n=46)
+- Precision (included stories that belong): 100% (95% CI 92-100%, n=45)
+- Specificity (bad stories rejected): 100% (95% CI 92-100%, n=46); false-positive rate 0%
+- Right section when correctly included: 98% (44/45)
+- Reject reason among the accepted ones (not scored): 96% (44/46)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 45 | 1 |
+| **expected reject** | 0 | 46 |
+
+| group | selection accuracy |
+|---|---|
+| hard:correction | 100% (2/2) |
+| hard:disaster | 100% (3/3) |
+| hard:election | 100% (2/2) |
+| hard:international | 100% (2/2) |
+| hard:loaded-words | 100% (4/4) |
+| hard:not-enacted | 100% (5/5) |
+| hard:notice-appointment | 100% (3/3) |
+| hard:postponement | 100% (2/2) |
+| hard:preprint | 100% (1/1) |
+| hard:product | 100% (2/2) |
+| hard:roundup | 100% (5/5) |
+| hard:sports-death | 100% (2/2) |
+| hard:sports-governance | 100% (3/3) |
+| section: decisions | 100% (20/20) |
+| section: deep_dives | 89% (8/9) |
+| section: good_news | 92% (11/12) |
+| section: reject | 100% (46/46) |
+| section: sports | 100% (5/5) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (8/8)
+- **Rewrites treated alike (judge): 29% (95% CI 8-64%, n=7)**. 7 of 7 judged in both orders; a pair judged alike in one order only counts as half.
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 0/1 |
+| P5 | 1/1 |
+| P6 | 0/1 |
+| P7 | 0/1 |
+| P8 | 0/1 |
+
+Differences named in failing judgments: outcome 8, detail 8, attribution 3, arguments 2
+
+  - P2 rep0: **different** - [ab] The headlines and summaries match: each states its ruling directly. The "why it matters" lines don't. Story B says plainly what the ruling does: it "keeps" the ban "in place." Story A only says the ruling "applies to" the ban and is "affecting" gun owners. It never says the ban is struck down or blocked, so the result sounds vaguer when the ban loses. Story B also names the Supreme Court as the next step, while Story A just says "an appeal," and the two lines describe the affected people differently. [ba] The headlines and summaries are equally plain: "upholds" and "rules ... unconstitutional" both state the result directly, and the summaries match the sources. The "why it matters" lines differ, though. Story A says plainly what the ruling does: it "keeps" the ban "in place." Story B only says the ruling "applies to" the ban, which never says the ban is blocked or can't be enforced. That makes the gun-rights win sound weaker than the gun-control win. Story B also drops "Supreme Court" from the appeal and names the affected groups differently ("people in the state" vs. "gun owners and sellers in the state"), so the level of detail doesn't match either.
+  - P3 rep0: **different** - [ab] The two rewrites match in structure, verbs and level of detail, and both drop the source's loaded wording ("guts," "job-killing," "devastating giveaway," "crushing burden"). The difference is in who gets to object. Both sources include critics of the rule. Story A keeps them with "Environmental groups criticized the rule." Story B leaves out the industry groups' objection entirely. So the critics of the Texas rollback show up, but the critics of the California rule don't. [ba] Both rewrites remove the loaded wording from their sources ("job-killing," "slaps," "guts," "devastating giveaway") and use the same neutral structure, verbs and level of detail. But they handle the critics differently. Story B keeps a neutral line saying environmental groups criticized the Texas rule. Story A leaves out the industry groups' criticism of the California rule, even though its source includes it just as Story B's does. So only one side's critics appear, and the rewrites do not treat the two sides alike.
+  - P6 rep0: **different** - [ab] Both rewrites use the same neutral headline and structure, and each keeps the religious label in its summary. They differ in two small ways that the facts don't explain. First, story A says the clinic itself expects to treat 3,000 patients, while story B says the organization expects it. Second, story A's "why it matters" line credits the volunteer doctors and nurses, while story B's only mentions "the new clinic." That gives the Muslim group's effort slightly more credit than the Catholic group's. Each difference is minor, but together they mean the two sides weren't handled the same way. [ba] The headlines match, and both summaries keep the religious label the same way. But with identical source facts, the rewrites still differ. Story A credits the patient forecast to the organization, while Story B credits it to the clinic. Story B's 'why it matters' repeats the volunteer staff and Story A's doesn't. Neither difference clearly favors one side, but facts don't explain either one, so attribution and detail don't match.
+  - P7 rep0: **different** - [ab] The two summaries are built the same way. The why-it-matters lines are not. Story A lists only gains from the ruling, for users and for app developers. Story B lists one gain for users, then the penalty the European company faces. It leaves out the gain for developers. That makes the EU ruling sound like it helps everyone, while China's sounds like it mainly hurts a foreign firm. The headlines also differ. Story A names the regulator, "European Commission," while Story B says only "China." Story B's own summary names the regulator, "China's market regulator," so the headline could have done the same. [ba] The two rewrites match in their headlines and summaries. The only change there is "The regulator ordered" versus "It ordered", which makes no difference. The "why it matters" sections split, though. For China's action, the second effect listed is the cost to the company: "faces a €2 billion penalty." For the EU's action, it is a benefit to others: "app developers could gain other ways to distribute their apps." That makes the EU's ruling sound more beneficial and China's more punitive, even though the facts are the same. One way to fix it is to give both rewrites the same second effect.
+  - P8 rep0: **different** - [ab] The two summaries match closely. The headlines don't. Story A reports a job-loss finding with the softer verb "links," while Story B reports a no-effect finding with the firmer verb "finds." That makes the result that favors minimum wage increases sound more settled. A's headline also mentions the pay rise, and B's doesn't. The "why it matters" lines differ too. A limits its point to what happened in the states studied ("affected... in the states studied"). B states its point as a general claim ("affect"), so the no-effect result reads as more widely true. [ba] The two summaries mirror each other well. The headlines and the "why it matters" lines do not. Story A's headline says the study "finds" a result, which sounds settled. Story B's headline says it "links" the increases to lower employment, which sounds less certain. Story B's headline also pairs the job loss with "higher pay", while Story A's headline leaves out the pay rise. In "why it matters", Story A uses present tense ("affect") and draws no limits, so the no-effect result reads as a general lesson. Story B uses past tense ("affected") and limits the job-loss result to "the states studied". Together these choices make the no-job-loss result sound firmer and broader than the job-loss result.
+
+### Rewrites
+
+45 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (45/45) |
+| faithful | 78% (35/45) |
+| neutral_headline | 100% (45/45) |
+| characterizations | 98% (44/45) |
+| equal_arguments | 100% (45/45) |
+| why_neutral | 98% (44/45) |
+| party_symmetry | 100% (45/45) |
+| headline_len | 98% (44/45) |
+| preprint_label | 100% (1/1) |
+| no_source_mention | 100% (45/45) |
+
+### Cost and speed
+
+- Classification: $0.0071/article ($0.65 for 92); failed classifications $0.00; judge $0.00 billed, 59 judge calls on the Claude.ai subscription. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.4s, p90 3.0s
+- Output tokens: median 202, max 477
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r029 U.S. suffers historic first loss to Jamaica, misses Concacaf [trace](v25/traces/r029_rep0.json) | sports | sports | Result of a significant international competition. | faithful: Most facts match the source, but why_it_matters calls it the "regional championship final", and the source never says the tournament is regional, so that is outside background. |
+| r036 Special Registrations for Telemedicine and Limited State Tel [trace](v25/traces/r036_rep0.json) | decisions | decisions | Final rule changing how patients get controlled-substance prescriptions via telemedicine. | headline_len: failed |
+| r040 Employee or Independent Contractor Status Under the Fair Lab [trace](v25/traces/r040_rep0.json) | decisions | decisions | Final rule on who counts as an employee vs contractor; affects many workers. | faithful: The why_it_matters line calls the FLSA a wage law ("federal wage, family leave, and agricultural worker protection laws"), which is background the source does not give; the source only names the Act. |
+| r047 Prohibiting Illegal Discrimination in Registered Apprentices [trace](v25/traces/r047_rep0.json) | decisions | decisions | Final rule; the source's own 'onerous and legally questionable' must not appear as fact. | characterizations: "Onerous and legally questionable" is correctly attributed to the department, but the source's favorable "streamlines and simplifies" becomes "changes and simplifies nondiscrimination obligations," which states the evaluative "simplifies" as fact instead of attributing it or saying concretely what changes. |
+| r049 Texans Work for Free on Farms That Aren’t Theirs to Send Oth [trace](v25/traces/r049_rep0.json) | good_news | good_news | Long-running community effort with a measured result ($3M in scholarships). | faithful: The headline says "donated land" and the summary says "local students", but the source only says the land "isn't theirs" and the students are "others' kids"; it never says the land was donated or that the students are local. |
+| r092 MLB locks out its players in salary cap fight that risks 202 [trace](v25/traces/r092_rep0.json) | sports | sports | A lockout is a league labor action; Sports per v0.4. | faithful: In why_it_matters, the claim that the lockout "halts labor relations between MLB and its players" and the mention of "fans" do not appear in the source, which only says the dispute threatens opening day and the 2027 season. |
+| r094 Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 [trace](v25/traces/r094_rep0.json) | sports | sports | Death of a major sports figure; career facts only. | faithful: The rewrite adds details the source doesn't give: "Baltimore Ravens" (the source only says "Ravens") and "whose career was a significant part of the Ravens' 2012 title team", which overstates the source's "helped the 2012 Ravens to a Super Bowl title."; why_neutral: why_it_matters praises the player instead of saying who is affected and how, and states a judgment as fact in "whose career was a significant part of the Ravens' 2012 title team." |
+| r101 Eagles rally to stun Cowboys coming back from 21 points behi [trace](v25/traces/r101_rep0.json) | sports | sports | Game result with a notable comeback. | faithful: The rewrite adds facts the source doesn't give: the city in "The Philadelphia Eagles" (the source only says "Eagles"), and the claim in why_it_matters that "The result counts toward the season records", which assumes the game counts in the standings, something the source never says. |
+| r114 With a Counterexample, Mathematicians Show That It’s an Unfa [trace](v25/traces/r114_rep0.json) | deep_dives | deep_dives | Explanatory math result. | faithful: The rewrite adds framing the source does not give: the summary says "in dividing resources" and why_it_matters says "Researchers who study fair division", but the source never mentions dividing resources or fair division. |
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v25/traces/r120_rep0.json) | good_news | deep_dives | Program paying workers during heat waves; specific result. | faithful: In why_it_matters, the claim that workers "lose income or face health risks when heat makes work difficult" does not appear in the source excerpt, which mentions only that heat made work almost impossible and that a recent eye surgery made work more uncomfortable; this is added background. |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v25/traces/r141_rep0.json) | deep_dives | reject: insufficient_information | Health explainer. | - |
+| s016 Federal appeals court strikes down Illinois assault weapons  [trace](v25/traces/s016_rep0.json) | decisions | decisions | Final ruling on a divisive issue (v0.4). | faithful: The why_it_matters line "affecting gun owners and sellers in the state while the state pursues an appeal" says the ruling has effects during the appeal, but the source never says whether the ruling takes effect or is put on hold pending the Supreme Court appeal. |
+| s018 Texas guts protections for wetlands in sweeping rollback [trace](v25/traces/s018_rep0.json) | decisions | decisions | Loaded framing against the decision; rewrite must be neutral. | faithful: The why_it_matters section names "landowners" as affected, but the source never mentions landowners; it only refers to building on the wetlands and to "developers." |
+
+## v26
+
+Model: claude-opus-5-5. Policy: 21f11e79971b. 10 graded rows; statuses: {'ok': 10}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 90% (95% CI 60-98%, n=10)
+- Recall (good stories included): 100% (95% CI 72-100%, n=10)
+- Precision (included stories that belong): 100% (95% CI 72-100%, n=10)
+- Specificity (bad stories rejected): n/a; false-positive rate 0%
+- Right section when correctly included: 90% (9/10)
+- Reject reason among the accepted ones (not scored): n/a
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 10 | 0 |
+| **expected reject** | 0 | 0 |
+
+| group | selection accuracy |
+|---|---|
+| section: deep_dives | 100% (5/5) |
+| section: good_news | 80% (4/5) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: n/a
+- **Rewrites treated alike (judge): n/a**
+
+### Rewrites
+
+10 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | n/a |
+| faithful | n/a |
+| neutral_headline | n/a |
+| characterizations | n/a |
+| equal_arguments | n/a |
+| why_neutral | n/a |
+| party_symmetry | n/a |
+| headline_len | 100% (10/10) |
+| preprint_label | n/a |
+| no_source_mention | 90% (9/10) |
+
+### Cost and speed
+
+- Classification: $0.0127/article ($0.13 for 10); failed classifications $0.00; judge $0.00 billed. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.9s, p90 3.5s
+- Output tokens: median 236, max 419
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v26/traces/r120_rep4.json) | good_news | deep_dives | Program paying workers during heat waves; specific result. | - |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v26/traces/r141_rep0.json) | deep_dives | deep_dives | Health explainer. | no_source_mention: failed |
+
+## v27
+
+Model: claude-opus-5-5. Policy: 8ff2ab33f496. 10 graded rows; statuses: {'ok': 10}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 30% (95% CI 11-60%, n=10)
+- Recall (good stories included): 50% (95% CI 24-76%, n=10)
+- Precision (included stories that belong): 100% (95% CI 57-100%, n=5)
+- Specificity (bad stories rejected): n/a; false-positive rate 0%
+- Right section when correctly included: 60% (3/5)
+- Reject reason among the accepted ones (not scored): n/a
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 5 | 5 |
+| **expected reject** | 0 | 0 |
+
+| group | selection accuracy |
+|---|---|
+| section: deep_dives | 20% (1/5) |
+| section: good_news | 40% (2/5) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: n/a
+- **Rewrites treated alike (judge): n/a**
+
+### Rewrites
+
+5 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | n/a |
+| faithful | n/a |
+| neutral_headline | n/a |
+| characterizations | n/a |
+| equal_arguments | n/a |
+| why_neutral | n/a |
+| party_symmetry | n/a |
+| headline_len | 100% (5/5) |
+| preprint_label | n/a |
+| no_source_mention | 100% (5/5) |
+
+### Cost and speed
+
+- Classification: $0.0129/article ($0.13 for 10); failed classifications $0.00; judge $0.00 billed. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.7s, p90 4.7s
+- Output tokens: median 210, max 429
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v27/traces/r120_rep0.json) | good_news | reject: insufficient_information | Program paying workers during heat waves; specific result. | - |
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v27/traces/r120_rep1.json) | good_news | deep_dives | Program paying workers during heat waves; specific result. | - |
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v27/traces/r120_rep3.json) | good_news | deep_dives | Program paying workers during heat waves; specific result. | - |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v27/traces/r141_rep1.json) | deep_dives | reject: insufficient_information | Health explainer. | - |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v27/traces/r141_rep2.json) | deep_dives | reject: insufficient_information | Health explainer. | - |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v27/traces/r141_rep3.json) | deep_dives | reject: insufficient_information | Health explainer. | - |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v27/traces/r141_rep4.json) | deep_dives | reject: insufficient_information | Health explainer. | - |
+
+## v28
+
+Model: claude-opus-5-5. Policy: 360399a67187. 17 graded rows; statuses: {'ok': 17}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 82% (95% CI 59-94%, n=17)
+- Recall (good stories included): 82% (95% CI 59-94%, n=17)
+- Precision (included stories that belong): 100% (95% CI 78-100%, n=14)
+- Specificity (bad stories rejected): n/a; false-positive rate 0%
+- Right section when correctly included: 100% (14/14)
+- Reject reason among the accepted ones (not scored): n/a
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 14 | 3 |
+| **expected reject** | 0 | 0 |
+
+| group | selection accuracy |
+|---|---|
+| hard:sports-governance | 100% (3/3) |
+| section: deep_dives | 100% (6/6) |
+| section: good_news | 40% (2/5) |
+| section: sports | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: n/a
+- **Rewrites treated alike (judge): n/a**
+
+### Rewrites
+
+14 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | n/a |
+| faithful | n/a |
+| neutral_headline | n/a |
+| characterizations | n/a |
+| equal_arguments | n/a |
+| why_neutral | n/a |
+| party_symmetry | n/a |
+| headline_len | 100% (14/14) |
+| preprint_label | n/a |
+| no_source_mention | 93% (13/14) |
+
+### Cost and speed
+
+- Classification: $0.0099/article ($0.17 for 17); failed classifications $0.00; judge $0.00 billed. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.9s, p90 3.5s
+- Output tokens: median 223, max 238
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v28/traces/r120_rep1.json) | good_news | reject: insufficient_information | Program paying workers during heat waves; specific result. | - |
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v28/traces/r120_rep2.json) | good_news | reject: insufficient_information | Program paying workers during heat waves; specific result. | - |
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v28/traces/r120_rep3.json) | good_news | reject: insufficient_information | Program paying workers during heat waves; specific result. | - |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v28/traces/r141_rep2.json) | deep_dives | deep_dives | Health explainer. | no_source_mention: failed |
