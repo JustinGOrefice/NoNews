@@ -11,8 +11,9 @@ import json
 import logging
 import os
 import re
+import time
 from pathlib import Path
-from typing import Any, Literal, Protocol, cast, get_args
+from typing import Any, Literal, Protocol, cast, get_args, runtime_checkable
 
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -39,6 +40,10 @@ EFFORT = _effort_from_env()
 # The slant reviewer: a second call that checks each included rewrite against fixed balance
 # standards and corrects it. Off until it passes the release rule.
 REVIEW = os.environ.get("NONEWS_REVIEW", "0") == "1"
+# Batches cost half as much and usually finish within an hour; ingest isn't time-critical.
+BATCH = os.environ.get("NONEWS_BATCH", "0") == "1"
+BATCH_POLL_S = 30
+BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel and leave the articles for the next run
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
@@ -132,6 +137,16 @@ class VerdictClassifier(Protocol):
         """Return a Verdict, or None if the output was unusable."""
 
 
+@runtime_checkable
+class BatchClassifier(VerdictClassifier, Protocol):
+    """A backend that can also classify many articles in one cheaper batch."""
+
+    batch: bool
+
+    def classify_batch(self, items: list[tuple[RawArticle, Source]]) -> dict[str, Verdict | None]:
+        """Verdicts by article id; ids left out were not processed."""
+
+
 class Classifier:
     """Wraps the Anthropic client so the pipeline and tests can swap it out."""
 
@@ -143,86 +158,73 @@ class Classifier:
         model: str | None = None,
         effort: Effort | None = None,
         review: bool | None = None,
+        batch: bool | None = None,
     ) -> None:
         self.client = client or anthropic.Anthropic()
         # Overridable so the eval can compare models; production uses the env defaults.
         self.model = model or MODEL
         self.effort: Effort = effort or EFFORT
         self.review = REVIEW if review is None else review
+        self.batch = BATCH if batch is None else batch
+        self.sleep = time.sleep  # replaced in tests
 
-    def classify(self, article: RawArticle, source: Source) -> Verdict | None:
-        """Return a Verdict, or None if Claude declined or the output was unusable."""
-        try:
-            response = self.client.beta.messages.create(
-                model=self.model,
-                max_tokens=4000,
-                betas=["server-side-fallback-2026-07-01"],
-                # If a safety classifier declines (e.g. an article about a weapons
-                # program), the API retries on a fallback model in the same call.
-                fallbacks="default",
-                # The policy is identical for every article, so the cache point goes at its
-                # end. (A request-level cache_control would land after the article, which
-                # differs every call: every request paid to write the cache, none read it.)
-                system=[
-                    {"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}
-                ],
-                output_config={
-                    "effort": self.effort,
-                    "format": {"type": "json_schema", "schema": _verdict_schema()},
-                },
-                messages=[{"role": "user", "content": build_user_message(article, source)}],
-            )
-        except anthropic.RateLimitError:
-            raise  # Let the pipeline back off; the SDK has already retried.
-        except anthropic.APIStatusError as e:
-            log.warning("classify failed for %s: %s %s", article.id, e.status_code, e.message)
-            return None
-        except anthropic.APIConnectionError as e:
-            log.warning("classify connection error for %s: %s", article.id, e)
-            return None
+    # --- requests and answers, shared by single calls and batches ---------------------------
 
-        if response.stop_reason != "end_turn":
-            log.info("classify for %s stopped with %s", article.id, response.stop_reason)
-            return None
+    def _classify_params(self, article: RawArticle, source: Source) -> dict[str, Any]:
+        return {
+            "model": self.model,
+            "max_tokens": 4000,
+            # The policy is identical for every article, so the cache point goes at its end.
+            # (A request-level cache_control would land after the article, which differs
+            # every call: every request paid to write the cache, none read it.)
+            "system": [
+                {"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}
+            ],
+            "output_config": {
+                "effort": self.effort,
+                "format": {"type": "json_schema", "schema": _verdict_schema()},
+            },
+            "messages": [{"role": "user", "content": build_user_message(article, source)}],
+        }
 
-        text = next((b.text for b in response.content if b.type == "text"), None)
+    def _review_params(self, article: RawArticle, source: Source, v: Verdict) -> dict[str, Any]:
+        payload = {
+            "source": json.loads(build_user_message(article, source)),
+            "rewrite": {f: getattr(v, f) for f in REWRITE_FIELDS},
+        }
+        return {
+            "model": self.model,
+            "max_tokens": 4000,
+            "system": [
+                {"type": "text", "text": REVIEW_PROMPT, "cache_control": {"type": "ephemeral"}}
+            ],
+            "output_config": {
+                "effort": self.effort,
+                "format": {"type": "json_schema", "schema": Review.model_json_schema()},
+            },
+            "messages": [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+        }
+
+    @staticmethod
+    def _verdict_from(article: RawArticle, message: Any) -> Verdict | None:
+        if message.stop_reason != "end_turn":
+            log.info("classify for %s stopped with %s", article.id, message.stop_reason)
+            return None
+        text = next((b.text for b in message.content if b.type == "text"), None)
         if text is None:
             return None
         try:
-            verdict = Verdict.model_validate_json(text)
+            return _normalize(Verdict.model_validate_json(text))
         except ValidationError as e:
             log.warning("invalid verdict for %s: %s", article.id, e)
             return None
-        verdict = _normalize(verdict)
-        if self.review and verdict.include:
-            verdict = self._reviewed(article, source, verdict)
-        return verdict
 
-    def _reviewed(self, article: RawArticle, source: Source, verdict: Verdict) -> Verdict:
-        """Run the slant reviewer on an included rewrite. Any failure keeps the rewrite as is."""
-        payload = {
-            "source": json.loads(build_user_message(article, source)),
-            "rewrite": {f: getattr(verdict, f) for f in REWRITE_FIELDS},
-        }
-        try:
-            response = self.client.beta.messages.create(
-                model=self.model,
-                max_tokens=4000,
-                system=[
-                    {"type": "text", "text": REVIEW_PROMPT, "cache_control": {"type": "ephemeral"}}
-                ],
-                output_config={
-                    "effort": self.effort,
-                    "format": {"type": "json_schema", "schema": Review.model_json_schema()},
-                },
-                messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
-            )
-        except anthropic.APIError as e:
-            log.warning("review failed for %s: %s", article.id, e)
-            return verdict
-        text = next((b.text for b in response.content if b.type == "text"), None)
-        if response.stop_reason != "end_turn" or text is None:
-            log.info("review for %s stopped with %s", article.id, response.stop_reason)
+    @staticmethod
+    def _apply_review(article: RawArticle, verdict: Verdict, message: Any) -> Verdict:
+        """Apply the reviewer's corrections. Anything unusable keeps the rewrite as is."""
+        text = next((b.text for b in message.content if b.type == "text"), None)
+        if message.stop_reason != "end_turn" or text is None:
+            log.info("review for %s stopped with %s", article.id, message.stop_reason)
             return verdict
         try:
             review = Review.model_validate_json(text)
@@ -236,6 +238,107 @@ class Classifier:
         if len(update.get("neutral_headline", "")) >= HEADLINE_LIMIT:
             update.pop("neutral_headline")  # the reviewer broke the length rule; keep the original
         return verdict.model_copy(update=update)
+
+    # --- one article at a time ---------------------------------------------------------------
+
+    def classify(self, article: RawArticle, source: Source) -> Verdict | None:
+        """Return a Verdict, or None if Claude declined or the output was unusable."""
+        try:
+            response = self.client.beta.messages.create(
+                betas=["server-side-fallback-2026-07-01"],
+                # If a safety classifier declines (e.g. an article about a weapons
+                # program), the API retries on a fallback model in the same call.
+                fallbacks="default",
+                **self._classify_params(article, source),
+            )
+        except anthropic.RateLimitError:
+            raise  # Let the pipeline back off; the SDK has already retried.
+        except anthropic.APIStatusError as e:
+            log.warning("classify failed for %s: %s %s", article.id, e.status_code, e.message)
+            return None
+        except anthropic.APIConnectionError as e:
+            log.warning("classify connection error for %s: %s", article.id, e)
+            return None
+        verdict = self._verdict_from(article, response)
+        if verdict is not None and self.review and verdict.include:
+            verdict = self._reviewed(article, source, verdict)
+        return verdict
+
+    def _reviewed(self, article: RawArticle, source: Source, verdict: Verdict) -> Verdict:
+        """Run the slant reviewer on an included rewrite. Any failure keeps the rewrite as is."""
+        try:
+            response = self.client.beta.messages.create(
+                **self._review_params(article, source, verdict)
+            )
+        except anthropic.APIError as e:
+            log.warning("review failed for %s: %s", article.id, e)
+            return verdict
+        return self._apply_review(article, verdict, response)
+
+    # --- batches: half price, results within minutes to hours --------------------------------
+
+    def classify_batch(self, items: list[tuple[RawArticle, Source]]) -> dict[str, Verdict | None]:
+        """Classify many articles through the Message Batches API.
+
+        Returns a verdict (or None for an unusable answer) per article id. Articles missing
+        from the result were not processed (the batch timed out or failed) and stay pending.
+        Batches can't use server-side fallbacks, so an article the model refuses is sent
+        again as a single call, which has them.
+        """
+        by_id = {a.id: (a, s) for a, s in items}
+        answers = self._run_batch({a.id: self._classify_params(a, s) for a, s in items})
+        out: dict[str, Verdict | None] = {}
+        for aid, message in answers.items():
+            article, source = by_id[aid]
+            if message is not None and message.stop_reason == "refusal":
+                out[aid] = self.classify(article, source)  # includes the review
+                continue
+            out[aid] = self._verdict_from(article, message) if message is not None else None
+        if self.review:
+            to_review = {
+                aid: v
+                for aid, v in out.items()
+                if v is not None and v.include and answers[aid].stop_reason != "refusal"
+            }
+            reviews = self._run_batch(
+                {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()}
+            )
+            for aid, v in to_review.items():
+                message = reviews.get(aid)
+                if message is not None:
+                    out[aid] = self._apply_review(by_id[aid][0], v, message)
+        return out
+
+    def _run_batch(self, requests: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """Submit one batch and wait for it. Returns each succeeded request's message, or
+        None for a request that errored or expired; ids missing from the result weren't run."""
+        if not requests:
+            return {}
+        try:
+            batch = self.client.messages.batches.create(
+                requests=cast(Any, [{"custom_id": i, "params": p} for i, p in requests.items()])
+            )
+        except anthropic.RateLimitError:
+            raise
+        except anthropic.APIError as e:
+            log.warning("batch create failed: %s", e)
+            return {}
+        deadline = time.monotonic() + BATCH_TIMEOUT_S
+        while batch.processing_status != "ended":
+            if time.monotonic() > deadline:
+                log.warning("batch %s not done after %ss; canceling", batch.id, BATCH_TIMEOUT_S)
+                self.client.messages.batches.cancel(batch.id)
+                return {}
+            self.sleep(BATCH_POLL_S)
+            batch = self.client.messages.batches.retrieve(batch.id)
+        out: dict[str, Any] = {}
+        for result in self.client.messages.batches.results(batch.id):
+            if result.result.type == "succeeded":
+                out[result.custom_id] = result.result.message
+            elif result.result.type in ("errored", "expired"):
+                out[result.custom_id] = None
+            # canceled: not run, stays pending
+        return out
 
 
 def _normalize(v: Verdict) -> Verdict:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import anthropic
 
-from .classify import ClassifierUnavailable, Verdict, VerdictClassifier
+from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
 from .fetch import RawArticle, fetch_source
 from .prefilter import prefilter_reason
 from .sources import SOURCES, SOURCES_BY_ID, Source
@@ -58,8 +59,28 @@ def fetch_all(
 def classify_pending(
     store: Store, classifier: VerdictClassifier, limit: int, report: IngestReport
 ) -> None:
-    pending = store.pending(limit)
-    to_classify = []
+    to_classify = _screen(store, store.pending(limit), report)
+
+    def record(article: RawArticle, verdict: Verdict | None) -> None:
+        if verdict is None:
+            store.mark_attempt_failed(article.id)
+            report.failed += 1
+            return
+        store.save_verdict(article.id, verdict, POLICY_VERSION, classifier.model)
+        if verdict.include:
+            report.included += 1
+        else:
+            report.rejected += 1
+
+    if isinstance(classifier, BatchClassifier) and classifier.batch and to_classify:
+        _classify_as_batch(classifier, to_classify, record, report)
+    else:
+        _classify_one_by_one(classifier, to_classify, record, report)
+
+
+def _screen(store: Store, pending: list[RawArticle], report: IngestReport) -> list[RawArticle]:
+    """Reject what needs no model call; return the rest."""
+    out = []
     for article in pending:
         if article.source_id not in SOURCES_BY_ID:  # source removed from the allowlist
             store.reject_without_llm(article.id, "source_removed")
@@ -69,13 +90,21 @@ def classify_pending(
             store.reject_without_llm(article.id, reason)
             report.prefiltered += 1
         else:
-            to_classify.append(article)
+            out.append(article)
+    return out
 
+
+def _classify_one_by_one(
+    classifier: VerdictClassifier,
+    articles: list[RawArticle],
+    record: Callable[[RawArticle, Verdict | None], None],
+    report: IngestReport,
+) -> None:
     def work(article: RawArticle) -> tuple[RawArticle, Verdict | None]:
         return article, classifier.classify(article, SOURCES_BY_ID[article.source_id])
 
     with ThreadPoolExecutor(max_workers=classifier.workers) as pool:
-        for future in [pool.submit(work, a) for a in to_classify]:
+        for future in [pool.submit(work, a) for a in articles]:
             try:
                 article, verdict = future.result()
             except anthropic.RateLimitError:
@@ -85,15 +114,29 @@ def classify_pending(
                 log.error("%s; leaving remaining articles for the next run", e)
                 report.classifier_error = str(e)
                 break
-            if verdict is None:
-                store.mark_attempt_failed(article.id)
-                report.failed += 1
-                continue
-            store.save_verdict(article.id, verdict, POLICY_VERSION, classifier.model)
-            if verdict.include:
-                report.included += 1
-            else:
-                report.rejected += 1
+            record(article, verdict)
+
+
+def _classify_as_batch(
+    classifier: BatchClassifier,
+    articles: list[RawArticle],
+    record: Callable[[RawArticle, Verdict | None], None],
+    report: IngestReport,
+) -> None:
+    """Half-price path: one batch for all pending articles. Articles the batch didn't
+    process (timeout, failed submit) stay pending for the next run."""
+    try:
+        verdicts = classifier.classify_batch([(a, SOURCES_BY_ID[a.source_id]) for a in articles])
+    except anthropic.RateLimitError:
+        log.warning("rate limited; leaving the articles for the next run")
+        return
+    except ClassifierUnavailable as e:
+        log.error("%s; leaving the articles for the next run", e)
+        report.classifier_error = str(e)
+        return
+    for article in articles:
+        if article.id in verdicts:
+            record(article, verdicts[article.id])
 
 
 def run_ingest(
