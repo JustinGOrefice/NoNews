@@ -20,7 +20,10 @@ def test_request_shape(raw_articles, source):
     assert req["output_config"]["format"]["type"] == "json_schema"
     assert req["output_config"]["format"]["schema"]["additionalProperties"] is False
     assert "thinking" not in req  # always on for this model; effort controls depth
-    assert "editorial filter for NoNews" in req["system"]
+    assert "cache_control" not in req  # a request-level breakpoint would follow the article
+    [system] = req["system"]
+    assert "editorial filter for NoNews" in system["text"]
+    assert system["cache_control"] == {"type": "ephemeral"}
     assert "<!--" not in SYSTEM_PROMPT  # reviewer notes stay out of the prompt
 
 
