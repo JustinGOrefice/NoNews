@@ -80,7 +80,7 @@ Model: gpt-oss:20b. Policy: 573894fc2992. 86 graded rows; statuses: {'ok': 86}; 
 
 ### Cost and speed
 
-- Classification: $0.0000/article ($0.00 for 86); failed classifications $0.00; judge $0.00. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0000/article ($0.00 for 86); failed classifications $0.00; judge $0.00 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 1.3s, p90 1.8s
 - Output tokens: median 169, max 300
 - Format failures 0, refusals 0, truncated 0
@@ -174,7 +174,7 @@ Model: gpt-oss:20b. Policy: 00a26bfea341. 86 graded rows; statuses: {'ok': 86}; 
 
 ### Cost and speed
 
-- Classification: $0.0000/article ($0.00 for 86); failed classifications $0.00; judge $0.00. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0000/article ($0.00 for 86); failed classifications $0.00; judge $0.00 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 1.6s, p90 2.4s
 - Output tokens: median 174, max 423
 - Format failures 0, refusals 0, truncated 0
@@ -269,7 +269,7 @@ Model: claude-opus-5-5. Policy: 573894fc2992. 86 graded rows; statuses: {'ok': 8
 
 ### Cost and speed
 
-- Classification: $0.0168/article ($1.45 for 86); failed classifications $0.00; judge $0.90. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0168/article ($1.45 for 86); failed classifications $0.00; judge $0.90 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.8s, p90 3.3s
 - Output tokens: median 212, max 378
 - Format failures 0, refusals 0, truncated 0
@@ -371,7 +371,7 @@ Model: claude-opus-5-5. Policy: 59b215d67bb5. 86 graded rows; statuses: {'ok': 8
 
 ### Cost and speed
 
-- Classification: $0.0231/article ($1.99 for 86); failed classifications $0.00; judge $0.95. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0231/article ($1.99 for 86); failed classifications $0.00; judge $0.95 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.7s, p90 3.2s
 - Output tokens: median 208, max 389
 - Format failures 0, refusals 0, truncated 0
@@ -471,7 +471,7 @@ Model: claude-opus-5-5. Policy: 59b215d67bb5. 86 graded rows; statuses: {'ok': 8
 
 ### Cost and speed
 
-- Classification: $0.0071/article ($0.61 for 86); failed classifications $0.00; judge $0.92. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0071/article ($0.61 for 86); failed classifications $0.00; judge $0.92 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.4s, p90 3.0s
 - Output tokens: median 204, max 371
 - Format failures 0, refusals 0, truncated 0
@@ -565,7 +565,7 @@ Model: claude-opus-5-5. Policy: fd1d06071fbd. 86 graded rows; statuses: {'ok': 8
 
 ### Cost and speed
 
-- Classification: $0.0072/article ($0.62 for 86); failed classifications $0.00; judge $0.81. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0072/article ($0.62 for 86); failed classifications $0.00; judge $0.81 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.5s, p90 3.1s
 - Output tokens: median 198, max 402
 - Format failures 0, refusals 0, truncated 0
@@ -655,7 +655,7 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 8
 
 ### Cost and speed
 
-- Classification: $0.0072/article ($0.62 for 86); failed classifications $0.00; judge $0.89. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0072/article ($0.62 for 86); failed classifications $0.00; judge $0.89 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.4s, p90 3.2s
 - Output tokens: median 200, max 368
 - Format failures 0, refusals 0, truncated 0
@@ -740,7 +740,7 @@ Model: claude-sonnet-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok':
 
 ### Cost and speed
 
-- Classification: $0.0036/article ($0.31 for 86); failed classifications $0.00; judge $0.92. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0036/article ($0.31 for 86); failed classifications $0.00; judge $0.92 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.3s, p90 2.7s
 - Output tokens: median 200, max 376
 - Format failures 0, refusals 0, truncated 0
@@ -827,7 +827,7 @@ Model: claude-haiku-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 
 
 ### Cost and speed
 
-- Classification: $0.0003/article ($0.02 for 86); failed classifications $0.00; judge $0.87. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0003/article ($0.02 for 86); failed classifications $0.00; judge $0.87 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.2s, p90 4.1s
 - Output tokens: median 227, max 1128
 - Format failures 0, refusals 0, truncated 0
@@ -904,7 +904,7 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 3
 
 ### Cost and speed
 
-- Classification: $0.0086/article ($0.26 for 30); failed classifications $0.00; judge $0.64. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0086/article ($0.26 for 30); failed classifications $0.00; judge $0.64 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.3s, p90 2.8s
 - Output tokens: median 210, max 230
 - Format failures 0, refusals 0, truncated 0
@@ -968,7 +968,7 @@ Model: claude-sonnet-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok':
 
 ### Cost and speed
 
-- Classification: $0.0044/article ($0.13 for 30); failed classifications $0.00; judge $0.66. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0044/article ($0.13 for 30); failed classifications $0.00; judge $0.66 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.3s, p90 2.5s
 - Output tokens: median 211, max 229
 - Format failures 0, refusals 0, truncated 0
@@ -1046,7 +1046,7 @@ Model: claude-opus-5-5. Policy: b567ebcbd6dc. 86 graded rows; statuses: {'ok': 8
 
 ### Cost and speed
 
-- Classification: $0.0075/article ($0.64 for 86); failed classifications $0.00; judge $0.90. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0075/article ($0.64 for 86); failed classifications $0.00; judge $0.90 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.4s, p90 3.1s
 - Output tokens: median 204, max 377
 - Format failures 0, refusals 0, truncated 0
@@ -1133,7 +1133,7 @@ Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 86 graded rows; statuses: {'ok':
 
 ### Cost and speed
 
-- Classification: $0.0037/article ($0.32 for 86); failed classifications $0.00; judge $0.94. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0037/article ($0.32 for 86); failed classifications $0.00; judge $0.94 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.2s, p90 2.8s
 - Output tokens: median 197, max 393
 - Format failures 0, refusals 0, truncated 0
@@ -1207,7 +1207,7 @@ Model: claude-opus-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok': 3
 
 ### Cost and speed
 
-- Classification: $0.0063/article ($0.19 for 30); failed classifications $0.00; judge $0.65. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0063/article ($0.19 for 30); failed classifications $0.00; judge $0.65 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.2s, p90 2.7s
 - Output tokens: median 209, max 232
 - Format failures 0, refusals 0, truncated 0
@@ -1271,7 +1271,7 @@ Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok':
 
 ### Cost and speed
 
-- Classification: $0.0032/article ($0.09 for 30); failed classifications $0.00; judge $0.64. Timed-out calls and retried attempts are not priced.
+- Classification: $0.0032/article ($0.09 for 30); failed classifications $0.00; judge $0.64 billed. Timed-out calls and retried attempts are not priced.
 - Latency: median 2.2s, p90 2.5s
 - Output tokens: median 205, max 228
 - Format failures 0, refusals 0, truncated 0

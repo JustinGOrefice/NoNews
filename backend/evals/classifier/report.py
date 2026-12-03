@@ -23,6 +23,7 @@ PRICES = {
     "claude-sonnet-5-5": (2.0, 10.0),
     "claude-haiku-5-5": (0.10, 0.50),
 }
+SUBSCRIPTION_SUFFIX = " (subscription)"  # judge.SUBSCRIPTION_SUFFIX
 CHECKS = [
     "on_story",
     "faithful",
@@ -37,8 +38,8 @@ CHECKS = [
 
 
 def price(model: str | None, usage: dict[str, Any] | None) -> float:
-    if not model or not usage:
-        return 0.0
+    if not model or not usage or model.endswith(SUBSCRIPTION_SUFFIX):
+        return 0.0  # no call, or a judge call run on a Claude.ai subscription (not billed)
     rate = next((p for m, p in PRICES.items() if model == m or model.startswith(m + "-")), None)
     if rate is None:
         return 0.0  # local model
@@ -182,8 +183,16 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
     cls_cost = [price(r["model"], r["usage"]) for r in rows]
     # Error rows carry the classifier call's usage when it completed (billed but not scored).
     failed_cost = sum(price(e.get("model"), e.get("usage")) for e in errors)
-    judge_cost = [price(r.get("judge_model"), r.get("judge_usage")) for r in rows]
-    judge_cost += [price(p.get("judge_model"), p.get("judge_usage")) for p in pairs]
+    judge_recs = [(r.get("judge_model"), r.get("judge_usage")) for r in rows]
+    judge_recs += [(p.get("judge_model"), p.get("judge_usage")) for p in pairs]
+    judge_cost = [price(m, u) for m, u in judge_recs]
+    on_plan = sum(bool(m and m.endswith(SUBSCRIPTION_SUFFIX)) for m, _ in judge_recs)
+    rejudged = sorted({r["meta"]["rejudged_from"] for r in rows if r["meta"].get("rejudged_from")})
+    cls_note = (
+        f" Re-judged from {', '.join(rejudged)}: classifications were not rerun or billed again."
+        if rejudged
+        else ""
+    )
     lat = sorted(r["latency_s"] for r in rows)
     outtok = sorted(r["usage"].get("output_tokens", 0) for r in rows)
     out += [
@@ -191,7 +200,9 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
         "",
         f"- Classification: ${statistics.mean(cls_cost):.4f}/article "
         f"(${sum(cls_cost):.2f} for {len(rows)}); failed classifications ${failed_cost:.2f}; "
-        f"judge ${sum(judge_cost):.2f}. Timed-out calls and retried attempts are not priced.",
+        f"judge ${sum(judge_cost):.2f} billed"
+        + (f", {on_plan} judge calls on the Claude.ai subscription" if on_plan else "")
+        + f". Timed-out calls and retried attempts are not priced.{cls_note}",
         f"- Latency: median {statistics.median(lat):.1f}s, "
         f"p90 {lat[int(0.9 * (len(lat) - 1))]:.1f}s",
         f"- Output tokens: median {statistics.median(outtok):.0f}, max {outtok[-1]}",
