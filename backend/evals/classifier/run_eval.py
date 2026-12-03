@@ -581,7 +581,8 @@ def main() -> None:
         "--pairs-only",
         action="store_true",
         help="balance check: run only the mirrored-pair cases and judge each pair side by side,\n"
-        "without judging each rewrite. Use with --reps 5 or more.",
+        "without judging each rewrite. Use with --reps 5 or more. Loaded words and the other\n"
+        "rewrite checks are not graded; full runs grade them.",
     )
     p.add_argument("--approve-harness", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
