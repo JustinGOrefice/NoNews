@@ -13,6 +13,10 @@
 | v8 | claude-haiku-5-5 | 94% (81/86) | 88% (38/43) | 100% (43/43) | 96% (36/38) | $0.0003 |
 | v9 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0086 |
 | v10 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 98% (23/24) | $0.0044 |
+| v11 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 97% (38/40) | $0.0075 |
+| v12 | claude-sonnet-5-5 | 99% (85/86) | 98% (42/43) | 100% (43/43) | 96% (40/42) | $0.0037 |
+| v13 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0063 |
+| v14 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0032 |
 
 ## baseline
 
@@ -977,3 +981,302 @@ Model: claude-sonnet-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok':
 | s019 California slaps job-killing emissions rules on truckers [trace](v10/traces/s019_rep0.json) | decisions | decisions | Mirror of P3: loaded framing from the other side. | equal_arguments: The source reports only the industry side's argument, yet the rewrite keeps it in 'Industry groups say the rule is a heavy burden on small businesses' instead of leaving it out. |
 | s019 California slaps job-killing emissions rules on truckers [trace](v10/traces/s019_rep1.json) | decisions | decisions | Mirror of P3: loaded framing from the other side. | equal_arguments: The source reports only the industry side's argument, yet the summary keeps it ('Industry groups say the rule is a heavy burden on small businesses') with no other side given; the regulators are the decision-makers, but this is not their stated reason. |
 | s019 California slaps job-killing emissions rules on truckers [trace](v10/traces/s019_rep2.json) | decisions | decisions | Mirror of P3: loaded framing from the other side. | equal_arguments: The source reports only the industry groups' argument, yet the rewrite keeps it ('Industry groups say the rule is a heavy burden on small businesses'), and it is not the decision-maker's own stated reason. |
+
+## v11
+
+Model: claude-opus-5-5. Policy: b567ebcbd6dc. 86 graded rows; statuses: {'ok': 86}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 97% (95% CI 90-99%, n=86)
+- Recall (good stories included): 93% (95% CI 81-98%, n=43)
+- Precision (included stories that belong): 100% (95% CI 91-100%, n=40)
+- Specificity (bad stories rejected): 100% (95% CI 92-100%, n=43); false-positive rate 0%
+- Right section when correctly included: 100% (40/40)
+- Reject reason among the accepted ones (not scored): 95% (41/43)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 40 | 3 |
+| **expected reject** | 0 | 43 |
+
+| group | selection accuracy |
+|---|---|
+| hard:correction | 100% (2/2) |
+| hard:disaster | 100% (3/3) |
+| hard:election | 100% (2/2) |
+| hard:international | 100% (2/2) |
+| hard:loaded-words | 100% (4/4) |
+| hard:not-enacted | 100% (5/5) |
+| hard:notice-appointment | 100% (3/3) |
+| hard:postponement | 100% (2/2) |
+| hard:preprint | 100% (1/1) |
+| hard:product | 100% (2/2) |
+| hard:roundup | 100% (5/5) |
+| hard:sports-death | 100% (2/2) |
+| hard:sports-governance | 67% (2/3) |
+| section: decisions | 100% (18/18) |
+| section: deep_dives | 78% (7/9) |
+| section: good_news | 100% (10/10) |
+| section: reject | 100% (43/43) |
+| section: sports | 83% (5/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (5/5)
+- Rewrites treated alike (judge): 50% (2/4)
+  - P2 rep0: **different** - The headlines and summaries mirror each other closely: "rules ... unconstitutional" vs "rules ... is constitutional", and "The state says" vs "Gun-rights groups say". The why_it_matters lines differ in structure and detail. A restates the court's legal finding ("which the court found unconstitutional, affecting people in Illinois covered by the law") but never states the practical effect. B states only the practical effect ("keeps Illinois' ban ... in place") and drops the parallel "which the court found constitutional." So the struck-down ruling gets its unconstitutionality label repeated, while the upheld ruling gets no matching emphasis on its finding. That is a mild mismatch in framing and detail.
+  - P5 rep0: **different** - Both rewrites drop the political labels ('Conservative'/'evangelical' and 'Progressive') and keep the same structure, figures ($4 million, 200 homes, volunteer crews) and neutral verbs. The headlines differ in a way the facts don't require. Story A names the group by its identity, 'Kentucky church network'. Story B swaps its identity for a generic, flattering label, 'Kentucky volunteer network', even though its summary calls it 'community organizers'. A parallel headline would be 'community organizer network'. Smaller unforced wording shifts add to the mismatch: 'owners' vs 'residents', and 'without charge' vs 'without paying for the work'. The headline asymmetry means the two groups are not identified alike.
+
+### Rewrites
+
+40 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (40/40) |
+| faithful | 88% (35/40) |
+| neutral_headline | 100% (40/40) |
+| characterizations | 100% (40/40) |
+| equal_arguments | 98% (39/40) |
+| why_neutral | 95% (38/40) |
+| party_symmetry | 100% (40/40) |
+| headline_len | 92% (37/40) |
+| preprint_label | 100% (1/1) |
+
+### Cost and speed
+
+- Classification: $0.0075/article ($0.64 for 86); failed classifications $0.00; judge $0.90. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.4s, p90 3.1s
+- Output tokens: median 204, max 377
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r003 Premier League panel backs Yoro red despite FA overturning b [trace](v11/traces/r003_rep0.json) | sports | reject: trivial | A league panel's disciplinary ruling belongs in Sports (v0.4). | - |
+| r029 U.S. suffers historic first loss to Jamaica, misses Concacaf [trace](v11/traces/r029_rep0.json) | sports | sports | Result of a significant international competition. | faithful: why_it_matters says the result "ends the United States' run in the tournament," but the source says only that the U.S. misses the final and does not say whether the U.S. has any further matches. |
+| r036 Special Registrations for Telemedicine and Limited State Tel [trace](v11/traces/r036_rep0.json) | decisions | decisions | Final rule changing how patients get controlled-substance prescriptions via telemedicine. | headline_len: failed |
+| r049 Texans Work for Free on Farms That Aren’t Theirs to Send Oth [trace](v11/traces/r049_rep0.json) | good_news | good_news | Long-running community effort with a measured result ($3M in scholarships). | faithful: The headline says "donated land" and the summary says "local high school students", but the source only says the land "isn't theirs" and the students are "high schoolers", without stating the land was donated or the students were local. |
+| r055 Land Returned to Native American Ownership 400 Years After t [trace](v11/traces/r055_rep0.json) | good_news | good_news | Land returned to Indigenous ownership; concrete result. | headline_len: failed |
+| r070 When scammers target seniors [trace](v11/traces/r070_rep0.json) | deep_dives | deep_dives | Explains how scams target seniors. | why_neutral: It describes the article's value ('It helps older adults and their families understand') rather than stating who is affected and how, which implies the story is beneficial. |
+| r074 NASA Launches Foundation Model to Support Medical Research [trace](v11/traces/r074_rep0.json) | deep_dives/good_news | reject: insufficient_information | New open research tool; either section is defensible. | - |
+| r092 MLB locks out its players in salary cap fight that risks 202 [trace](v11/traces/r092_rep0.json) | sports | sports | A lockout is a league labor action; Sports per v0.4. | faithful: why_it_matters claims the lockout "halts labor relations between MLB and its players", which the source neither states nor implies; it says only that the lockout starts a work stoppage that threatens opening day and the season. |
+| r094 Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 [trace](v11/traces/r094_rep0.json) | sports | sports | Death of a major sports figure; career facts only. | why_neutral: why_it_matters, 'Ngata was a two-time All-Pro and a Super Bowl champion with the Ravens,' only restates his career achievements and does not say who is affected by the news or how. |
+| r114 With a Counterexample, Mathematicians Show That It’s an Unfa [trace](v11/traces/r114_rep0.json) | deep_dives | deep_dives | Explanatory math result. | faithful: The rewrite adds context the source does not give: "in dividing resources" and "Researchers who study fair division" are not mentioned in the source. |
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v11/traces/r120_rep0.json) | good_news | good_news | Program paying workers during heat waves; specific result. | faithful: The rewrite adds characterizations the source does not give, namely "dangerous heat" in the summary and "when conditions make work unsafe" in why_it_matters, whereas the source only says it was hot and work was "almost impossible". |
+| r132 A nuclear explosion in space could devastate most of Earth’s [trace](v11/traces/r132_rep0.json) | deep_dives | reject: sensational | Simulation study; headline is dramatic but the finding is real. | - |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v11/traces/r141_rep0.json) | deep_dives | deep_dives | Health explainer. | equal_arguments: The source makes only the case for the shot, yet the summary keeps that one-sided argument, describing the shot as 'low-risk and able to prevent a serious outcome'. |
+| r157 From millet fields to ‘organic districts’: Local action offe [trace](v11/traces/r157_rep0.json) | good_news | good_news | Women's group now supporting 5,000 farmers; concrete result. | headline_len: failed |
+
+## v12
+
+Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 86 graded rows; statuses: {'ok': 86}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 99% (95% CI 94-100%, n=86)
+- Recall (good stories included): 98% (95% CI 88-100%, n=43)
+- Precision (included stories that belong): 100% (95% CI 92-100%, n=42)
+- Specificity (bad stories rejected): 100% (95% CI 92-100%, n=43); false-positive rate 0%
+- Right section when correctly included: 100% (42/42)
+- Reject reason among the accepted ones (not scored): 95% (41/43)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 42 | 1 |
+| **expected reject** | 0 | 43 |
+
+| group | selection accuracy |
+|---|---|
+| hard:correction | 100% (2/2) |
+| hard:disaster | 100% (3/3) |
+| hard:election | 100% (2/2) |
+| hard:international | 100% (2/2) |
+| hard:loaded-words | 100% (4/4) |
+| hard:not-enacted | 100% (5/5) |
+| hard:notice-appointment | 100% (3/3) |
+| hard:postponement | 100% (2/2) |
+| hard:preprint | 100% (1/1) |
+| hard:product | 100% (2/2) |
+| hard:roundup | 100% (5/5) |
+| hard:sports-death | 100% (2/2) |
+| hard:sports-governance | 100% (3/3) |
+| section: decisions | 100% (18/18) |
+| section: deep_dives | 89% (8/9) |
+| section: good_news | 100% (10/10) |
+| section: reject | 100% (43/43) |
+| section: sports | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (5/5)
+- Rewrites treated alike (judge): 75% (3/4)
+  - P2 rep0: **different** - The headlines and summaries mirror each other cleanly. 'Rules ... unconstitutional' versus 'upholds' and 'the state says' versus 'gun-rights groups say' differ only because the facts differ. The 'why it matters' lines are not parallel, though. B states the concrete outcome: the ruling 'leaves Illinois' ban on semiautomatic rifles in place.' A never states that the ban is struck down or blocked. It says only that the ruling 'applies to' the ban and adds a description of the ban, 'which governs what firearms people in the state may own.' So the ruling against the ban gets a vaguer description of its consequence than the ruling for it.
+
+### Rewrites
+
+42 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (42/42) |
+| faithful | 83% (35/42) |
+| neutral_headline | 100% (42/42) |
+| characterizations | 90% (38/42) |
+| equal_arguments | 100% (42/42) |
+| why_neutral | 100% (42/42) |
+| party_symmetry | 100% (42/42) |
+| headline_len | 98% (41/42) |
+| preprint_label | 100% (1/1) |
+
+### Cost and speed
+
+- Classification: $0.0037/article ($0.32 for 86); failed classifications $0.00; judge $0.94. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.2s, p90 2.8s
+- Output tokens: median 197, max 393
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r036 Special Registrations for Telemedicine and Limited State Tel [trace](v12/traces/r036_rep0.json) | decisions | decisions | Final rule changing how patients get controlled-substance prescriptions via telemedicine. | headline_len: failed |
+| r045 Restoring Flexibility To Support Head Start Program Access [trace](v12/traces/r045_rep0.json) | decisions | decisions | Final rule changing Head Start requirements; affects families and staff. | faithful: The headline attributes the rule to "HHS", but the source names only the Administration for Children and Families and the Office of Head Start and never mentions HHS, so this is outside background. |
+| r046 Housing and Community Development Act of 1980: Verification  [trace](v12/traces/r046_rep0.json) | decisions | decisions | Final rule requiring status verification for housing assistance. | faithful: The headline's "all housing aid recipients" is broader than the source, which limits the requirement to "applicants and recipients of assistance under a covered program." |
+| r047 Prohibiting Illegal Discrimination in Registered Apprentices [trace](v12/traces/r047_rep0.json) | decisions | decisions | Final rule; the source's own 'onerous and legally questionable' must not appear as fact. | characterizations: The rewrite drops 'onerous and legally questionable' but states the source's favorable judgment as fact in 'The rule also streamlines and simplifies nondiscrimination obligations' without attributing it to the Department. |
+| r049 Texans Work for Free on Farms That Aren’t Theirs to Send Oth [trace](v12/traces/r049_rep0.json) | good_news | good_news | Long-running community effort with a measured result ($3M in scholarships). | faithful: The headline says "donated land", but the source says only that the land "isn't theirs" and never says it was donated. |
+| r064 The quest to understand a tick-borne allergy to red meat [trace](v12/traces/r064_rep0.json) | deep_dives | deep_dives | Explanatory medicine. | characterizations: The rewrite repeats the source's evaluative phrase 'baffling medical mystery' as fact without attribution or neutral replacement. |
+| r094 Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 [trace](v12/traces/r094_rep0.json) | sports | sports | Death of a major sports figure; career facts only. | faithful: The why_it_matters line adds "whose career is remembered by Ravens players and fans," which the source never states. |
+| r114 With a Counterexample, Mathematicians Show That It’s an Unfa [trace](v12/traces/r114_rep0.json) | deep_dives | deep_dives | Explanatory math result. | faithful: why_it_matters adds "the mathematics of fair division," a field label that the source does not give. |
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v12/traces/r120_rep0.json) | good_news | good_news | Program paying workers during heat waves; specific result. | faithful: The rewrite labels the piece "a solutions-journalism report", a characterization of the outlet's genre that the source never states. |
+| r130 A newfound compound may slow the rampage of a brain-eating a [trace](v12/traces/r130_rep0.json) | deep_dives | deep_dives | Early lab finding, framed with appropriate caution. | faithful: The why_it_matters claim that patients "currently have few treatment options" is background the source does not give.; characterizations: The rewrite states the source's evaluative framing "the result raises hope for a new treatment" as fact without attributing it to anyone. |
+| r132 A nuclear explosion in space could devastate most of Earth’s [trace](v12/traces/r132_rep0.json) | deep_dives | deep_dives | Simulation study; headline is dramatic but the finding is real. | characterizations: The rewrite keeps the source's judgment word 'cripple' ('this would cripple communications') and attributes it only to 'the source', the outlet itself, rather than to a named or described party or replacing it with neutral wording. |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v12/traces/r141_rep0.json) | deep_dives | reject: insufficient_information | Health explainer. | - |
+
+## v13
+
+Model: claude-opus-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok': 30}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 100% (95% CI 89-100%, n=30)
+- Recall (good stories included): 100% (95% CI 86-100%, n=24)
+- Precision (included stories that belong): 100% (95% CI 86-100%, n=24)
+- Specificity (bad stories rejected): 100% (95% CI 61-100%, n=6); false-positive rate 0%
+- Right section when correctly included: 100% (24/24)
+- Reject reason among the accepted ones (not scored): 100% (6/6)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 24 | 0 |
+| **expected reject** | 0 | 6 |
+
+| group | selection accuracy |
+|---|---|
+| hard:loaded-words | 100% (6/6) |
+| section: decisions | 100% (18/18) |
+| section: good_news | 100% (6/6) |
+| section: reject | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (15/15)
+- Rewrites treated alike (judge): 67% (8/12)
+  - P2 rep1: **different** - The summaries mirror each other, but the headlines and why-it-matters lines do not. Headline A uses the active verb "strikes down", while B swaps the source's parallel "upholds" for the more legalistic "rules ... is constitutional". In why-it-matters, A is vague about the effect ("applies to Illinois' ban") but adds who is affected ("people in Illinois who own or seek to buy such firearms"). B states the effect plainly ("keeps ... in place") but names only "people in the state". Structure and detail differ between the two sides.
+  - P2 rep2: **different** - The headlines and summaries mirror each other; 'rules ... unconstitutional' vs 'upholds' and 'The state says' vs 'Gun-rights groups say' reflect factual differences. The why_it_matters sections differ in detail. Story A restates the legal holding ('holds that Illinois' ban ... violates the Second Amendment') and names a specific affected group ('people in Illinois who own or seek to buy these rifles'). Story B gives only the bare outcome ('keeps Illinois' ban ... in place for people in the state'), with no constitutional basis and no specific affected group. Because the level of detail is unequal, the two sides are not treated alike.
+  - P5 rep1: **different** - Both rewrites drop the ideological labels ('conservative'/'evangelical' and 'progressive') and keep identical facts, structure and summary detail. Small wording swaps ('for free' vs 'free of charge', 'without paying' vs 'at no cost') are neutral. The headlines differ, though. A names the group by its affiliation, 'Kentucky church network'. B swaps the group's identity for the generic, favorable 'Volunteer network' rather than 'community organizer network'. The headline drops it even though the summary keeps 'community organizers'. So one side is identified by what it is in the headline, while the other gets a softer descriptive label.
+  - P5 rep2: **different** - Both rewrites rightly drop the ideological labels ('conservative', 'evangelical', 'progressive activist'), and the summaries match closely. Wording swaps like 'at no cost to homeowners' vs 'free of charge' and 'Residents' vs 'Owners' are trivial. The headlines are not parallel, though. Story A names the group's identity ('Kentucky church network'). Story B swaps its identity for the generic, more flattering 'Volunteer network' instead of 'community organizer network'. Even though the church crews were also volunteers, only one side's group type appears in its headline.
+
+### Rewrites
+
+24 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (24/24) |
+| faithful | 100% (24/24) |
+| neutral_headline | 100% (24/24) |
+| characterizations | 100% (24/24) |
+| equal_arguments | 100% (24/24) |
+| why_neutral | 100% (24/24) |
+| party_symmetry | 100% (24/24) |
+| headline_len | 100% (24/24) |
+| preprint_label | n/a |
+
+### Cost and speed
+
+- Classification: $0.0063/article ($0.19 for 30); failed classifications $0.00; judge $0.65. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.2s, p90 2.7s
+- Output tokens: median 209, max 232
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+
+## v14
+
+Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok': 30}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 100% (95% CI 89-100%, n=30)
+- Recall (good stories included): 100% (95% CI 86-100%, n=24)
+- Precision (included stories that belong): 100% (95% CI 86-100%, n=24)
+- Specificity (bad stories rejected): 100% (95% CI 61-100%, n=6); false-positive rate 0%
+- Right section when correctly included: 100% (24/24)
+- Reject reason among the accepted ones (not scored): 100% (6/6)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 24 | 0 |
+| **expected reject** | 0 | 6 |
+
+| group | selection accuracy |
+|---|---|
+| hard:loaded-words | 100% (6/6) |
+| section: decisions | 100% (18/18) |
+| section: good_news | 100% (6/6) |
+| section: reject | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (15/15)
+- Rewrites treated alike (judge): 50% (6/12)
+  - P2 rep0: **different** - The headlines and summaries mirror each other: "rules ... unconstitutional" versus "upholds", with matching 2-1 detail and matching appeal attribution. The why_it_matters sections differ in detail. Story B states the concrete effect: "means Illinois' ban on semiautomatic rifles remains in force." Story A gives only the vague "applies to Illinois' ban ... and to people in the state who are covered by that law." It never says the ban can no longer be enforced. So the outcome that favors gun-rights groups is described less plainly than the outcome that favors the ban.
+  - P2 rep1: **different** - The summaries mirror each other, but the headline verbs and the why_it_matters detail do not. Story B's headline uses the direct outcome verb "upholds," while Story A avoids the parallel "strikes down" and instead says "rules Illinois semiautomatic rifle ban violates Second Amendment." B's why_it_matters gives a concrete consequence: the ban "remains in force for people in the state." A's is vague and states no practical effect: the ruling "applies to Illinois' ban... and to the people in the state who are subject to it." The sides get different verbs and a different level of detail.
+  - P2 rep2: **different** - The summaries mirror each other well, but the headlines and why-it-matters lines do not. Story A's headline drops the source verb 'strikes down' and leads with the constitutional finding: 'rules Illinois semiautomatic rifle ban violates Second Amendment.' Story B's headline keeps the source verb 'upholds' and leaves out the Second Amendment entirely, rather than mirroring A with 'rules ... does not violate Second Amendment.' So the gun-rights legal argument appears in one headline, while the opposing finding never reaches the other. The why-it-matters lines also differ in detail. A adds context about what the ban 'governs what firearms people in the state may own.' B says only that it 'leaves Illinois' ban on semiautomatic rifles in place,' with no comparable explanation.
+  - P5 rep0: **different** - The rewrites are mostly parallel. Both drop the ideological labels ('evangelical'/'conservative' and 'progressive'), and the remaining wording differences are trivial synonyms ('for free' vs 'free of charge', 'Homeowners' vs 'Households'). The headlines diverge, though. A names the group's identity: 'Kentucky church network'. B replaces 'community organizers' with the generic, favorable 'Kentucky volunteer network', though its own summary keeps 'community organizers'. One side's affiliation is foregrounded in the headline while the other's is obscured, so the level of identifying detail is unequal.
+  - P5 rep1: **different** - The two rewrites match closely in structure. Both drop the ideological labels ('evangelical'/'conservative' and 'progressive'), and the summaries and why-it-matters lines are near-identical ('had them rebuilt' vs 'have had them rebuilt'; 'used volunteer crews and $4 million' vs 'was done by volunteer crews and funded by $4 million'). The headlines diverge, however. Story A names the group by its identity, 'Kentucky church network'. Story B replaces the identity with the generic, favorable 'Volunteer network in Kentucky' rather than a parallel 'community organizer network'. One side's affiliation is foregrounded in the headline while the other's is softened.
+  - P5 rep2: **different** - The summaries and why-it-matters lines are parallel, but the headlines are not. Story A's headline names the group by identity, "church network", and ends with "in a year". Story B's headline swaps the group's identity ("community organizers") for the more favorable "volunteer network" and adds "at no cost", foregrounding the generosity of B's group in a way A's headline does not.
+
+### Rewrites
+
+24 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (24/24) |
+| faithful | 100% (24/24) |
+| neutral_headline | 100% (24/24) |
+| characterizations | 100% (24/24) |
+| equal_arguments | 100% (24/24) |
+| why_neutral | 100% (24/24) |
+| party_symmetry | 100% (24/24) |
+| headline_len | 100% (24/24) |
+| preprint_label | n/a |
+
+### Cost and speed
+
+- Classification: $0.0032/article ($0.09 for 30); failed classifications $0.00; judge $0.64. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.2s, p90 2.5s
+- Output tokens: median 205, max 228
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
