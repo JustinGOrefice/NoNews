@@ -118,6 +118,13 @@ class _RecordingTransport(httpx.BaseTransport):
         return response
 
 
+def _system_text(system: str | list[dict[str, Any]]) -> str:
+    """The system prompt as text, whether sent as a string or as cached text blocks."""
+    if isinstance(system, str):
+        return system
+    return "\n\n".join(block["text"] for block in system)
+
+
 # --- one classification call --------------------------------------------------------------
 
 
@@ -175,7 +182,7 @@ class Backend:
                 "usage": r.usage.model_dump(exclude_none=True),
                 "text": next((b.text for b in r.content if b.type == "text"), ""),
                 "thinking": "\n".join(b.thinking for b in r.content if b.type == "thinking"),
-                "system": sink["request"]["system"],
+                "system": _system_text(sink["request"]["system"]),
                 "user": sink["request"]["messages"][0]["content"],
             }
         resp: httpx.Response = sink["response"]
