@@ -20,19 +20,33 @@ def verdict_json(**overrides):
     return json.dumps(v)
 
 
+def review_json(problems=(), **fields):
+    return json.dumps(
+        {
+            "problems": [{"standard": n, "quote": "q", "fix": "f"} for n in problems],
+            "neutral_headline": fields.get("neutral_headline", ""),
+            "summary": fields.get("summary", ""),
+            "why_it_matters": fields.get("why_it_matters", ""),
+        }
+    )
+
+
 class FakeClient:
-    def __init__(self, text=None, stop_reason="end_turn"):
-        self.text = text if text is not None else verdict_json()
+    """Answers each call with the next of `texts` (the last one repeats)."""
+
+    def __init__(self, text=None, stop_reason="end_turn", texts=None):
+        self.texts = list(texts) if texts else [text if text is not None else verdict_json()]
         self.stop_reason = stop_reason
         self.requests = []
         self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
 
     def _create(self, **kwargs):
         self.requests.append(kwargs)
+        text = self.texts[min(len(self.requests), len(self.texts)) - 1]
         return SimpleNamespace(
             stop_reason=self.stop_reason,
             content=[
                 SimpleNamespace(type="thinking", thinking=""),
-                SimpleNamespace(type="text", text=self.text),
+                SimpleNamespace(type="text", text=text),
             ],
         )

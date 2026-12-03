@@ -105,13 +105,22 @@ class _RecordingMessages:
         self.real, self.sink = real, sink
 
     def create(self, **kwargs: Any) -> Any:
-        self.sink["request"] = kwargs
+        # The first call is the classifier. Later ones (the slant reviewer) go to "extra".
+        first = "request" not in self.sink
+        if first:
+            self.sink["request"] = kwargs
         try:
             response = self.real.create(**kwargs)
         except Exception as e:
-            self.sink["exception"] = e
+            if first:
+                self.sink["exception"] = e
+            else:
+                self.sink.setdefault("extra", []).append({"error": f"{type(e).__name__}: {e}"})
             raise
-        self.sink["response"] = response
+        if first:
+            self.sink["response"] = response
+        else:
+            self.sink.setdefault("extra", []).append({"response": response})
         return response
 
 
@@ -156,6 +165,7 @@ class Backend:
     def __init__(self, args: argparse.Namespace) -> None:
         self.kind = args.backend
         self.model = args.model
+        self.review = bool(getattr(args, "review", False))
         if self.kind == "anthropic":
             self.client = anthropic.Anthropic(timeout=CLAUDE_CALL_TIMEOUT_S, max_retries=2)
         else:
@@ -169,7 +179,9 @@ class Backend:
         if self.kind == "anthropic":
             recording = SimpleNamespace(beta=SimpleNamespace(messages=None))
             recording.beta.messages = _RecordingMessages(self.client.beta.messages, sink)
-            clf = Classifier(client=recording, model=self.model)  # type: ignore[arg-type]
+            clf = Classifier(  # type: ignore[arg-type]
+                client=recording, model=self.model, review=self.review
+            )
         else:
             http = httpx.Client(
                 base_url=self.base,
@@ -214,6 +226,19 @@ class Backend:
             "thinking": body.get("message", {}).get("thinking", ""),
             "system": msgs[0]["content"],
             "user": msgs[1]["content"],
+        }
+
+    def review_record(self, sink: dict[str, Any]) -> dict[str, Any] | None:
+        """The slant reviewer's call, if one was made: its answer text and token usage."""
+        extra = sink.get("extra") or []
+        if not extra:
+            return None
+        if "error" in extra[0]:
+            return {"text": extra[0]["error"], "usage": {}}
+        r = extra[0]["response"]
+        return {
+            "text": next((b.text for b in r.content if b.type == "text"), ""),
+            "usage": r.usage.model_dump(exclude_none=True),
         }
 
     def served_ok(self, served: str | None) -> bool:
@@ -365,6 +390,12 @@ class Runner:
         else:
             status = "format_failure"
 
+        review = self.backend.review_record(sink)
+        if review:
+            for k, n in review["usage"].items():  # the reviewer's cost counts as classification
+                if isinstance(n, int):
+                    call["usage"][k] = call["usage"].get(k, 0) + n
+
         v = verdict.model_dump() if verdict else None
         try:
             graded = self.grade(case, v)
@@ -398,6 +429,8 @@ class Runner:
                 "backend": self.backend.kind,
                 "judged": bool(explanation),
                 "judge_via": self.args.judge_via if explanation else None,
+                "review": self.backend.review,
+                "review_output": review["text"] if review else None,
             },
         }
         trace = [
@@ -597,6 +630,11 @@ def main() -> None:
         "without judging each rewrite. Use with --reps 5 or more. Loaded words and the other\n"
         "rewrite checks are not graded; full runs grade them.",
     )
+    p.add_argument(
+        "--review",
+        action="store_true",
+        help="run the slant reviewer after each included classification (--backend anthropic)",
+    )
     p.add_argument("--approve-harness", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
 
@@ -613,6 +651,8 @@ def main() -> None:
         args.judge = args.backend == "anthropic" or bool(args.rejudge)
     if args.rejudge and not args.judge:
         p.error("--rejudge needs the judge")
+    if args.review and args.backend != "anthropic":
+        p.error("--review needs --backend anthropic")
     if args.pairs_only and not args.judge:
         p.error("--pairs-only needs the judge")
 
@@ -655,6 +695,10 @@ def main() -> None:
                 f"{args.variant} was judged via {', '.join(other_judge)}; "
                 "use the same --judge-via or a new variant"
             )
+        if any(
+            bool(r["meta"].get("review")) != args.review for r in map(json.loads, results.open())
+        ):
+            p.error(f"{args.variant} mixes runs with and without --review; use a new variant")
     done = done_keys(results)
     judge_note = f"judge {judge.JUDGE_MODEL} via {args.judge_via}" if args.judge else "no judge"
     start = time.monotonic()

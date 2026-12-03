@@ -36,6 +36,9 @@ def _effort_from_env() -> Effort:
 
 
 EFFORT = _effort_from_env()
+# The slant reviewer: a second call that checks each included rewrite against fixed balance
+# standards and corrects it. Off until it passes the release rule.
+REVIEW = os.environ.get("NONEWS_REVIEW", "0") == "1"
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
@@ -69,12 +72,33 @@ class Verdict(BaseModel):
 
 # The policy lives in its own file so it can be reviewed and versioned apart from code.
 # HTML comments are stripped so reviewer notes never reach the model.
-SYSTEM_PROMPT = re.sub(
-    r"<!--.*?-->\s*",
-    "",
-    (Path(__file__).parent / "editorial_policy.md").read_text(),
-    flags=re.DOTALL,
-)
+def _prompt(name: str) -> str:
+    return re.sub(r"<!--.*?-->\s*", "", (Path(__file__).parent / name).read_text(), flags=re.DOTALL)
+
+
+SYSTEM_PROMPT = _prompt("editorial_policy.md")
+REVIEW_PROMPT = _prompt("review_policy.md")
+REWRITE_FIELDS = ("neutral_headline", "summary", "why_it_matters")
+HEADLINE_LIMIT = 90  # characters, from the policy
+
+
+class Problem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    standard: int
+    quote: str
+    fix: str
+
+
+class Review(BaseModel):
+    """The reviewer's answer: problems found, and corrected fields (empty when unchanged)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    problems: list[Problem]
+    neutral_headline: str
+    summary: str
+    why_it_matters: str
 
 
 def _verdict_schema() -> dict[str, Any]:
@@ -118,11 +142,13 @@ class Classifier:
         client: anthropic.Anthropic | None = None,
         model: str | None = None,
         effort: Effort | None = None,
+        review: bool | None = None,
     ) -> None:
         self.client = client or anthropic.Anthropic()
         # Overridable so the eval can compare models; production uses the env defaults.
         self.model = model or MODEL
         self.effort: Effort = effort or EFFORT
+        self.review = REVIEW if review is None else review
 
     def classify(self, article: RawArticle, source: Source) -> Verdict | None:
         """Return a Verdict, or None if Claude declined or the output was unusable."""
@@ -167,7 +193,49 @@ class Classifier:
         except ValidationError as e:
             log.warning("invalid verdict for %s: %s", article.id, e)
             return None
-        return _normalize(verdict)
+        verdict = _normalize(verdict)
+        if self.review and verdict.include:
+            verdict = self._reviewed(article, source, verdict)
+        return verdict
+
+    def _reviewed(self, article: RawArticle, source: Source, verdict: Verdict) -> Verdict:
+        """Run the slant reviewer on an included rewrite. Any failure keeps the rewrite as is."""
+        payload = {
+            "source": json.loads(build_user_message(article, source)),
+            "rewrite": {f: getattr(verdict, f) for f in REWRITE_FIELDS},
+        }
+        try:
+            response = self.client.beta.messages.create(
+                model=self.model,
+                max_tokens=4000,
+                system=[
+                    {"type": "text", "text": REVIEW_PROMPT, "cache_control": {"type": "ephemeral"}}
+                ],
+                output_config={
+                    "effort": self.effort,
+                    "format": {"type": "json_schema", "schema": Review.model_json_schema()},
+                },
+                messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+            )
+        except anthropic.APIError as e:
+            log.warning("review failed for %s: %s", article.id, e)
+            return verdict
+        text = next((b.text for b in response.content if b.type == "text"), None)
+        if response.stop_reason != "end_turn" or text is None:
+            log.info("review for %s stopped with %s", article.id, response.stop_reason)
+            return verdict
+        try:
+            review = Review.model_validate_json(text)
+        except ValidationError as e:
+            log.warning("invalid review for %s: %s", article.id, e)
+            return verdict
+        if not review.problems:
+            return verdict
+        fixed = {f: getattr(review, f).strip() for f in REWRITE_FIELDS}
+        update = {f: value for f, value in fixed.items() if value}
+        if len(update.get("neutral_headline", "")) >= HEADLINE_LIMIT:
+            update.pop("neutral_headline")  # the reviewer broke the length rule; keep the original
+        return verdict.model_copy(update=update)
 
 
 def _normalize(v: Verdict) -> Verdict:

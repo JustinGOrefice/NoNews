@@ -1,5 +1,5 @@
 from nonews.classify import SYSTEM_PROMPT, Classifier, build_user_message
-from tests.fakes import FakeClient, verdict_json
+from tests.fakes import FakeClient, review_json, verdict_json
 
 
 def test_classify_parses_and_normalizes(raw_articles, source):
@@ -55,3 +55,45 @@ def test_effort_env_var_is_validated(monkeypatch):
     monkeypatch.setenv("NONEWS_EFFORT", "hgih")
     with pytest.raises(ValueError, match="NONEWS_EFFORT"):
         _effort_from_env()
+
+
+def test_review_is_off_by_default(raw_articles, source):
+    client = FakeClient()
+    Classifier(client).classify(raw_articles[0], source)
+    assert len(client.requests) == 1
+
+
+def test_review_corrects_an_included_rewrite(raw_articles, source):
+    fixed = review_json([1], why_it_matters="Water rates rise 4% for all residents.")
+    client = FakeClient(texts=[verdict_json(), fixed])
+    v = Classifier(client, review=True).classify(raw_articles[0], source)
+    assert len(client.requests) == 2
+    [system] = client.requests[1]["system"]
+    assert "Plain effect" in system["text"]
+    assert system["cache_control"] == {"type": "ephemeral"}
+    assert v.why_it_matters == "Water rates rise 4% for all residents."
+    assert v.neutral_headline == "City council adopts 2027 water budget"  # empty field: unchanged
+
+
+def test_review_without_problems_keeps_the_rewrite(raw_articles, source):
+    client = FakeClient(texts=[verdict_json(), review_json(neutral_headline="Ignored")])
+    v = Classifier(client, review=True).classify(raw_articles[0], source)
+    assert v.neutral_headline == "City council adopts 2027 water budget"
+
+
+def test_rejected_stories_are_not_reviewed(raw_articles, source):
+    rejected = verdict_json(include=False, category="none", reject_reason="trivial")
+    client = FakeClient(texts=[rejected])
+    Classifier(client, review=True).classify(raw_articles[0], source)
+    assert len(client.requests) == 1
+
+
+def test_a_failed_or_overlong_review_keeps_the_rewrite(raw_articles, source):
+    client = FakeClient(texts=[verdict_json(), "not json"])
+    v = Classifier(client, review=True).classify(raw_articles[0], source)
+    assert v.summary == "The council voted 7-2 to adopt the budget."
+    long = review_json([4], neutral_headline="x" * 95, summary="The council voted 7-2.")
+    client = FakeClient(texts=[verdict_json(), long])
+    v = Classifier(client, review=True).classify(raw_articles[0], source)
+    assert v.neutral_headline == "City council adopts 2027 water budget"
+    assert v.summary == "The council voted 7-2."
