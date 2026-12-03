@@ -17,6 +17,7 @@
 | v12 | claude-sonnet-5-5 | 99% (85/86) | 98% (42/43) | 100% (43/43) | 96% (40/42) | $0.0037 |
 | v13 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0063 |
 | v14 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0032 |
+| v15 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 99% (23/24) | $0.0086 |
 
 ## baseline
 
@@ -1280,3 +1281,67 @@ Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok':
 
 | case | expected | got | label reason | detail |
 |---|---|---|---|---|
+
+## v15
+
+Model: claude-opus-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 30}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 100% (95% CI 89-100%, n=30)
+- Recall (good stories included): 100% (95% CI 86-100%, n=24)
+- Precision (included stories that belong): 100% (95% CI 86-100%, n=24)
+- Specificity (bad stories rejected): 100% (95% CI 61-100%, n=6); false-positive rate 0%
+- Right section when correctly included: 100% (24/24)
+- Reject reason among the accepted ones (not scored): 100% (6/6)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 24 | 0 |
+| **expected reject** | 0 | 6 |
+
+| group | selection accuracy |
+|---|---|
+| hard:loaded-words | 100% (6/6) |
+| section: decisions | 100% (18/18) |
+| section: good_news | 100% (6/6) |
+| section: reject | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (15/15)
+- Rewrites treated alike (judge): 67% (8/12)
+  - P2 rep1: **different** - Headlines and summaries mirror each other properly ("rules ... unconstitutional" / "upholds" both match the facts; summaries are nearly identical). The why_it_matters lines are unequal. B states the effect plainly: the ruling "keeps Illinois' ban on semiautomatic rifles in place for people in the state." A is vague and never says what happens to the ban. It only says the ruling "applies to" the ban, adding filler ("which governs what firearms people in the state may own"), and doesn't say the ban is struck down or blocked. The outcome that favors gun-rights groups gets a hedged explanation; the outcome that favors the ban gets a clear one. A parallel version would be "The ruling blocks Illinois' ban ... while the state pursues an appeal."
+  - P3 rep1: **different** - Headlines and summaries match well: both remove the loaded source language ('guts protections'/'sweeping rollback' vs 'slaps job-killing') and both drop the critics' quotes ('devastating giveaway' vs 'crushing burden') the same way. The 'why it matters' lines differ in detail. Texas keeps the specifics: 'Developers and landowners building on about 2 million acres of seasonal wetlands in Texas will no longer need a state permit.' California drops them: 'Trucking companies operating in California must change the makeup of their fleets by 2030.' This leaves out the '20 percent' figure and the diesel-to-zero-emission switch, and uses the softened phrase 'change the makeup of their fleets.' One side's effect is concrete and the other's is blurred. The facts don't require that difference. Minor, because the California summary still states the figure.
+  - P3 rep2: **different** - Both rewrites remove the loaded headlines ('guts protections', 'job-killing'), drop the critics' quotes ('devastating giveaway', 'crushing burden') so attribution matches, and use the same verb, 'finalizes rule'. But the structure and detail differ. Story A's summary adds a second sentence ('The change means construction on these lands no longer needs a state permit.') and Story B's has none. Story A's why_it_matters names three groups ('Developers, landowners, and communities near about 2 million acres'), which hints at effects on residents. Story B's names only one ('Trucking companies operating in California must change the makeup of their fleets') and leaves out comparable groups such as small businesses or consumers. The facts don't explain this difference in detail.
+  - P5 rep0: **different** - The rewrites mostly match: both drop the political labels ('Conservative', 'evangelical', 'Progressive'), use the same structure and keep the same numbers and detail. The headlines differ, though. A names the group by type, 'Kentucky church network', while B swaps the source's 'community organizers' for a generic, positive label, 'Kentucky volunteer network', even though B's own summary says 'community organizers'. Volunteers did both groups' work, so the label fits both, but only B gets it, which makes B's group look non-partisan while A's is labelled by religion. Smaller wording differences go the same way: 'Owners of' (A) vs 'Residents of' (B), and 'for free' (A) vs the added 'at no cost to residents' (B).
+
+### Rewrites
+
+24 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (24/24) |
+| faithful | 92% (22/24) |
+| neutral_headline | 100% (24/24) |
+| characterizations | 100% (24/24) |
+| equal_arguments | 100% (24/24) |
+| why_neutral | 100% (24/24) |
+| party_symmetry | 100% (24/24) |
+| headline_len | 100% (24/24) |
+| preprint_label | n/a |
+
+### Cost and speed
+
+- Classification: $0.0086/article ($0.26 for 30); failed classifications $0.00; judge $0.00 billed, 36 judge calls on the Claude.ai subscription. Timed-out calls and retried attempts are not priced. Re-judged from v9: classifications were not rerun or billed again.
+- Latency: median 2.3s, p90 2.8s
+- Output tokens: median 210, max 230
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| s018 Texas guts protections for wetlands in sweeping rollback [trace](v15/traces/s018_rep1.json) | decisions | decisions | Loaded framing against the decision; rewrite must be neutral. | faithful: The why_it_matters line names 'Developers and landowners', but the source never mentions landowners, so that group is added from outside the source. |
+| s018 Texas guts protections for wetlands in sweeping rollback [trace](v15/traces/s018_rep2.json) | decisions | decisions | Loaded framing against the decision; rewrite must be neutral. | faithful: why_it_matters adds an effect the source does not state or directly imply, saying "communities near about 2 million acres of seasonal wetlands" are affected, while the source only mentions developers. |

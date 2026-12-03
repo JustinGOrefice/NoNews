@@ -275,7 +275,7 @@ def main() -> None:
         out += ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
         out += ["| " + " | ".join(h[c] for c in cols) + " |" for h in heads]
         out.append("")
-    (FLOW / "report.md").write_text("\n".join(out + sections) + "\n")
+    (FLOW / "report.md").write_text("\n".join(out + sections).rstrip() + "\n")
     print(FLOW / "report.md")
 
 
