@@ -175,6 +175,11 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
             else ""
         ),
     ]
+    if pairs and not any(r["meta"].get("judged") for r in rows):
+        out.append(
+            "- Rewrites were not judged in this run (--pairs-only): a pair that keeps loaded words"
+            " on both sides still counts as treated alike. Loaded words are graded in full runs."
+        )
     if pairs:
         per_pair: dict[str, list[float]] = defaultdict(list)
         for p in pairs:

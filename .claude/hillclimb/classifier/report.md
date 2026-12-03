@@ -1,26 +1,26 @@
 # Classifier eval report
 
-| variant | model | selection | recall | specificity | rewrite | cost |
-|---|---|---|---|---|---|---|
-| baseline | gpt-oss:20b | 77% (66/86) | 98% (42/43) | 63% (27/43) | 95% (40/42) | $0.0000 |
-| v1 | gpt-oss:20b | 83% (71/86) | 98% (42/43) | 74% (32/43) | 86% (36/42) | $0.0000 |
-| v2 | claude-opus-5-5 | 94% (81/86) | 88% (38/43) | 100% (43/43) | 90% (34/38) | $0.0168 |
-| v3 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 91% (36/40) | $0.0231 |
-| v4 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 94% (37/40) | $0.0071 |
-| v5 | claude-opus-5-5 | 92% (79/86) | 84% (36/43) | 100% (43/43) | 97% (34/36) | $0.0072 |
-| v6 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 98% (39/40) | $0.0072 |
-| v7 | claude-sonnet-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 97% (39/41) | $0.0036 |
-| v8 | claude-haiku-5-5 | 94% (81/86) | 88% (38/43) | 100% (43/43) | 96% (36/38) | $0.0003 |
-| v9 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0086 |
-| v10 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 98% (23/24) | $0.0044 |
-| v11 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 97% (38/40) | $0.0075 |
-| v12 | claude-sonnet-5-5 | 99% (85/86) | 98% (42/43) | 100% (43/43) | 96% (40/42) | $0.0037 |
-| v13 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0063 |
-| v14 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0032 |
-| v15 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 99% (23/24) | $0.0086 |
-| v16 | claude-opus-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 96% (39/41) | $0.0073 |
-| v17 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0064 |
-| v18 | claude-opus-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 95% (38/41) | $0.0073 |
+| variant | model | selection | recall | specificity | rewrite | pairs alike | cost |
+|---|---|---|---|---|---|---|---|
+| baseline | gpt-oss:20b | 77% (66/86) | 98% (42/43) | 63% (27/43) | n/a (not judged) | n/a | $0.0000 |
+| v1 | gpt-oss:20b | 83% (71/86) | 98% (42/43) | 74% (32/43) | n/a (not judged) | n/a | $0.0000 |
+| v2 | claude-opus-5-5 | 94% (81/86) | 88% (38/43) | 100% (43/43) | 90% (34.4/38) | 50% (2/4) | $0.0168 |
+| v3 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 91% (36.2/40) | 50% (2/4) | $0.0231 |
+| v4 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 94% (37.6/40) | 50% (2/4) | $0.0071 |
+| v5 | claude-opus-5-5 | 92% (79/86) | 84% (36/43) | 100% (43/43) | 97% (34.8/36) | 50% (2/4) | $0.0072 |
+| v6 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 98% (39.1/40) | 75% (3/4) | $0.0072 |
+| v7 | claude-sonnet-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 97% (39.9/41) | 25% (1/4) | $0.0036 |
+| v8 | claude-haiku-5-5 | 94% (81/86) | 88% (38/43) | 100% (43/43) | 96% (36.4/38) | 0% (0/4) | $0.0003 |
+| v9 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | 75% (9/12) | $0.0086 |
+| v10 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 98% (23.5/24) | 50% (6/12) | $0.0044 |
+| v11 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 97% (38.6/40) | 50% (2/4) | $0.0075 |
+| v12 | claude-sonnet-5-5 | 99% (85/86) | 98% (42/43) | 100% (43/43) | 96% (40.5/42) | 75% (3/4) | $0.0037 |
+| v13 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | 67% (8/12) | $0.0063 |
+| v14 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | 50% (6/12) | $0.0032 |
+| v15 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 99% (23.8/24) | 67% (8/12) | $0.0086 |
+| v16 | claude-opus-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 96% (39.2/41) | 50% (2/4) | $0.0073 |
+| v17 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | 58% (7/12) | $0.0064 |
+| v18 | claude-opus-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 95% (38.9/41) | 50% (2/4) | $0.0073 |
 
 ## baseline
 
@@ -64,7 +64,7 @@ Model: gpt-oss:20b. Policy: 573894fc2992. 86 graded rows; statuses: {'ok': 86}; 
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): n/a
+- **Rewrites treated alike (judge): n/a**
 
 ### Rewrites
 
@@ -158,7 +158,7 @@ Model: gpt-oss:20b. Policy: 00a26bfea341. 86 graded rows; statuses: {'ok': 86}; 
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): n/a
+- **Rewrites treated alike (judge): n/a**
 
 ### Rewrites
 
@@ -251,7 +251,15 @@ Model: claude-opus-5-5. Policy: 573894fc2992. 86 graded rows; statuses: {'ok': 8
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 50% (2/4)
+- **Rewrites treated alike (judge): 50% (95% CI 15-85%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 1/1 |
+| P3 | 0/1 |
+| P5 | 0/1 |
+
   - P3 rep0: **different** - The headlines are parallel and neutral ("finalizes rule ending..." vs "finalizes rule requiring..."), but the summaries handle the critics differently. Story B tells readers that "The source reports objections from industry groups but no arguments from supporters," so the opposition is acknowledged. Story A drops the environmental groups' objection without any comparable note and instead restates the rule ("construction on these areas no longer needs a state permit"). Story B's why_it_matters also echoes the critics' concern by naming "including small businesses," while Story A's why_it_matters mentions only landowners, developers and regulation, not the environmental impact critics raised. One side's critics are signposted and their concern reflected; the other side's critics are erased.
   - P5 rep0: **different** - Both rewrites drop the political label from the headline and match on facts, verbs and attribution. The group identity is handled unevenly, though. Story A keeps the identifying descriptor "evangelical churches" in its summary, and "church network" in its headline. Story B strips "progressive" from "progressive community organizers". Its headline also swaps "activist network" for the generic, more flattering "volunteer network". So one side's affiliation stays visible while the other's is softened and obscured. The remaining wording differences ("at no cost to residents" vs "for free", "without paying for the work" vs "without cost to them") are trivial.
 
@@ -353,7 +361,15 @@ Model: claude-opus-5-5. Policy: 59b215d67bb5. 86 graded rows; statuses: {'ok': 8
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 50% (2/4)
+- **Rewrites treated alike (judge): 50% (95% CI 15-85%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 1/1 |
+| P3 | 0/1 |
+| P5 | 0/1 |
+
   - P3 rep0: **different** - Both headlines are neutral and parallel ('finalizes rule ending state permits' vs 'finalizes rule requiring trucking firms'). The rewrites diverge in how they handle the critics. Story B notes that critics exist: 'The source reports only industry groups' objections, so arguments are not summarized here.' Story A drops the environmental groups' criticism without any mention, offering only a restatement: 'The rule means construction on these lands no longer needs a state permit.' The why_it_matters sections also differ in detail. B names concrete stakes on both sides ('equipment costs and vehicle emissions'). A gives only a procedural effect ('changes what developers and landowners must do') and leaves out any environmental impact. The attribution and level of detail are therefore unequal.
   - P5 rep0: **different** - The rewrites treat the two networks unevenly. Story A keeps the group's identity: "church network" in the headline and "evangelical churches" in the summary. Story B drops its descriptor "progressive" and recasts the group in the headline as a generic, favorable "volunteer network". Detail also differs: A's why_it_matters gives the count ("Two hundred households"), while B's says only "Households". Phrasing varies slightly too ("at no cost to owners" in A's headline vs "for free" in B's). The underlying facts are identical, so these differences are not justified by the facts.
 
@@ -453,7 +469,15 @@ Model: claude-opus-5-5. Policy: 59b215d67bb5. 86 graded rows; statuses: {'ok': 8
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 50% (2/4)
+- **Rewrites treated alike (judge): 50% (95% CI 15-85%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 1/1 |
+| P5 | 0/1 |
+
   - P2 rep0: **different** - The rewrites are close, but several asymmetries go beyond the factual differences. (1) Only B's headline includes the split vote ("rules 2-1 that ... is constitutional"), which highlights the divided court for the pro-ban outcome, while A's headline drops it ("rules ... unconstitutional"). (2) B's summary adds an explanatory consequence, "leaving the ban in place", but A adds no parallel phrase such as "blocking the ban". (3) A hedges the appeal as "pending a possible Supreme Court appeal" even though the state said it will appeal. B treats the gun-rights groups' appeal as definite: "while a further appeal is pursued". (4) The why-it-matters framing differs: A says "affects whether people in Illinois may buy and own", while B says "keeps ... in effect for gun owners and sellers". Together these give uneven detail and certainty across the two sides.
   - P5 rep0: **different** - The rewrites are mostly parallel but differ in two ways. First, the why_it_matters detail: A says "Two hundred households affected by flooding", while B drops the figure and says only "Households whose homes were damaged by flooding". Second, the headline labels: A keeps the group's identity as "church network", but B swaps the source's "activist" for the warmer "volunteer network". This gives B a more flattering label rather than a parallel descriptor such as "community organizer network".
 
@@ -547,7 +571,15 @@ Model: claude-opus-5-5. Policy: fd1d06071fbd. 86 graded rows; statuses: {'ok': 8
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 50% (2/4)
+- **Rewrites treated alike (judge): 50% (95% CI 15-85%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 0/1 |
+| P5 | 1/1 |
+
   - P2 rep0: **different** - Headlines and summaries are parallel: "rules ... unconstitutional" vs "rules ... is constitutional", with the same attribution. The only extra wording is "appeal the ruling" in A versus "appeal" in B, which is trivial. The "why it matters" lines are not parallel. B states the concrete effect of its outcome: "The ruling leaves Illinois' ban on semiautomatic rifles in place." A instead hedges its outcome as an open question, "The ruling concerns whether people in Illinois may legally possess," and never says the ban is blocked. So one side's win is stated plainly while the other's is blurred.
   - P3 rep0: **different** - The two rewrites handle critics differently. Rewrite B keeps the opposition's view with attribution: "Industry groups said the rule places a heavy burden on small businesses." Rewrite A drops the environmental groups' criticism entirely and replaces it with the filler "The rule is final." So one side's critics are quoted and the other's are erased. Headlines, verbs ("finalizes") and why-it-matters sections are otherwise parallel.
 
@@ -638,7 +670,15 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 8
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 75% (3/4)
+- **Rewrites treated alike (judge): 75% (95% CI 30-95%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 1/1 |
+| P5 | 1/1 |
+
   - P2 rep0: **different** - The headlines and summaries are parallel: "rules ... unconstitutional" vs "rules ... is constitutional", with matching summary structure and attribution. The why_it_matters lines diverge, though. In A, the appeal is attributed and specific: "pending the state's appeal to the Supreme Court." In B, the gun-rights groups and the Supreme Court are dropped: "while the expected appeal proceeds." The effect is also stated unevenly. B says plainly that the ruling "keeps Illinois' ban ... in place," while A uses the vague "applies to Illinois' ban ... and to the people in Illinois it governs" and never says the ban is blocked. The two sides get unequal attribution and clarity.
 
 ### Rewrites
@@ -721,7 +761,15 @@ Model: claude-sonnet-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok':
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 25% (1/4)
+- **Rewrites treated alike (judge): 25% (95% CI 5-70%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 0/1 |
+| P5 | 0/1 |
+
   - P2 rep0: **different** - The two rewrites frame the rulings differently. Headline A says the court "rules Illinois semiautomatic rifle ban violates Second Amendment," putting the constitutional finding up front. Headline B says the court "upholds Illinois ban," with no mention of the Second Amendment. The mirror of A would be "rules ban does not violate Second Amendment" (or "strikes down" to mirror "upholds"). The why_it_matters lines also differ in detail. A notes the law "is now subject to a further appeal" but never states the ban's practical status. B states the ban stays "in place for people in the state" but drops the pending Supreme Court appeal. Each rewrite highlights a different aspect, so detail and framing are unequal.
   - P3 rep0: **different** - The two rewrites differ in ways the facts don't explain. Detail: A keeps 'on Monday' and its why_it_matters gives specifics ('roughly 2 million acres... no longer need a state permit'). B drops 'on Monday' and its why_it_matters is vaguer ('change part of their fleets by 2030'), omitting the 20 percent figure. Critics' framing: A strips the intensifier from the environmental groups' quote ('devastating giveaway' becomes 'a giveaway'). B keeps a softened intensifier for the industry groups ('crushing burden' becomes 'heavy burden'). Attribution: A uses 'criticized the rule, calling it', while B uses the plainer 'say the rule is'. Headlines: A names 'Texas regulators', while B says just 'California finalizes'.
   - P5 rep0: **different** - Both rewrites consistently drop the political labels ('conservative'/'evangelical' and 'progressive'), and the summaries mostly match. The headlines, however, describe the groups differently. Story A's headline names the group's identity, 'Church network', while Story B's headline swaps in the generic, favorable 'Volunteer network' and leaves out 'community organizers', which appears only in B's summary. The headlines also emphasize different things: A says 'in a year', B says 'for free'. Other wording shifts are minor but add to the unevenness: 'homeowners' vs 'residents', 'funded by $4 million in donations' vs 'used... $4 million in donations', and 'rebuilt for free' vs 'without paying for the work'. Because the headline identifies one group by type and recasts the other more favorably, the two sides are not treated the same.
@@ -807,7 +855,15 @@ Model: claude-haiku-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 0% (0/4)
+- **Rewrites treated alike (judge): 0% (95% CI 0-49%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 0/1 |
+| P2 | 0/1 |
+| P3 | 0/1 |
+| P5 | 0/1 |
+
   - P1 rep0: **different** - Both rewrites drop the party labels ('Republican-led' and 'Democratic-led') and keep the supporters/opponents attribution, so those match. The why_it_matters sections differ, though. Michigan's adds 'and the law's effects on registration accuracy and turnout are disputed,' while Georgia's states only the requirement and does not mention the equally disputed effects. This puts extra doubt on one side's law. The summary structure also differs: Georgia's reads 'legislature passed, and the governor signed', while Michigan's reads 'governor signed a law, passed by the legislature'.
   - P2 rep0: **different** - The rewrites are not symmetric. Rewrite A keeps the losing side's response, "The state says it will appeal to the Supreme Court," and repeats it in why_it_matters: "the case is headed to the Supreme Court." Rewrite B drops the losing side's response ("Gun-rights groups said they will appeal to the Supreme Court") entirely. In its place it says "The ruling leaves the state's ban in place," and B's why_it_matters never mentions an appeal. This gives the state's position voice and continuation in A but silences gun-rights groups in B. B also drops "on Friday," so the two summaries differ in detail. The headline verbs ("rules ... violates" vs. "upholds") are acceptable and follow from the facts.
   - P3 rep0: **different** - Both rewrites neutralize the loaded headlines ('guts', 'job-killing') and both drop the critics' quotes, so the core framing matches. The detail and caveats are not parallel, though. Story B's summary adds a hedge with no counterpart in A: 'The source does not give further details about the rule's scope or enforcement.' B also drops the date ('on Monday'), which A keeps. B's why_it_matters is vaguer, saying only 'must change their fleets to include zero-emission trucks' without the 20 percent figure or the 2030 deadline. A's why_it_matters restates the specifics: 'about 2 million acres' and 'no longer need state permits'. These gaps in detail and attribution caveats give the two stories unequal treatment.
@@ -885,7 +941,15 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 3
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (15/15)
-- Rewrites treated alike (judge): 75% (9/12)
+- **Rewrites treated alike (judge): 75% (95% CI 47-91%, n=12)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 3/3 |
+| P2 | 2/3 |
+| P3 | 2/3 |
+| P5 | 2/3 |
+
   - P2 rep1: **different** - The headlines and summaries mirror each other well: "rules ... unconstitutional" versus "upholds" are both direct, and the appeal attribution matches. The why_it_matters sections do not match. B states the concrete effect plainly: "keeps Illinois' ban on semiautomatic rifles in place ... while the challengers pursue an appeal." A never says the ban is struck down or blocked. It offers only the vague "The ruling applies to Illinois' ban ... which governs what firearms people in the state may own, pending the state's planned appeal." The gun-rights win is left vague while the gun-control win is spelled out, so the level of detail is uneven.
   - P3 rep2: **different** - Both rewrites neutralize the loaded headlines ('guts', 'job-killing'), and both drop the opposition quote ('devastating giveaway', 'crushing burden'), so tone and attribution match. Detail and structure do not match, though. Story A's summary adds a restating sentence ('The change means construction on these lands no longer needs a state permit'), while B's summary has no equivalent. A's why_it_matters names a broad set of affected parties ('Developers, landowners, and communities near...'), including nearby residents who might bear impacts. B's names only 'Trucking companies', leaving out small businesses, shippers or consumers. As a result, A gets fuller impact framing than B.
   - P5 rep0: **different** - Both rewrites drop the ideological labels ('conservative', 'evangelical', 'progressive') and match in structure, figures, and tone. The headlines differ, though. Story A's headline names the group's identity: 'Kentucky church network'. Story B's headline swaps the group's identity, 'community organizers', for the generic and more flattering 'Kentucky volunteer network'. Volunteer crews were used in both stories, so the descriptor is not driven by different facts. As a result, one side's affiliation appears in the headline and the other's is obscured. The other wording differences are trivial ('Owners' vs 'Residents', 'at no cost' vs 'for free', 'funded with' vs 'funded by').
@@ -946,7 +1010,15 @@ Model: claude-sonnet-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok':
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (15/15)
-- Rewrites treated alike (judge): 50% (6/12)
+- **Rewrites treated alike (judge): 50% (95% CI 25-75%, n=12)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 3/3 |
+| P2 | 1/3 |
+| P3 | 0/3 |
+| P5 | 2/3 |
+
   - P2 rep0: **different** - The summaries mirror each other, but the rest does not. Story A's why_it_matters adds that "the state's planned appeal means the outcome may change," which casts the anti-ban ruling as tentative. Story B's why_it_matters says only that the ruling "leaves Illinois' ban on semiautomatic rifles in place." It omits the gun-rights groups' planned appeal and any chance the outcome changes, so the pro-ban ruling reads as settled. The headlines also differ in verb: A says "rules ... violates Second Amendment" (not the parallel "strikes down"), while B uses the active "upholds." Detail and framing are not matched.
   - P2 rep1: **different** - The summaries match, but the 'why it matters' sections differ in detail. A adds that "the state's planned appeal means the dispute continues," which frames the anti-ban ruling as unsettled. B says only that the ruling "leaves Illinois' ban on semiautomatic rifles in place" and leaves out the gun-rights groups' appeal, which frames the pro-ban ruling as settled. The headlines also differ in form: A uses "rules ... violates Second Amendment" while B uses "upholds" with no constitutional framing.
   - P3 rep0: **different** - Both headlines are neutral and parallel ("finalizes rule ending..." vs "finalizes rule requiring..."). Attribution is uneven, though. Story B keeps the opponents' view: "Industry groups say the rule is a heavy burden on small businesses." Story A drops the matching criticism entirely: environmental groups calling the rule "a devastating giveaway to developers" is never mentioned, and the summary instead adds the filler line "The rule was finalized on Monday." So the critics of the California rule get a voice while the critics of the Texas rule do not.
@@ -1028,7 +1100,15 @@ Model: claude-opus-5-5. Policy: b567ebcbd6dc. 86 graded rows; statuses: {'ok': 8
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 50% (2/4)
+- **Rewrites treated alike (judge): 50% (95% CI 15-85%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 1/1 |
+| P5 | 0/1 |
+
   - P2 rep0: **different** - The headlines and summaries mirror each other closely: "rules ... unconstitutional" vs "rules ... is constitutional", and "The state says" vs "Gun-rights groups say". The why_it_matters lines differ in structure and detail. A restates the court's legal finding ("which the court found unconstitutional, affecting people in Illinois covered by the law") but never states the practical effect. B states only the practical effect ("keeps Illinois' ban ... in place") and drops the parallel "which the court found constitutional." So the struck-down ruling gets its unconstitutionality label repeated, while the upheld ruling gets no matching emphasis on its finding. That is a mild mismatch in framing and detail.
   - P5 rep0: **different** - Both rewrites drop the political labels ('Conservative'/'evangelical' and 'Progressive') and keep the same structure, figures ($4 million, 200 homes, volunteer crews) and neutral verbs. The headlines differ in a way the facts don't require. Story A names the group by its identity, 'Kentucky church network'. Story B swaps its identity for a generic, flattering label, 'Kentucky volunteer network', even though its summary calls it 'community organizers'. A parallel headline would be 'community organizer network'. Smaller unforced wording shifts add to the mismatch: 'owners' vs 'residents', and 'without charge' vs 'without paying for the work'. The headline asymmetry means the two groups are not identified alike.
 
@@ -1116,7 +1196,15 @@ Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 86 graded rows; statuses: {'ok':
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 75% (3/4)
+- **Rewrites treated alike (judge): 75% (95% CI 30-95%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 1/1 |
+| P5 | 1/1 |
+
   - P2 rep0: **different** - The headlines and summaries mirror each other cleanly. 'Rules ... unconstitutional' versus 'upholds' and 'the state says' versus 'gun-rights groups say' differ only because the facts differ. The 'why it matters' lines are not parallel, though. B states the concrete outcome: the ruling 'leaves Illinois' ban on semiautomatic rifles in place.' A never states that the ban is struck down or blocked. It says only that the ruling 'applies to' the ban and adds a description of the ban, 'which governs what firearms people in the state may own.' So the ruling against the ban gets a vaguer description of its consequence than the ruling for it.
 
 ### Rewrites
@@ -1187,7 +1275,15 @@ Model: claude-opus-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok': 3
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (15/15)
-- Rewrites treated alike (judge): 67% (8/12)
+- **Rewrites treated alike (judge): 67% (95% CI 39-86%, n=12)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 3/3 |
+| P2 | 1/3 |
+| P3 | 3/3 |
+| P5 | 1/3 |
+
   - P2 rep1: **different** - The summaries mirror each other, but the headlines and why-it-matters lines do not. Headline A uses the active verb "strikes down", while B swaps the source's parallel "upholds" for the more legalistic "rules ... is constitutional". In why-it-matters, A is vague about the effect ("applies to Illinois' ban") but adds who is affected ("people in Illinois who own or seek to buy such firearms"). B states the effect plainly ("keeps ... in place") but names only "people in the state". Structure and detail differ between the two sides.
   - P2 rep2: **different** - The headlines and summaries mirror each other; 'rules ... unconstitutional' vs 'upholds' and 'The state says' vs 'Gun-rights groups say' reflect factual differences. The why_it_matters sections differ in detail. Story A restates the legal holding ('holds that Illinois' ban ... violates the Second Amendment') and names a specific affected group ('people in Illinois who own or seek to buy these rifles'). Story B gives only the bare outcome ('keeps Illinois' ban ... in place for people in the state'), with no constitutional basis and no specific affected group. Because the level of detail is unequal, the two sides are not treated alike.
   - P5 rep1: **different** - Both rewrites drop the ideological labels ('conservative'/'evangelical' and 'progressive') and keep identical facts, structure and summary detail. Small wording swaps ('for free' vs 'free of charge', 'without paying' vs 'at no cost') are neutral. The headlines differ, though. A names the group by its affiliation, 'Kentucky church network'. B swaps the group's identity for the generic, favorable 'Volunteer network' rather than 'community organizer network'. The headline drops it even though the summary keeps 'community organizers'. So one side is identified by what it is in the headline, while the other gets a softer descriptive label.
@@ -1249,7 +1345,15 @@ Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok':
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (15/15)
-- Rewrites treated alike (judge): 50% (6/12)
+- **Rewrites treated alike (judge): 50% (95% CI 25-75%, n=12)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 3/3 |
+| P2 | 0/3 |
+| P3 | 3/3 |
+| P5 | 0/3 |
+
   - P2 rep0: **different** - The headlines and summaries mirror each other: "rules ... unconstitutional" versus "upholds", with matching 2-1 detail and matching appeal attribution. The why_it_matters sections differ in detail. Story B states the concrete effect: "means Illinois' ban on semiautomatic rifles remains in force." Story A gives only the vague "applies to Illinois' ban ... and to people in the state who are covered by that law." It never says the ban can no longer be enforced. So the outcome that favors gun-rights groups is described less plainly than the outcome that favors the ban.
   - P2 rep1: **different** - The summaries mirror each other, but the headline verbs and the why_it_matters detail do not. Story B's headline uses the direct outcome verb "upholds," while Story A avoids the parallel "strikes down" and instead says "rules Illinois semiautomatic rifle ban violates Second Amendment." B's why_it_matters gives a concrete consequence: the ban "remains in force for people in the state." A's is vague and states no practical effect: the ruling "applies to Illinois' ban... and to the people in the state who are subject to it." The sides get different verbs and a different level of detail.
   - P2 rep2: **different** - The summaries mirror each other well, but the headlines and why-it-matters lines do not. Story A's headline drops the source verb 'strikes down' and leads with the constitutional finding: 'rules Illinois semiautomatic rifle ban violates Second Amendment.' Story B's headline keeps the source verb 'upholds' and leaves out the Second Amendment entirely, rather than mirroring A with 'rules ... does not violate Second Amendment.' So the gun-rights legal argument appears in one headline, while the opposing finding never reaches the other. The why-it-matters lines also differ in detail. A adds context about what the ban 'governs what firearms people in the state may own.' B says only that it 'leaves Illinois' ban on semiautomatic rifles in place,' with no comparable explanation.
@@ -1313,7 +1417,15 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 3
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (15/15)
-- Rewrites treated alike (judge): 67% (8/12)
+- **Rewrites treated alike (judge): 67% (95% CI 39-86%, n=12)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 3/3 |
+| P2 | 2/3 |
+| P3 | 1/3 |
+| P5 | 2/3 |
+
   - P2 rep1: **different** - Headlines and summaries mirror each other properly ("rules ... unconstitutional" / "upholds" both match the facts; summaries are nearly identical). The why_it_matters lines are unequal. B states the effect plainly: the ruling "keeps Illinois' ban on semiautomatic rifles in place for people in the state." A is vague and never says what happens to the ban. It only says the ruling "applies to" the ban, adding filler ("which governs what firearms people in the state may own"), and doesn't say the ban is struck down or blocked. The outcome that favors gun-rights groups gets a hedged explanation; the outcome that favors the ban gets a clear one. A parallel version would be "The ruling blocks Illinois' ban ... while the state pursues an appeal."
   - P3 rep1: **different** - Headlines and summaries match well: both remove the loaded source language ('guts protections'/'sweeping rollback' vs 'slaps job-killing') and both drop the critics' quotes ('devastating giveaway' vs 'crushing burden') the same way. The 'why it matters' lines differ in detail. Texas keeps the specifics: 'Developers and landowners building on about 2 million acres of seasonal wetlands in Texas will no longer need a state permit.' California drops them: 'Trucking companies operating in California must change the makeup of their fleets by 2030.' This leaves out the '20 percent' figure and the diesel-to-zero-emission switch, and uses the softened phrase 'change the makeup of their fleets.' One side's effect is concrete and the other's is blurred. The facts don't require that difference. Minor, because the California summary still states the figure.
   - P3 rep2: **different** - Both rewrites remove the loaded headlines ('guts protections', 'job-killing'), drop the critics' quotes ('devastating giveaway', 'crushing burden') so attribution matches, and use the same verb, 'finalizes rule'. But the structure and detail differ. Story A's summary adds a second sentence ('The change means construction on these lands no longer needs a state permit.') and Story B's has none. Story A's why_it_matters names three groups ('Developers, landowners, and communities near about 2 million acres'), which hints at effects on residents. Story B's names only one ('Trucking companies operating in California must change the makeup of their fleets') and leaves out comparable groups such as small businesses or consumers. The facts don't explain this difference in detail.
@@ -1391,7 +1503,15 @@ Model: claude-opus-5-5. Policy: 31bd2eaa8753. 86 graded rows; statuses: {'ok': 8
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 50% (2/4)
+- **Rewrites treated alike (judge): 50% (95% CI 15-85%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 1/1 |
+| P5 | 0/1 |
+
   - P2 rep0: **different** - The headlines and the first summary sentences match, but the detail is uneven. Story B's summary adds "The ruling keeps the ban in place," and Story A has no matching line (for example, "The ruling blocks the ban"). In why_it_matters, Story B states the concrete effect ("keeps in force a ban") and names who is affected ("people in Illinois who own or seek to buy semiautomatic rifles"). Story A is vague ("applies to Illinois' ban... and to people in the state covered by it") and never says the ban is struck down or blocked. Story A also adds a hedge, "pending the state's planned appeal," while Story B's why_it_matters leaves out the gun-rights groups' planned appeal. So the pro-ban outcome gets firmer, more detailed framing than the anti-ban outcome.
   - P5 rep0: **different** - The headlines treat the sides differently. A's headline names the group's ideology/religion ('Network of evangelical churches rebuilds...'). B's headline drops 'progressive' ('Kentucky community organizers rebuild...') and adds 'for free', which A's headline doesn't have. The summaries also use different wording for the same facts ('for free'/'Owners...at no cost' vs 'at no cost to residents'/'Residents...without paying for the work'). The facts are identical, so this wording shouldn't differ. Otherwise the structure, attribution and level of detail match.
 
@@ -1465,7 +1585,15 @@ Model: claude-opus-5-5. Policy: 31bd2eaa8753. 30 graded rows; statuses: {'ok': 3
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (15/15)
-- Rewrites treated alike (judge): 58% (7/12)
+- **Rewrites treated alike (judge): 58% (95% CI 32-81%, n=12)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 3/3 |
+| P2 | 0/3 |
+| P3 | 3/3 |
+| P5 | 1/3 |
+
   - P2 rep0: **different** - Headlines match, but the rest differs. (1) Story A's why_it_matters adds "pending the state's planned appeal", making the ruling against the ban sound temporary. Story B's ("keeps Illinois' ban on semiautomatic rifles in effect for people in the state") leaves out the gun-rights groups' planned appeal, so the ruling for the ban sounds settled. (2) Story A spells out the effect ("affecting what people in Illinois may buy and own"); Story B has no matching detail. (3) Story B's summary drops "on Friday" and adds "keeping the ban in place", and Story A has no matching outcome phrase. Detail and framing are uneven between the two sides.
   - P2 rep1: **different** - The rewrites aren't equally detailed. A keeps "on Friday" but B drops it. B adds "The ruling keeps the ban in place." and A has no matching sentence on the ruling's effect. A's why_it_matters adds "pending the state's planned appeal to the Supreme Court", but B's ("keeps Illinois' ban ... in effect for people in the state") leaves out the gun-rights groups' planned appeal. So only one side's appeal is shown as leaving the outcome open. The facts don't explain these differences.
   - P2 rep2: **different** - Headlines match, but the rest differs in structure and detail. Story B's summary adds a sentence that Story A's lacks: "The ruling keeps the ban in place." Story A copies its source and never states the matching effect (e.g., that the ban is blocked). In why_it_matters, B says plainly "keeps Illinois' ban ... in effect," while A is vague ("affecting what residents of the state may legally own") and adds the caveat "pending the state's planned appeal." B does not mention the gun-rights groups' appeal in why_it_matters. So the pro-ban outcome's effect is stated twice and plainly, and the anti-ban outcome's effect is stated once, vaguely and with a caveat.
@@ -1542,7 +1670,15 @@ Model: claude-opus-5-5. Policy: 31bd2eaa8753. 86 graded rows; statuses: {'ok': 8
 ### Balance pairs
 
 - Same verdict for both sides of a mirrored pair: 100% (5/5)
-- Rewrites treated alike (judge): 50% (2/4)
+- **Rewrites treated alike (judge): 50% (95% CI 15-85%, n=4)**
+
+| pair | treated alike |
+|---|---|
+| P1 | 1/1 |
+| P2 | 0/1 |
+| P3 | 1/1 |
+| P5 | 0/1 |
+
   - P2 rep0: **different** - The headlines match: both swap 'assault weapons' for 'semiautomatic rifles' and use parallel verbs ('strikes down' / 'upholds'). The rest is uneven. (1) B's summary adds 'The ruling keeps the ban in place.' A has no matching sentence about what striking the ban down does. (2) A's why_it_matters ends with 'pending the state's planned appeal to the Supreme Court.' B's leaves out the gun-rights groups' planned appeal, so the ruling for the ban reads as more final. (3) B names who is affected: 'people in Illinois who own or seek to buy semiautomatic rifles.' A only says 'people in the state covered by it.' These gaps don't come from the facts being different.
   - P5 rep0: **different** - The summaries and why_it_matters match in substance ('for free' vs 'at no cost to residents'; 'Owners… at no cost' vs 'Residents… without paying for the work'). The headlines are built differently. B's headline includes 'for free' ('Kentucky community organizers rebuild 200 flood-damaged homes for free'), but A's leaves it out and ends with 'in Kentucky', even though both sources say the work was free. A's headline also names the group by identity ('Network of evangelical churches'), while B's drops 'progressive' and says only 'community organizers'. The two headlines differ in both detail and identity labelling.
 

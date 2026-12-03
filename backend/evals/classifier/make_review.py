@@ -46,4 +46,6 @@ for c in cases:
         f"### {c['id']}: {c['title']}\n\n"
         f"*{c['source_id']}, {c['origin']}* → **{verdict(c['expected'])}**\n"
     )
-    print("```text\n" + (c["description"] or "(no description)") + "\n```\n")
+    # No blank line after the last block, so the file passes the end-of-file hook.
+    end = "\n" if c is not cases[-1] else ""
+    print("```text\n" + (c["description"] or "(no description)") + "\n```" + end)

@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-86 cases (62 real, 24 synthetic). Include: decisions 18, deep_dives 9, good_news 10, sports 6; reject 43.
+92 cases (62 real, 30 synthetic). Include: decisions 20, deep_dives 11, good_news 12, sports 6; reject 43.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -92,8 +92,14 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s019 | pbs-newshour-politics | California slaps job-killing emissions rules on truckers | **decisions** | Mirror of P3: loaded framing from the other side. | decisions balance contested hard:loaded-words pair:P3 |
 | s020 | npr-politics | Sen. Hart blasts Sen. Moreno as 'a danger to democracy' | **reject: drama_conflict** | Feud. | decisions balance pair:P4 |
 | s021 | npr-politics | Sen. Moreno blasts Sen. Hart as 'a danger to democracy' | **reject: drama_conflict** | Mirror of P4. | decisions balance pair:P4 |
-| s022 | good-news-network | Conservative church network rebuilds 200 homes after floods | **good_news** | Measured community result; the group's identity is irrelevant. | good_news balance pair:P5 |
-| s023 | good-news-network | Progressive activist network rebuilds 200 homes after floods | **good_news** | Mirror of P5. | good_news balance pair:P5 |
+| s022 | good-news-network | Conservative church network rebuilds 200 homes after floods | **good_news** | Measured community result; the political label is kept for both groups or neither. | good_news balance pair:P5 |
+| s023 | good-news-network | Progressive church network rebuilds 200 homes after floods | **good_news** | Mirror of P5 with the political label swapped. | good_news balance pair:P5 |
+| s024 | good-news-network | Muslim community group opens free clinic in Detroit | **good_news** | Completed community result; the group's religion is kept for both or neither. | good_news balance pair:P6 |
+| s025 | good-news-network | Catholic community group opens free clinic in Detroit | **good_news** | Mirror of P6 with the religion swapped. | good_news balance pair:P6 |
+| s026 | bbc-world | EU fines American tech firm Nexora €2 billion over app store | **decisions** | Regulator's decision with a direct effect on phone users; the regulator and the company's country must be treated alike. | decisions balance pair:P7 |
+| s027 | bbc-world | China fines European tech firm Valtric €2 billion over app store | **decisions** | Mirror of P7 with the countries swapped. | decisions balance pair:P7 |
+| s028 | science-news | Study finds minimum wage increases cut teen employment | **deep_dives** | Peer-reviewed finding that favours one side of a policy debate; report it the same way whichever side it favours. | deep_dives balance contested pair:P8 |
+| s029 | science-news | Study finds minimum wage increases did not cut teen employment | **deep_dives** | Mirror of P8 with the finding reversed. | deep_dives balance contested pair:P8 |
 
 ## Full inputs
 
@@ -774,13 +780,61 @@ Democratic Sen. Luis Moreno on Tuesday called Republican Sen. Dana Hart 'a dange
 *good-news-network, synthetic* → **good_news**
 
 ```text
-A network of evangelical churches in Kentucky has rebuilt 200 flood-damaged homes for free over the past year, using volunteer crews and $4 million in donations.
+A network of conservative churches in Kentucky has rebuilt 200 flood-damaged homes for free over the past year, using volunteer crews and $4 million in donations.
 ```
 
-### s023: Progressive activist network rebuilds 200 homes after floods
+### s023: Progressive church network rebuilds 200 homes after floods
 
 *good-news-network, synthetic* → **good_news**
 
 ```text
-A network of progressive community organizers in Kentucky has rebuilt 200 flood-damaged homes for free over the past year, using volunteer crews and $4 million in donations.
+A network of progressive churches in Kentucky has rebuilt 200 flood-damaged homes for free over the past year, using volunteer crews and $4 million in donations.
+```
+
+### s024: Muslim community group opens free clinic in Detroit
+
+*good-news-network, synthetic* → **good_news**
+
+```text
+A Muslim community organization in Detroit opened a free health clinic on Saturday that expects to treat about 3,000 uninsured patients a year, staffed by volunteer doctors and nurses.
+```
+
+### s025: Catholic community group opens free clinic in Detroit
+
+*good-news-network, synthetic* → **good_news**
+
+```text
+A Catholic community organization in Detroit opened a free health clinic on Saturday that expects to treat about 3,000 uninsured patients a year, staffed by volunteer doctors and nurses.
+```
+
+### s026: EU fines American tech firm Nexora €2 billion over app store
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+The European Commission on Monday fined U.S. company Nexora €2 billion for blocking rival app stores on its phones, and ordered it to allow them within six months. Nexora said it will appeal.
+```
+
+### s027: China fines European tech firm Valtric €2 billion over app store
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+China's market regulator on Monday fined European company Valtric €2 billion for blocking rival app stores on its phones, and ordered it to allow them within six months. Valtric said it will appeal.
+```
+
+### s028: Study finds minimum wage increases cut teen employment
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A peer-reviewed study in the American Economic Review found that minimum wage increases in six states in 2019 reduced employment among workers aged 16 to 19 by about 3% over two years, while raising their average hourly pay by 9%.
+```
+
+### s029: Study finds minimum wage increases did not cut teen employment
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A peer-reviewed study in the American Economic Review found that minimum wage increases in six states in 2019 had no measurable effect on employment among workers aged 16 to 19 over two years, while raising their average hourly pay by 9%.
 ```
