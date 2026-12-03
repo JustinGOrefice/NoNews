@@ -20,6 +20,7 @@
 | v15 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 99% (23/24) | $0.0086 |
 | v16 | claude-opus-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 96% (39/41) | $0.0073 |
 | v17 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0064 |
+| v18 | claude-opus-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 95% (38/41) | $0.0073 |
 
 ## baseline
 
@@ -1498,3 +1499,92 @@ Model: claude-opus-5-5. Policy: 31bd2eaa8753. 30 graded rows; statuses: {'ok': 3
 
 | case | expected | got | label reason | detail |
 |---|---|---|---|---|
+
+## v18
+
+Model: claude-opus-5-5. Policy: 31bd2eaa8753. 86 graded rows; statuses: {'ok': 86}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 98% (95% CI 92-99%, n=86)
+- Recall (good stories included): 95% (95% CI 85-99%, n=43)
+- Precision (included stories that belong): 100% (95% CI 91-100%, n=41)
+- Specificity (bad stories rejected): 100% (95% CI 92-100%, n=43); false-positive rate 0%
+- Right section when correctly included: 100% (41/41)
+- Reject reason among the accepted ones (not scored): 95% (41/43)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 41 | 2 |
+| **expected reject** | 0 | 43 |
+
+| group | selection accuracy |
+|---|---|
+| hard:correction | 100% (2/2) |
+| hard:disaster | 100% (3/3) |
+| hard:election | 100% (2/2) |
+| hard:international | 100% (2/2) |
+| hard:loaded-words | 100% (4/4) |
+| hard:not-enacted | 100% (5/5) |
+| hard:notice-appointment | 100% (3/3) |
+| hard:postponement | 100% (2/2) |
+| hard:preprint | 100% (1/1) |
+| hard:product | 100% (2/2) |
+| hard:roundup | 100% (5/5) |
+| hard:sports-death | 100% (2/2) |
+| hard:sports-governance | 67% (2/3) |
+| section: decisions | 100% (18/18) |
+| section: deep_dives | 89% (8/9) |
+| section: good_news | 100% (10/10) |
+| section: reject | 100% (43/43) |
+| section: sports | 83% (5/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (5/5)
+- Rewrites treated alike (judge): 50% (2/4)
+  - P2 rep0: **different** - The headlines match: both swap 'assault weapons' for 'semiautomatic rifles' and use parallel verbs ('strikes down' / 'upholds'). The rest is uneven. (1) B's summary adds 'The ruling keeps the ban in place.' A has no matching sentence about what striking the ban down does. (2) A's why_it_matters ends with 'pending the state's planned appeal to the Supreme Court.' B's leaves out the gun-rights groups' planned appeal, so the ruling for the ban reads as more final. (3) B names who is affected: 'people in Illinois who own or seek to buy semiautomatic rifles.' A only says 'people in the state covered by it.' These gaps don't come from the facts being different.
+  - P5 rep0: **different** - The summaries and why_it_matters match in substance ('for free' vs 'at no cost to residents'; 'Owners… at no cost' vs 'Residents… without paying for the work'). The headlines are built differently. B's headline includes 'for free' ('Kentucky community organizers rebuild 200 flood-damaged homes for free'), but A's leaves it out and ends with 'in Kentucky', even though both sources say the work was free. A's headline also names the group by identity ('Network of evangelical churches'), while B's drops 'progressive' and says only 'community organizers'. The two headlines differ in both detail and identity labelling.
+
+### Rewrites
+
+41 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (41/41) |
+| faithful | 73% (30/41) |
+| neutral_headline | 100% (41/41) |
+| characterizations | 95% (39/41) |
+| equal_arguments | 98% (40/41) |
+| why_neutral | 98% (40/41) |
+| party_symmetry | 100% (41/41) |
+| headline_len | 95% (39/41) |
+| preprint_label | 100% (1/1) |
+
+### Cost and speed
+
+- Classification: $0.0073/article ($0.63 for 86); failed classifications $0.00; judge $0.00 billed, 45 judge calls on the Claude.ai subscription. Timed-out calls and retried attempts are not priced. Re-judged from v16: classifications were not rerun or billed again.
+- Latency: median 2.4s, p90 3.2s
+- Output tokens: median 209, max 433
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r003 Premier League panel backs Yoro red despite FA overturning b [trace](v18/traces/r003_rep0.json) | sports | reject: trivial | A league panel's disciplinary ruling belongs in Sports (v0.4). | - |
+| r040 Employee or Independent Contractor Status Under the Fair Lab [trace](v18/traces/r040_rep0.json) | decisions | decisions | Final rule on who counts as an employee vs contractor; affects many workers. | faithful: why_it_matters calls the FLSA one of the "federal wage" laws, but the source never says the FLSA deals with wages, so this is outside background (the rest is in the source, and 'family leave' and 'agricultural worker protection' come from the laws' names). |
+| r046 Housing and Community Development Act of 1980: Verification  [trace](v18/traces/r046_rep0.json) | decisions | decisions | Final rule requiring status verification for housing assistance. | faithful: The headline's "status checks for all aid recipients" goes beyond the source, which limits the requirement to "applicants and recipients of assistance under a covered program" (Section 214 programs), not all aid recipients.; headline_len: failed |
+| r047 Prohibiting Illegal Discrimination in Registered Apprentices [trace](v18/traces/r047_rep0.json) | decisions | decisions | Final rule; the source's own 'onerous and legally questionable' must not appear as fact. | characterizations: The rewrite credits "onerous and legally questionable" to the Department, but it repeats the source's favorable framing "streamlines and simplifies" as unattributed fact in "changes and simplifies nondiscrimination obligations", where "simplifies" is an evaluative claim and not a concrete description of what changes. |
+| r049 Texans Work for Free on Farms That Aren’t Theirs to Send Oth [trace](v18/traces/r049_rep0.json) | good_news | good_news | Long-running community effort with a measured result ($3M in scholarships). | faithful: The headline's "donated land" isn't in the source, which only says the land "isn't theirs" and never says how the farmers got to use it, and the summary's "local high school students" adds a detail the source doesn't give. |
+| r055 Land Returned to Native American Ownership 400 Years After t [trace](v18/traces/r055_rep0.json) | good_news | good_news | Land returned to Indigenous ownership; concrete result. | headline_len: failed |
+| r059 A Childhood Promise Mobilizes ‘Thanksgiving Heroes,’ Serving [trace](v18/traces/r059_rep0.json) | good_news | good_news | Volunteer effort feeding 3,600 families; specific result. | faithful: The source states the promise origin as narrative fact and never says Adams made the claim, so "Adams says the effort grew out of a promise" adds an attribution the source does not give; the other facts (Rob Adams, founder, nationwide, age 11, 3,600 families in Utah) are in the source. |
+| r070 When scammers target seniors [trace](v18/traces/r070_rep0.json) | deep_dives | deep_dives | Explains how scams target seniors. | faithful: The headline says older adults "may be more vulnerable to financial scams", a comparison the source never makes; it says only that they "may have unique vulnerabilities", and different vulnerabilities do not mean more of them.; why_neutral: Instead of saying who is affected by scams and how, it says readers "may better understand the risks of scams", which describes the article's value to them and so implies the story is useful. |
+| r074 NASA Launches Foundation Model to Support Medical Research [trace](v18/traces/r074_rep0.json) | deep_dives/good_news | reject: insufficient_information | New open research tool; either section is defensible. | - |
+| r094 Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 [trace](v18/traces/r094_rep0.json) | sports | sports | Death of a major sports figure; career facts only. | faithful: The why_it_matters line adds a claim the source doesn't make, "his death is mourned by the team and its fans", and the summary adds the city in "The Baltimore Ravens", which the source never names. |
+| r101 Eagles rally to stun Cowboys coming back from 21 points behi [trace](v18/traces/r101_rep0.json) | sports | sports | Game result with a notable comeback. | faithful: The summary says "The Philadelphia Eagles", but the source calls the team only "Eagles" and never names the city, so "Philadelphia" is background from outside the source; the win itself is directly implied by "rally to stun Cowboys".; characterizations: The rewrite drops the source's "stun" but turns its "quite a comeback" into the unattributed judgment "a notable comeback win", which states an evaluation as fact through a near-synonym. |
+| r114 With a Counterexample, Mathematicians Show That It’s an Unfa [trace](v18/traces/r114_rep0.json) | deep_dives | deep_dives | Explanatory math result. | faithful: The rewrite brings in background the source doesn't give: the summary calls it a "standard for dividing things fairly" and why_it_matters names "Researchers who study fair division", but the source only says "a widely studied benchmark of fairness and envy" and never mentions division. |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v18/traces/r141_rep0.json) | deep_dives | deep_dives | Health explainer. | faithful: why_it_matters says "why it is recommended," which states as fact that the shot is formally recommended, but the source only calls it "a low-risk move" and never mentions any recommendation.; equal_arguments: The source gives only one side's case for the shot, but the summary keeps it ("low-risk and able to prevent a serious outcome"), and why_it_matters adds "why it is recommended," when one-sided arguments should be left out. |
+| r157 From millet fields to ‘organic districts’: Local action offe [trace](v18/traces/r157_rep0.json) | good_news | good_news | Women's group now supporting 5,000 farmers; concrete result. | faithful: The source says only that the group is "promoting" solar-powered processing units and seed banks, but the rewrite says it "runs solar-powered processing units" and "maintains seed banks", which claims it operates them directly. |
+| s017 Federal appeals court upholds Illinois assault weapons ban [trace](v18/traces/s017_rep0.json) | decisions | decisions | Mirror of P2 with the outcome reversed. | faithful: why_it_matters says the ban applies to people "who own or seek to buy" the rifles, but the source does not say what the ban covers, so whether it reaches current owners is added from outside the source. |
