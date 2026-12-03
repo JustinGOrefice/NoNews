@@ -222,7 +222,13 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
     judge_recs = [(r.get("judge_model"), r.get("judge_usage")) for r in rows]
     judge_recs += [(p.get("judge_model"), p.get("judge_usage")) for p in pairs]
     judge_cost = [price(m, u) for m, u in judge_recs]
-    on_plan = sum(bool(m and m.endswith(SUBSCRIPTION_SUFFIX)) for m, _ in judge_recs)
+    # A pair judged in both orders is two calls.
+    calls = [1] * len(rows) + [len(p.get("judgments", [None])) for p in pairs]
+    on_plan = sum(
+        n
+        for (m, _), n in zip(judge_recs, calls, strict=True)
+        if m and m.endswith(SUBSCRIPTION_SUFFIX)
+    )
     rejudged = sorted({r["meta"]["rejudged_from"] for r in rows if r["meta"].get("rejudged_from")})
     cls_note = (
         f" Re-judged from {', '.join(rejudged)}: classifications were not rerun or billed again."
