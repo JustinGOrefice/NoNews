@@ -38,9 +38,10 @@ from run_eval import CASES, FLOW, grade_selection, load_rows  # noqa: E402
 
 SECTION_LIMIT = 5.0  # points
 RERUNS = 5
-# Opus 5.5 classification in a small rerun, measured: about twice a full run's $0.007,
-# because few calls share the cost of writing the policy to the prompt cache.
-COST_PER_CALL = 0.013
+# Opus 5.5 classification in a small rerun, measured: $0.013 (r120, r141) and $0.024 (r101)
+# per call, against a full run's $0.007, because few calls share the cost of writing the policy
+# to the prompt cache. The estimate uses the higher figure so it doesn't run low.
+COST_PER_CALL = 0.025
 
 
 def wilson_low(k: float, n: int, z: float = 1.96) -> float:
