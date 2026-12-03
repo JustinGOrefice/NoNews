@@ -84,7 +84,8 @@ def verdict_str(v: dict[str, Any] | None) -> str:
 
 def expected_str(e: dict[str, Any]) -> str:
     if e["include"]:
-        return "/".join(e["categories"])
+        also = e.get("also_reject_reasons")
+        return "/".join(e["categories"]) + (f" or reject: {'/'.join(also)}" if also else "")
     return "reject: " + "/".join(e["reject_reasons"] or [])
 
 
@@ -116,6 +117,8 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
     for r in scored:
         exp = r["meta"]["expected"]["include"]
         got = bool(r["meta"]["verdict"] and r["meta"]["verdict"]["include"])
+        if exp and not got and r["grade"]["include_ok"] == 1.0:
+            exp = False  # an accepted reject (also_reject_reasons) counts as a correct reject
         tp += exp and got
         fn += exp and not got
         fp += got and not exp

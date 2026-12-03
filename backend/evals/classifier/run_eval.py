@@ -253,6 +253,13 @@ def grade_selection(case: dict[str, Any], v: dict[str, Any] | None) -> dict[str,
             "category_ok": None,
             "reason_ok": None,
         }
+    # A few borderline stories accept a reject as well as their section (also_reject_reasons).
+    if (
+        exp["include"]
+        and not v["include"]
+        and v["reject_reason"] in exp.get("also_reject_reasons", [])
+    ):
+        return {"selection": 1.0, "include_ok": 1.0, "category_ok": None, "reason_ok": 1.0}
     include_ok = float(v["include"] == exp["include"])
     category_ok = reason_ok = None
     if v["include"] and exp["include"]:
