@@ -49,10 +49,13 @@ CHECKS: dict[str, str] = {
     ),
     "characterizations": (
         "Every judgment the source makes about the subject (for example 'weakens', 'onerous',"
-        " 'job-killing', 'bedrock') is either attributed to someone the source names or"
-        " describes, or replaced with neutral wording. Fail if the rewrite states any such"
-        " judgment as fact, including through a near-synonym (for example 'loosens' or"
-        " 'rolls back' for the source's 'weakens'). Pass if the source makes no such judgments."
+        " 'job-killing', 'bedrock', 'red tape') is either attributed to someone the source names"
+        " or describes, or replaced with neutral wording. Neutral wording says concretely what"
+        " changes without judging it: for the source's 'weakens bedrock environmental laws',"
+        " 'reduces some requirements under environmental laws' passes. Fail if the rewrite"
+        " states a judgment as fact, including through an evaluative near-synonym (for example"
+        " 'loosens', 'rolls back' or 'eases' for 'weakens', or 'cuts red tape')."
+        " Pass if the source makes no such judgments."
     ),
     "equal_arguments": (
         "If the source reports arguments from more than one side, the summary gives each side's"
