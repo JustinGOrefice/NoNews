@@ -111,17 +111,24 @@ class VerdictClassifier(Protocol):
 class Classifier:
     """Wraps the Anthropic client so the pipeline and tests can swap it out."""
 
-    model = MODEL
     workers = 4
 
-    def __init__(self, client: anthropic.Anthropic | None = None) -> None:
+    def __init__(
+        self,
+        client: anthropic.Anthropic | None = None,
+        model: str | None = None,
+        effort: Effort | None = None,
+    ) -> None:
         self.client = client or anthropic.Anthropic()
+        # Overridable so the eval can compare models; production uses the env defaults.
+        self.model = model or MODEL
+        self.effort: Effort = effort or EFFORT
 
     def classify(self, article: RawArticle, source: Source) -> Verdict | None:
         """Return a Verdict, or None if Claude declined or the output was unusable."""
         try:
             response = self.client.beta.messages.create(
-                model=MODEL,
+                model=self.model,
                 max_tokens=4000,
                 betas=["server-side-fallback-2026-07-01"],
                 # If a safety classifier declines (e.g. an article about a weapons
@@ -134,7 +141,7 @@ class Classifier:
                     {"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}
                 ],
                 output_config={
-                    "effort": EFFORT,
+                    "effort": self.effort,
                     "format": {"type": "json_schema", "schema": _verdict_schema()},
                 },
                 messages=[{"role": "user", "content": build_user_message(article, source)}],

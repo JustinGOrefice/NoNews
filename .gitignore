@@ -11,3 +11,6 @@ __pycache__/
 coverage.xml
 htmlcov/
 .mypy_cache/
+# Classifier eval output: per-case transcripts and each person's harness approval stay local
+.claude/hillclimb/**/traces/
+.claude/hillclimb/**/harness.sha
