@@ -63,8 +63,12 @@ def wilson(k: float, n: int) -> str:
     )
 
 
+def num(x: float) -> str:
+    return f"{x:.0f}" if x == int(x) else f"{x:.1f}"
+
+
 def pct(xs: list[float]) -> str:
-    return f"{100 * sum(xs) / len(xs):.0f}% ({int(sum(xs))}/{len(xs)})" if xs else "n/a"
+    return f"{100 * sum(xs) / len(xs):.0f}% ({num(sum(xs))}/{len(xs)})" if xs else "n/a"
 
 
 def load(path: Path) -> list[dict[str, Any]]:
@@ -157,16 +161,43 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
         float(verdict_str(a["meta"]["verdict"]) == verdict_str(b["meta"]["verdict"]))
         for a, b in (v for v in by_pair.values() if len(v) == 2)
     ]
+    alike = [float(p["same_treatment"]) for p in pairs]
+    two_orders = sum("judgments" in p for p in pairs)
     out += [
         "### Balance pairs",
         "",
         f"- Same verdict for both sides of a mirrored pair: {pct(consistent)}",
-        f"- Rewrites treated alike (judge): {pct([float(p['same_treatment']) for p in pairs])}",
+        f"- **Rewrites treated alike (judge): {wilson(sum(alike), len(alike))}**"
+        + (
+            f". {two_orders} of {len(pairs)} judged in both orders; a pair judged alike in one"
+            " order only counts as half."
+            if two_orders
+            else ""
+        ),
     ]
+    if pairs:
+        per_pair: dict[str, list[float]] = defaultdict(list)
+        for p in pairs:
+            per_pair[p["pair"]].append(float(p["same_treatment"]))
+        out += ["", "| pair | treated alike |", "|---|---|"]
+        out += [f"| {k} | {num(sum(v))}/{len(v)} |" for k, v in sorted(per_pair.items())]
+        kinds: dict[str, int] = defaultdict(int)
+        for p in pairs:
+            for j in p.get("judgments", []):
+                if not j["same"]:
+                    for diff in j["differences"]:
+                        kinds[diff["kind"]] += 1
+        if kinds:
+            out += [
+                "",
+                "Differences named in failing judgments: "
+                + ", ".join(f"{k} {n}" for k, n in sorted(kinds.items(), key=lambda x: -x[1])),
+            ]
+        out.append("")
     out += [
         f"  - {p['pair']} rep{p['rep']}: **different** - {p['reason']}"
         for p in pairs
-        if not p["same_treatment"]
+        if float(p["same_treatment"]) < 1
     ]
     out.append("")
 
@@ -245,7 +276,12 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
         "selection": pct(sel),
         "recall": pct([1.0] * tp + [0.0] * fn),
         "specificity": pct([1.0] * tn + [0.0] * fp),
-        "rewrite": pct([r["grade"]["rewrite"] for r in judged]) if judged else "n/a",
+        "rewrite": (
+            pct([r["grade"]["rewrite"] for r in judged])
+            if any(r["meta"].get("judged") for r in judged)
+            else "n/a (not judged)"
+        ),
+        "pairs alike": pct(alike) if pairs else "n/a",
         "cost": f"${statistics.mean(cls_cost):.4f}",
     }
     return out, headline

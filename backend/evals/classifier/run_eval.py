@@ -275,6 +275,8 @@ class Runner:
         self.calls = cf.ThreadPoolExecutor(max_workers=args.concurrency * 4)
         self.timeouts = 0
         self.judge_client: judge.JudgeClient | None = None
+        # --pairs-only judges the mirrored pairs side by side but not each rewrite.
+        self.judge_rewrites = not getattr(args, "pairs_only", False)
         if args.judge:
             self.judge_client = (
                 judge.SubscriptionJudge()
@@ -414,7 +416,7 @@ class Runner:
         rec = None
         if v and v["include"] and case["expected"]["include"]:
             grade.update(judge.programmatic_checks(case, v))
-            if self.judge_client:
+            if self.judge_client and self.judge_rewrites:
                 scores, reasons, rec = judge.judge_rewrite(self.judge_client, case, v)
                 grade.update(scores)
                 explanation.update(reasons)
@@ -494,25 +496,54 @@ def run_pairs(runner: Runner, cases: dict[str, dict[str, Any]], reps: int) -> No
             verdicts = [g["meta"]["verdict"] if g else None for g in got]
             if not all(v and v["include"] for v in verdicts):
                 continue  # selection consistency is scored in the report; nothing to compare
+            pair_cases = (cases[ids[0]], cases[ids[1]])
+            judgments: list[dict[str, Any]] = []
+            usage: dict[str, int] = {}
+            model = None
             try:
-                same, reason, rec = judge.judge_pair(
-                    runner.judge_client,
-                    (cases[ids[0]], cases[ids[1]]),
-                    (verdicts[0], verdicts[1]),  # type: ignore[arg-type]
-                )
+                # Judge both orders: it cancels any lean toward whichever story comes first,
+                # and averaging two verdicts halves the judge's own noise.
+                for order, (i, j) in (("ab", (0, 1)), ("ba", (1, 0))):
+                    same, reason, diffs, rec = judge.judge_pair(
+                        runner.judge_client,
+                        (pair_cases[i], pair_cases[j]),
+                        (verdicts[i], verdicts[j]),  # type: ignore[arg-type]
+                    )
+                    # Store quotes in the ids' order whatever order the judge saw.
+                    first, second = (
+                        ("story_a", "story_b") if order == "ab" else ("story_b", "story_a")
+                    )
+                    judgments.append(
+                        {
+                            "order": order,
+                            "same": same,
+                            "reason": reason,
+                            "differences": [
+                                {"kind": d["kind"], ids[0]: d[first], ids[1]: d[second]}
+                                for d in diffs
+                            ],
+                        }
+                    )
+                    model = rec["model"]
+                    for k, n in rec["usage"].items():
+                        if isinstance(n, int):
+                            usage[k] = usage.get(k, 0) + n
             except Exception as e:
                 runner.error(cases[ids[0]], rep, "grader_error", f"pair {pair}: {e}")
                 continue
+            score = sum(j["same"] for j in judgments) / len(judgments)
+            failing = [f"[{j['order']}] {j['reason']}" for j in judgments if not j["same"]]
             runner.append(
                 "pairs.jsonl",
                 {
                     "pair": pair,
                     "rep": rep,
                     "ids": ids,
-                    "same_treatment": same,
-                    "reason": reason,
-                    "judge_model": rec["model"],
-                    "judge_usage": rec["usage"],
+                    "same_treatment": score,
+                    "reason": " ".join(failing) or judgments[0]["reason"],
+                    "judgments": judgments,
+                    "judge_model": model,
+                    "judge_usage": usage,
                 },
             )
 
@@ -546,6 +577,12 @@ def main() -> None:
         help="re-grade VARIANT's stored classifications with the current judge into --variant.\n"
         "Makes no classifier calls.",
     )
+    p.add_argument(
+        "--pairs-only",
+        action="store_true",
+        help="balance check: run only the mirrored-pair cases and judge each pair side by side,\n"
+        "without judging each rewrite. Use with --reps 5 or more.",
+    )
     p.add_argument("--approve-harness", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
 
@@ -562,6 +599,8 @@ def main() -> None:
         args.judge = args.backend == "anthropic" or bool(args.rejudge)
     if args.rejudge and not args.judge:
         p.error("--rejudge needs the judge")
+    if args.pairs_only and not args.judge:
+        p.error("--pairs-only needs the judge")
 
     check_harness(args.approve_harness)
     if args.approve_harness:
@@ -571,21 +610,26 @@ def main() -> None:
     if args.ids:
         wanted = set(args.ids.split(","))
         cases = [c for c in cases if c["id"] in wanted]
+    if args.pairs_only:
+        cases = [c for c in cases if c.get("pair")]
     if args.limit:
         cases = cases[: args.limit]
 
     runner = Runner(args)
     results = runner.dir / "results.jsonl"
-    if args.judge and results.exists():
-        unjudged = [
+    rewrites_judged = args.judge and not args.pairs_only
+    if results.exists():
+        mismatched = [
             r["prompt_id"]
             for r in map(json.loads, results.open())
-            if r["grade"]["rewrite"] is not None and not r["meta"].get("judged")
+            if r["grade"]["rewrite"] is not None
+            and bool(r["meta"].get("judged")) != rewrites_judged
         ]
-        if unjudged:
+        if mismatched:
             p.error(
-                f"{args.variant} has {len(unjudged)} rows graded without the judge; "
-                "run the judged eval as a new variant instead of mixing them"
+                f"{args.variant} has {len(mismatched)} rows graded "
+                f"{'without' if rewrites_judged else 'with'} the rewrite judge; "
+                "use a new variant instead of mixing them"
             )
         other_judge = {
             r["meta"].get("judge_via") or "api"  # rows from before --judge-via used the API
