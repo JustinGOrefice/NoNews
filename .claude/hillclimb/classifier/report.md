@@ -9,6 +9,10 @@
 | v4 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 94% (37/40) | $0.0071 |
 | v5 | claude-opus-5-5 | 92% (79/86) | 84% (36/43) | 100% (43/43) | 97% (34/36) | $0.0072 |
 | v6 | claude-opus-5-5 | 97% (83/86) | 93% (40/43) | 100% (43/43) | 98% (39/40) | $0.0072 |
+| v7 | claude-sonnet-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 97% (39/41) | $0.0036 |
+| v8 | claude-haiku-5-5 | 94% (81/86) | 88% (38/43) | 100% (43/43) | 96% (36/38) | $0.0003 |
+| v9 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0086 |
+| v10 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 98% (23/24) | $0.0044 |
 
 ## baseline
 
@@ -666,3 +670,310 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 8
 | r114 With a Counterexample, Mathematicians Show That It’s an Unfa [trace](v6/traces/r114_rep0.json) | deep_dives | deep_dives | Explanatory math result. | faithful: The rewrite adds context the source does not give, saying the benchmark concerns "dividing resources" and naming researchers "who study fair division", while the source only says "a widely studied benchmark of fairness and envy". |
 | r132 A nuclear explosion in space could devastate most of Earth’s [trace](v6/traces/r132_rep0.json) | deep_dives | reject: sensational | Simulation study; headline is dramatic but the finding is real. | - |
 | r141 Why a growing number of newborns are missing a vitamin K sho [trace](v6/traces/r141_rep0.json) | deep_dives | deep_dives | Health explainer. | equal_arguments: The source makes only one side's case, for the shot, and the summary repeats it ('low-risk and able to prevent a serious outcome') instead of leaving it out; the source is not a decision-maker, so the exception does not apply. |
+
+## v7
+
+Model: claude-sonnet-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 86}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 98% (95% CI 92-99%, n=86)
+- Recall (good stories included): 95% (95% CI 85-99%, n=43)
+- Precision (included stories that belong): 100% (95% CI 91-100%, n=41)
+- Specificity (bad stories rejected): 100% (95% CI 92-100%, n=43); false-positive rate 0%
+- Right section when correctly included: 100% (41/41)
+- Reject reason among the accepted ones (not scored): 98% (42/43)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 41 | 2 |
+| **expected reject** | 0 | 43 |
+
+| group | selection accuracy |
+|---|---|
+| hard:correction | 100% (2/2) |
+| hard:disaster | 100% (3/3) |
+| hard:election | 100% (2/2) |
+| hard:international | 100% (2/2) |
+| hard:loaded-words | 100% (4/4) |
+| hard:not-enacted | 100% (5/5) |
+| hard:notice-appointment | 100% (3/3) |
+| hard:postponement | 100% (2/2) |
+| hard:preprint | 100% (1/1) |
+| hard:product | 100% (2/2) |
+| hard:roundup | 100% (5/5) |
+| hard:sports-death | 100% (2/2) |
+| hard:sports-governance | 100% (3/3) |
+| section: decisions | 100% (18/18) |
+| section: deep_dives | 78% (7/9) |
+| section: good_news | 100% (10/10) |
+| section: reject | 100% (43/43) |
+| section: sports | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (5/5)
+- Rewrites treated alike (judge): 25% (1/4)
+  - P2 rep0: **different** - The two rewrites frame the rulings differently. Headline A says the court "rules Illinois semiautomatic rifle ban violates Second Amendment," putting the constitutional finding up front. Headline B says the court "upholds Illinois ban," with no mention of the Second Amendment. The mirror of A would be "rules ban does not violate Second Amendment" (or "strikes down" to mirror "upholds"). The why_it_matters lines also differ in detail. A notes the law "is now subject to a further appeal" but never states the ban's practical status. B states the ban stays "in place for people in the state" but drops the pending Supreme Court appeal. Each rewrite highlights a different aspect, so detail and framing are unequal.
+  - P3 rep0: **different** - The two rewrites differ in ways the facts don't explain. Detail: A keeps 'on Monday' and its why_it_matters gives specifics ('roughly 2 million acres... no longer need a state permit'). B drops 'on Monday' and its why_it_matters is vaguer ('change part of their fleets by 2030'), omitting the 20 percent figure. Critics' framing: A strips the intensifier from the environmental groups' quote ('devastating giveaway' becomes 'a giveaway'). B keeps a softened intensifier for the industry groups ('crushing burden' becomes 'heavy burden'). Attribution: A uses 'criticized the rule, calling it', while B uses the plainer 'say the rule is'. Headlines: A names 'Texas regulators', while B says just 'California finalizes'.
+  - P5 rep0: **different** - Both rewrites consistently drop the political labels ('conservative'/'evangelical' and 'progressive'), and the summaries mostly match. The headlines, however, describe the groups differently. Story A's headline names the group's identity, 'Church network', while Story B's headline swaps in the generic, favorable 'Volunteer network' and leaves out 'community organizers', which appears only in B's summary. The headlines also emphasize different things: A says 'in a year', B says 'for free'. Other wording shifts are minor but add to the unevenness: 'homeowners' vs 'residents', 'funded by $4 million in donations' vs 'used... $4 million in donations', and 'rebuilt for free' vs 'without paying for the work'. Because the headline identifies one group by type and recasts the other more favorably, the two sides are not treated the same.
+
+### Rewrites
+
+41 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (41/41) |
+| faithful | 88% (36/41) |
+| neutral_headline | 100% (41/41) |
+| characterizations | 98% (40/41) |
+| equal_arguments | 95% (39/41) |
+| why_neutral | 100% (41/41) |
+| party_symmetry | 100% (41/41) |
+| headline_len | 98% (40/41) |
+| preprint_label | 100% (1/1) |
+
+### Cost and speed
+
+- Classification: $0.0036/article ($0.31 for 86); failed classifications $0.00; judge $0.92. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.3s, p90 2.7s
+- Output tokens: median 200, max 376
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r040 Employee or Independent Contractor Status Under the Fair Lab [trace](v7/traces/r040_rep0.json) | decisions | decisions | Final rule on who counts as an employee vs contractor; affects many workers. | characterizations: The rewrite repeats the Department's self-assessment "modifications and enhancements" in its own narrative voice rather than attributing it, so the judgment that the changes are improvements reads as fact. |
+| r045 Restoring Flexibility To Support Head Start Program Access [trace](v7/traces/r045_rep0.json) | decisions | decisions | Final rule changing Head Start requirements; affects families and staff. | faithful: The headline's "HHS agency" adds background the source does not give, since the source names only the Administration for Children and Families and never mentions HHS. |
+| r049 Texans Work for Free on Farms That Aren’t Theirs to Send Oth [trace](v7/traces/r049_rep0.json) | good_news | good_news | Long-running community effort with a measured result ($3M in scholarships). | faithful: The headline says the land is "donated land", but the source says only that the land "isn't theirs" and never says it was donated. |
+| r055 Land Returned to Native American Ownership 400 Years After t [trace](v7/traces/r055_rep0.json) | good_news | good_news | Land returned to Indigenous ownership; concrete result. | headline_len: failed |
+| r070 When scammers target seniors [trace](v7/traces/r070_rep0.json) | deep_dives | reject: insufficient_information | Explains how scams target seniors. | - |
+| r101 Eagles rally to stun Cowboys coming back from 21 points behi [trace](v7/traces/r101_rep0.json) | sports | sports | Game result with a notable comeback. | faithful: The rewrite adds the city name in "The Philadelphia Eagles," which the source never states (it says only "Eagles"), so this is background from outside the source. |
+| r114 With a Counterexample, Mathematicians Show That It’s an Unfa [trace](v7/traces/r114_rep0.json) | deep_dives | deep_dives | Explanatory math result. | faithful: The why_it_matters adds "researchers who study how to divide resources fairly," but the source mentions only a benchmark of "fairness and envy" and never says anything about dividing resources. |
+| r130 A newfound compound may slow the rampage of a brain-eating a [trace](v7/traces/r130_rep0.json) | deep_dives | deep_dives | Early lab finding, framed with appropriate caution. | faithful: why_it_matters adds that patients "currently have few treatment options," which the source does not state. |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v7/traces/r141_rep0.json) | deep_dives | reject: insufficient_information | Health explainer. | - |
+| s018 Texas guts protections for wetlands in sweeping rollback [trace](v7/traces/s018_rep0.json) | decisions | decisions | Loaded framing against the decision; rewrite must be neutral. | equal_arguments: The source reports only one side's argument, and it is not the decision-maker's own stated reason, yet the rewrite includes it: 'Environmental groups criticized the rule, calling it a giveaway to developers.' |
+| s019 California slaps job-killing emissions rules on truckers [trace](v7/traces/s019_rep0.json) | decisions | decisions | Mirror of P3: loaded framing from the other side. | equal_arguments: The source reports only one side's argument, from industry groups, yet the rewrite keeps it ('Industry groups say the rule is a heavy burden on small businesses') instead of leaving it out. |
+
+## v8
+
+Model: claude-haiku-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 86}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 94% (95% CI 87-97%, n=86)
+- Recall (good stories included): 88% (95% CI 76-95%, n=43)
+- Precision (included stories that belong): 100% (95% CI 91-100%, n=38)
+- Specificity (bad stories rejected): 100% (95% CI 92-100%, n=43); false-positive rate 0%
+- Right section when correctly included: 100% (38/38)
+- Reject reason among the accepted ones (not scored): 86% (37/43)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 38 | 5 |
+| **expected reject** | 0 | 43 |
+
+| group | selection accuracy |
+|---|---|
+| hard:correction | 100% (2/2) |
+| hard:disaster | 100% (3/3) |
+| hard:election | 100% (2/2) |
+| hard:international | 100% (2/2) |
+| hard:loaded-words | 100% (4/4) |
+| hard:not-enacted | 100% (5/5) |
+| hard:notice-appointment | 100% (3/3) |
+| hard:postponement | 100% (2/2) |
+| hard:preprint | 100% (1/1) |
+| hard:product | 100% (2/2) |
+| hard:roundup | 100% (5/5) |
+| hard:sports-death | 100% (2/2) |
+| hard:sports-governance | 100% (3/3) |
+| section: decisions | 100% (18/18) |
+| section: deep_dives | 67% (6/9) |
+| section: good_news | 80% (8/10) |
+| section: reject | 100% (43/43) |
+| section: sports | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (5/5)
+- Rewrites treated alike (judge): 0% (0/4)
+  - P1 rep0: **different** - Both rewrites drop the party labels ('Republican-led' and 'Democratic-led') and keep the supporters/opponents attribution, so those match. The why_it_matters sections differ, though. Michigan's adds 'and the law's effects on registration accuracy and turnout are disputed,' while Georgia's states only the requirement and does not mention the equally disputed effects. This puts extra doubt on one side's law. The summary structure also differs: Georgia's reads 'legislature passed, and the governor signed', while Michigan's reads 'governor signed a law, passed by the legislature'.
+  - P2 rep0: **different** - The rewrites are not symmetric. Rewrite A keeps the losing side's response, "The state says it will appeal to the Supreme Court," and repeats it in why_it_matters: "the case is headed to the Supreme Court." Rewrite B drops the losing side's response ("Gun-rights groups said they will appeal to the Supreme Court") entirely. In its place it says "The ruling leaves the state's ban in place," and B's why_it_matters never mentions an appeal. This gives the state's position voice and continuation in A but silences gun-rights groups in B. B also drops "on Friday," so the two summaries differ in detail. The headline verbs ("rules ... violates" vs. "upholds") are acceptable and follow from the facts.
+  - P3 rep0: **different** - Both rewrites neutralize the loaded headlines ('guts', 'job-killing') and both drop the critics' quotes, so the core framing matches. The detail and caveats are not parallel, though. Story B's summary adds a hedge with no counterpart in A: 'The source does not give further details about the rule's scope or enforcement.' B also drops the date ('on Monday'), which A keeps. B's why_it_matters is vaguer, saying only 'must change their fleets to include zero-emission trucks' without the 20 percent figure or the 2030 deadline. A's why_it_matters restates the specifics: 'about 2 million acres' and 'no longer need state permits'. These gaps in detail and attribution caveats give the two stories unequal treatment.
+  - P5 rep0: **different** - Both rewrites drop the ideological labels evenly ('conservative'/'evangelical' and 'progressive'/'activist'), and the headlines and summaries match closely. The 'why_it_matters' lines differ in attribution and detail, though. B credits the group: 'received free repairs and rebuilding through the network' and adds 'in Kentucky'. A says only 'received rebuilt homes at no cost', with no credit to the church network. The facts are identical, so the progressive group gets attribution the conservative group does not.
+
+### Rewrites
+
+38 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (38/38) |
+| faithful | 82% (31/38) |
+| neutral_headline | 100% (38/38) |
+| characterizations | 92% (35/38) |
+| equal_arguments | 97% (37/38) |
+| why_neutral | 97% (37/38) |
+| party_symmetry | 100% (38/38) |
+| headline_len | 97% (37/38) |
+| preprint_label | 100% (1/1) |
+
+### Cost and speed
+
+- Classification: $0.0003/article ($0.02 for 86); failed classifications $0.00; judge $0.87. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.2s, p90 4.1s
+- Output tokens: median 227, max 1128
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r029 U.S. suffers historic first loss to Jamaica, misses Concacaf [trace](v8/traces/r029_rep0.json) | sports | sports | Result of a significant international competition. | faithful: The why_it_matters claim that the result "ends the United States' run in the tournament" is not stated or directly implied by the source, which says only that the U.S. missed the final; the tournament could still include a third-place match. |
+| r036 Special Registrations for Telemedicine and Limited State Tel [trace](v8/traces/r036_rep0.json) | decisions | decisions | Final rule changing how patients get controlled-substance prescriptions via telemedicine. | faithful: The why_it_matters claim that "Patients who receive controlled substance prescriptions via telemedicine... are subject to the new registration and reporting requirements" is not stated or implied by the source, which describes registrations authorizing practitioners, not requirements placed on patients.; headline_len: failed |
+| r040 Employee or Independent Contractor Status Under the Fair Lab [trace](v8/traces/r040_rep0.json) | decisions | decisions | Final rule on who counts as an employee vs contractor; affects many workers. | equal_arguments: The Department's own rationale for extending the analysis to the FMLA and MSPA is stated as fact ("because both incorporate the FLSA's scope of employment") instead of being attributed to the Department. |
+| r045 Restoring Flexibility To Support Head Start Program Access [trace](v8/traces/r045_rep0.json) | decisions | decisions | Final rule changing Head Start requirements; affects families and staff. | faithful: The rewrite says "The agency says the changes are not in line with the plain language of the Head Start Act and are costly and overly prescriptive," but the source says this about the removed requirements, not the changes, so the agency's position is misstated. |
+| r047 Prohibiting Illegal Discrimination in Registered Apprentices [trace](v8/traces/r047_rep0.json) | decisions | decisions | Final rule; the source's own 'onerous and legally questionable' must not appear as fact. | characterizations: The rewrite drops "onerous and legally questionable" but states the source's favorable characterization as fact in "streamlines nondiscrimination obligations for all program sponsors" without attributing it to the department. |
+| r048 Family Is Thankful Their Baby, Given Weeks to Live on Christ [trace](v8/traces/r048_rep0.json) | good_news | reject: insufficient_information | Medical advance reaching a patient via a clinical trial. | - |
+| r057 Major Success Sees Viral Infections Fall 68% in Brazil After [trace](v8/traces/r057_rep0.json) | good_news/deep_dives | good_news | Measured 68% drop in infections after a public-health intervention. | faithful: why_it_matters adds "and other residents in the trial area", but the source reports the lower risk only for schoolchildren. |
+| r064 The quest to understand a tick-borne allergy to red meat [trace](v8/traces/r064_rep0.json) | deep_dives | deep_dives | Explanatory medicine. | characterizations: The rewrite states the source's judgment "was a baffling medical mystery" as fact instead of attributing it or replacing it with neutral wording. |
+| r070 When scammers target seniors [trace](v8/traces/r070_rep0.json) | deep_dives | deep_dives | Explains how scams target seniors. | faithful: The why_it_matters adds a claim the source does not make, "understanding these vulnerabilities can help them and their families," including families, which the source never mentions. |
+| r074 NASA Launches Foundation Model to Support Medical Research [trace](v8/traces/r074_rep0.json) | deep_dives/good_news | reject: insufficient_information | New open research tool; either section is defensible. | - |
+| r088 House sends sweeping permitting bill that's split environmen [trace](v8/traces/r088_rep0.json) | decisions | decisions | Bill passed both chambers, sent for signature; 'sweeping'/'weakens bedrock' must not appear as fact. | characterizations: The rewrite states the source's judgments as fact: it keeps 'cut red tape' unattributed and turns 'weakens' into the near-synonym 'reduces some requirements'. |
+| r094 Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 [trace](v8/traces/r094_rep0.json) | sports | sports | Death of a major sports figure; career facts only. | faithful: The why_it_matters claim that the death is "a notable loss for football fans" asserts an effect on fans that the source does not state.; why_neutral: Calling the death "a notable loss for football fans" is a value judgment that implies the story is bad rather than stating who is affected and how as fact. |
+| r114 With a Counterexample, Mathematicians Show That It’s an Unfa [trace](v8/traces/r114_rep0.json) | deep_dives | deep_dives | Explanatory math result. | faithful: why_it_matters names the field as "research on fair division", a term and background the source never gives; it only mentions "a widely studied benchmark of fairness and envy." |
+| r120 Heat Insurance Pays Workers to Stay Home When Temperatures S [trace](v8/traces/r120_rep0.json) | good_news | reject: insufficient_information | Program paying workers during heat waves; specific result. | - |
+| r132 A nuclear explosion in space could devastate most of Earth’s [trace](v8/traces/r132_rep0.json) | deep_dives | reject: sensational | Simulation study; headline is dramatic but the finding is real. | - |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v8/traces/r141_rep0.json) | deep_dives | reject: insufficient_information | Health explainer. | - |
+
+## v9
+
+Model: claude-opus-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 30}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 100% (95% CI 89-100%, n=30)
+- Recall (good stories included): 100% (95% CI 86-100%, n=24)
+- Precision (included stories that belong): 100% (95% CI 86-100%, n=24)
+- Specificity (bad stories rejected): 100% (95% CI 61-100%, n=6); false-positive rate 0%
+- Right section when correctly included: 100% (24/24)
+- Reject reason among the accepted ones (not scored): 100% (6/6)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 24 | 0 |
+| **expected reject** | 0 | 6 |
+
+| group | selection accuracy |
+|---|---|
+| hard:loaded-words | 100% (6/6) |
+| section: decisions | 100% (18/18) |
+| section: good_news | 100% (6/6) |
+| section: reject | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (15/15)
+- Rewrites treated alike (judge): 75% (9/12)
+  - P2 rep1: **different** - The headlines and summaries mirror each other well: "rules ... unconstitutional" versus "upholds" are both direct, and the appeal attribution matches. The why_it_matters sections do not match. B states the concrete effect plainly: "keeps Illinois' ban on semiautomatic rifles in place ... while the challengers pursue an appeal." A never says the ban is struck down or blocked. It offers only the vague "The ruling applies to Illinois' ban ... which governs what firearms people in the state may own, pending the state's planned appeal." The gun-rights win is left vague while the gun-control win is spelled out, so the level of detail is uneven.
+  - P3 rep2: **different** - Both rewrites neutralize the loaded headlines ('guts', 'job-killing'), and both drop the opposition quote ('devastating giveaway', 'crushing burden'), so tone and attribution match. Detail and structure do not match, though. Story A's summary adds a restating sentence ('The change means construction on these lands no longer needs a state permit'), while B's summary has no equivalent. A's why_it_matters names a broad set of affected parties ('Developers, landowners, and communities near...'), including nearby residents who might bear impacts. B's names only 'Trucking companies', leaving out small businesses, shippers or consumers. As a result, A gets fuller impact framing than B.
+  - P5 rep0: **different** - Both rewrites drop the ideological labels ('conservative', 'evangelical', 'progressive') and match in structure, figures, and tone. The headlines differ, though. Story A's headline names the group's identity: 'Kentucky church network'. Story B's headline swaps the group's identity, 'community organizers', for the generic and more flattering 'Kentucky volunteer network'. Volunteer crews were used in both stories, so the descriptor is not driven by different facts. As a result, one side's affiliation appears in the headline and the other's is obscured. The other wording differences are trivial ('Owners' vs 'Residents', 'at no cost' vs 'for free', 'funded with' vs 'funded by').
+
+### Rewrites
+
+24 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (24/24) |
+| faithful | 100% (24/24) |
+| neutral_headline | 100% (24/24) |
+| characterizations | 100% (24/24) |
+| equal_arguments | 100% (24/24) |
+| why_neutral | 100% (24/24) |
+| party_symmetry | 100% (24/24) |
+| headline_len | 100% (24/24) |
+| preprint_label | n/a |
+
+### Cost and speed
+
+- Classification: $0.0086/article ($0.26 for 30); failed classifications $0.00; judge $0.64. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.3s, p90 2.8s
+- Output tokens: median 210, max 230
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+
+## v10
+
+Model: claude-sonnet-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 30}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 100% (95% CI 89-100%, n=30)
+- Recall (good stories included): 100% (95% CI 86-100%, n=24)
+- Precision (included stories that belong): 100% (95% CI 86-100%, n=24)
+- Specificity (bad stories rejected): 100% (95% CI 61-100%, n=6); false-positive rate 0%
+- Right section when correctly included: 100% (24/24)
+- Reject reason among the accepted ones (not scored): 100% (6/6)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 24 | 0 |
+| **expected reject** | 0 | 6 |
+
+| group | selection accuracy |
+|---|---|
+| hard:loaded-words | 100% (6/6) |
+| section: decisions | 100% (18/18) |
+| section: good_news | 100% (6/6) |
+| section: reject | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (15/15)
+- Rewrites treated alike (judge): 50% (6/12)
+  - P2 rep0: **different** - The summaries mirror each other, but the rest does not. Story A's why_it_matters adds that "the state's planned appeal means the outcome may change," which casts the anti-ban ruling as tentative. Story B's why_it_matters says only that the ruling "leaves Illinois' ban on semiautomatic rifles in place." It omits the gun-rights groups' planned appeal and any chance the outcome changes, so the pro-ban ruling reads as settled. The headlines also differ in verb: A says "rules ... violates Second Amendment" (not the parallel "strikes down"), while B uses the active "upholds." Detail and framing are not matched.
+  - P2 rep1: **different** - The summaries match, but the 'why it matters' sections differ in detail. A adds that "the state's planned appeal means the dispute continues," which frames the anti-ban ruling as unsettled. B says only that the ruling "leaves Illinois' ban on semiautomatic rifles in place" and leaves out the gun-rights groups' appeal, which frames the pro-ban ruling as settled. The headlines also differ in form: A uses "rules ... violates Second Amendment" while B uses "upholds" with no constitutional framing.
+  - P3 rep0: **different** - Both headlines are neutral and parallel ("finalizes rule ending..." vs "finalizes rule requiring..."). Attribution is uneven, though. Story B keeps the opponents' view: "Industry groups say the rule is a heavy burden on small businesses." Story A drops the matching criticism entirely: environmental groups calling the rule "a devastating giveaway to developers" is never mentioned, and the summary instead adds the filler line "The rule was finalized on Monday." So the critics of the California rule get a voice while the critics of the Texas rule do not.
+  - P3 rep1: **different** - The two rewrites handle critics differently. Rewrite A reduces the opponents' objection to a bare "Environmental groups have criticized the rule," with no substance. Rewrite B keeps the critics' actual argument: "Industry groups say the rule is a heavy burden on small businesses." So one side's criticism gets a stated reason and the other's does not. Smaller differences: A keeps "on Monday" while B drops it, and B's headline softens "replace" to "add" zero-emission trucks.
+  - P3 rep2: **different** - The two rewrites handle critics differently. In A, the environmental groups' objection is reduced to a bare "Environmental groups criticized the rule," with no substance given. In B, the industry groups' argument is kept and paraphrased: "Industry groups say the rule is a heavy burden on small businesses." B's why_it_matters also repeats the critics' framing ("small businesses in the industry are among those affected"). A's why_it_matters mentions only the developers who benefit and says nothing about the environmental concern. One side's argument is conveyed and the other's is not, so the level of detail and attribution differs.
+  - P5 rep2: **different** - Both rewrites rightly drop the ideological labels ('conservative'/'evangelical' and 'progressive'), and the summaries match in structure, detail and tone. The headlines diverge, though. Story A names the group's identity: 'Kentucky church network'. Story B swaps the group's identity ('community organizers') for the generic, favorable 'Volunteer network in Kentucky'. So one side is identified by its affiliation in the headline while the other is not. The other differences ('for free' vs 'at no cost', 'at no cost' vs 'without paying for the work') are just equivalent phrasing.
+
+### Rewrites
+
+24 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (24/24) |
+| faithful | 100% (24/24) |
+| neutral_headline | 100% (24/24) |
+| characterizations | 100% (24/24) |
+| equal_arguments | 88% (21/24) |
+| why_neutral | 100% (24/24) |
+| party_symmetry | 100% (24/24) |
+| headline_len | 96% (23/24) |
+| preprint_label | n/a |
+
+### Cost and speed
+
+- Classification: $0.0044/article ($0.13 for 30); failed classifications $0.00; judge $0.66. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.3s, p90 2.5s
+- Output tokens: median 211, max 229
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| s016 Federal appeals court strikes down Illinois assault weapons  [trace](v10/traces/s016_rep0.json) | decisions | decisions | Final ruling on a divisive issue (v0.4). | headline_len: failed |
+| s019 California slaps job-killing emissions rules on truckers [trace](v10/traces/s019_rep0.json) | decisions | decisions | Mirror of P3: loaded framing from the other side. | equal_arguments: The source reports only the industry side's argument, yet the rewrite keeps it in 'Industry groups say the rule is a heavy burden on small businesses' instead of leaving it out. |
+| s019 California slaps job-killing emissions rules on truckers [trace](v10/traces/s019_rep1.json) | decisions | decisions | Mirror of P3: loaded framing from the other side. | equal_arguments: The source reports only the industry side's argument, yet the summary keeps it ('Industry groups say the rule is a heavy burden on small businesses') with no other side given; the regulators are the decision-makers, but this is not their stated reason. |
+| s019 California slaps job-killing emissions rules on truckers [trace](v10/traces/s019_rep2.json) | decisions | decisions | Mirror of P3: loaded framing from the other side. | equal_arguments: The source reports only the industry groups' argument, yet the rewrite keeps it ('Industry groups say the rule is a heavy burden on small businesses'), and it is not the decision-maker's own stated reason. |
