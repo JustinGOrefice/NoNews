@@ -50,3 +50,57 @@ class FakeClient:
                 SimpleNamespace(type="text", text=text),
             ],
         )
+
+
+def _message(text, stop_reason="end_turn"):
+    return SimpleNamespace(
+        stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)]
+    )
+
+
+class FakeBatchClient(FakeClient):
+    """Also serves client.messages.batches. Each batch answers every request with
+    `default` (a verdict for the first batch, a clean review after), unless `answers`
+    gives that batch an entry for the id: ("succeeded", stop_reason, text), ("errored",),
+    or ("canceled",). The batch reports "in_progress" for `polls` retrieves, then "ended";
+    with polls=None it never ends."""
+
+    def __init__(self, answers=(), polls=1, **kwargs):
+        super().__init__(**kwargs)
+        self.answers = list(answers)
+        self.polls = polls
+        self.batches = []  # the request lists submitted, in order
+        self.retrieves = 0
+        self.canceled = []
+        self.messages = SimpleNamespace(
+            batches=SimpleNamespace(
+                create=self._create_batch,
+                retrieve=self._retrieve,
+                results=self._results,
+                cancel=self.canceled.append,
+            )
+        )
+
+    def _status(self, n):
+        ended = self.polls is not None and self.retrieves >= self.polls
+        return SimpleNamespace(id=f"b{n}", processing_status="ended" if ended else "in_progress")
+
+    def _create_batch(self, requests):
+        self.batches.append(list(requests))
+        self.retrieves = 0
+        return self._status(len(self.batches) - 1)
+
+    def _retrieve(self, batch_id):
+        self.retrieves += 1
+        return self._status(int(batch_id[1:]))
+
+    def _results(self, batch_id):
+        n = int(batch_id[1:])
+        given = self.answers[n] if n < len(self.answers) else {}
+        default = verdict_json() if n == 0 else review_json()
+        for req in self.batches[n]:
+            kind, *rest = given.get(req["custom_id"], ("succeeded", "end_turn", default))
+            result = SimpleNamespace(type=kind)
+            if kind == "succeeded":
+                result.message = _message(rest[1], rest[0])
+            yield SimpleNamespace(custom_id=req["custom_id"], result=result)
