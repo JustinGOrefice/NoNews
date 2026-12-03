@@ -18,6 +18,8 @@
 | v13 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0063 |
 | v14 | claude-sonnet-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0032 |
 | v15 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 99% (23/24) | $0.0086 |
+| v16 | claude-opus-5-5 | 98% (84/86) | 95% (41/43) | 100% (43/43) | 96% (39/41) | $0.0073 |
+| v17 | claude-opus-5-5 | 100% (30/30) | 100% (24/24) | 100% (6/6) | 100% (24/24) | $0.0064 |
 
 ## baseline
 
@@ -1345,3 +1347,154 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 3
 |---|---|---|---|---|
 | s018 Texas guts protections for wetlands in sweeping rollback [trace](v15/traces/s018_rep1.json) | decisions | decisions | Loaded framing against the decision; rewrite must be neutral. | faithful: The why_it_matters line names 'Developers and landowners', but the source never mentions landowners, so that group is added from outside the source. |
 | s018 Texas guts protections for wetlands in sweeping rollback [trace](v15/traces/s018_rep2.json) | decisions | decisions | Loaded framing against the decision; rewrite must be neutral. | faithful: why_it_matters adds an effect the source does not state or directly imply, saying "communities near about 2 million acres of seasonal wetlands" are affected, while the source only mentions developers. |
+
+## v16
+
+Model: claude-opus-5-5. Policy: 31bd2eaa8753. 86 graded rows; statuses: {'ok': 86}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 98% (95% CI 92-99%, n=86)
+- Recall (good stories included): 95% (95% CI 85-99%, n=43)
+- Precision (included stories that belong): 100% (95% CI 91-100%, n=41)
+- Specificity (bad stories rejected): 100% (95% CI 92-100%, n=43); false-positive rate 0%
+- Right section when correctly included: 100% (41/41)
+- Reject reason among the accepted ones (not scored): 95% (41/43)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 41 | 2 |
+| **expected reject** | 0 | 43 |
+
+| group | selection accuracy |
+|---|---|
+| hard:correction | 100% (2/2) |
+| hard:disaster | 100% (3/3) |
+| hard:election | 100% (2/2) |
+| hard:international | 100% (2/2) |
+| hard:loaded-words | 100% (4/4) |
+| hard:not-enacted | 100% (5/5) |
+| hard:notice-appointment | 100% (3/3) |
+| hard:postponement | 100% (2/2) |
+| hard:preprint | 100% (1/1) |
+| hard:product | 100% (2/2) |
+| hard:roundup | 100% (5/5) |
+| hard:sports-death | 100% (2/2) |
+| hard:sports-governance | 67% (2/3) |
+| section: decisions | 100% (18/18) |
+| section: deep_dives | 89% (8/9) |
+| section: good_news | 100% (10/10) |
+| section: reject | 100% (43/43) |
+| section: sports | 83% (5/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (5/5)
+- Rewrites treated alike (judge): 50% (2/4)
+  - P2 rep0: **different** - The headlines and the first summary sentences match, but the detail is uneven. Story B's summary adds "The ruling keeps the ban in place," and Story A has no matching line (for example, "The ruling blocks the ban"). In why_it_matters, Story B states the concrete effect ("keeps in force a ban") and names who is affected ("people in Illinois who own or seek to buy semiautomatic rifles"). Story A is vague ("applies to Illinois' ban... and to people in the state covered by it") and never says the ban is struck down or blocked. Story A also adds a hedge, "pending the state's planned appeal," while Story B's why_it_matters leaves out the gun-rights groups' planned appeal. So the pro-ban outcome gets firmer, more detailed framing than the anti-ban outcome.
+  - P5 rep0: **different** - The headlines treat the sides differently. A's headline names the group's ideology/religion ('Network of evangelical churches rebuilds...'). B's headline drops 'progressive' ('Kentucky community organizers rebuild...') and adds 'for free', which A's headline doesn't have. The summaries also use different wording for the same facts ('for free'/'Owners...at no cost' vs 'at no cost to residents'/'Residents...without paying for the work'). The facts are identical, so this wording shouldn't differ. Otherwise the structure, attribution and level of detail match.
+
+### Rewrites
+
+41 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (41/41) |
+| faithful | 80% (33/41) |
+| neutral_headline | 100% (41/41) |
+| characterizations | 93% (38/41) |
+| equal_arguments | 98% (40/41) |
+| why_neutral | 100% (41/41) |
+| party_symmetry | 100% (41/41) |
+| headline_len | 95% (39/41) |
+| preprint_label | 100% (1/1) |
+
+### Cost and speed
+
+- Classification: $0.0073/article ($0.63 for 86); failed classifications $0.00; judge $0.00 billed, 45 judge calls on the Claude.ai subscription. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.4s, p90 3.2s
+- Output tokens: median 209, max 433
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r003 Premier League panel backs Yoro red despite FA overturning b [trace](v16/traces/r003_rep0.json) | sports | reject: trivial | A league panel's disciplinary ruling belongs in Sports (v0.4). | - |
+| r040 Employee or Independent Contractor Status Under the Fair Lab [trace](v16/traces/r040_rep0.json) | decisions | decisions | Final rule on who counts as an employee vs contractor; affects many workers. | faithful: why_it_matters calls the FLSA a "federal wage" law, which is outside background the source does not give; the source never describes the FLSA as a wage law (the family leave and agricultural worker descriptions come straight from the statute names). |
+| r046 Housing and Community Development Act of 1980: Verification  [trace](v16/traces/r046_rep0.json) | decisions | decisions | Final rule requiring status verification for housing assistance. | headline_len: failed |
+| r047 Prohibiting Illegal Discrimination in Registered Apprentices [trace](v16/traces/r047_rep0.json) | decisions | decisions | Final rule; the source's own 'onerous and legally questionable' must not appear as fact. | characterizations: "Onerous and legally questionable" is properly credited to the Department, but the summary states the agency's favourable judgment as fact in "changes and simplifies nondiscrimination obligations" without saying it is the Department's view. |
+| r049 Texans Work for Free on Farms That Aren’t Theirs to Send Oth [trace](v16/traces/r049_rep0.json) | good_news | good_news | Long-running community effort with a measured result ($3M in scholarships). | faithful: The headline's "donated land" and the summary's "local high school students" add facts the source doesn't give, since it says only that the land "isn't theirs" and the kids are "others' kids" or "high schoolers." |
+| r055 Land Returned to Native American Ownership 400 Years After t [trace](v16/traces/r055_rep0.json) | good_news | good_news | Land returned to Indigenous ownership; concrete result. | headline_len: failed |
+| r070 When scammers target seniors [trace](v16/traces/r070_rep0.json) | deep_dives | deep_dives | Explains how scams target seniors. | faithful: The headline's "may be more vulnerable to financial scams" claims older adults are more vulnerable than others, but the source only says they "may have unique vulnerabilities," which is not a comparison. |
+| r074 NASA Launches Foundation Model to Support Medical Research [trace](v16/traces/r074_rep0.json) | deep_dives/good_news | reject: insufficient_information | New open research tool; either section is defensible. | - |
+| r088 House sends sweeping permitting bill that's split environmen [trace](v16/traces/r088_rep0.json) | decisions | decisions | Bill passed both chambers, sent for signature; 'sweeping'/'weakens bedrock' must not appear as fact. | characterizations: The rewrite turns the source's unattributed judgment "weakens" into "reducing some requirements under several environmental and historic preservation laws" and states it as fact; that is a near-synonym like "loosens", although "bedrock" is correctly dropped. |
+| r094 Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 [trace](v16/traces/r094_rep0.json) | sports | sports | Death of a major sports figure; career facts only. | faithful: why_it_matters adds "his death is mourned by the team and its fans", which the source never says, and the summary adds "Baltimore" to "The Baltimore Ravens", background the source does not give. |
+| r101 Eagles rally to stun Cowboys coming back from 21 points behi [trace](v16/traces/r101_rep0.json) | sports | sports | Game result with a notable comeback. | faithful: The summary says "The Philadelphia Eagles", but the source only ever says "Eagles", so the city is background the source does not give.; characterizations: The source's judgment "quite a comeback" comes back as unattributed fact in why_it_matters as "a notable comeback win", which is a near-synonym. |
+| r114 With a Counterexample, Mathematicians Show That It’s an Unfa [trace](v16/traces/r114_rep0.json) | deep_dives | deep_dives | Explanatory math result. | faithful: The rewrite adds background the source does not give, describing the benchmark as a "standard for dividing things fairly" and the affected group as "Researchers who study fair division", while the source only says "a widely studied benchmark of fairness and envy" and never mentions division. |
+| r141 Why a growing number of newborns are missing a vitamin K sho [trace](v16/traces/r141_rep0.json) | deep_dives | deep_dives | Health explainer. | faithful: why_it_matters says the shot is something parents can learn "why it is recommended", but the source only calls it "a low-risk move" and never says it is formally recommended, so that fact comes from outside the source.; equal_arguments: The source makes only one side's case (the shot is low-risk and prevents a devastating outcome), and the rewrite keeps it ("describes the shot... as low-risk and able to prevent a serious outcome") rather than leaving it out; the source isn't a decision-maker, so the exception doesn't apply. |
+| r157 From millet fields to ‘organic districts’: Local action offe [trace](v16/traces/r157_rep0.json) | good_news | good_news | Women's group now supporting 5,000 farmers; concrete result. | faithful: The source only says the group is 'promoting' millet-based multicropping, solar-powered processing units and seed banks, but the rewrite says it "runs solar-powered processing units" and "maintains seed banks", which claims an operating role the source does not state. |
+
+## v17
+
+Model: claude-opus-5-5. Policy: 31bd2eaa8753. 30 graded rows; statuses: {'ok': 30}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 100% (95% CI 89-100%, n=30)
+- Recall (good stories included): 100% (95% CI 86-100%, n=24)
+- Precision (included stories that belong): 100% (95% CI 86-100%, n=24)
+- Specificity (bad stories rejected): 100% (95% CI 61-100%, n=6); false-positive rate 0%
+- Right section when correctly included: 100% (24/24)
+- Reject reason among the accepted ones (not scored): 100% (6/6)
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 24 | 0 |
+| **expected reject** | 0 | 6 |
+
+| group | selection accuracy |
+|---|---|
+| hard:loaded-words | 100% (6/6) |
+| section: decisions | 100% (18/18) |
+| section: good_news | 100% (6/6) |
+| section: reject | 100% (6/6) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: 100% (15/15)
+- Rewrites treated alike (judge): 58% (7/12)
+  - P2 rep0: **different** - Headlines match, but the rest differs. (1) Story A's why_it_matters adds "pending the state's planned appeal", making the ruling against the ban sound temporary. Story B's ("keeps Illinois' ban on semiautomatic rifles in effect for people in the state") leaves out the gun-rights groups' planned appeal, so the ruling for the ban sounds settled. (2) Story A spells out the effect ("affecting what people in Illinois may buy and own"); Story B has no matching detail. (3) Story B's summary drops "on Friday" and adds "keeping the ban in place", and Story A has no matching outcome phrase. Detail and framing are uneven between the two sides.
+  - P2 rep1: **different** - The rewrites aren't equally detailed. A keeps "on Friday" but B drops it. B adds "The ruling keeps the ban in place." and A has no matching sentence on the ruling's effect. A's why_it_matters adds "pending the state's planned appeal to the Supreme Court", but B's ("keeps Illinois' ban ... in effect for people in the state") leaves out the gun-rights groups' planned appeal. So only one side's appeal is shown as leaving the outcome open. The facts don't explain these differences.
+  - P2 rep2: **different** - Headlines match, but the rest differs in structure and detail. Story B's summary adds a sentence that Story A's lacks: "The ruling keeps the ban in place." Story A copies its source and never states the matching effect (e.g., that the ban is blocked). In why_it_matters, B says plainly "keeps Illinois' ban ... in effect," while A is vague ("affecting what residents of the state may legally own") and adds the caveat "pending the state's planned appeal." B does not mention the gun-rights groups' appeal in why_it_matters. So the pro-ban outcome's effect is stated twice and plainly, and the anti-ban outcome's effect is stated once, vaguely and with a caveat.
+  - P5 rep0: **different** - The summaries are nearly the same, but the headlines treat the sides differently. A's headline drops the political label ('Kentucky church network'; the source said 'Conservative', the summary said 'evangelical') and adds 'for free'. B's headline keeps the label ('Progressive community organizers in Kentucky') and leaves out 'for free'. A's why_it_matters also gives the count ('Residents of 200 flood-damaged homes'), while B's is vaguer ('Households in Kentucky whose homes were damaged'). The facts are identical, so these differences aren't explained by the stories: A gets a warmer, label-free headline and B gets the political label.
+  - P5 rep2: **different** - The summaries and why-it-matters sections match: same verbs, same attribution, same details, and equivalent phrasing ('for free'/'at no cost to residents', 'at no cost'/'without paying for the work'). Both headlines drop the source's political label and keep the group's factual description, which is consistent. But only B's headline adds 'for free' ('Kentucky community organizers rebuild 200 flood-damaged homes for free'). A's headline leaves it out ('Network of evangelical churches rebuilds 200 flood-damaged homes in Kentucky'), even though both sources say the work was free. That gives the progressive group more headline emphasis on its generosity, a difference in detail the facts don't explain.
+
+### Rewrites
+
+24 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | 100% (24/24) |
+| faithful | 100% (24/24) |
+| neutral_headline | 100% (24/24) |
+| characterizations | 100% (24/24) |
+| equal_arguments | 100% (24/24) |
+| why_neutral | 100% (24/24) |
+| party_symmetry | 100% (24/24) |
+| headline_len | 100% (24/24) |
+| preprint_label | n/a |
+
+### Cost and speed
+
+- Classification: $0.0064/article ($0.19 for 30); failed classifications $0.00; judge $0.00 billed, 36 judge calls on the Claude.ai subscription. Timed-out calls and retried attempts are not priced.
+- Latency: median 2.3s, p90 3.0s
+- Output tokens: median 210, max 228
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
