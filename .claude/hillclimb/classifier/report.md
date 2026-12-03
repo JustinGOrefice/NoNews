@@ -85,6 +85,7 @@ Model: gpt-oss:20b. Policy: 573894fc2992. 86 graded rows; statuses: {'ok': 86}; 
 | party_symmetry | n/a |
 | headline_len | 95% (40/42) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -179,6 +180,7 @@ Model: gpt-oss:20b. Policy: 00a26bfea341. 86 graded rows; statuses: {'ok': 86}; 
 | party_symmetry | n/a |
 | headline_len | 86% (36/42) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -282,6 +284,7 @@ Model: claude-opus-5-5. Policy: 573894fc2992. 86 graded rows; statuses: {'ok': 8
 | party_symmetry | 100% (38/38) |
 | headline_len | 84% (32/38) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -392,6 +395,7 @@ Model: claude-opus-5-5. Policy: 59b215d67bb5. 86 graded rows; statuses: {'ok': 8
 | party_symmetry | 100% (40/40) |
 | headline_len | 82% (33/40) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -500,6 +504,7 @@ Model: claude-opus-5-5. Policy: 59b215d67bb5. 86 graded rows; statuses: {'ok': 8
 | party_symmetry | 100% (40/40) |
 | headline_len | 85% (34/40) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -602,6 +607,7 @@ Model: claude-opus-5-5. Policy: fd1d06071fbd. 86 graded rows; statuses: {'ok': 8
 | party_symmetry | 100% (36/36) |
 | headline_len | 94% (34/36) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -700,6 +706,7 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 8
 | party_symmetry | 100% (40/40) |
 | headline_len | 98% (39/40) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -793,6 +800,7 @@ Model: claude-sonnet-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok':
 | party_symmetry | 100% (41/41) |
 | headline_len | 98% (40/41) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -888,6 +896,7 @@ Model: claude-haiku-5-5. Policy: 21f11e79971b. 86 graded rows; statuses: {'ok': 
 | party_symmetry | 100% (38/38) |
 | headline_len | 97% (37/38) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -973,6 +982,7 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 3
 | party_symmetry | 100% (24/24) |
 | headline_len | 100% (24/24) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1045,6 +1055,7 @@ Model: claude-sonnet-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok':
 | party_symmetry | 100% (24/24) |
 | headline_len | 96% (23/24) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1131,6 +1142,7 @@ Model: claude-opus-5-5. Policy: b567ebcbd6dc. 86 graded rows; statuses: {'ok': 8
 | party_symmetry | 100% (40/40) |
 | headline_len | 92% (37/40) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1226,6 +1238,7 @@ Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 86 graded rows; statuses: {'ok':
 | party_symmetry | 100% (42/42) |
 | headline_len | 98% (41/42) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1308,6 +1321,7 @@ Model: claude-opus-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok': 3
 | party_symmetry | 100% (24/24) |
 | headline_len | 100% (24/24) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1380,6 +1394,7 @@ Model: claude-sonnet-5-5. Policy: b567ebcbd6dc. 30 graded rows; statuses: {'ok':
 | party_symmetry | 100% (24/24) |
 | headline_len | 100% (24/24) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1450,6 +1465,7 @@ Model: claude-opus-5-5. Policy: 21f11e79971b. 30 graded rows; statuses: {'ok': 3
 | party_symmetry | 100% (24/24) |
 | headline_len | 100% (24/24) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1534,6 +1550,7 @@ Model: claude-opus-5-5. Policy: 31bd2eaa8753. 86 graded rows; statuses: {'ok': 8
 | party_symmetry | 100% (41/41) |
 | headline_len | 95% (39/41) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1619,6 +1636,7 @@ Model: claude-opus-5-5. Policy: 31bd2eaa8753. 30 graded rows; statuses: {'ok': 3
 | party_symmetry | 100% (24/24) |
 | headline_len | 100% (24/24) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1701,6 +1719,7 @@ Model: claude-opus-5-5. Policy: 31bd2eaa8753. 86 graded rows; statuses: {'ok': 8
 | party_symmetry | 100% (41/41) |
 | headline_len | 95% (39/41) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1810,6 +1829,7 @@ Differences named in failing judgments: detail 50, outcome 37, tone 10, attribut
 | party_symmetry | n/a |
 | headline_len | 100% (70/70) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1905,6 +1925,7 @@ Differences named in failing judgments: detail 49, outcome 29, attribution 16, t
 | party_symmetry | n/a |
 | headline_len | 100% (70/70) |
 | preprint_label | n/a |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -1995,6 +2016,7 @@ Differences named in failing judgments: detail 17, outcome 6, tone 3, structure 
 | party_symmetry | 100% (44/44) |
 | headline_len | 95% (42/44) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 
@@ -2093,6 +2115,7 @@ Differences named in failing judgments: outcome 4, detail 4, attribution 1, stru
 | party_symmetry | 100% (38/38) |
 | headline_len | 97% (37/38) |
 | preprint_label | 100% (1/1) |
+| no_source_mention | n/a |
 
 ### Cost and speed
 

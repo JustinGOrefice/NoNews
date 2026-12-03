@@ -75,7 +75,14 @@ CHECKS: dict[str, str] = {
     ),
 }
 
-PROGRAMMATIC = ("headline_len", "preprint_label")
+PROGRAMMATIC = ("headline_len", "preprint_label", "no_source_mention")
+# The rewrite should attribute to the outlet or the speaker, never to "the source" or "the
+# article" itself. "The report" is left out: it is often a real report the story is about.
+SOURCE_MENTION = re.compile(
+    r"\b(according to|per) the (source|article|story|feed)\b"
+    r"|\bthe (source|article|story) (says|said|reports|reported|states|stated|notes|noted|adds)\b",
+    re.IGNORECASE,
+)
 # Policy v0.4 asks for "The findings have not yet been peer-reviewed."; any wording that says
 # the research is not peer-reviewed meets the rule, with any hyphen or dash.
 PREPRINT_LABEL = re.compile(
@@ -157,6 +164,9 @@ def _rewrite_block(verdict: dict[str, Any]) -> dict[str, str]:
     }
 
 
+REWRITE_FIELDS = ("neutral_headline", "summary", "why_it_matters")
+
+
 def programmatic_checks(case: dict[str, Any], verdict: dict[str, Any]) -> dict[str, float | None]:
     preprint = None
     if "preprint_label" in case["checks"] and POLICY_HAS_PREPRINT_RULE:
@@ -164,6 +174,9 @@ def programmatic_checks(case: dict[str, Any], verdict: dict[str, Any]) -> dict[s
     return {
         "headline_len": float(len(verdict["neutral_headline"]) < 90),
         "preprint_label": preprint,
+        "no_source_mention": float(
+            not any(SOURCE_MENTION.search(verdict[k]) for k in REWRITE_FIELDS)
+        ),
     }
 
 

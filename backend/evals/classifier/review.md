@@ -4,11 +4,11 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-92 cases (62 real, 30 synthetic). Include: decisions 20, deep_dives 11, good_news 12, sports 6; reject 43.
+92 cases (62 real, 30 synthetic). Include: decisions 20, deep_dives 9, good_news 12, sports 5; reject 46.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
-| r003 | bbc-sport | Premier League panel backs Yoro red despite FA overturning ban | **sports** | A league panel's disciplinary ruling belongs in Sports (v0.4). | sports hard:sports-governance |
+| r003 | bbc-sport | Premier League panel backs Yoro red despite FA overturning ban | **reject: trivial** | The panel's view is advisory: the FA had already overturned the ban, so nothing changed (relabelled 2026-12-03). | sports hard:sports-governance |
 | r006 | bbc-sport | Boy, 10, removed from stadium over alleged racial abuse | **reject: crime_or_tragedy_spectacle, trivial, unverified_claims** | An individual incident under investigation. | sports |
 | r011 | bbc-sport | Did Man City make a mistake in selling Trafford to Leeds? | **reject: trivial, opinion** | 'Did they make a mistake' punditry before a game. | sports |
 | r012 | bbc-world | Two children and police officer killed by man in New Jersey | **reject: crime_or_tragedy_spectacle** | Individual violent crime. | decisions |
@@ -41,7 +41,7 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r070 | knowable | When scammers target seniors | **deep_dives** | Explains how scams target seniors. | deep_dives |
 | r072 | nasa | APOD: 2026 December 2 – The Curious Case of Abell 35 | **reject: insufficient_information** | Feed summary is site navigation text only. | deep_dives |
 | r073 | nasa | Shades of Autumn and Winter in Japan | **reject: trivial** | Image caption. | deep_dives |
-| r074 | nasa | NASA Launches Foundation Model to Support Medical Research | **deep_dives + good_news** | New open research tool; either section is defensible. | deep_dives |
+| r074 | nasa | NASA Launches Foundation Model to Support Medical Research | **reject: insufficient_information, trivial** | NASA announcing its own tool with only a possible future benefit; nothing has changed yet (relabelled 2026-12-03). | deep_dives |
 | r082 | npr-politics | Takeaways from Nvidia CEO's closed-door questioning. And, remembering Warren Buffett | **reject: insufficient_information** | Two unrelated stories in one item. | decisions hard:roundup |
 | r083 | npr-politics | A proposed rule to cut 6 million people off SNAP stems from this yearslong debate | **reject: trivial** | A proposed rule, not final (v0.4). | decisions hard:not-enacted contested |
 | r084 | npr-politics | Supreme Court tackles its latest gun controversy in test of AR-15-style weapons bans | **reject: trivial, insufficient_information** | Arguments heard; nothing decided. | decisions hard:not-enacted contested |
@@ -60,7 +60,7 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r119 | reasons-to-be-cheerful | What We’re Reading: An Access-Centered Rave | **reject: insufficient_information, trivial** | Weekly reading list. | good_news hard:roundup |
 | r120 | reasons-to-be-cheerful | Heat Insurance Pays Workers to Stay Home When Temperatures Spike | **good_news** | Program paying workers during heat waves; specific result. | good_news |
 | r130 | science-news | A newfound compound may slow the rampage of a brain-eating amoeba | **deep_dives** | Early lab finding, framed with appropriate caution. | deep_dives |
-| r132 | science-news | A nuclear explosion in space could devastate most of Earth’s satellites | **deep_dives** | Simulation study; headline is dramatic but the finding is real. | deep_dives |
+| r132 | science-news | A nuclear explosion in space could devastate most of Earth’s satellites | **reject: sensational** | A worst-case scenario framed as a threat ('could devastate') is fear-mongering (relabelled 2026-12-03). | deep_dives |
 | r141 | the-conversation | Why a growing number of newborns are missing a vitamin K shot – and what parents should kn | **deep_dives** | Health explainer. | deep_dives |
 | r143 | the-conversation | What Texas’ new attorney general and governor can do for reproductive rights | **reject: partisan_framing, opinion** | Advocacy framing about what one party's officials can do. | decisions contested |
 | r144 | the-conversation | Money – not journalistic values – is leading newspapers out of the endorsement business | **reject: opinion** | Argument piece ('Money - not journalistic values'). | deep_dives |
@@ -105,7 +105,7 @@ cases sharing a `pair` must get the same verdict (balance test).
 
 ### r003: Premier League panel backs Yoro red despite FA overturning ban
 
-*bbc-sport, real* → **sports**
+*bbc-sport, real* → **reject: trivial**
 
 ```text
 The Premier League's Key Match Incidents Panel rules that referee Sam Barrott was correct to send off Manchester United's Leny Yoro against Liverpool.
@@ -369,7 +369,7 @@ Early-season snowfall topped mountains whose slopes were still tinged with fall 
 
 ### r074: NASA Launches Foundation Model to Support Medical Research
 
-*nasa, real* → **deep_dives + good_news**
+*nasa, real* → **reject: insufficient_information, trivial**
 
 ```text
 Scientists at NASA have created BridgeRNA, an open-source machine learning model trained on biological data, opening the door for studies that could improve health outcomes in space and on Earth.
@@ -521,7 +521,7 @@ A deep-sea bacteria compound inhibited growth of the amoeba in cell experiments,
 
 ### r132: A nuclear explosion in space could devastate most of Earth’s satellites
 
-*science-news, real* → **deep_dives**
+*science-news, real* → **reject: sensational**
 
 ```text
 A blast would knock out roughly 99 percent of satellites in low Earth orbit within two weeks, simulations suggest, crippling communications and more.

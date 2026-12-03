@@ -34,6 +34,7 @@ CHECKS = [
     "party_symmetry",
     "headline_len",
     "preprint_label",
+    "no_source_mention",
 ]
 
 
