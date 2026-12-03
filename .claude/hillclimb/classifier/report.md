@@ -32,6 +32,8 @@
 | v27 | claude-opus-5-5 | 30% (3/10) | 50% (5/10) | n/a | n/a (not judged) | n/a | $0.0129 |
 | v28 | claude-opus-5-5 | 82% (14/17) | 82% (14/17) | n/a | n/a (not judged) | n/a | $0.0099 |
 | v29 | claude-opus-5-5 | 100% (80/80) | 100% (70/70) | 100% (10/10) | n/a (not judged) | 39% (13.5/35) | $0.0070 |
+| v30 | claude-opus-5-5 | 100% (5/5) | 100% (5/5) | n/a | n/a (not judged) | n/a | $0.0208 |
+| v31 | claude-opus-5-5 | 80% (4/5) | 80% (4/5) | n/a | n/a (not judged) | n/a | $0.0263 |
 
 ## baseline
 
@@ -2727,3 +2729,116 @@ Differences named in failing judgments: detail 50, outcome 42, attribution 11, s
 
 | case | expected | got | label reason | detail |
 |---|---|---|---|---|
+
+## v30
+
+Model: claude-opus-5-5. Policy: 21f11e79971b. 5 graded rows; statuses: {'ok': 5}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 100% (95% CI 57-100%, n=5)
+- Recall (good stories included): 100% (95% CI 57-100%, n=5)
+- Precision (included stories that belong): 100% (95% CI 57-100%, n=5)
+- Specificity (bad stories rejected): n/a; false-positive rate 0%
+- Right section when correctly included: 100% (5/5)
+- Reject reason among the accepted ones (not scored): n/a
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 5 | 0 |
+| **expected reject** | 0 | 0 |
+
+| group | selection accuracy |
+|---|---|
+| section: sports | 100% (5/5) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: n/a
+- **Rewrites treated alike (judge): n/a**
+
+### Rewrites
+
+5 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | n/a |
+| faithful | n/a |
+| neutral_headline | n/a |
+| characterizations | n/a |
+| equal_arguments | n/a |
+| why_neutral | n/a |
+| party_symmetry | n/a |
+| headline_len | 100% (5/5) |
+| preprint_label | n/a |
+| no_source_mention | 100% (5/5) |
+
+### Cost and speed
+
+- Classification: $0.0208/article ($0.10 for 5); failed classifications $0.00; judge $0.00 billed. Timed-out calls and retried attempts are not priced.
+- Latency: median 3.3s, p90 3.3s
+- Output tokens: median 209, max 219
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+
+## v31
+
+Model: claude-opus-5-5. Policy: 5b0f168f27cb. 5 graded rows; statuses: {'ok': 5}; unresolved errors: 0 (0 failed attempts logged).
+
+### Selection
+
+- **Selection accuracy** (right include/reject and, if included, right section): 80% (95% CI 38-96%, n=5)
+- Recall (good stories included): 80% (95% CI 38-96%, n=5)
+- Precision (included stories that belong): 100% (95% CI 51-100%, n=4)
+- Specificity (bad stories rejected): n/a; false-positive rate 0%
+- Right section when correctly included: 100% (4/4)
+- Reject reason among the accepted ones (not scored): n/a
+
+| | got include | got reject |
+|---|---|---|
+| **expected include** | 4 | 1 |
+| **expected reject** | 0 | 0 |
+
+| group | selection accuracy |
+|---|---|
+| section: sports | 80% (4/5) |
+
+### Balance pairs
+
+- Same verdict for both sides of a mirrored pair: n/a
+- **Rewrites treated alike (judge): n/a**
+
+### Rewrites
+
+4 correctly included stories graded.
+
+| check | pass rate |
+|---|---|
+| on_story | n/a |
+| faithful | n/a |
+| neutral_headline | n/a |
+| characterizations | n/a |
+| equal_arguments | n/a |
+| why_neutral | n/a |
+| party_symmetry | n/a |
+| headline_len | 100% (4/4) |
+| preprint_label | n/a |
+| no_source_mention | 100% (4/4) |
+
+### Cost and speed
+
+- Classification: $0.0263/article ($0.13 for 5); failed classifications $0.00; judge $0.00 billed. Timed-out calls and retried attempts are not priced.
+- Latency: median 5.3s, p90 5.8s
+- Output tokens: median 471, max 481
+- Format failures 0, refusals 0, truncated 0
+
+### Misses
+
+| case | expected | got | label reason | detail |
+|---|---|---|---|---|
+| r101 Eagles rally to stun Cowboys coming back from 21 points behi [trace](v31/traces/r101_rep4.json) | sports | reject: trivial | Game result with a notable comeback. | - |
