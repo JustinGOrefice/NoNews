@@ -102,7 +102,7 @@ CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
 CREATE TABLE IF NOT EXISTS api_usage (
     id                  INTEGER PRIMARY KEY,
     at                  TEXT NOT NULL,
-    task                TEXT NOT NULL,     -- classify, review, match or document
+    task                TEXT NOT NULL,     -- classify, review, match, document or screen
     model               TEXT NOT NULL,     -- the model that answered
     batch               INTEGER NOT NULL,  -- 1 if billed at the Batch API's half price
     input_tokens        INTEGER NOT NULL,  -- uncached input
@@ -112,6 +112,12 @@ CREATE TABLE IF NOT EXISTS api_usage (
     cost_usd            REAL               -- at list price when recorded; NULL if unpriced
 );
 CREATE INDEX IF NOT EXISTS idx_api_usage ON api_usage (at);
+
+-- When each polled service was last asked, so a frequent ingest polls slow ones less often.
+CREATE TABLE IF NOT EXISTS polls (
+    key  TEXT PRIMARY KEY,  -- e.g. openstates:oh-legislature
+    at   TEXT NOT NULL
+);
 """
 
 MAX_ATTEMPTS = 3
@@ -607,6 +613,21 @@ class Store:
             conn.backup(target)
             # One self-contained file, with no -wal or -shm beside it, to copy off the server.
             target.execute("PRAGMA journal_mode=DELETE")
+
+    # --- polling slow services ---------------------------------------------------------------
+
+    def last_polled(self, key: str) -> datetime | None:
+        with self._conn() as conn:
+            row = conn.execute("SELECT at FROM polls WHERE key = ?", (key,)).fetchone()
+        return datetime.fromisoformat(row["at"]) if row else None
+
+    def mark_polled(self, key: str, now: datetime) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO polls (key, at) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET at = excluded.at",
+                (key, now.isoformat()),
+            )
 
     # --- private cost tracking (costs.py) ------------------------------------------------------
 

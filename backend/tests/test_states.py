@@ -1,7 +1,7 @@
 """Local decisions: state laws from Open States, the local screen, and scoped feeds."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import httpx
 import pytest
@@ -12,7 +12,7 @@ from nonews.api import create_app
 from nonews.fetch import RawArticle
 from nonews.local_screen import HaikuScreen, routine_title
 from nonews.merge import group_stories
-from nonews.sources import SOURCES_BY_ID
+from nonews.sources import SOURCES_BY_ID, STATE_SOURCES
 from nonews.states import OpenStates, jurisdiction
 from tests.conftest import NOW
 from tests.test_merge import FakeMatcher, FakeMessagesClient, add
@@ -120,7 +120,8 @@ def test_fetch_skips_a_failing_state_and_stops_at_the_rate_limit(store):
     assert list(report.source_errors) == ["ak-legislature"]
 
     limited = FakeStates(fail_on={"al-legislature"}, status=429)
-    pipeline.fetch_state_laws(store, limited, pipeline.IngestReport(), NOW)
+    later = NOW + pipeline.STATE_EVERY  # every state is due again
+    pipeline.fetch_state_laws(store, limited, pipeline.IngestReport(), later)
     assert limited.calls == ["al-legislature"]  # the first state hit the limit: stop
 
 
@@ -293,3 +294,18 @@ def test_a_later_effective_date_is_kept():
     assert law.description.endswith(
         "Became law 2026-12-01 (Signed by the Governor). Takes effect 2027-02-23."
     )
+
+
+def test_each_state_is_asked_at_most_every_six_hours(store):
+    states = FakeStates(fail_on={"az-legislature"}, status=429)
+    pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW)
+    assert states.calls == ["al-legislature", "ak-legislature", "az-legislature"]
+    states = FakeStates()
+    pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW + timedelta(hours=1))
+    assert states.calls[0] == "az-legislature"  # cut off by the limit: asked again
+    assert len(states.calls) == len(STATE_SOURCES) - 2  # Alabama and Alaska: asked an hour ago
+    later = FakeStates()
+    pipeline.fetch_state_laws(
+        store, later, pipeline.IngestReport(), NOW + timedelta(hours=6, minutes=30)
+    )
+    assert later.calls == ["al-legislature", "ak-legislature"]  # the rest were asked 5.5h ago

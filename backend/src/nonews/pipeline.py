@@ -73,6 +73,9 @@ def fetch_all(
 # State laws: look back a few days, so a missed run or a late-recorded signature still counts.
 # Laws seen before are skipped when stored.
 STATE_LOOKBACK = timedelta(days=3)
+# Each state at most this often (about 200 Open States requests a day), however often ingest runs.
+# A state skipped after a rate limit isn't marked, so the next run asks it.
+STATE_EVERY = timedelta(hours=6)
 
 
 def fetch_state_laws(
@@ -81,6 +84,10 @@ def fetch_state_laws(
     now = now or datetime.now(UTC)
     since = (now - STATE_LOOKBACK).date()
     for source in STATE_SOURCES:
+        key = f"openstates:{source.id}"
+        last = store.last_polled(key)
+        if last is not None and now - last < STATE_EVERY:
+            continue  # asked recently; laws are signed a few times a day at most
         try:
             articles = states.enacted(source, since)
         except httpx.HTTPError as e:
@@ -94,6 +101,7 @@ def fetch_state_laws(
             continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
+        store.mark_polled(key, now)
 
 
 def classify_pending(
