@@ -176,9 +176,14 @@ def choose_story(item: Item, pool: list[Item], matcher: Matcher | None) -> str:
 
 
 class StoryStore(Protocol):
-    def ungrouped(self) -> list[Item]: ...
-    def included_between(self, start: datetime, end: datetime) -> list[Item]: ...
-    def set_story(self, article_id: str, story_id: str) -> None: ...
+    def ungrouped(self) -> list[Item]:
+        """Included articles not yet assigned to a story, oldest first."""
+
+    def included_between(self, start: datetime, end: datetime) -> list[Item]:
+        """Every included article published in [start, end]."""
+
+    def set_story(self, article_id: str, story_id: str) -> None:
+        """Assign an article to a story."""
 
 
 def group_stories(store: StoryStore, matcher: Matcher | None) -> tuple[int, int]:
