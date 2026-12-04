@@ -1,0 +1,92 @@
+# NoNews on one small server: HTTPS (Caddy), the API, the scheduled ingest and off-server backups.
+# Setup, updates and restores are on the wiki's Hosting page. Run from this folder:
+#   docker compose up -d --build
+# Settings and secrets go in deploy/.env (start from .env.example; git ignores .env).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      NONEWS_HOSTNAME: ${NONEWS_HOSTNAME:?set NONEWS_HOSTNAME in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+  # The API. Its port isn't published: only Caddy reaches it, which is what makes trusting
+  # the proxy's forwarded address (--behind-proxy) safe.
+  api:
+    build: ../backend
+    image: nonews-backend
+    restart: unless-stopped
+    env_file: .env
+    command: ["nonews", "serve", "--host", "0.0.0.0", "--behind-proxy"]
+    volumes:
+      - data:/data
+    logging: *logging
+
+  # Ingest every 30 minutes (one at a time) and a nightly backup to /data/backups.
+  worker:
+    build: ../backend
+    image: nonews-backend
+    restart: unless-stopped
+    env_file: .env
+    command: ["nonews", "-v", "worker", "--every", "30", "--backup-hour", "3", "--keep", "7"]
+    volumes:
+      - data:/data
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy # the API's start creates the database and its tables
+    logging: *logging
+
+  # Copies the nightly backups off the server every hour, to S3-compatible storage (Backblaze
+  # B2, Cloudflare R2, ...). Off until the OFFSITE_* settings are in deploy/.env. It gets only
+  # those settings, not the API keys, and reads the backups without being able to change them.
+  backup-offsite:
+    image: rclone/rclone:1
+    restart: unless-stopped
+    environment:
+      NONEWS_BACKUP_REMOTE: ${OFFSITE_BUCKET:+offsite:${OFFSITE_BUCKET}/nonews}
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${OFFSITE_PROVIDER:-Other}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${OFFSITE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_SECRET_ACCESS_KEY:-}
+      RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET: "true"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$$NONEWS_BACKUP_REMOTE" ]; then
+          echo "OFFSITE_BUCKET isn't set: backups stay on this server only."
+          exec sleep infinity
+        fi
+        while true; do
+          rclone copy /data/backups "$$NONEWS_BACKUP_REMOTE" --include "nonews-*.db" --immutable \
+            || echo "off-server backup copy failed; trying again in an hour"
+          sleep 3600
+        done
+    volumes:
+      - data:/data:ro
+    logging: *logging
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:

@@ -76,6 +76,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="use 0.0.0.0 to allow phones on your network to connect",
     )
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument(
+        "--behind-proxy",
+        action="store_true",
+        help="trust the reverse proxy's X-Forwarded-For (only when the port isn't public)",
+    )
+
+    # Running on a server (wiki: Hosting).
+    backup = sub.add_parser("backup", help="write a consistent snapshot of the database")
+    backup.add_argument("--dir", type=Path, help="default: backups/ next to the database")
+    backup.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
+    worker = sub.add_parser("worker", help="run ingest on a schedule, and back up nightly")
+    worker.add_argument("--every", type=int, default=30, help="minutes between ingest starts")
+    worker.add_argument("--backup-hour", type=int, default=3, help="UTC hour for the backup")
+    worker.add_argument("--backup-dir", type=Path)
+    worker.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
     return parser
 
 
@@ -90,18 +105,51 @@ def main() -> None:
     store = Store(args.db)
 
     if args.command == "ingest":
-        _ingest(store, args)
+        from .ops import ingest_lock
+
+        with ingest_lock(store.path) as acquired:
+            if acquired:
+                _ingest(store, args)
+            else:
+                print("another ingest is running for this database; skipped")
     elif args.command == "serve":
         import uvicorn
 
         from .api import create_app
 
-        uvicorn.run(create_app(store), host=args.host, port=args.port)
+        # Behind Caddy every request comes from the proxy: without the forwarded address, all
+        # readers would share one rate limit. "*" is safe only because the port isn't public.
+        uvicorn.run(
+            create_app(store),
+            host=args.host,
+            port=args.port,
+            proxy_headers=args.behind_proxy,
+            forwarded_allow_ips="*" if args.behind_proxy else None,
+        )
+    elif args.command in {"backup", "worker"}:
+        _server(store, args)
     else:
         try:
             _editor(store, args)
         except (LookupError, ValueError) as e:
             parser.error(str(e))
+
+
+def _server(store: Store, args: argparse.Namespace) -> None:
+    from .ops import Worker, backup
+
+    if args.command == "backup":
+        folder = args.dir or Path(store.path).parent / "backups"
+        print(f"backup written: {backup(store, folder, args.keep, datetime.now(UTC))}")
+        return
+    Worker(
+        store,
+        every=timedelta(minutes=args.every),
+        backup_hour=args.backup_hour,
+        backup_dir=args.backup_dir or Path(store.path).parent / "backups",
+        keep_days=args.keep,
+        ingest_args=[],
+    ).run()
 
 
 def _ingest(store: Store, args: argparse.Namespace) -> None:

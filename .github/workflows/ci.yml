@@ -36,6 +36,30 @@ jobs:
       - name: Dependency vulnerabilities
         run: uv run pip-audit
 
+  deploy:
+    name: Deploy (image builds and serves, compose config)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the backend image
+        run: docker build -t nonews-backend backend
+      - name: The image serves /health
+        run: |
+          docker run -d --name api -p 8000:8000 nonews-backend
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/health && exit 0
+            sleep 1
+          done
+          docker logs api
+          exit 1
+      - name: Backups run as the unprivileged user
+        run: docker run --rm nonews-backend sh -c 'nonews backup && ls -l /data/backups'
+      - name: The compose file is valid
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
   app:
     name: App (types, lint, format, audit)
     runs-on: ubuntu-latest
