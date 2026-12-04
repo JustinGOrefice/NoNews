@@ -50,7 +50,7 @@ Everything else is in the **[wiki](https://github.com/JustinGOrefice/NoNews/wiki
 ## Repository layout
 
 ```
-backend/   Python 3.12 + uv: ingest pipeline, Claude classifier, FastAPI read-only API, tests
+backend/   Python 3.15 + uv: ingest pipeline, Claude classifier, FastAPI read-only API, tests
 app/       Expo SDK 58 (React Native + TypeScript, Expo Router): iOS, Android, web
 ```
 
