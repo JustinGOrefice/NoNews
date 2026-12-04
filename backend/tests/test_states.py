@@ -49,7 +49,9 @@ def open_states(pages):
         body = {"results": pages[page - 1], "pagination": {"max_page": len(pages)}}
         return httpx.Response(200, json=body)
 
-    client = OpenStates("secret", httpx.Client(transport=httpx.MockTransport(handler)))
+    client = OpenStates(
+        "secret", httpx.Client(transport=httpx.MockTransport(handler)), sleep=lambda s: None
+    )
     return client, requests
 
 
@@ -115,6 +117,13 @@ def test_fetch_skips_a_failing_state_and_stops_at_the_rate_limit(store):
         ("Ohio HB 12: Designates a portion of State Route 4 as the Smith Memorial Highway", True),
         ("Texas SB 3: Designating the second week of May as Bee Week", True),
         ("Ohio HB 30: Makes technical corrections to the Revised Code", True),
+        ("Ohio HB 13: Designate Roy Rogers Day", True),
+        (
+            "District of Columbia CER 26-0269: Barbara D. Morgan Recognition Resolution of 2026",
+            True,
+        ),
+        ("District of Columbia PR 26-0842: Local Rent Supplement Program Contract No. 2026", True),
+        ("Ohio HB 14: Designates funding for day care centers in rural counties", False),
         ("Iowa SF 9: An Act for the relief of John Doe", True),
         ("Ohio HB 96: Provides property tax relief of up to $500 for seniors", False),
         ("Ohio HB 50: Names the state's new health insurance exchange", False),
@@ -234,3 +243,21 @@ def test_haiku_screen_records_its_cost():
     article = RawArticle("oh1", "oh-legislature", "u", "t", "", NOW)
     HaikuScreen(client, meter=Meter()).significant(article)
     assert calls == [("screen", "claude-haiku-5-5")]
+
+
+def test_rate_limit_waits_once_then_fails():
+    answers = [429, 200, 429, 429]
+    waits = []
+
+    def handler(request):
+        status = answers.pop(0)
+        body = {"results": [], "pagination": {"max_page": 1}}
+        return httpx.Response(status, json=body if status == 200 else {})
+
+    client = OpenStates(
+        "k", httpx.Client(transport=httpx.MockTransport(handler)), gap_s=0, sleep=waits.append
+    )
+    assert client.enacted(OHIO, date(2026, 11, 30)) == []  # 429, wait, then 200
+    assert 60.0 in waits
+    with pytest.raises(httpx.HTTPStatusError):
+        client.enacted(OHIO, date(2026, 11, 30))  # 429 twice: give up until the next run

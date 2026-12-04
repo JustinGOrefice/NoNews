@@ -28,6 +28,16 @@ def store(tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_keys(monkeypatch):
+    """Keep tests off real services: ignore backend/.env and any keys in the shell."""
+    from nonews import cli
+
+    monkeypatch.setattr(cli, "load_env_file", lambda *a, **k: None)
+    for key in ("OPENSTATES_API_KEY", "CONGRESS_API_KEY", "COURTLISTENER_TOKEN"):
+        monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _one_call_per_article(monkeypatch):
     """Tests opt in to the reviewer and batches explicitly, whatever the production defaults."""
     monkeypatch.setattr(classify, "REVIEW", False)

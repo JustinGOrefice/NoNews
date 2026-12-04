@@ -28,6 +28,7 @@ _ROUTINE = re.compile(
             r"\b(nam(e|es|ing)|renam(e|es|ing)|designat(e|es|ing))\b.{0,80}\b(highway|road|"
             r"bridge|interchange|route|street|post office|building|hall|memorial|trail)\b",
             r"\bdesignat(e|es|ing)\b.{0,80}\bas\b.{0,60}\b(day|week|month)\b",
+            r"\bdesignat(e|es|ing)\b.{0,80}\b(day|week|month)\s*$",  # "Designate Roy Rogers Day"
             r"\bofficial state (song|flower|bird|fish|reptile|tree|dog|cat|insect|fossil|gem|"
             r"mineral|rock|beverage|food|fruit|vegetable|tartan|dance|sport)\b",
             r"\bstate (song|flower|bird|fish|reptile|tree|insect|fossil|gem|mineral)\b",
@@ -35,6 +36,8 @@ _ROUTINE = re.compile(
             r"\btechnical (correction|amendment|change)s?\b",
             r"\brevisor'?s bill\b",
             r"\bfor the relief of\b",  # private bills for one person or business
+            r"\b(ceremonial|recognition) resolution\b",  # D.C. Council honors
+            r"\bcontract no\.",  # approval of one government contract
         )
     ),
     re.IGNORECASE,
