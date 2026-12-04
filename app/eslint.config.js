@@ -17,9 +17,14 @@ module.exports = defineConfig([
       eqeqeq: ['error', 'always'],
     },
   },
+  // Tests load fresh copies of modules with require() (test/fresh.ts).
+  {
+    files: ['**/*.test.ts', '**/*.test.tsx', 'test/**', 'jest.setup.ts'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
   // Must come last: turns off rules that conflict with Prettier formatting.
   prettierConfig,
   {
-    ignores: ['dist/*', '.expo/*', 'expo-env.d.ts'],
+    ignores: ['dist/*', '.expo/*', 'expo-env.d.ts', 'coverage/*'],
   },
 ]);

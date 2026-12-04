@@ -44,7 +44,7 @@ repos:
         pass_filenames: false
 
       - id: app-checks
-        name: typecheck, lint, format (app)
+        name: typecheck, lint, format, unit tests (app)
         # npm comes from nvm, which non-interactive shells (e.g. VS Code's git panel) don't load.
         entry: bash -c 'command -v npm >/dev/null || . "$HOME/.nvm/nvm.sh"; cd app && npm run --silent check'
         language: system
