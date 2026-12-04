@@ -152,15 +152,20 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** A section's stories, newest first: those since `since`, or a page of those before `before`. */
+/**
+ * A section's stories, newest first: those since `since`, or a page of those before `before`.
+ * With `region`, local stories from there are included.
+ */
 export function fetchFeed(
   category: Category,
-  window: { since?: string; before?: string; limit: number },
+  window: { since?: string; before?: string; limit: number; region?: string | null },
   signal?: AbortSignal
 ): Promise<FeedPage> {
   const params = new URLSearchParams({ limit: String(window.limit) });
   if (window.since) params.set('since', window.since);
   if (window.before) params.set('before', window.before);
+  // Adds local decisions (a state's laws) for readers there.
+  if (window.region) params.set('region', window.region);
   return getJson<FeedPage>(`/v1/feed/${category}?${params}`, signal);
 }
 

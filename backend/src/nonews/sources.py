@@ -28,6 +28,9 @@ class Source:
     kind: SourceKind
     # Hint only; the classifier makes the final category decision.
     leaning_category: Literal["decisions", "good_news", "deep_dives", "sports"]
+    # Local sources only: the region whose readers see these stories ("us-oh"). National
+    # sources (None) are shown to everyone.
+    scope: str | None = None
 
 
 SOURCES: tuple[Source, ...] = (
@@ -159,4 +162,33 @@ SOURCES: tuple[Source, ...] = (
     ),
 )
 
-SOURCES_BY_ID: dict[str, Source] = {s.id: s for s in SOURCES}
+# --- Local: laws enacted by U.S. state legislatures, from Open States (states.py) ---
+US_STATES: dict[str, str] = {
+    "al": "Alabama", "ak": "Alaska", "az": "Arizona", "ar": "Arkansas", "ca": "California",
+    "co": "Colorado", "ct": "Connecticut", "de": "Delaware", "dc": "District of Columbia",
+    "fl": "Florida", "ga": "Georgia", "hi": "Hawaii", "id": "Idaho", "il": "Illinois",
+    "in": "Indiana", "ia": "Iowa", "ks": "Kansas", "ky": "Kentucky", "la": "Louisiana",
+    "me": "Maine", "md": "Maryland", "ma": "Massachusetts", "mi": "Michigan", "mn": "Minnesota",
+    "ms": "Mississippi", "mo": "Missouri", "mt": "Montana", "ne": "Nebraska", "nv": "Nevada",
+    "nh": "New Hampshire", "nj": "New Jersey", "nm": "New Mexico", "ny": "New York",
+    "nc": "North Carolina", "nd": "North Dakota", "oh": "Ohio", "ok": "Oklahoma",
+    "or": "Oregon", "pa": "Pennsylvania", "ri": "Rhode Island", "sc": "South Carolina",
+    "sd": "South Dakota", "tn": "Tennessee", "tx": "Texas", "ut": "Utah", "vt": "Vermont",
+    "va": "Virginia", "wa": "Washington", "wv": "West Virginia", "wi": "Wisconsin",
+    "wy": "Wyoming",
+}  # fmt: skip
+
+STATE_SOURCES: tuple[Source, ...] = tuple(
+    Source(
+        id=f"{code}-legislature",
+        name="Council of the District of Columbia" if code == "dc" else f"{name} Legislature",
+        feed_url="",  # fetched through the Open States API, not a feed
+        homepage=f"https://openstates.org/{code}/",
+        kind="primary",
+        leaning_category="decisions",
+        scope=f"us-{code}",
+    )
+    for code, name in US_STATES.items()
+)
+
+SOURCES_BY_ID: dict[str, Source] = {s.id: s for s in (*SOURCES, *STATE_SOURCES)}

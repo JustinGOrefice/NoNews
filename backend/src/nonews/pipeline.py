@@ -1,5 +1,5 @@
-"""Ingest pipeline: fetch feeds -> dedupe -> prefilter -> classify -> store -> merge ->
-link primary documents."""
+"""Ingest pipeline: fetch feeds and state laws -> dedupe -> prefilter (and the local screen) ->
+classify -> store -> merge -> link primary documents."""
 
 from __future__ import annotations
 
@@ -8,17 +8,20 @@ import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import anthropic
+import httpx
 
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
 from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
+from .local_screen import LocalScreen, routine_title
 from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
-from .sources import SOURCES, SOURCES_BY_ID, Source
+from .sources import SOURCES, SOURCES_BY_ID, STATE_SOURCES, Source
+from .states import OpenStates
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -36,6 +39,7 @@ class IngestReport:
     new: int = 0
     revised: int = 0  # stored articles whose source text changed
     prefiltered: int = 0
+    screened_out: int = 0  # local laws the screen judged routine
     included: int = 0
     rejected: int = 0
     failed: int = 0
@@ -66,10 +70,48 @@ def fetch_all(
             report.new += store.add_raw(articles, now)
 
 
-def classify_pending(
-    store: Store, classifier: VerdictClassifier, limit: int, report: IngestReport
+# State laws: look back a few days, so a missed run or a late-recorded signature still counts.
+# Laws seen before are skipped when stored.
+STATE_LOOKBACK = timedelta(days=3)
+# Each state at most this often (about 200 Open States requests a day), however often ingest runs.
+# A state skipped after a rate limit isn't marked, so the next run asks it.
+STATE_EVERY = timedelta(hours=6)
+
+
+def fetch_state_laws(
+    store: Store, states: OpenStates, report: IngestReport, now: datetime | None = None
 ) -> None:
-    to_classify = _screen(store, store.pending(limit), report)
+    now = now or datetime.now(UTC)
+    since = (now - STATE_LOOKBACK).date()
+    for source in STATE_SOURCES:
+        key = f"openstates:{source.id}"
+        last = store.last_polled(key)
+        if last is not None and now - last < STATE_EVERY:
+            continue  # asked recently; laws are signed a few times a day at most
+        try:
+            articles = states.enacted(source, since)
+        except httpx.HTTPError as e:
+            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            log.warning("Open States failed for %s: %s", source.id, e)
+            if (
+                isinstance(e, httpx.HTTPStatusError)
+                and e.response.status_code == httpx.codes.TOO_MANY_REQUESTS
+            ):
+                break  # over the rate limit: the other states wait for the next run
+            continue
+        report.fetched += len(articles)
+        report.new += store.add_raw(articles, now)
+        store.mark_polled(key, now)
+
+
+def classify_pending(
+    store: Store,
+    classifier: VerdictClassifier,
+    limit: int,
+    report: IngestReport,
+    screen: LocalScreen | None = None,
+) -> None:
+    to_classify = _screen(store, store.pending(limit), report, screen)
 
     def record(article: RawArticle, verdict: Verdict | None) -> None:
         if verdict is None:
@@ -88,20 +130,42 @@ def classify_pending(
         _classify_one_by_one(classifier, to_classify, record, report)
 
 
-def _screen(store: Store, pending: list[RawArticle], report: IngestReport) -> list[RawArticle]:
-    """Reject what needs no model call; return the rest."""
+def _screen(
+    store: Store, pending: list[RawArticle], report: IngestReport, screen: LocalScreen | None
+) -> list[RawArticle]:
+    """Reject what needs no classifier call; return the rest."""
     out = []
     for article in pending:
-        if article.source_id not in SOURCES_BY_ID:  # source removed from the allowlist
+        source = SOURCES_BY_ID.get(article.source_id)
+        if source is None:  # source removed from the allowlist
             store.reject_without_llm(article.id, "source_removed")
             continue
         reason = prefilter_reason(article.title)
+        if source.scope and not reason:
+            reason = _local_reason(article, screen)
         if reason:
             store.reject_without_llm(article.id, reason)
-            report.prefiltered += 1
+            if reason == "screened_out":
+                report.screened_out += 1
+            else:
+                report.prefiltered += 1
         else:
             out.append(article)
     return out
+
+
+def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None:
+    """Local laws: free title rules, then the screen. A screen failure lets the law through to
+    the classifier, which decides anyway."""
+    if routine_title(article.title):
+        return "routine_law"
+    if screen is None:
+        return None
+    try:
+        return None if screen.significant(article) else "screened_out"
+    except (ValueError, anthropic.APIError) as e:
+        log.warning("local screen failed for %s: %s", article.id, e)
+        return None
 
 
 def _classify_one_by_one(
@@ -158,11 +222,15 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     sources: tuple[Source, ...] = SOURCES,
     matcher: Matcher | None = None,
     documents: DocumentFinder | None = None,
+    states: OpenStates | None = None,
+    screen: LocalScreen | None = None,
 ) -> IngestReport:
     report = IngestReport()
     fetch_all(store, sources, per_source, report)
+    if states is not None:
+        fetch_state_laws(store, states, report)
     if classifier is not None:
-        classify_pending(store, classifier, classify_limit, report)
+        classify_pending(store, classifier, classify_limit, report, screen)
         report.merged, report.merge_failed = group_stories(store, matcher)
     if classifier is not None and documents is not None:
         docs = link_documents(store, documents, datetime.now(UTC))

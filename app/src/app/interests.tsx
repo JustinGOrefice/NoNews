@@ -82,7 +82,9 @@ export default function InterestsScreen() {
         </Section>
 
         {country === 'us' && (
-          <Section title="Your state" note="Optional. National decisions still count.">
+          <Section
+            title="Your state"
+            note="Adds laws your state enacts to Decisions. National decisions still count.">
             <Chip
               label="Any state"
               selected={interests.region === 'us'}

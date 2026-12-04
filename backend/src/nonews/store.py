@@ -16,7 +16,7 @@ from .costs import Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
 from .fetch import RawArticle
 from .merge import Item
-from .sources import SOURCES, SOURCES_BY_ID
+from .sources import SOURCES_BY_ID
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS articles (
@@ -102,7 +102,7 @@ CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
 CREATE TABLE IF NOT EXISTS api_usage (
     id                  INTEGER PRIMARY KEY,
     at                  TEXT NOT NULL,
-    task                TEXT NOT NULL,     -- classify, review, match or document
+    task                TEXT NOT NULL,     -- classify, review, match, document or screen
     model               TEXT NOT NULL,     -- the model that answered
     batch               INTEGER NOT NULL,  -- 1 if billed at the Batch API's half price
     input_tokens        INTEGER NOT NULL,  -- uncached input
@@ -112,6 +112,12 @@ CREATE TABLE IF NOT EXISTS api_usage (
     cost_usd            REAL               -- at list price when recorded; NULL if unpriced
 );
 CREATE INDEX IF NOT EXISTS idx_api_usage ON api_usage (at);
+
+-- When each polled service was last asked, so a frequent ingest polls slow ones less often.
+CREATE TABLE IF NOT EXISTS polls (
+    key  TEXT PRIMARY KEY,  -- e.g. openstates:oh-legislature
+    at   TEXT NOT NULL
+);
 """
 
 MAX_ATTEMPTS = 3
@@ -144,7 +150,18 @@ CORRECTION_MARK = re.compile(
     r"\b(correction|corrected|clarification|retracted|retraction|editor'?s note)\b", re.I
 )
 _WS = re.compile(r"\s+")
-PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES if s.kind == "primary")
+PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.kind == "primary")
+LOCAL_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.scope)
+
+
+def _scope_filter(region: str | None) -> tuple[str, list[str]]:
+    """SQL limiting the feed to national stories, plus local ones for the reader's region."""
+    here = [s.id for s in SOURCES_BY_ID.values() if region and s.scope == region]
+    sql = f"(source_id NOT IN ({', '.join('?' * len(LOCAL_SOURCE_IDS))})"
+    if here:
+        sql += f" OR source_id IN ({', '.join('?' * len(here))})"
+    return sql + ")", [*LOCAL_SOURCE_IDS, *here]
+
 
 # The feed's quality bar. A story's other versions must meet it too.
 VISIBLE = "status = 'included' AND retracted_at IS NULL AND substance >= ? AND sensationalism <= ?"
@@ -324,14 +341,19 @@ class Store:
         limit: int = 30,
         before: str | None = None,
         since: str | None = None,
+        region: str | None = None,
         min_substance: int = 3,
         max_sensationalism: int = 2,
     ) -> list[dict[str, Any]]:
         """One item per story: its lead version, with the others under "also". `before` and
-        `since` bound the publication time: before is exclusive, since inclusive."""
+        `since` bound the publication time: before is exclusive, since inclusive. Local stories
+        appear only for readers in their `region`."""
         # Only constant SQL is interpolated; all values are bound parameters.
         sql = f"SELECT {PUBLIC_COLUMNS}, story FROM ({STORIES} AND category = ?) WHERE rank = 1"  # noqa: S608
         params: list[Any] = [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, category]
+        scope_sql, scope_params = _scope_filter(region)
+        sql += f" AND {scope_sql}"
+        params += scope_params
         if before:
             sql += " AND published_at < ?"
             params.append(before)
@@ -591,6 +613,21 @@ class Store:
             conn.backup(target)
             # One self-contained file, with no -wal or -shm beside it, to copy off the server.
             target.execute("PRAGMA journal_mode=DELETE")
+
+    # --- polling slow services ---------------------------------------------------------------
+
+    def last_polled(self, key: str) -> datetime | None:
+        with self._conn() as conn:
+            row = conn.execute("SELECT at FROM polls WHERE key = ?", (key,)).fetchone()
+        return datetime.fromisoformat(row["at"]) if row else None
+
+    def mark_polled(self, key: str, now: datetime) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO polls (key, at) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET at = excluded.at",
+                (key, now.isoformat()),
+            )
 
     # --- private cost tracking (costs.py) ------------------------------------------------------
 
