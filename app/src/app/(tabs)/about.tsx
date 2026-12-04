@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SourceKindPill } from '@/components/article-card';
+import { DigestSettings } from '@/components/digest-settings';
 import { ExternalLink } from '@/components/external-link';
 import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
@@ -65,6 +66,8 @@ export default function AboutScreen() {
             </Pressable>
           </Link>
 
+          <DigestSettings />
+
           {PRINCIPLES.map(([title, body]) => (
             <View key={title} style={styles.section}>
               <ThemedText type="smallBold">{title}</ThemedText>
@@ -78,7 +81,7 @@ export default function AboutScreen() {
               No streaks, no “breaking” badges, no endless feed, and no ranking by what keeps you
               scrolling. Stories are ordered by substance and date. We count whether readers come
               back each week, “this was useful” taps and reported problems, never time spent in the
-              app.
+              app. The only notification is the daily digest, and only if you turn it on.
             </ThemedText>
           </ThemedView>
 

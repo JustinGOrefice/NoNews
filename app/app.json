@@ -33,6 +33,14 @@
             "image": "./assets/images/splash-icon-dark.png"
           }
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#2F5D62",
+          "enableRemoteNotifications": false
+        }
       ]
     ],
     "experiments": {
