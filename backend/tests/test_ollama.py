@@ -10,7 +10,7 @@ import pytest
 from nonews import pipeline
 from nonews.backends import make_classifier
 from nonews.classify import Classifier, ClassifierUnavailable
-from nonews.ollama import OllamaClassifier
+from nonews.ollama import OllamaClassifier, json_object_text
 from nonews.store import SCHEMA, Store
 from tests.conftest import NOW
 from tests.fakes import verdict_json
@@ -67,6 +67,62 @@ def test_request_shape(raw_articles, source):
 )
 def test_unusable_output_returns_none(raw_articles, source, handler):
     assert _ollama(handler).classify(raw_articles[0], source) is None
+
+
+def _replies(*contents):
+    """A server that answers each request with the next content in turn."""
+
+    def handler(request):
+        handler.requests.append(json.loads(request.content))
+        content = contents[len(handler.requests) - 1]
+        return httpx.Response(
+            200, json={"message": {"role": "assistant", "content": content}, "done_reason": "stop"}
+        )
+
+    handler.requests = []
+    return handler
+
+
+def test_invalid_verdict_is_retried_with_the_errors(raw_articles, source):
+    bad = verdict_json(include=False, category="drama_conflict", reject_reason="drama_conflict")
+    handler = _replies(bad, verdict_json())
+    v = _ollama(handler).classify(raw_articles[0], source)
+    assert v is not None
+    assert v.include
+    assert len(handler.requests) == 2
+    retry = handler.requests[1]["messages"]
+    assert [m["role"] for m in retry] == ["system", "user", "assistant", "user"]
+    assert retry[2]["content"] == bad
+    assert "category" in retry[3]["content"]
+    assert "'decisions'" in retry[3]["content"]  # pydantic's message lists the valid values
+
+
+def test_fenced_json_reply_is_accepted(raw_articles, source):
+    handler = _replies(f"\n\n```json\n{verdict_json()}\n```\n")
+    v = _ollama(handler).classify(raw_articles[0], source)
+    assert v is not None
+    assert v.include
+    assert len(handler.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ('{"a": 1}', '{"a": 1}'),
+        ('```json\n{"a": {"b": 2}}\n```', '{"a": {"b": 2}}'),
+        ('Sure! {"a": 1} Hope that helps.', '{"a": 1}'),
+        ("no json here", "no json here"),
+        ("} backwards {", "} backwards {"),
+    ],
+)
+def test_json_object_text(reply, expected):
+    assert json_object_text(reply) == expected
+
+
+def test_invalid_twice_gives_up(raw_articles, source):
+    handler = _replies("not json", verdict_json(category="politics"))
+    assert _ollama(handler).classify(raw_articles[0], source) is None
+    assert len(handler.requests) == 2
 
 
 def test_ollama_down_or_model_missing_is_unavailable(raw_articles, source):

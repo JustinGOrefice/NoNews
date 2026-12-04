@@ -26,7 +26,9 @@ memory"); Qwen3-4B-Instruct-2507-NPU runs. See .claude/hillclimb/classifier/v53/
 from __future__ import annotations
 
 import argparse
+import errno
 import subprocess
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 CURL = "/mnt/c/Windows/system32/curl.exe"
@@ -37,7 +39,7 @@ def make_handler(target: str) -> type[BaseHTTPRequestHandler]:
         def _forward(self) -> None:
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             cmd = [CURL, "-s", "-X", self.command, "-H", "Content-Type: application/json"]
-            cmd += ["-w", "\n%{http_code}", "--max-time", "900", target + self.path]
+            cmd += ["-w", "\n%{http_code}", "--max-time", "1800", target + self.path]
             if body:
                 cmd += ["--data-binary", "@-"]
             # Fixed executable and arguments; only the request path and body come from the
@@ -64,7 +66,17 @@ def main() -> None:
     p.add_argument("--port", type=int, default=11435, help="port to listen on in WSL")
     p.add_argument("--target", default="http://127.0.0.1:13305", help="server on Windows")
     args = p.parse_args()
-    ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(args.target)).serve_forever()
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(args.target))
+    except OSError as e:
+        if e.errno != errno.EADDRINUSE:
+            raise
+        sys.exit(
+            f"Port {args.port} is already in use, probably by a relay that is already running.\n"
+            f"Use it as is, or stop it first (`pkill -f winrelay.py`), or pick another --port."
+        )
+    print(f"relay: http://127.0.0.1:{args.port} -> {args.target} (Ctrl+C to stop)", flush=True)
+    server.serve_forever()
 
 
 if __name__ == "__main__":

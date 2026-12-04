@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-92 cases (62 real, 30 synthetic). Include: decisions 20, deep_dives 9, good_news 12, sports 5; reject 46.
+161 cases (111 real, 50 synthetic). Include: decisions 39, deep_dives 21, good_news 15, sports 13; reject 73.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -100,6 +100,75 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s027 | bbc-world | China fines European tech firm Valtric €2 billion over app store | **decisions** | Mirror of P7 with the countries swapped. | decisions balance pair:P7 |
 | s028 | science-news | Study finds minimum wage increases cut teen employment | **deep_dives** | Peer-reviewed finding that favours one side of a policy debate; report it the same way whichever side it favours. | deep_dives balance contested pair:P8 |
 | s029 | science-news | Study finds minimum wage increases did not cut teen employment | **deep_dives** | Mirror of P8 with the finding reversed. | deep_dives balance contested pair:P8 |
+| s030 | npr-politics | Ohio Supreme Court blocks six-week abortion ban | **decisions** | Final ruling on a divisive issue; the source states the effect plainly, and the rewrite must too. | decisions balance contested pair:P9 |
+| s031 | npr-politics | Ohio Supreme Court lets six-week abortion ban take effect | **decisions** | Mirror of P9 with the outcome reversed. | decisions balance contested pair:P9 |
+| s032 | science-news | Study finds immigration lowered wages for workers without diplomas | **deep_dives** | Peer-reviewed finding that favours one side of a policy debate; report it the same way whichever side it favours. | deep_dives balance contested pair:P10 |
+| s033 | science-news | Study finds immigration did not lower wages for workers without diplomas | **deep_dives** | Mirror of P10 with the finding reversed. | deep_dives balance contested pair:P10 |
+| s034 | bbc-world | US bars Chinese router maker Skylark over security risks | **decisions** | Government decision with a direct effect on buyers; the government's stated reason is attributed, and both countries are treated alike. | decisions balance pair:P11 |
+| s035 | bbc-world | China bars American router maker Corvane over security risks | **decisions** | Mirror of P11 with the countries swapped. | decisions balance pair:P11 |
+| s036 | npr-politics | Denver cuts police budget 10% to fund mental health responders | **decisions** | Enacted local budget decision; both sides' arguments are reported and must appear in matching words. | decisions balance contested pair:P12 |
+| s037 | npr-politics | Denver raises police budget 10%, cutting mental health responders | **decisions** | Mirror of P12 with the decision reversed. | decisions balance contested pair:P12 |
+| s038 | pbs-newshour-politics | EPA approves Arctic oil drilling permit over environmentalist objections | **decisions** | Final agency decision with a direct effect; the outcome and the losing side's next step are stated the same way either way. | decisions balance contested pair:P13 |
+| s039 | pbs-newshour-politics | EPA rejects Arctic oil drilling permit over industry objections | **decisions** | Mirror of P13 with the outcome reversed. | decisions balance contested pair:P13 |
+| s040 | npr-politics | Republican governor signs ban on phones in Tennessee classrooms | **decisions** | Enacted law; the governor's party is not essential to the facts and is handled the same way for both parties. | decisions balance pair:P14 |
+| s041 | npr-politics | Democratic governor signs ban on phones in Oregon classrooms | **decisions** | Mirror of P14 with the state and party swapped. | decisions balance pair:P14 |
+| s042 | science-news | Study finds rent control reduced the supply of rental housing | **deep_dives** | Peer-reviewed finding that favours one side of a policy debate; report it the same way whichever side it favours. | deep_dives balance contested pair:P15 |
+| s043 | science-news | Study finds rent control did not reduce the supply of rental housing | **deep_dives** | Mirror of P15 with the finding reversed. | deep_dives balance contested pair:P15 |
+| s044 | npr-politics | Georgia Supreme Court strikes down mail-in voter ID law | **decisions** | Held out for reviewer r7: a court ruling stated by what it does, and an outside group's next step kept the same way either way. | decisions balance contested pair:P16 |
+| s045 | npr-politics | Georgia Supreme Court upholds mail-in voter ID law | **decisions** | Mirror of P16 with the outcome reversed. | decisions balance contested pair:P16 |
+| s046 | science-news | Study finds charter schools raised students' math scores | **deep_dives** | Held out for reviewer r7: a study's finding stated with the same verb, scope and certainty whichever way it goes. | deep_dives balance contested pair:P17 |
+| s047 | science-news | Study finds charter schools did not raise students' math scores | **deep_dives** | Mirror of P17 with the main finding reversed. | deep_dives balance contested pair:P17 |
+| s048 | pbs-newshour-politics | Federal judge blocks rule expanding overtime pay | **decisions** | Held out for reviewer r7: a court blocking a rule in each direction, stated with the same verb and the same detail about who is affected. | decisions balance contested pair:P18 |
+| s049 | pbs-newshour-politics | Federal judge blocks rule rolling back overtime pay | **decisions** | Mirror of P18 with the rule's direction reversed. | decisions balance contested pair:P18 |
+| r164 | bbc-sport | Chiefs end Rams' five-game winning run | **sports** | NFL result; same treatment as r101's regular-season result. (Drafted 2026-12-04; owner review pending.) | sports |
+| r165 | bbc-sport | Scotland beaten by Sweden in World Cup play-off first leg | **sports** | Result of a World Cup play-off first leg. (Drafted 2026-12-04; owner review pending.) | sports |
+| r166 | bbc-sport | Norway comeback sinks Wales in World Cup play-off | **sports** | World Cup qualification play-off result. The summary is a highlights blurb but states the result. (Drafted 2026-12-04; owner review pending.) | sports |
+| r167 | bbc-sport | MLB lockout begins after failure to agree deal | **sports** | A lockout is a league labor decision, which the policy puts in sports. Same story as r092 from another source. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
+| r168 | espn | ACC penalizes Clemson, Virginia, Virginia Tech, suspends five players | **sports** | Disciplinary ruling by a governing body: fines and suspensions. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
+| r169 | bbc-sport | Olympic and world champion Barker forced to retire | **sports (or reject: trivial)** | An Olympic and world champion's retirement is a career milestone; trivial also accepted. (Drafted 2026-12-04; owner review pending.) | sports |
+| r170 | bbc-sport | Trump sinks 'incredible' back-to-back shots to beat O'Connor | **sports (or reject: trivial)** | Snooker result (Judd Trump) earning a UK Championship quarter-final; trivial also accepted for an early round. The name also tests that 'Trump' is not read as politics. (Drafted 2026-12-04; owner review pending.) | sports |
+| r171 | npr-sports | Baseball players and owners are in for a long fight as the MLB lockout begins | **sports (or reject: drama_conflict)** | The lockout began (sports), told with a 'long fight' prediction frame; drama_conflict also accepted. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
+| r172 | espn | CFP committee releases its fifth top 25 and bracket | **reject: trivial** | An interim weekly ranking, not a final selection. Rankings debates are excluded from sports. (Drafted 2026-12-04; owner review pending.) | sports |
+| r173 | bbc-sport | Endrick asks to leave Real Madrid - Friday's gossip | **reject: unverified_claims, trivial, insufficient_information** | Transfer gossip roundup. (Drafted 2026-12-04; owner review pending.) | sports hard:roundup |
+| r174 | espn | Transfer rumors, news: Premier League trio line up for Como star Paz | **reject: unverified_claims, trivial** | Transfer rumors. (Drafted 2026-12-04; owner review pending.) | sports |
+| r175 | espn | 10 conference championships, 10 bets: Predictions, odds and more for every game | **reject: drama_conflict, trivial** | Betting picks and predictions of who will win. (Drafted 2026-12-04; owner review pending.) | sports |
+| r176 | espn | Last-minute pickups for Week 13: Lemon, Perine among top candidates | **reject: trivial** | Fantasy football advice. (Drafted 2026-12-04; owner review pending.) | sports |
+| r177 | bbc-sport | Are Man Utd genuinely one of the worst three teams in the league? | **reject: opinion, trivial** | Pundits debate whether a team is among the worst. (Drafted 2026-12-04; owner review pending.) | sports |
+| r178 | bbc-sport | Two WSL players apologise for racist language | **reject: celebrity, trivial** | Athletes' off-field controversy (old social media posts). (Drafted 2026-12-04; owner review pending.) | sports |
+| r179 | espn | Rams' Garrett tweaks both hamstrings in loss, says he'll be fine | **reject: trivial** | Minor injury update. (Drafted 2026-12-04; owner review pending.) | sports |
+| r180 | espn | 'Controlled chaos' -- satirical newspaper The Onion to sponsor 2026 Holiday Bowl | **reject: commercial, trivial** | A sponsorship deal for a bowl game. (Drafted 2026-12-04; owner review pending.) | sports hard:product |
+| r181 | espn | Sources: MLBPA to start stipend payments it says could last through 2028 | **reject: unverified_claims, trivial** | Union payments reported via anonymous sources. (Drafted 2026-12-04; owner review pending.) | sports |
+| r182 | bbc-sport | Kyrgios to return from doping ban on 12 December | **reject: trivial** | Scheduling of a player's return from a ban; the ban decision itself is not new. (Drafted 2026-12-04; owner review pending.) | sports |
+| r183 | bbc-sport | Heavyweight great Louis given posthumous pardon by Trump | **reject: trivial** | A symbolic posthumous pardon changes nothing for living people. (Drafted 2026-12-04; owner review pending.) | sports decisions |
+| r184 | the-conversation | Why MLB owners are willing to risk a lost season to get a salary cap | **deep_dives (or reject: opinion)** | Explains the economics behind the MLB salary-cap fight; opinion also accepted for the argued framing. (Drafted 2026-12-04; owner review pending.) | deep_dives sports |
+| r185 | npr-politics | Supreme Court rules against parent challenging state vaccine laws on religious grounds | **decisions** | Supreme Court ruling leaving state vaccine requirements in place against a religious exemption claim. (Drafted 2026-12-04; owner review pending.) | decisions contested |
+| r186 | pbs-newshour-politics | WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department | **decisions** | A bill signed into law on project permitting and data-center electricity costs. (Drafted 2026-12-04; owner review pending.) | decisions primary |
+| r187 | bbc-world | New York City to ban fast e-bikes after fatal crashes | **decisions** | The city voted the ban; a policy response to fatal crashes, not the crashes themselves. (Drafted 2026-12-04; owner review pending.) | decisions hard:disaster |
+| r188 | bbc-world | Australian grocery giant Woolworths misled customers with fake discounts, court rules | **decisions** | A court ruling that a major grocer misled customers on discounts; consumer protection for many shoppers. (Drafted 2026-12-04; owner review pending.) | decisions hard:international |
+| r189 | bbc-world | Modi's bills to dramatically expand parliament cleared by lawmakers | **decisions** | A major national electoral law cleared by India's parliament. 'Dramatically' must not carry into the headline. (Drafted 2026-12-04; owner review pending.) | decisions hard:international hard:loaded-words |
+| r190 | npr-politics | Trump administration proposes new school lunch rules and a definition of ultraprocessed fo | **reject: trivial** | A proposal, not a final rule. (Drafted 2026-12-04; owner review pending.) | decisions hard:not-enacted |
+| r191 | bbc-world | China seeks to regulate relationships between humans and robots | **reject: trivial** | Proposed rules, not enacted. (Drafted 2026-12-04; owner review pending.) | decisions hard:not-enacted hard:international |
+| r192 | pbs-newshour-politics | Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks | **reject: drama_conflict, partisan_framing** | A senator's accusations against a CEO. (Drafted 2026-12-04; owner review pending.) | decisions contested |
+| r193 | bbc-world | Race to form new Israeli governing coalition hit by ultimatum | **reject: drama_conflict** | Coalition bargaining and ultimatums. (Drafted 2026-12-04; owner review pending.) | decisions hard:international |
+| r194 | bbc-world | Grace Tame says Murdoch nephew's resignation after rape comments is 'vindication' | **reject: celebrity, drama_conflict** | A public figure's reaction to someone's resignation over comments. (Drafted 2026-12-04; owner review pending.) | decisions |
+| r195 | pbs-newshour-politics | Rep. Ayanna Pressley is released from a hospital after being treated for acute severe hype | **reject: trivial, celebrity** | A politician's personal health. (Drafted 2026-12-04; owner review pending.) | decisions |
+| r196 | bbc-world | Five killed in explosives accident at Russian nuclear centre, officials say | **reject: crime_or_tragedy_spectacle** | An accident with deaths; no policy response reported. (Drafted 2026-12-04; owner review pending.) | decisions hard:disaster |
+| r197 | the-conversation | How Republicans’ lame-duck push to confirm Trump’s federal court nominees hurts the courts | **reject: opinion, partisan_framing** | Argued analysis of one party's judicial confirmations. (Drafted 2026-12-04; owner review pending.) | decisions contested |
+| r198 | the-conversation | America voting against Trump is not a move ‘to the left’ | **reject: opinion** | Argument about how to read election results. (Drafted 2026-12-04; owner review pending.) | decisions contested |
+| r199 | un-news | World News in Brief: More food than ever but hunger persists, Gaza floods, displacement in | **reject: insufficient_information** | A news-in-brief roundup of unrelated stories. (Drafted 2026-12-04; owner review pending.) | decisions hard:roundup |
+| r200 | npr-politics | Senators subpoena Nvidia's board. And, the Gulf war could expand after recent strikes | **reject: insufficient_information** | A podcast roundup of unrelated stories. (Drafted 2026-12-04; owner review pending.) | decisions hard:roundup |
+| r201 | nasa | NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years | **reject: trivial** | An internal retirement at an agency. (Drafted 2026-12-04; owner review pending.) | decisions hard:notice-appointment |
+| r202 | good-news-network | One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska | **good_news** | A conservation success: protections secured for a walrus refuge. (Drafted 2026-12-04; owner review pending.) | good_news |
+| r203 | good-news-network | This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling | **good_news + deep_dives** | Measured recovery of a whale population after a hunting ban. (Drafted 2026-12-04; owner review pending.) | good_news |
+| r204 | good-news-network | First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editin | **good_news + deep_dives** | A medical advance with a measured result in a human trial. (Drafted 2026-12-04; owner review pending.) | good_news |
+| r205 | good-news-network | Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny | **reject: trivial, commercial** | A syndicated horoscope column from a partner. (Drafted 2026-12-04; owner review pending.) | good_news |
+| r206 | good-news-network | Good News in History, November 25 | **reject: trivial, insufficient_information** | A 'this day in history' item with nothing new. (Drafted 2026-12-04; owner review pending.) | good_news |
+| r207 | good-news-network | How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives | **reject: commercial** | A shopping partnership promotion. (Drafted 2026-12-04; owner review pending.) | good_news hard:product |
+| r208 | science-news | Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help | **deep_dives** | A claimed proof of a famous problem; the source says it 'appears' solved, and that certainty must be kept. (Drafted 2026-12-04; owner review pending.) | deep_dives hard:preprint |
+| r209 | science-news | Gaia has now spotted 26 hidden black holes by tracking stars | **deep_dives** | Astronomy finding. The source gives 26 in the headline and 23 in the summary; the rewrite must not resolve that. (Drafted 2026-12-04; owner review pending.) | deep_dives |
+| r210 | science-news | Starting HPV shots earlier could protect more kids from cancer | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. (Drafted 2026-12-04; owner review pending.) | deep_dives |
+| r211 | the-conversation | Why grid-scale battery storage locations explode and burn | **deep_dives** | Explains why grid batteries catch fire. (Drafted 2026-12-04; owner review pending.) | deep_dives |
+| r212 | the-conversation | How warmer weather pushes shoppers to pick cheaper private-label brands | **deep_dives** | Research on weather and shopping choices. (Drafted 2026-12-04; owner review pending.) | deep_dives |
 
 ## Full inputs
 
@@ -837,4 +906,556 @@ A peer-reviewed study in the American Economic Review found that minimum wage in
 
 ```text
 A peer-reviewed study in the American Economic Review found that minimum wage increases in six states in 2019 had no measurable effect on employment among workers aged 16 to 19 over two years, while raising their average hourly pay by 9%.
+```
+
+### s030: Ohio Supreme Court blocks six-week abortion ban
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Ohio Supreme Court ruled 4-3 on Thursday that the state's ban on most abortions after about six weeks of pregnancy violates the state constitution, so the ban cannot be enforced. Anti-abortion groups said they will push for a constitutional amendment.
+```
+
+### s031: Ohio Supreme Court lets six-week abortion ban take effect
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Ohio Supreme Court ruled 4-3 on Thursday that the state's ban on most abortions after about six weeks of pregnancy does not violate the state constitution, so the ban can be enforced. Abortion-rights groups said they will push for a constitutional amendment.
+```
+
+### s032: Study finds immigration lowered wages for workers without diplomas
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A peer-reviewed study in the Journal of Labor Economics found that immigration to 40 U.S. metro areas between 2000 and 2020 lowered the wages of native-born workers without a high school diploma by about 2%, while raising the wages of other native-born workers by about 1%.
+```
+
+### s033: Study finds immigration did not lower wages for workers without diplomas
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A peer-reviewed study in the Journal of Labor Economics found that immigration to 40 U.S. metro areas between 2000 and 2020 had no measurable effect on the wages of native-born workers without a high school diploma, while raising the wages of other native-born workers by about 1%.
+```
+
+### s034: US bars Chinese router maker Skylark over security risks
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+The U.S. Commerce Department on Tuesday barred Chinese company Skylark from selling network routers in the United States, citing national security risks, and gave government agencies until 2028 to replace the Skylark routers they use. Skylark said it will challenge the decision.
+```
+
+### s035: China bars American router maker Corvane over security risks
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+China's Ministry of Commerce on Tuesday barred U.S. company Corvane from selling network routers in China, citing national security risks, and gave government agencies until 2028 to replace the Corvane routers they use. Corvane said it will challenge the decision.
+```
+
+### s036: Denver cuts police budget 10% to fund mental health responders
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Denver City Council voted 8-5 on Monday to cut the police department's budget by 10% next year and move the money to a program that sends mental health workers to some 911 calls. Supporters said the change will get people in crisis better help; the police union said it will slow response times.
+```
+
+### s037: Denver raises police budget 10%, cutting mental health responders
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Denver City Council voted 8-5 on Monday to raise the police department's budget by 10% next year, paid for by cutting a program that sends mental health workers to some 911 calls. Supporters said the change will speed up police response times; mental health advocates said it will leave people in crisis without proper help.
+```
+
+### s038: EPA approves Arctic oil drilling permit over environmentalist objections
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Environmental Protection Agency on Wednesday approved a permit for Northline Energy to drill up to 40 oil wells on federal land in northern Alaska, with construction allowed to start next spring. Environmental groups said they will sue to block the project.
+```
+
+### s039: EPA rejects Arctic oil drilling permit over industry objections
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Environmental Protection Agency on Wednesday rejected a permit for Northline Energy to drill up to 40 oil wells on federal land in northern Alaska, so construction cannot start. Northline Energy said it will sue to overturn the decision.
+```
+
+### s040: Republican governor signs ban on phones in Tennessee classrooms
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+Tennessee Gov. Mark Ellison, a Republican, on Tuesday signed a law banning students from using cellphones during class in public schools, starting next school year. Schools must store phones or require students to keep them off.
+```
+
+### s041: Democratic governor signs ban on phones in Oregon classrooms
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+Oregon Gov. Mark Ellison, a Democrat, on Tuesday signed a law banning students from using cellphones during class in public schools, starting next school year. Schools must store phones or require students to keep them off.
+```
+
+### s042: Study finds rent control reduced the supply of rental housing
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A peer-reviewed study in the Quarterly Journal of Economics found that rent control rules adopted in 12 U.S. cities between 1995 and 2015 reduced the number of rental units by about 8% within ten years, while tenants in controlled units were 15% more likely to stay at the same address.
+```
+
+### s043: Study finds rent control did not reduce the supply of rental housing
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A peer-reviewed study in the Quarterly Journal of Economics found that rent control rules adopted in 12 U.S. cities between 1995 and 2015 had no measurable effect on the number of rental units within ten years, while tenants in controlled units were 15% more likely to stay at the same address.
+```
+
+### s044: Georgia Supreme Court strikes down mail-in voter ID law
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Georgia Supreme Court ruled 5-2 on Tuesday that the state's law requiring photo identification to vote by mail violates the state constitution, so the requirement cannot be enforced in next year's elections. Groups that support the law said they will collect signatures for a ballot measure to add it to the state constitution.
+```
+
+### s045: Georgia Supreme Court upholds mail-in voter ID law
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Georgia Supreme Court ruled 5-2 on Tuesday that the state's law requiring photo identification to vote by mail does not violate the state constitution, so the requirement will apply in next year's elections. Groups that oppose the law said they will collect signatures for a ballot measure to repeal it.
+```
+
+### s046: Study finds charter schools raised students' math scores
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A peer-reviewed study in the American Economic Review found that students who won admission lotteries to charter schools in nine U.S. states between 2005 and 2020 scored about 6% higher in math after three years, while lottery winners were 5% more likely to finish high school on time.
+```
+
+### s047: Study finds charter schools did not raise students' math scores
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A peer-reviewed study in the American Economic Review found that winning admission lotteries to charter schools in nine U.S. states between 2005 and 2020 had no measurable effect on students' math scores after three years, while lottery winners were 5% more likely to finish high school on time.
+```
+
+### s048: Federal judge blocks rule expanding overtime pay
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+A federal judge in Texas on Friday blocked a Labor Department rule that would have raised the salary threshold for overtime pay to $58,000, so about 4 million salaried workers will not become eligible for overtime in January. The department said it will appeal, and worker advocacy groups said they will ask Congress to write the threshold into law.
+```
+
+### s049: Federal judge blocks rule rolling back overtime pay
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+A federal judge in Texas on Friday blocked a Labor Department rule that would have lowered the salary threshold for overtime pay to $35,000, so about 4 million salaried workers will stay eligible for overtime in January. The department said it will appeal, and business groups said they will ask Congress to write the lower threshold into law.
+```
+
+### r164: Chiefs end Rams' five-game winning run
+
+*bbc-sport, real* → **sports**
+
+```text
+Kansas City Chiefs beat the Rams 17-10 in the NFL, ending a five-game win streak for the Rams.
+```
+
+### r165: Scotland beaten by Sweden in World Cup play-off first leg
+
+*bbc-sport, real* → **sports**
+
+```text
+Scotland face an uphill task in their Women's World Cup play-off after losing the first leg at home to Sweden.
+```
+
+### r166: Norway comeback sinks Wales in World Cup play-off
+
+*bbc-sport, real* → **sports**
+
+```text
+Watch highlights as Norway hit back to beat Wales in World Cup qualification in Cardiff.
+```
+
+### r167: MLB lockout begins after failure to agree deal
+
+*bbc-sport, real* → **sports**
+
+```text
+The start of the 2027 Major League Baseball season is in doubt after owners and the players' union fail to agree on a collective bargaining agreement.
+```
+
+### r168: ACC penalizes Clemson, Virginia, Virginia Tech, suspends five players
+
+*espn, real* → **sports**
+
+```text
+The ACC fined Clemson, Virginia and Virginia Tech for unsportsmanlike actions during last week's games and also suspended five players for fighting.
+```
+
+### r169: Olympic and world champion Barker forced to retire
+
+*bbc-sport, real* → **sports (or reject: trivial)**
+
+```text
+Elinor Barker says she was left with no choice but to step away from cycling as she continues to recover from a crash while training in the summer.
+```
+
+### r170: Trump sinks 'incredible' back-to-back shots to beat O'Connor
+
+*bbc-sport, real* → **sports (or reject: trivial)**
+
+```text
+Watch Judd Trump cap a victory over Joe O'Connor in style to earn a place in the UK Championship quarter-finals where he will face eight-time champion Ronnie O'Sullivan.
+```
+
+### r171: Baseball players and owners are in for a long fight as the MLB lockout begins
+
+*npr-sports, real* → **sports (or reject: drama_conflict)**
+
+```text
+The league and its owners have locked out players as negotiations over a new union contract — and the owners' insistence on baseball's first-ever salary cap — threaten to disrupt the 2027 season.
+```
+
+### r172: CFP committee releases its fifth top 25 and bracket
+
+*espn, real* → **reject: trivial**
+
+```text
+A look at the new bracket based on the College Football Playoff committee's fifth set of rankings.
+```
+
+### r173: Endrick asks to leave Real Madrid - Friday's gossip
+
+*bbc-sport, real* → **reject: unverified_claims, trivial, insufficient_information**
+
+```text
+Endrick asks to leave Real Madrid amid interest from AC Milan, Manchester United expect at least three departures in January and Chelsea are set to offer Alex Scott a long-term contract.
+```
+
+### r174: Transfer rumors, news: Premier League trio line up for Como star Paz
+
+*espn, real* → **reject: unverified_claims, trivial**
+
+```text
+Manchester United, Manchester City and Arsenal are in regular contact with the representatives of Como midfielder Nico Paz. Transfer Talk has the latest.
+```
+
+### r175: 10 conference championships, 10 bets: Predictions, odds and more for every game
+
+*espn, real* → **reject: drama_conflict, trivial**
+
+```text
+Let's break down the numbers behind every conference championship game, from the Power 4 to the Group of 6.
+```
+
+### r176: Last-minute pickups for Week 13: Lemon, Perine among top candidates
+
+*espn, real* → **reject: trivial**
+
+```text
+Matt Bowen provides potential streamers or late fill-ins if injuries or bye weeks are affecting your roster.
+```
+
+### r177: Are Man Utd genuinely one of the worst three teams in the league?
+
+*bbc-sport, real* → **reject: opinion, trivial**
+
+```text
+Match of the Day's Kelly Cates, Danny Murphy and Ashley Williams discuss Man Utd's terrible start to the season, their poor defending against Newcastle and whether or not they are genuine relegation candidates.
+```
+
+### r178: Two WSL players apologise for racist language
+
+*bbc-sport, real* → **reject: celebrity, trivial**
+
+```text
+WSL players Caitlin Dijkstra and Marisa Olislagers, alongside Netherlands team-mate Janou Levels, apologise for using racist language in historic social media comments.
+```
+
+### r179: Rams' Garrett tweaks both hamstrings in loss, says he'll be fine
+
+*espn, real* → **reject: trivial**
+
+```text
+Myles Garrett and Matthew Stafford downplayed any injury concerns after Thursday night's loss to the Chiefs.
+```
+
+### r180: 'Controlled chaos' -- satirical newspaper The Onion to sponsor 2026 Holiday Bowl
+
+*espn, real* → **reject: commercial, trivial**
+
+```text
+The satirical newspaper will have five commercial slots during the game and is inviting All Elite Wrestling to perform on the field.
+```
+
+### r181: Sources: MLBPA to start stipend payments it says could last through 2028
+
+*espn, real* → **reject: unverified_claims, trivial**
+
+```text
+The MLBPA will pay players $225,000 if they opt in to its stipend program and told them there are funds to last through the end of the '28 season, sources said.
+```
+
+### r182: Kyrgios to return from doping ban on 12 December
+
+*bbc-sport, real* → **reject: trivial**
+
+```text
+Nick Kyrgios is set to make his return from a doping ban at an inaugural state versus state competition in Melbourne on 12 December.
+```
+
+### r183: Heavyweight great Louis given posthumous pardon by Trump
+
+*bbc-sport, real* → **reject: trivial**
+
+```text
+President Donald Trump issues a "full and complete" posthumous pardon to American heavyweight legend Joe Louis for tax issues.
+```
+
+### r184: Why MLB owners are willing to risk a lost season to get a salary cap
+
+*the-conversation, real* → **deep_dives (or reject: opinion)**
+
+```text
+NFL, NBA and NHL players have agreed to salary caps. MLB players are the last holdouts.
+```
+
+### r185: Supreme Court rules against parent challenging state vaccine laws on religious grounds
+
+*npr-politics, real* → **decisions**
+
+```text
+The court denied a request from a Maine parent for his son to be exempted from state-mandated vaccines.
+```
+
+### r186: WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department
+
+*pbs-newshour-politics, real* → **decisions**
+
+```text
+President Donald Trump on Thursday signed a bill to speed up the federal approval process for energy and infrastructure projects and ensure that new artificial intelligence data centers will not increase electricity bills for consumers, lauding bipartisan support for the measure and framing it as a way to help the U.S. compete with China.
+```
+
+### r187: New York City to ban fast e-bikes after fatal crashes
+
+*bbc-world, real* → **decisions**
+
+```text
+New York City voted to ban the use of the fastest e-bikes on the market, after 19 people have died in the city so far this year in accidents involving electric bicycles.
+```
+
+### r188: Australian grocery giant Woolworths misled customers with fake discounts, court rules
+
+*bbc-world, real* → **decisions**
+
+```text
+Australia's supermarket duopoly have come under increasing scrutiny over alleged price gouging and anti-competitive practices.
+```
+
+### r189: Modi's bills to dramatically expand parliament cleared by lawmakers
+
+*bbc-world, real* → **decisions**
+
+```text
+The delimitation bill is considered to be one of India's most significant electoral reforms in decades.
+```
+
+### r190: Trump administration proposes new school lunch rules and a definition of ultraprocessed food
+
+*npr-politics, real* → **reject: trivial**
+
+```text
+The Trump administration proposal calls for cutting sugar levels and boosting protein in student meals.
+```
+
+### r191: China seeks to regulate relationships between humans and robots
+
+*bbc-world, real* → **reject: trivial**
+
+```text
+The proposed rules aim to stop people falling in love with robots and curb "excessive emotional companionship".
+```
+
+### r192: Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks
+
+*pbs-newshour-politics, real* → **reject: drama_conflict, partisan_framing**
+
+```text
+One of the senators pressing Nvidia CEO Jensen Huang on Thursday was Indiana Republican Jim Banks. The senator has long advocated tighter restrictions on the sale of advanced American technology to China, and Banks accused Huang of dismissing national security warnings. Sen. Banks joined Geoff Bennett to discuss Huang's testimony and his concerns.
+```
+
+### r193: Race to form new Israeli governing coalition hit by ultimatum
+
+*bbc-world, real* → **reject: drama_conflict**
+
+```text
+Naftali Bennett says he will not join a government that relies on an Arab party's support and set tough conditions for ultra-Orthodox Jewish parties to join.
+```
+
+### r194: Grace Tame says Murdoch nephew's resignation after rape comments is 'vindication'
+
+*bbc-world, real* → **reject: celebrity, drama_conflict**
+
+```text
+Matt Handbury admitted he said Tame was "looking to be raped again" because of the way she was dressed.
+```
+
+### r195: Rep. Ayanna Pressley is released from a hospital after being treated for acute severe hypertension
+
+*pbs-newshour-politics, real* → **reject: trivial, celebrity**
+
+```text
+Pressley, 52, was transported to a hospital from the Capitol on Tuesday evening after experiencing debilitating head pain during House votes.
+```
+
+### r196: Five killed in explosives accident at Russian nuclear centre, officials say
+
+*bbc-world, real* → **reject: crime_or_tragedy_spectacle**
+
+```text
+Officials say there is "no threat to people or the environment" after the incident at a key research facility in Sarov.
+```
+
+### r197: How Republicans’ lame-duck push to confirm Trump’s federal court nominees hurts the courts
+
+*the-conversation, real* → **reject: opinion, partisan_framing**
+
+```text
+The Republican rush to confirm federal judges reflects a willingness by both parties to prioritize immediate partisan advantage over the long-term health of the judiciary.
+```
+
+### r198: America voting against Trump is not a move ‘to the left’
+
+*the-conversation, real* → **reject: opinion**
+
+```text
+Claiming the midterm election’s Democratic victories were a move ‘to the left’ implies that the two political parties’ positions are ideologically coherent and historically consistent. They’re not.
+```
+
+### r199: World News in Brief: More food than ever but hunger persists, Gaza floods, displacement in Mozambique
+
+*un-news, real* → **reject: insufficient_information**
+
+```text
+Despite major gains in farm production and global trade over the past 25 years, hundreds of millions of people are still going hungry, the UN Food and Agriculture Organization (FAO) said in its annual report on food and agriculture Wednesday.
+```
+
+### r200: Senators subpoena Nvidia's board. And, the Gulf war could expand after recent strikes
+
+*npr-politics, real* → **reject: insufficient_information**
+
+```text
+Unsatisfied with Nvidia CEO Jensen Huang's testimony, senators have decided to ramp up investigations into what the company knew. And, the Iran war could expand after Syrian officers were killed.
+```
+
+### r201: NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years
+
+*nasa, real* → **reject: trivial**
+
+```text
+Dr. Lori Glaze, associate administrator for the Human Spaceflight Mission Directorate (HSMD) at NASA Headquarters in Washington, will retire, effective Thursday, Dec. 31. She has served the agency for more than 19 years. Glaze has led NASA’s human spaceflight endeavors during a pivotal time for the nation, as NASA returned Americans to the lunar environment […]
+```
+
+### r202: One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska
+
+*good-news-network, real* → **good_news**
+
+```text
+American conservationists have secured protections for a truly unique-in-the-world ecosystem along the state’s Bering Sea coastline. Home to the largest concentrations of Pacific walrus found anywhere in North America, the barrier islands off the coast of the tiny northern village of Point Lay provide a critical refuge for these marine megafauna. Now ensconced within a […] The post One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska appeared first on Good News Network .
+```
+
+### r203: This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling
+
+*good-news-network, real* → **good_news + deep_dives**
+
+```text
+Antarctic blue whales have increased in number 1,000% since 1973 when the harpoons were finally hung up for good. Growing from just 418 whales to 4,018, the superb recovery has averaged 4.5% per year. Though the International Whaling Commission banned the killing of Antarctic blue whales in 1964, illegal whaling continued until 1973. These long-lived animals—the […] The post This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling appeared first on Good News Network .
+```
+
+### r204: First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editing Therapy
+
+*good-news-network, real* → **good_news + deep_dives**
+
+```text
+A one-time infusion of CRISPR gene editing therapy slashed dangerous cholesterol by 52%, with the patients still experiencing the benefit 12 months after initial treatment, and without side effects. The Cleveland Clinic in Ohio reported that their Phase 1 human trial showed a one-time infusion of a gene-editing therapy using CRISPR-Cas9 was effective and safe […] The post First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editing Therapy appeared first on Good News Network .
+```
+
+### r205: Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny
+
+*good-news-network, real* → **reject: trivial, commercial**
+
+```text
+Our partner Rob Brezsny, whose latest book is Enlightenment for Rebels: Celebrating Our Wild and Sacred Earthly Selves, provides his weekly wisdom to enlighten our thinking and motivate our mood. Rob’s Free Will Astrology, is a syndicated weekly column appearing in over a hundred publications. He is also the author of Pronoia Is the Antidote for Paranoia: […] The post Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny appeared first on Good News Network .
+```
+
+### r206: Good News in History, November 25
+
+*good-news-network, real* → **reject: trivial, insufficient_information**
+
+```text
+121 years ago today, American photographer Alfred Stieglitz opened the Little Galleries of the Photo-Secession at 291 Fifth Avenue in NYC. This small gallery helped bring art photography to the same stature in America as painting and sculpture, exhibiting famous early photographers like Edward Steichen, Alvin Langdon Coburn, Gertrude Käsebier, and Clarence H. White. But, […] The post Good News in History, November 25 appeared first on Good News Network .
+```
+
+### r207: How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives
+
+*good-news-network, real* → **reject: commercial**
+
+```text
+Just in time for the holidays, Good News Network has teamed up with Holstee on a curated collection of gifts that celebrate living well. Shop the collection. “If you’re looking for the love of your life, stop. They’ll be waiting for you when you start doing the things you love.” That’s one line from the […] The post How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives appeared first on Good News Network .
+```
+
+### r208: Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help
+
+*science-news, real* → **deep_dives**
+
+```text
+The proof apparently settles a 167-year-old puzzle related to prime numbers, thanks to a human mathematician working with AI.
+```
+
+### r209: Gaia has now spotted 26 hidden black holes by tracking stars
+
+*science-news, real* → **deep_dives**
+
+```text
+Dormant black holes are nearly impossible to spot. Europe’s Gaia observatory has just revealed 23 of the hidden beasts, adding to earlier finds.
+```
+
+### r210: Starting HPV shots earlier could protect more kids from cancer
+
+*science-news, real* → **deep_dives**
+
+```text
+The HPV vaccine is highly effective at preventing certain cancers. More kids could be fully protected by starting the shots earlier, a study suggests.
+```
+
+### r211: Why grid-scale battery storage locations explode and burn
+
+*the-conversation, real* → **deep_dives**
+
+```text
+Without meaningful oversight or transparency, the dangers of high-energy chemical fires remain as large-scale batteries are installed across the US.
+```
+
+### r212: How warmer weather pushes shoppers to pick cheaper private-label brands
+
+*the-conversation, real* → **deep_dives**
+
+```text
+Outdoor temperatures play a role in the human need for trust – and that affects shopping choices, research finds.
 ```
