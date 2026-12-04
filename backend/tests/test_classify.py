@@ -1,4 +1,4 @@
-from nonews.classify import SYSTEM_PROMPT, Classifier, build_user_message
+from nonews.classify import SYSTEM_PROMPT, Classifier, _flag, build_user_message
 from tests.fakes import FakeClient, review_json, verdict_json
 
 
@@ -57,9 +57,16 @@ def test_effort_env_var_is_validated(monkeypatch):
         _effort_from_env()
 
 
-def test_review_is_off_by_default(raw_articles, source):
+def test_review_and_batch_are_on_unless_turned_off(monkeypatch):
+    monkeypatch.delenv("NONEWS_REVIEW", raising=False)
+    assert _flag("NONEWS_REVIEW", default=True)
+    monkeypatch.setenv("NONEWS_BATCH", "0")
+    assert not _flag("NONEWS_BATCH", default=True)
+
+
+def test_review_off_makes_one_call(raw_articles, source):
     client = FakeClient()
-    Classifier(client).classify(raw_articles[0], source)
+    Classifier(client, review=False).classify(raw_articles[0], source)
     assert len(client.requests) == 1
 
 

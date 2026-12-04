@@ -37,11 +37,18 @@ def _effort_from_env() -> Effort:
 
 
 EFFORT = _effort_from_env()
+
+
+def _flag(name: str, default: bool) -> bool:
+    return os.environ.get(name, "1" if default else "0") == "1"
+
+
 # The slant reviewer: a second call that checks each included rewrite against fixed balance
-# standards and corrects it. Off until it passes the release rule.
-REVIEW = os.environ.get("NONEWS_REVIEW", "0") == "1"
-# Batches cost half as much and usually finish within an hour; ingest isn't time-critical.
-BATCH = os.environ.get("NONEWS_BATCH", "0") == "1"
+# standards and corrects it. Set NONEWS_REVIEW=0 to skip it.
+REVIEW = _flag("NONEWS_REVIEW", default=True)
+# Batches cost half as much; most finish in minutes, a few take up to an hour. Ingest isn't
+# time-critical. Set NONEWS_BATCH=0 for one call per article (results right away).
+BATCH = _flag("NONEWS_BATCH", default=True)
 BATCH_POLL_S = 30
 BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel and leave the articles for the next run
 
@@ -323,6 +330,9 @@ class Classifier:
         except anthropic.APIError as e:
             log.warning("batch create failed: %s", e)
             return {}
+        log.info(
+            "batch %s submitted with %d requests; waiting for results", batch.id, len(requests)
+        )
         deadline = time.monotonic() + BATCH_TIMEOUT_S
         while batch.processing_status != "ended":
             if time.monotonic() > deadline:
