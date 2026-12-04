@@ -1,7 +1,7 @@
 """Primary-document links: identify, search, pick, retries, and what the API shows."""
 
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -10,7 +10,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nonews.api import create_app
-from nonews.documents import DocRef, DocumentFinder, FederalRegister, link_documents
+from nonews.backends import make_document_finder
+from nonews.cli import load_env_file
+from nonews.documents import (
+    Congress,
+    CourtListener,
+    DocRef,
+    DocumentFinder,
+    FederalRegister,
+    congress_for,
+    link_documents,
+    parse_bill_number,
+)
 from nonews.merge import group_stories
 from tests.conftest import NOW
 from tests.test_merge import add
@@ -186,3 +197,135 @@ def test_unusable_answers_raise(store, text, stop):
     )
     with pytest.raises(ValueError, match="document"):
         DocumentFinder([], client=client).identify(item)
+
+
+# --- bills and court rulings ---------------------------------------------------------------
+
+
+def congress(bills=None, govinfo=("BILLS-119hr185enr", "BILLS-119hr185eh"), missing=()):
+    """A Congress resolver over fake GovInfo and Congress.gov APIs."""
+    calls = []
+    bills = bills or {
+        "hr/185": {
+            "title": "Epstein Files Transparency Act II",
+            "latestAction": {"actionDate": "2026-12-03", "text": "Signed by President."},
+            "policyArea": {"name": "Crime and Law Enforcement"},
+        }
+    }
+
+    def handler(request):
+        calls.append(request)
+        if request.url.host == "api.govinfo.gov":
+            return httpx.Response(200, json={"results": [{"packageId": p} for p in govinfo]})
+        key = "/".join(request.url.path.split("/")[-2:])
+        if key in missing or key not in bills:
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"bill": bills[key]})
+
+    return Congress("k", httpx.Client(transport=httpx.MockTransport(handler))), calls
+
+
+def test_bills_come_from_enrolled_list_title_search_and_number():
+    resolver, calls = congress(missing=("hr/999",))
+    found = resolver.search(
+        DocRef.model_validate_json(
+            ref(kind="us_bill", queries=["Epstein files"], number="H.R. 999")
+        ),
+        NOW.date(),
+    )
+    searches = [json.loads(c.content)["query"] for c in calls if c.url.host == "api.govinfo.gov"]
+    assert "billversion:enr" in searches[0]
+    assert searches[1].endswith("title:(Epstein files)")
+    assert all(c.headers["X-Api-Key"] == "k" for c in calls)
+    assert [(c.title, c.url) for c in found] == [
+        (
+            "Epstein Files Transparency Act II",
+            "https://www.congress.gov/bill/119th-congress/house-bill/185",
+        )
+    ]  # H.R. 999 doesn't exist; the two versions of H.R. 185 are one bill
+    assert found[0].status == "Signed by President. Policy area: Crime and Law Enforcement."
+
+
+def test_bill_status_reaches_the_pick_call(store):
+    add(store, "a1", "npr-politics", "Epstein bill heads to Trump")
+    claude = FakeClaude(identify=ref(kind="us_bill"))
+    seen = []
+    original = claude._create
+
+    def spy(system, **kwargs):
+        seen.append(kwargs["messages"][0]["content"])
+        return original(system, **kwargs)
+
+    claude.messages.create = spy
+    resolver = congress()[0]
+    assert link_documents(store, DocumentFinder([resolver], client=claude), NOW).linked == 1
+    assert json.loads(seen[1])["results"]["1"]["status"].startswith("Signed by President")
+
+
+@pytest.mark.parametrize(
+    ("text", "parsed"),
+    [("H.R. 185", ("hr", 185)), ("S. 5653", ("s", 5653)), ("H.J.Res. 12", ("hjres", 12)),
+     ("S.Con.Res. 3", ("sconres", 3)), ("H 185", None), ("Section 5", None)],
+)  # fmt: skip
+def test_bill_numbers(text, parsed):
+    assert parse_bill_number(text) == parsed
+
+
+def test_congress_number_changes_on_january_3():
+    assert [congress_for(date(*d)) for d in [(2026, 12, 4), (2027, 1, 2), (2027, 1, 3)]] == [
+        119,
+        119,
+        120,
+    ]
+
+
+def test_court_rulings_search_courtlistener_with_the_token():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        result = {
+            "caseName": "Doe v. Maine",
+            "absolute_url": "/opinion/1/doe-v-maine/",
+            "dateFiled": "2026-12-03",
+            "court": "Supreme Court of the United States",
+        }
+        return httpx.Response(200, json={"results": [result]})
+
+    resolver = CourtListener("t", httpx.Client(transport=httpx.MockTransport(handler)))
+    found = resolver.search(
+        DocRef.model_validate_json(ref(kind="federal_court_ruling", queries=["a", "b", "c"])),
+        NOW.date(),
+    )
+    assert len(seen) == 2  # the search limit is low; two queries at most
+    assert seen[0].headers["Authorization"] == "Token t"
+    assert seen[0].url.params["filed_after"] == "2026-11-18"
+    assert [c.url for c in found] == ["https://www.courtlistener.com/opinion/1/doe-v-maine/"]
+
+
+def test_rate_limit_is_a_failure_to_retry(store):
+    add(store, "a1", "npr-politics", "Supreme Court rules on vaccine exemptions")
+    limited = CourtListener(
+        "t", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(429)))
+    )
+    claude = FakeClaude(identify=ref(kind="federal_court_ruling"))
+    assert link_documents(store, DocumentFinder([limited], client=claude), NOW).failed == 1
+
+
+def test_keys_choose_the_databases(monkeypatch, tmp_path):
+    monkeypatch.delenv("NONEWS_BACKEND", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.delenv("CONGRESS_API_KEY", raising=False)
+    monkeypatch.delenv("COURTLISTENER_TOKEN", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("# keys\nCONGRESS_API_KEY='from-file'\nCOURTLISTENER_TOKEN=from-file\n")
+    monkeypatch.setenv("COURTLISTENER_TOKEN", "from-shell")
+    load_env_file(env)
+    import os
+
+    assert os.environ["CONGRESS_API_KEY"] == "from-file"
+    assert os.environ["COURTLISTENER_TOKEN"] == "from-shell"  # noqa: S105 - the shell wins
+    names = [r.name for r in make_document_finder().resolvers]
+    assert names == ["the Federal Register", "Congress.gov", "CourtListener"]
+    monkeypatch.setenv("NONEWS_BACKEND", "ollama")
+    assert make_document_finder() is None

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -92,6 +93,7 @@ class Candidate:
     published: str
     issuer: str
     doc_type: str
+    status: str = ""  # e.g. a bill's latest action, to tell apart bills with vague titles
 
 
 class Resolver(Protocol):
@@ -155,6 +157,166 @@ def _queries(ref: DocRef) -> list[str]:
     return list(dict.fromkeys(queries))[: MAX_QUERIES + 1]
 
 
+# --- bills: GovInfo search, Congress.gov details and pages --------------------------------------
+
+# Bill types as GovInfo and Congress.gov name them, and as Congress.gov spells them in URLs.
+BILL_TYPES = {
+    "hr": "house-bill",
+    "s": "senate-bill",
+    "hjres": "house-joint-resolution",
+    "sjres": "senate-joint-resolution",
+    "hconres": "house-concurrent-resolution",
+    "sconres": "senate-concurrent-resolution",
+    "hres": "house-resolution",
+    "sres": "senate-resolution",
+}
+_BILL_NUMBER = re.compile(
+    r"\b(H|S)\.?\s*(J\.?\s*RES|CON\.?\s*RES|RES|R)?\.?\s*(\d{1,5})\b", re.IGNORECASE
+)
+_PACKAGE = re.compile(r"BILLS-(\d+)([a-z]+?)(\d+)[a-z]+$")
+
+
+def congress_for(day: date) -> int:
+    """The Congress in session on a date (the 119th began in January 2025)."""
+    year = day.year if day.month > 1 or day.day >= 3 else day.year - 1  # noqa: PLR2004 - Jan 3
+    return (year - 1789) // 2 + 1
+
+
+def parse_bill_number(text: str) -> tuple[str, int] | None:
+    """("hr", 185) from "H.R. 185"; None when there's no bill number."""
+    m = _BILL_NUMBER.search(text)
+    if not m:
+        return None
+    middle = re.sub(r"[^A-Z]", "", (m[2] or "").upper())
+    kind = (
+        m[1].lower() + {"": "", "R": "r", "RES": "res", "JRES": "jres", "CONRES": "conres"}[middle]
+    )
+    if kind == "h":  # "H 185" isn't a bill type
+        return None
+    return kind, int(m[3])
+
+
+def _ordinal(n: int) -> str:
+    teen = 11 <= n % 100 <= 13  # noqa: PLR2004
+    return f"{n}{'th' if teen else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+class Congress:
+    """U.S. bills: found through GovInfo's search, described by the Congress.gov API, linked to
+    their Congress.gov page. Both APIs take the same api.data.gov key."""
+
+    name = "Congress.gov"
+    kinds = frozenset({"us_bill"})
+    GOVINFO = "https://api.govinfo.gov/search"
+    CONGRESS = "https://api.congress.gov/v3/bill"
+    WINDOW = timedelta(days=10)
+    MAX_BILLS = 8
+
+    def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
+        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.headers = {"X-Api-Key": api_key}  # a header keeps the key out of logged URLs
+
+    def search(self, ref: DocRef, published: date) -> list[Candidate]:
+        bills: dict[tuple[int, str, int], None] = {}
+        number = parse_bill_number(ref.number) if ref.number else None
+        if number:
+            bills[(congress_for(published), *number)] = None
+        start, end = published - self.WINDOW, published + self.WINDOW
+        dates = f"publishdate:range({start},{end})"
+        # Every bill that passed both chambers around the story's date: most news about bills
+        # is a passage or signing, and an enacted bill's title can say little about it.
+        searches = [f"collection:BILLS AND billversion:enr AND {dates}"]
+        searches += [
+            f"collection:BILLS AND {dates} AND title:({q})"
+            for q in ref.search_queries[:MAX_QUERIES]
+            if q.strip()
+        ]
+        for query in searches:
+            for package in self._govinfo(query):
+                m = _PACKAGE.match(package)
+                if m and m[2] in BILL_TYPES:
+                    bills.setdefault((int(m[1]), m[2], int(m[3])), None)
+        return [c for key in list(bills)[: self.MAX_BILLS] if (c := self._bill(*key))]
+
+    def _govinfo(self, query: str) -> list[str]:
+        body = {"query": _quote(query), "pageSize": 20, "offsetMark": "*",
+                "sorts": [{"field": "score", "sortOrder": "DESC"}]}  # fmt: skip
+        response = self.http.post(self.GOVINFO, json=body, headers=self.headers)
+        response.raise_for_status()
+        return [r["packageId"] for r in response.json().get("results") or []]
+
+    def _bill(self, congress: int, kind: str, number: int) -> Candidate | None:
+        response = self.http.get(
+            f"{self.CONGRESS}/{congress}/{kind}/{number}",
+            params={"format": "json"},
+            headers=self.headers,
+        )
+        if response.status_code == 404:  # noqa: PLR2004 - a number the article got wrong
+            return None
+        response.raise_for_status()
+        bill = response.json()["bill"]
+        action = bill.get("latestAction") or {}
+        area = (bill.get("policyArea") or {}).get("name")
+        return Candidate(
+            title=bill.get("title") or "",
+            url=f"https://www.congress.gov/bill/{_ordinal(congress)}-congress/"
+            f"{BILL_TYPES[kind]}/{number}",
+            published=action.get("actionDate") or "",
+            issuer=f"{kind.upper()} {number}, {_ordinal(congress)} Congress",
+            doc_type="bill",
+            status=f"{action.get('text', '')} Policy area: {area or 'none'}.".strip(),
+        )
+
+
+def _quote(query: str) -> str:
+    """GovInfo's search breaks on stray quotes and brackets from a model's query."""
+    return re.sub(r"[\"\[\]{}]", " ", query)
+
+
+# --- federal court rulings: CourtListener ---------------------------------------------------
+
+
+class CourtListener:
+    """Federal court opinions from courtlistener.com (Free Law Project). Needs an API token."""
+
+    name = "CourtListener"
+    kinds = frozenset({"federal_court_ruling"})
+    URL = "https://www.courtlistener.com/api/rest/v4/search/"
+
+    def __init__(self, token: str, http: httpx.Client | None = None) -> None:
+        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.headers = {"Authorization": f"Token {token}"}
+
+    def search(self, ref: DocRef, published: date) -> list[Candidate]:
+        found: dict[str, Candidate] = {}
+        queries = [ref.name] if ref.name else []
+        queries += [q for q in ref.search_queries if q.strip()]
+        # Fewer searches than other databases: CourtListener's search limit is low.
+        for query in list(dict.fromkeys(queries))[:2]:
+            params: dict[str, str | int] = {
+                "q": query,
+                "type": "o",
+                "filed_after": str(published - timedelta(days=14)),
+                "filed_before": str(published + timedelta(days=3)),
+                "order_by": "score desc",
+            }
+            response = self.http.get(self.URL, params=params, headers=self.headers)
+            response.raise_for_status()
+            for r in (response.json().get("results") or [])[:MAX_RESULTS]:
+                url = "https://www.courtlistener.com" + (r.get("absolute_url") or "")
+                found.setdefault(
+                    url,
+                    Candidate(
+                        title=r.get("caseName") or "",
+                        url=url,
+                        published=r.get("dateFiled") or "",
+                        issuer=r.get("court") or "",
+                        doc_type="court opinion",
+                    ),
+                )
+        return list(found.values())
+
+
 class DocumentFinder:
     """Identifies a story's document with Claude and looks it up in the resolvers."""
 
@@ -203,6 +365,7 @@ class DocumentFinder:
                     "published": c.published,
                     "issuer": c.issuer,
                     "type": c.doc_type,
+                    **({"status": c.status} if c.status else {}),
                 }
                 for i, c in enumerate(found)
             },
