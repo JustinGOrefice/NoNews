@@ -32,6 +32,7 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--src", required=True)
     p.add_argument("--dst", required=True)
+    p.add_argument("--ids", help="comma-separated case ids (pilot)")
     args = p.parse_args()
     src, dst = FLOW / args.src, FLOW / args.dst
     (dst / "traces").mkdir(parents=True, exist_ok=True)
@@ -39,7 +40,12 @@ def main() -> None:
     done = {(r["prompt_id"], r["rep"]) for r in load_rows(out_file)}
     cases = {c["id"]: c for c in map(json.loads, CASES.open())}
     clf = Classifier(client=anthropic.Anthropic(max_retries=2), review=True)
-    rows = [r for r in load_rows(src / "results.jsonl") if (r["prompt_id"], r["rep"]) not in done]
+    wanted = set(args.ids.split(",")) if args.ids else None
+    rows = [
+        r
+        for r in load_rows(src / "results.jsonl")
+        if (r["prompt_id"], r["rep"]) not in done and (wanted is None or r["prompt_id"] in wanted)
+    ]
 
     def one(row: dict[str, Any]) -> tuple[dict[str, Any], float]:
         cid, rep = row["prompt_id"], row["rep"]
