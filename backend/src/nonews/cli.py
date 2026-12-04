@@ -7,11 +7,25 @@ import json
 import logging
 import os
 from dataclasses import asdict
+from pathlib import Path
 
 from .store import Store
 
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"  # backend/.env
+
+
+def load_env_file(path: Path = ENV_FILE) -> None:
+    """Read KEY=value lines (API keys) into the environment. Variables already set win."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
 
 def main() -> None:
+    load_env_file()
     parser = argparse.ArgumentParser(prog="nonews")
     parser.add_argument("--db", default=os.environ.get("NONEWS_DB", "nonews.db"))
     parser.add_argument("-v", "--verbose", action="store_true")

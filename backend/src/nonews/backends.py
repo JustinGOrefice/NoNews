@@ -6,7 +6,7 @@ import os
 from typing import Literal, get_args
 
 from .classify import Classifier, VerdictClassifier
-from .documents import DocumentFinder, FederalRegister
+from .documents import Congress, CourtListener, DocumentFinder, FederalRegister, Resolver
 from .merge import ClaudeMatcher, Matcher
 from .ollama import OllamaClassifier
 
@@ -35,4 +35,9 @@ def make_document_finder() -> DocumentFinder | None:
     """Primary-document links for Decisions stories (Claude backend only)."""
     if os.environ.get("NONEWS_BACKEND", "anthropic") != "anthropic":
         return None
-    return DocumentFinder([FederalRegister()])
+    resolvers: list[Resolver] = [FederalRegister()]
+    if key := os.environ.get("CONGRESS_API_KEY"):
+        resolvers.append(Congress(key))
+    if token := os.environ.get("COURTLISTENER_TOKEN"):
+        resolvers.append(CourtListener(token))
+    return DocumentFinder(resolvers)
