@@ -60,6 +60,17 @@ CREATE TABLE IF NOT EXISTS corrections (
     before      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_corrections ON corrections (article_id);
+
+-- Readers' "report a problem". No reader data is kept: only the story, reason and note.
+CREATE TABLE IF NOT EXISTS reports (
+    id           INTEGER PRIMARY KEY,
+    article_id   TEXT NOT NULL,
+    at           TEXT NOT NULL,
+    reason       TEXT NOT NULL,
+    note         TEXT NOT NULL,
+    resolved_at  TEXT,
+    resolution   TEXT
+);
 """
 
 MAX_ATTEMPTS = 3
@@ -353,6 +364,48 @@ class Store:
             conn.execute(
                 "UPDATE articles SET retracted_at = ? WHERE id = ?", (now.isoformat(), article_id)
             )
+
+    # --- readers' reports ----------------------------------------------------------------------
+
+    def add_report(self, article_id: str, reason: str, note: str, now: datetime) -> int:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO reports (article_id, at, reason, note) VALUES (?, ?, ?, ?)",
+                (article_id, now.isoformat(), reason, note),
+            )
+            return int(cur.lastrowid or 0)
+
+    def reports(self, include_resolved: bool = False) -> list[dict[str, Any]]:
+        """Reports, oldest first, with the story's current headline."""
+        where = "" if include_resolved else "WHERE r.resolved_at IS NULL "
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT r.*, a.headline, a.source_id, a.url FROM reports r "  # noqa: S608
+                f"JOIN articles a ON a.id = r.article_id {where}ORDER BY r.at, r.id"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def resolve_report(self, report_id: int, resolution: str, now: datetime) -> None:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE reports SET resolved_at = ?, resolution = ? "
+                "WHERE id = ? AND resolved_at IS NULL",
+                (now.isoformat(), resolution, report_id),
+            )
+            if cur.rowcount == 0:
+                raise LookupError(f"no open report {report_id}")
+
+    def report_rate(self, since: datetime) -> tuple[int, int]:
+        """(reports, stories published) since a date: the report-a-problem rate."""
+        with self._conn() as conn:
+            reports = conn.execute(
+                "SELECT count(*) FROM reports WHERE at >= ?", (since.isoformat(),)
+            ).fetchone()[0]
+            stories = conn.execute(
+                "SELECT count(*) FROM articles WHERE status = 'included' AND published_at >= ?",
+                (since.isoformat(),),
+            ).fetchone()[0]
+        return int(reports), int(stories)
 
     @staticmethod
     def _published(conn: sqlite3.Connection, article_id: str) -> sqlite3.Row:

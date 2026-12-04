@@ -7,7 +7,7 @@ import json
 import logging
 import os
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .store import Store
@@ -25,8 +25,7 @@ def load_env_file(path: Path = ENV_FILE) -> None:
             os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
 
 
-def main() -> None:
-    load_env_file()
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="nonews")
     parser.add_argument("--db", default=os.environ.get("NONEWS_DB", "nonews.db"))
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -39,6 +38,7 @@ def main() -> None:
         "--fetch-only", action="store_true", help="fetch and store without classifying"
     )
 
+    # The NoNews editor's commands (Philosophy 2.5 and 2.6).
     correct = sub.add_parser(
         "correct", help="correct NoNews's rewrite of a story; the old wording stays public"
     )
@@ -52,6 +52,11 @@ def main() -> None:
     )
     retract.add_argument("article_id")
     retract.add_argument("--note", required=True, help="why, shown to readers")
+    reports = sub.add_parser("reports", help="readers' problem reports, oldest first")
+    reports.add_argument("--all", action="store_true", help="include resolved reports")
+    resolve = sub.add_parser("resolve", help="close a report, saying what was done")
+    resolve.add_argument("report_id", type=int)
+    resolve.add_argument("--note", required=True, help="e.g. 'corrected', 'no change: accurate'")
 
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
@@ -60,7 +65,12 @@ def main() -> None:
         help="use 0.0.0.0 to allow phones on your network to connect",
     )
     serve.add_argument("--port", type=int, default=8000)
+    return parser
 
+
+def main() -> None:
+    load_env_file()
+    parser = build_parser()
     args = parser.parse_args()
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
@@ -69,40 +79,59 @@ def main() -> None:
     store = Store(args.db)
 
     if args.command == "ingest":
-        from .backends import make_classifier, make_document_finder, make_matcher
-        from .pipeline import run_ingest
-
-        classifier = None if args.fetch_only else make_classifier()
-        matcher = None if args.fetch_only else make_matcher()
-        documents = None if args.fetch_only else make_document_finder()
-        report = run_ingest(
-            store,
-            classifier,
-            args.per_source,
-            args.classify_limit,
-            matcher=matcher,
-            documents=documents,
-        )
-        print(json.dumps(asdict(report), indent=2))
-    elif args.command in ("correct", "retract"):
-        now = datetime.now(UTC)
-        try:
-            if args.command == "correct":
-                fields = {"headline": args.headline, "summary": args.summary}
-                store.correct(
-                    args.article_id, args.note, {**fields, "why_it_matters": args.why}, now
-                )
-            else:
-                store.retract(args.article_id, args.note, now)
-        except (LookupError, ValueError) as e:
-            parser.error(str(e))
-        print(f"{args.command}ed {args.article_id}; it's listed at /v1/corrections")
+        _ingest(store, args)
     elif args.command == "serve":
         import uvicorn
 
         from .api import create_app
 
         uvicorn.run(create_app(store), host=args.host, port=args.port)
+    else:
+        try:
+            _editor(store, args)
+        except (LookupError, ValueError) as e:
+            parser.error(str(e))
+
+
+def _ingest(store: Store, args: argparse.Namespace) -> None:
+    from .backends import make_classifier, make_document_finder, make_matcher
+    from .pipeline import run_ingest
+
+    classifier = None if args.fetch_only else make_classifier()
+    matcher = None if args.fetch_only else make_matcher()
+    documents = None if args.fetch_only else make_document_finder()
+    report = run_ingest(
+        store,
+        classifier,
+        args.per_source,
+        args.classify_limit,
+        matcher=matcher,
+        documents=documents,
+    )
+    print(json.dumps(asdict(report), indent=2))
+
+
+def _editor(store: Store, args: argparse.Namespace) -> None:
+    now = datetime.now(UTC)
+    if args.command == "correct":
+        fields = {"headline": args.headline, "summary": args.summary, "why_it_matters": args.why}
+        store.correct(args.article_id, args.note, fields, now)
+        print(f"corrected {args.article_id}; it's listed at /v1/corrections")
+    elif args.command == "retract":
+        store.retract(args.article_id, args.note, now)
+        print(f"retracted {args.article_id}; it's listed at /v1/corrections")
+    elif args.command == "reports":
+        for r in store.reports(include_resolved=args.all):
+            state = f"resolved: {r['resolution']}" if r["resolved_at"] else "open"
+            print(f"#{r['id']} {r['at'][:16]} {r['reason']} [{state}]")
+            print(f"    {r['article_id']} {r['source_id']}: {r['headline']}")
+            if r["note"]:
+                print(f"    note: {r['note']}")
+        count, stories = store.report_rate(now - timedelta(days=7))
+        print(f"last 7 days: {count} reports on {stories} stories published")
+    elif args.command == "resolve":
+        store.resolve_report(args.report_id, args.note, now)
+        print(f"resolved #{args.report_id}")
 
 
 if __name__ == "__main__":

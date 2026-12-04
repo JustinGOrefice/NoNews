@@ -161,6 +161,28 @@ export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article>
   return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, signal);
 }
 
+export type ReportReason =
+  'factual_error' | 'slanted' | 'does_not_belong' | 'broken_link' | 'other';
+
+export const REPORT_REASONS: Record<ReportReason, string> = {
+  factual_error: 'A fact is wrong',
+  slanted: 'It takes a side',
+  does_not_belong: 'It shouldn’t be in NoNews',
+  broken_link: 'A link is broken',
+  other: 'Something else',
+};
+
+/** Send a reader's problem report. No account or personal data is sent. */
+export async function reportProblem(id: string, reason: ReportReason, note: string): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/articles/${encodeURIComponent(id)}/reports`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason, note }),
+  });
+  if (res.status === 429) throw new Error('Too many reports from this network. Try again later.');
+  if (!res.ok) throw new Error(`Couldn’t send the report (${res.status}).`);
+}
+
 export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListing[]> {
   return getJson<CorrectionListing[]>('/v1/corrections', signal);
 }
