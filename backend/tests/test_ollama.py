@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 
 import httpx
 import pytest
@@ -93,18 +94,18 @@ def test_unavailable_stops_run_without_using_up_attempts(store, raw_articles):
 def test_verdicts_record_which_model_made_them(store, raw_articles):
     store.add_raw(raw_articles, NOW)
     pipeline.classify_pending(store, _ollama(_reply(verdict_json())), 50, pipeline.IngestReport())
-    with sqlite3.connect(store.path) as conn:
+    with closing(sqlite3.connect(store.path)) as conn, conn:
         rows = conn.execute("SELECT classified_by FROM articles WHERE status = 'included'")
         assert rows.fetchall() == [("gpt-oss:20b",)]
 
 
 def test_old_database_gains_classified_by_column(tmp_path):
     path = tmp_path / "old.db"
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         old_schema = "\n".join(line for line in SCHEMA.splitlines() if "classified_by" not in line)
         conn.executescript(old_schema)
     Store(path)
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         columns = {r[1] for r in conn.execute("PRAGMA table_info(articles)")}
     assert "classified_by" in columns
 
