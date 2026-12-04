@@ -9,7 +9,7 @@ import pytest
 from nonews import pipeline
 from nonews.backends import make_classifier
 from nonews.classify import Classifier, ClassifierUnavailable
-from nonews.ollama import OllamaClassifier
+from nonews.ollama import OllamaClassifier, json_object_text
 from nonews.store import SCHEMA, Store
 from tests.conftest import NOW
 from tests.fakes import verdict_json
@@ -94,6 +94,28 @@ def test_invalid_verdict_is_retried_with_the_errors(raw_articles, source):
     assert retry[2]["content"] == bad
     assert "category" in retry[3]["content"]
     assert "'decisions'" in retry[3]["content"]  # pydantic's message lists the valid values
+
+
+def test_fenced_json_reply_is_accepted(raw_articles, source):
+    handler = _replies(f"\n\n```json\n{verdict_json()}\n```\n")
+    v = _ollama(handler).classify(raw_articles[0], source)
+    assert v is not None
+    assert v.include
+    assert len(handler.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ('{"a": 1}', '{"a": 1}'),
+        ('```json\n{"a": {"b": 2}}\n```', '{"a": {"b": 2}}'),
+        ('Sure! {"a": 1} Hope that helps.', '{"a": 1}'),
+        ("no json here", "no json here"),
+        ("} backwards {", "} backwards {"),
+    ],
+)
+def test_json_object_text(reply, expected):
+    assert json_object_text(reply) == expected
 
 
 def test_invalid_twice_gives_up(raw_articles, source):

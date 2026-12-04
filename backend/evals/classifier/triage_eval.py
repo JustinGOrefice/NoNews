@@ -26,7 +26,7 @@ from typing import Any, get_args
 import httpx
 
 from nonews.classify import SYSTEM_PROMPT, RejectReason, build_user_message
-from nonews.ollama import DEFAULT_BASE_URL
+from nonews.ollama import DEFAULT_BASE_URL, json_object_text
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -104,7 +104,7 @@ def triage(http: httpx.Client, model: str, system: str, case: dict[str, Any]) ->
         r = http.post("/api/chat", json=body)
         r.raise_for_status()
         data = r.json()
-        reply = json.loads(data["message"]["content"])
+        reply = json.loads(json_object_text(data["message"]["content"]))
         usage = {"input": data.get("prompt_eval_count"), "output": data.get("eval_count")}
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
         error, usage = f"{type(e).__name__}: {e}", {}

@@ -109,7 +109,7 @@ class OllamaClassifier:
             if content is None:
                 return None
             try:
-                return _normalize(Verdict.model_validate_json(content))
+                return _normalize(Verdict.model_validate_json(json_object_text(content)))
             except ValidationError as e:
                 level = logging.WARNING if attempt == REPAIR_ATTEMPTS else logging.INFO
                 log.log(level, "invalid verdict from %s for %s: %s", self.model, article.id, e)
@@ -154,6 +154,16 @@ class OllamaClassifier:
             log.warning("no message content from %s for %s", self.model, article.id)
             return None
         return content
+
+
+def json_object_text(reply: str) -> str:
+    """The JSON object in a reply, without the Markdown fence some local models wrap it in.
+
+    Returns the text from the first "{" to the last "}", or the reply unchanged when it has
+    no braces (so validation reports it as not JSON).
+    """
+    start, end = reply.find("{"), reply.rfind("}")
+    return reply[start : end + 1] if 0 <= start < end else reply
 
 
 def _repair_message(error: ValidationError) -> str:
