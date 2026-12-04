@@ -5,6 +5,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 
 import { SourceKindPill } from '@/components/article-card';
 import { CorrectionNote } from '@/components/correction-note';
+import { ReportProblem } from '@/components/report-problem';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
@@ -160,6 +161,8 @@ export default function ArticleScreen() {
           This summary was written by AI from the source’s own text and checked against NoNews’s
           neutrality rules. Always read the original for the full story.
         </ThemedText>
+
+        <ReportProblem articleId={article.id} />
       </ScrollView>
     </ThemedView>
   );
