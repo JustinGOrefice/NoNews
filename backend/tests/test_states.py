@@ -28,6 +28,7 @@ def bill(identifier, title, actions, **extra):
         "actions": actions,
         "abstracts": [{"abstract": f"<p>About {identifier}.</p>"}],
         "sources": [{"url": f"https://legislature.ohio.gov/{identifier.replace(' ', '')}"}],
+        "classification": ["bill"],
         **extra,
     }
 
@@ -63,10 +64,22 @@ def test_enacted_bills_become_articles():
                 bill("SB 2", "Changes a filing date", [PASSED]),  # passed, not yet law
                 bill("HB 7", "Old law", [signed("2026-11-01")]),  # became law before `since`
             ],
-            [bill("HB 8", "Law without signature", [signed("2026-12-01", "became-law")])],
+            [
+                bill("HB 8", "Law without signature", [signed("2026-12-01", "became-law")]),
+                # Signed before `since`; the later "became law" is only its effective date.
+                bill(
+                    "HB 9",
+                    "Signed earlier",
+                    [signed("2026-11-24"), signed("2027-02-23", "became-law")],
+                ),
+                bill("HB 10", "Bad date", [signed("2028-03-27")]),  # in the future: a data error
+                bill(
+                    "HR 5", "Honoring a team", [signed("2026-12-01")], classification=["resolution"]
+                ),
+            ],
         ]
     )
-    articles = client.enacted(OHIO, date(2026, 11, 30))
+    articles = client.enacted(OHIO, date(2026, 11, 30), today=date(2026, 12, 4))
     assert [a.title for a in articles] == [
         "Ohio HB 96: Caps insulin copays",
         "Ohio HB 8: Law without signature",
@@ -261,3 +274,22 @@ def test_rate_limit_waits_once_then_fails():
     assert 60.0 in waits
     with pytest.raises(httpx.HTTPStatusError):
         client.enacted(OHIO, date(2026, 11, 30))  # 429 twice: give up until the next run
+
+
+def test_a_later_effective_date_is_kept():
+    client, _ = open_states(
+        [
+            [
+                bill(
+                    "SB 214",
+                    "Suppressors",
+                    [signed("2026-12-01"), signed("2027-02-23", "became-law")],
+                )
+            ]
+        ]
+    )
+    [law] = client.enacted(OHIO, date(2026, 11, 30), today=date(2026, 12, 4))
+    assert law.published_at.date() == date(2026, 12, 1)
+    assert law.description.endswith(
+        "Became law 2026-12-01 (Signed by the Governor). Takes effect 2027-02-23."
+    )

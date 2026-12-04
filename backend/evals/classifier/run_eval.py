@@ -51,7 +51,7 @@ from nonews.classify import Classifier, ClassifierUnavailable, Verdict
 from nonews.fetch import RawArticle
 from nonews.ollama import DEFAULT_BASE_URL, OllamaClassifier
 from nonews.pipeline import POLICY_VERSION
-from nonews.sources import SOURCES
+from nonews.sources import SOURCES_BY_ID  # national and local (state) sources
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -67,7 +67,6 @@ HARNESS_FILES = [
     CASES,
     REPO / "backend" / "uv.lock",
 ]
-SOURCES_BY_ID = {s.id: s for s in SOURCES}
 MAX_ATTEMPTS = 3
 # Each call is bounded by its own client timeout, so a stuck call fails and is retried
 # rather than holding a worker. The per-case ceiling (--timeout-s) is a last resort above

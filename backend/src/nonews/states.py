@@ -64,9 +64,10 @@ class OpenStates:
         resp.raise_for_status()
         return resp
 
-    def enacted(self, source: Source, since: date) -> list[RawArticle]:
-        """Bills in the source's state that became law on or after `since`. Raises
+    def enacted(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
+        """Bills in the source's state that became law between `since` and today. Raises
         httpx.HTTPError when the service fails (a 429 included: retried next run)."""
+        today = today or datetime.now(UTC).date()
         code = source.id.removesuffix("-legislature")
         articles: list[RawArticle] = []
         for page in range(1, MAX_PAGES + 1):
@@ -85,7 +86,7 @@ class OpenStates:
                 )
             ).json()
             for bill in body.get("results", []):
-                article = _article(source, code, bill, since)
+                article = _article(source, code, bill, since, today)
                 if article:
                     articles.append(article)
             if page >= body.get("pagination", {}).get("max_page", 1):
@@ -93,21 +94,44 @@ class OpenStates:
         return articles
 
 
-def _enacted_on(bill: dict[str, Any], since: date) -> tuple[date, str] | None:
+def _enacted(
+    bill: dict[str, Any], since: date, today: date
+) -> tuple[date, str, date | None] | None:
+    """When the bill became law, what the record says, and a later effective date if any.
+
+    Some states also mark the effective date as "became law", and dates can be wrong (a 2024
+    signature recorded as 2028), so the earliest such action counts, and only if it falls
+    between `since` and today.
+    """
+    dated = []
     for action in bill.get("actions", []):
         if ENACTED & set(action.get("classification") or []):
-            when = date.fromisoformat(str(action.get("date", ""))[:10])
-            if when >= since:
-                return when, clean_text(action.get("description"), 200)
-    return None
+            try:
+                when = date.fromisoformat(str(action.get("date", ""))[:10])
+            except ValueError:
+                continue
+            dated.append((when, clean_text(action.get("description"), 200)))
+    if not dated:
+        return None
+    dated.sort()
+    when, note = dated[0]
+    if not since <= when <= today:
+        return None
+    later = [d for d, _ in dated if d > when]
+    return when, note, later[-1] if later else None
 
 
-def _article(source: Source, code: str, bill: dict[str, Any], since: date) -> RawArticle | None:
-    enacted = _enacted_on(bill, since)
+def _article(
+    source: Source, code: str, bill: dict[str, Any], since: date, today: date
+) -> RawArticle | None:
+    # Laws only: resolutions (ceremonial ones, contract approvals) are not laws.
+    if "bill" not in (bill.get("classification") or []):
+        return None
+    enacted = _enacted(bill, since, today)
     page = bill.get("openstates_url")
     if not enacted or not page:
         return None
-    when, action = enacted
+    when, note, effective = enacted
     abstracts = [clean_text(a.get("abstract")) for a in bill.get("abstracts", [])]
     official = [s.get("url") for s in bill.get("sources", []) if s.get("url")]
     # The state and bill number make the title unique: many bills share a generic title.
@@ -116,7 +140,8 @@ def _article(source: Source, code: str, bill: dict[str, Any], since: date) -> Ra
         part
         for part in (
             abstracts[0] if abstracts else "",
-            f"Became law {when.isoformat()} ({action}).",
+            f"Became law {when.isoformat()} ({note}).",
+            f"Takes effect {effective.isoformat()}." if effective else "",
         )
         if part
     )
