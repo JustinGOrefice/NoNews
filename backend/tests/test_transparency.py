@@ -1,0 +1,159 @@
+"""Transparency: "Why is this here?" data, source revisions, editor corrections, retractions."""
+
+import sys
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from nonews import cli, pipeline
+from nonews.api import create_app
+from nonews.classify import Classifier
+from nonews.fetch import RawArticle
+from tests.conftest import NOW
+from tests.fakes import FakeClient, verdict_json
+from tests.test_merge import add
+
+LATER = NOW + timedelta(hours=5)
+
+
+def revised(aid="a1", title="Council adopts water budget", desc="The council voted 7-2."):
+    return RawArticle(aid, "npr-politics", f"https://example.org/{aid}", title, desc, NOW)
+
+
+def published(store, aid="a1"):
+    add(store, aid, "npr-politics", "Council adopts water budget", desc="The council voted 7-2.")
+
+
+def reclassify(store, **verdict):
+    pipeline.classify_pending(
+        store, Classifier(FakeClient(verdict_json(**verdict))), 50, pipeline.IngestReport()
+    )
+
+
+def api(store):
+    return TestClient(create_app(store))
+
+
+def test_story_says_which_policy_and_model_chose_it(store):
+    published(store)
+    item = api(store).get("/v1/articles/a1").json()
+    assert (item["policy_version"], item["classified_by"]) == ("test", "test-model")
+    assert (item["state"], item["corrections"]) == ("published", [])
+
+
+def test_unchanged_or_reworded_whitespace_is_not_a_revision(store):
+    published(store)
+    same = revised(title="  council adopts   water budget ")
+    assert store.apply_source_updates([same], LATER) == 0
+
+
+def test_source_correction_is_public_and_the_story_is_rewritten(store):
+    published(store)
+    fixed = revised(
+        desc="The council voted 6-3. Correction: an earlier version gave the vote as 7-2."
+    )
+    assert store.apply_source_updates([fixed], LATER) == 1
+
+    page = api(store).get("/v1/articles/a1").json()
+    assert page["state"] == "updating"  # waiting for the classifier: the old wording shows
+    assert page["headline"] == "Council adopts water budget"
+    assert page["corrections"][0]["kind"] == "source_correction"
+    assert page["corrections"][0]["note"].startswith("NPR Politics corrected its story")
+
+    reclassify(store, neutral_headline="Council adopts water budget, 6-3")
+    page = api(store).get("/v1/articles/a1").json()
+    assert page["state"] == "published"
+    assert page["headline"] == "Council adopts water budget, 6-3"
+    assert page["corrections"][0]["before"]["headline"] == "Council adopts water budget"
+    feed = api(store).get("/v1/feed/decisions").json()["items"]
+    assert [(i["id"], i["corrected"]) for i in feed] == [("a1", True)]
+    listed = api(store).get("/v1/corrections").json()
+    assert [(c["article_id"], c["source"]["name"]) for c in listed] == [("a1", "NPR Politics")]
+
+
+def test_plain_revision_is_recorded_but_not_shown_as_a_correction(store):
+    published(store)
+    store.apply_source_updates([revised(desc="The council voted 7-2 on Tuesday.")], LATER)
+    reclassify(store)
+    page = api(store).get("/v1/articles/a1").json()
+    assert (page["state"], page["corrections"]) == ("published", [])
+    assert api(store).get("/v1/corrections").json() == []
+
+
+def test_story_rejected_after_a_revision_stays_readable(store):
+    published(store)
+    store.apply_source_updates([revised(desc="Correction: the vote was postponed.")], LATER)
+    reclassify(store, include=False, category="none", reject_reason="insufficient_information")
+    page = api(store).get("/v1/articles/a1").json()
+    assert page["state"] == "removed"
+    assert page["headline"] == "Council adopts water budget"  # what readers last saw
+    assert api(store).get("/v1/feed/decisions").json()["items"] == []
+
+
+def test_revised_rejected_article_is_not_reclassified(store, raw_articles):
+    store.add_raw(raw_articles, NOW)
+    reclassify(store, include=False, category="none", reject_reason="trivial")
+    rejected = raw_articles[1]
+    changed = RawArticle(rejected.id, rejected.source_id, rejected.url, "New title", "", NOW)
+    assert store.apply_source_updates([changed], LATER) == 1
+    assert store.pending(50) == []
+    assert api(store).get(f"/v1/articles/{rejected.id}").status_code == 404
+
+
+def test_editor_correction_keeps_the_old_wording(store):
+    published(store)
+    store.correct("a1", "The vote count was wrong.", {"summary": "The council voted 6-3."}, LATER)
+    page = api(store).get("/v1/articles/a1").json()
+    assert page["summary"] == "The council voted 6-3."
+    [c] = page["corrections"]
+    assert (c["kind"], c["note"]) == ("editor_correction", "The vote count was wrong.")
+    assert c["before"]["summary"] == "The council voted 7-2."
+
+
+@pytest.mark.parametrize("fields", [{}, {"headline": ""}, {"category": "sports"}])
+def test_editor_correction_needs_a_rewrite_field(store, fields):
+    published(store)
+    with pytest.raises(ValueError, match="headline"):
+        store.correct("a1", "note", fields, LATER)
+
+
+def test_retraction_leaves_the_feed_but_not_the_record(store):
+    published(store)
+    store.retract("a1", "The source's report was unfounded.", LATER)
+    assert api(store).get("/v1/feed/decisions").json()["items"] == []
+    page = api(store).get("/v1/articles/a1").json()
+    assert page["state"] == "retracted"
+    assert page["corrections"][0]["note"] == "The source's report was unfounded."
+    with pytest.raises(LookupError):
+        store.retract("a1", "again", LATER)
+    with pytest.raises(LookupError):
+        store.correct("nope", "note", {"headline": "x"}, LATER)
+
+
+def test_ingest_counts_revisions(store, raw_articles, monkeypatch):
+    monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: raw_articles)
+    pipeline.fetch_all(
+        store, (pipeline.SOURCES_BY_ID["npr-politics"],), 15, pipeline.IngestReport()
+    )
+    first = raw_articles[0]
+    changed = [RawArticle(first.id, first.source_id, first.url, first.title + "!", "x", NOW)]
+    monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: changed)
+    report = pipeline.IngestReport()
+    pipeline.fetch_all(store, (pipeline.SOURCES_BY_ID["npr-politics"],), 15, report)
+    assert (report.revised, report.new) == (1, 0)
+
+
+def test_cli_correct_and_retract(store, monkeypatch, capsys):
+    published(store)
+    run = ["nonews", "--db", store.path]
+    monkeypatch.setattr(sys, "argv", [*run, "correct", "a1", "--note", "n", "--headline", "H"])
+    cli.main()
+    assert "corrected a1" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", [*run, "retract", "a1", "--note", "n"])
+    cli.main()
+    assert api(store).get("/v1/articles/a1").json()["state"] == "retracted"
+    monkeypatch.setattr(sys, "argv", [*run, "retract", "a1", "--note", "n"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert "not a published story" in capsys.readouterr().err

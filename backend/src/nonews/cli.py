@@ -7,11 +7,26 @@ import json
 import logging
 import os
 from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
 
 from .store import Store
 
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"  # backend/.env
 
-def main() -> None:
+
+def load_env_file(path: Path = ENV_FILE) -> None:
+    """Read KEY=value lines (API keys) into the environment. Variables already set win."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="nonews")
     parser.add_argument("--db", default=os.environ.get("NONEWS_DB", "nonews.db"))
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -24,6 +39,36 @@ def main() -> None:
         "--fetch-only", action="store_true", help="fetch and store without classifying"
     )
 
+    # The NoNews editor's commands (Philosophy 2.5 and 2.6).
+    correct = sub.add_parser(
+        "correct", help="correct NoNews's rewrite of a story; the old wording stays public"
+    )
+    correct.add_argument("article_id")
+    correct.add_argument("--note", required=True, help="what was wrong, shown to readers")
+    correct.add_argument("--headline")
+    correct.add_argument("--summary")
+    correct.add_argument("--why", help="new why_it_matters")
+    retract = sub.add_parser(
+        "retract", help="take a story out of the feed; its page stays, marked retracted"
+    )
+    retract.add_argument("article_id")
+    retract.add_argument("--note", required=True, help="why, shown to readers")
+    reports = sub.add_parser("reports", help="readers' problem reports, oldest first")
+    reports.add_argument("--all", action="store_true", help="include resolved reports")
+    resolve = sub.add_parser("resolve", help="close a report, saying what was done")
+    resolve.add_argument("report_id", type=int)
+    resolve.add_argument("--note", required=True, help="e.g. 'corrected', 'no change: accurate'")
+    feedback = sub.add_parser(
+        "feedback", help="readers' feedback: useful, not for me, and section length"
+    )
+    feedback.add_argument("--days", type=int, default=7)
+    metrics = sub.add_parser(
+        "metrics", help="weekly readers, returning readers, useful taps and report rate"
+    )
+    metrics.add_argument("--weeks", type=int, default=8)
+    costs = sub.add_parser("costs", help="what the Claude calls cost, by month (private)")
+    costs.add_argument("--months", type=int, default=3)
+
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
         "--host",
@@ -31,7 +76,12 @@ def main() -> None:
         help="use 0.0.0.0 to allow phones on your network to connect",
     )
     serve.add_argument("--port", type=int, default=8000)
+    return parser
 
+
+def main() -> None:
+    load_env_file()
+    parser = build_parser()
     args = parser.parse_args()
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
@@ -40,18 +90,137 @@ def main() -> None:
     store = Store(args.db)
 
     if args.command == "ingest":
-        from .backends import make_classifier
-        from .pipeline import run_ingest
-
-        classifier = None if args.fetch_only else make_classifier()
-        report = run_ingest(store, classifier, args.per_source, args.classify_limit)
-        print(json.dumps(asdict(report), indent=2))
+        _ingest(store, args)
     elif args.command == "serve":
         import uvicorn
 
         from .api import create_app
 
         uvicorn.run(create_app(store), host=args.host, port=args.port)
+    else:
+        try:
+            _editor(store, args)
+        except (LookupError, ValueError) as e:
+            parser.error(str(e))
+
+
+def _ingest(store: Store, args: argparse.Namespace) -> None:
+    from .backends import make_classifier, make_document_finder, make_matcher
+    from .costs import Meter
+    from .pipeline import run_ingest
+
+    meter = Meter(store)
+    classifier = None if args.fetch_only else make_classifier(meter)
+    matcher = None if args.fetch_only else make_matcher(meter)
+    documents = None if args.fetch_only else make_document_finder(meter)
+    report = run_ingest(
+        store,
+        classifier,
+        args.per_source,
+        args.classify_limit,
+        matcher=matcher,
+        documents=documents,
+    )
+    print(json.dumps(asdict(report), indent=2))
+
+
+def _editor(store: Store, args: argparse.Namespace) -> None:
+    now = datetime.now(UTC)
+    if args.command == "correct":
+        fields = {"headline": args.headline, "summary": args.summary, "why_it_matters": args.why}
+        store.correct(args.article_id, args.note, fields, now)
+        print(f"corrected {args.article_id}; it's listed at /v1/corrections")
+    elif args.command == "retract":
+        store.retract(args.article_id, args.note, now)
+        print(f"retracted {args.article_id}; it's listed at /v1/corrections")
+    elif args.command == "reports":
+        for r in store.reports(include_resolved=args.all):
+            state = f"resolved: {r['resolution']}" if r["resolved_at"] else "open"
+            print(f"#{r['id']} {r['at'][:16]} {r['reason']} [{state}]")
+            print(f"    {r['article_id']} {r['source_id']}: {r['headline']}")
+            if r["note"]:
+                print(f"    note: {r['note']}")
+        count, stories = store.report_rate(now - timedelta(days=7))
+        print(f"last 7 days: {count} reports on {stories} stories published")
+    elif args.command == "resolve":
+        store.resolve_report(args.report_id, args.note, now)
+        print(f"resolved #{args.report_id}")
+    elif args.command == "feedback":
+        print_feedback(store.feedback_summary(now - timedelta(days=args.days)), args.days)
+    elif args.command == "metrics":
+        print_metrics(store.weekly_metrics(now, args.weeks))
+    elif args.command == "costs":
+        print_costs(store.monthly_costs(args.months, now))
+
+
+def print_costs(rows: list[dict[str, Any]]) -> None:
+    """Private: what the Claude calls cost at list price, per month, task and model. The
+    Anthropic console is the bill; this splits it by what NoNews used the calls for."""
+    if not rows:
+        print("No Claude calls recorded yet.")
+        return
+    months: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        months.setdefault(r["month"], []).append(r)
+    for month, items in months.items():
+        total = sum(r["cost"] or 0 for r in items)
+        classified = sum(r["calls"] for r in items if r["task"] == "classify")
+        print(f"{month}: ${total:,.2f}")
+        for r in items:
+            tokens = r["input"] + r["cache_write"] + r["cache_read"]
+            unpriced = f"  ({r['unpriced']} unpriced)" if r["unpriced"] else ""
+            print(
+                f"    {r['task']:<9} {r['model']:<18} {r['calls']:>6} calls  "
+                f"{tokens:>11,} in  {r['output']:>9,} out  ${r['cost'] or 0:>8,.2f}{unpriced}"
+            )
+        if classified:
+            print(f"    per article classified (all tasks): ${total / classified:.4f}")
+
+
+def pct(part: int, whole: int) -> str:
+    return f"{100 * part / whole:.0f}%" if whole else "-"
+
+
+def print_metrics(weeks: list[dict[str, Any]]) -> None:
+    """Roadmap item 10: what NoNews counts instead of engagement. The current week is partial."""
+    print(
+        f"{'Week of':<11} {'Readers':>7} {'Returning':>9} {'Kept':>5} {'Useful':>6} "
+        f"{'Not for me':>10} {'Reports':>7} {'Stories':>7} {'Report rate':>11}"
+    )
+    previous = 0
+    for w in weeks:
+        print(
+            f"{w['week']:<11} {w['readers']:>7} {w['returning']:>9} "
+            f"{pct(w['returning'], previous):>5} {w['useful']:>6} {w['not_for_me']:>10} "
+            f"{w['reports']:>7} {w['published']:>7} {pct(w['reports'], w['published']):>11}"
+        )
+        previous = w["readers"]
+    print(
+        "Readers: apps that checked in that week. Returning: those that also did the week before."
+    )
+    print("Kept: returning readers as a share of the week before's readers.")
+
+
+def print_feedback(s: dict[str, Any], days: int) -> None:
+    """The editor's view of readers' feedback. None of it changes how stories are ranked."""
+    print(f"Last {days} days")
+    print("This was useful (taps / stories published):")
+    for category in sorted(set(s["published"]) | set(s["useful"])):
+        print(f"    {category}: {s['useful'].get(category, 0)} / {s['published'].get(category, 0)}")
+    print("Not for me:")
+    for reason, n in sorted(s["not_for_me"].items(), key=lambda x: -x[1]):
+        print(f"    {reason}: {n}")
+    for tag, n in sorted(s["see_less"].items(), key=lambda x: -x[1]):
+        print(f"        {tag}: {n}")
+    print("Section length (too few / about right / too many):")
+    for category, a in sorted(s["sections"].items()):
+        counts = " / ".join(str(a.get(k, 0)) for k in ("too_few", "about_right", "too_many"))
+        print(f"    {category}: {counts}")
+    for kind, title in (("useful", "Most useful"), ("not_for_me", "Most often not for me")):
+        if s["top"][kind]:
+            print(f"{title}:")
+            for t in s["top"][kind]:
+                print(f"    {t['n']}  {t['article_id']} {t['source_id']}: {t['headline']}")
 
 
 if __name__ == "__main__":

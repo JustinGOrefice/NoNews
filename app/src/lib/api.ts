@@ -22,6 +22,55 @@ export type Source = {
   homepage?: string;
 };
 
+/** Another source's version of the same story, as merged by the backend (merge.py). */
+export type OtherVersion = {
+  id: string;
+  source_id: string;
+  source: Source;
+  url: string;
+  published_at: string;
+  headline: string;
+};
+
+export type DocumentKind = 'federal_rule' | 'executive_order' | 'us_bill' | 'federal_court_ruling';
+
+/** The official document a Decisions story comes from (backend documents.py). */
+export type PrimaryDocument = {
+  kind: DocumentKind;
+  title: string;
+  url: string;
+  /** Where it was found, e.g. "the Federal Register". */
+  database: string;
+};
+
+export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
+  federal_rule: 'Read the rule',
+  executive_order: 'Read the executive order',
+  us_bill: 'Read the bill',
+  federal_court_ruling: 'Read the ruling',
+};
+
+/** A change to a story NoNews published. `before` is the wording readers saw until then. */
+export type Correction = {
+  at: string;
+  kind: 'source_correction' | 'editor_correction' | 'retraction';
+  note: string;
+  before: { headline: string; summary: string; why_it_matters: string };
+};
+
+export type CorrectionListing = Correction & {
+  article_id: string;
+  source_id: string;
+  source: Source;
+  headline: string;
+};
+
+/**
+ * published: in the feed. retracted: withdrawn by the editor. updating: the source revised it
+ * and it's being reclassified. removed: after a revision it no longer meets the policy.
+ */
+export type StoryState = 'published' | 'retracted' | 'updating' | 'removed';
+
 export type Article = {
   id: string;
   source_id: string;
@@ -35,7 +84,35 @@ export type Article = {
   substance: number;
   sensationalism: number;
   topics: string[];
+  /** Sports stories: leagues (or sports) and teams. Absent from stories classified before them. */
+  leagues?: string[];
+  teams?: string[];
+  /** Where a decision applies: "us", "us-oh", "gb", "eu". */
+  regions?: string[];
+  also: OtherVersion[];
+  document: PrimaryDocument | null;
+  /** The policy version (hash of both policy files) and the model that chose this story. */
+  policy_version: string | null;
+  classified_by: string | null;
+  /** Feed items only: whether the story has a public correction. */
+  corrected?: boolean;
+  /** Story pages only. */
+  state?: StoryState;
+  corrections?: Correction[];
 };
+
+const REPO = 'https://github.com/JustinGOrefice/NoNews';
+export const POLICY_LINKS = {
+  editorial: `${REPO}/blob/main/backend/src/nonews/editorial_policy.md`,
+  review: `${REPO}/blob/main/backend/src/nonews/review_policy.md`,
+  history: `${REPO}/commits/main/backend/src/nonews/editorial_policy.md`,
+} as const;
+
+/** The feed's quality bar (backend store.feed). */
+export const FEED_BAR = { minSubstance: 3, maxSensationalism: 2 } as const;
+
+/** Contact for the NoNews editor (Philosophy 2.6). Hidden until set. */
+export const EDITOR_EMAIL = process.env.EXPO_PUBLIC_EDITOR_EMAIL || null;
 
 export type FeedPage = { items: Article[]; next_cursor: string | null };
 
@@ -75,18 +152,98 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** A section's stories, newest first: those since `since`, or a page of those before `before`. */
 export function fetchFeed(
   category: Category,
-  cursor?: string | null,
+  window: { since?: string; before?: string; limit: number },
   signal?: AbortSignal
 ): Promise<FeedPage> {
-  const params = new URLSearchParams({ limit: '20' });
-  if (cursor) params.set('before', cursor);
+  const params = new URLSearchParams({ limit: String(window.limit) });
+  if (window.since) params.set('since', window.since);
+  if (window.before) params.set('before', window.before);
   return getJson<FeedPage>(`/v1/feed/${category}?${params}`, signal);
 }
 
 export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {
   return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, signal);
+}
+
+export type ReportReason =
+  'factual_error' | 'slanted' | 'does_not_belong' | 'broken_link' | 'other';
+
+export const REPORT_REASONS: Record<ReportReason, string> = {
+  factual_error: 'A fact is wrong',
+  slanted: 'It takes a side',
+  does_not_belong: 'It shouldn’t be in NoNews',
+  broken_link: 'A link is broken',
+  other: 'Something else',
+};
+
+/** Send a reader's problem report. No account or personal data is sent. */
+export async function reportProblem(id: string, reason: ReportReason, note: string): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/articles/${encodeURIComponent(id)}/reports`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason, note }),
+  });
+  if (res.status === 429) throw new Error('Too many reports from this network. Try again later.');
+  if (!res.ok) throw new Error(`Couldn’t send the report (${res.status}).`);
+}
+
+export type NotForMeReason = 'see_less' | 'too_minor' | 'not_interesting';
+
+/** Story feedback. `tag` ("topic:health") goes with see_less: the interest to see less of. */
+export type StoryFeedback =
+  | { kind: 'useful' }
+  | { kind: 'not_for_me'; reason: Exclude<NotForMeReason, 'see_less'> }
+  | { kind: 'not_for_me'; reason: 'see_less'; tag: string };
+
+export type SectionAmount = 'too_few' | 'about_right' | 'too_many';
+
+export const SECTION_AMOUNTS: Record<SectionAmount, string> = {
+  too_few: 'Too few',
+  about_right: 'About right',
+  too_many: 'Too many',
+};
+
+async function postFeedback(path: string, body: object): Promise<void> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 429) throw new Error('Too much feedback from this network. Try again later.');
+  if (!res.ok) throw new Error(`Couldn’t send that (${res.status}).`);
+}
+
+/**
+ * "This was useful" or "not for me". Counted anonymously for the editor: it never changes how
+ * stories are ranked, and no account or personal data is sent.
+ */
+export function sendStoryFeedback(id: string, feedback: StoryFeedback): Promise<void> {
+  return postFeedback(`/v1/articles/${encodeURIComponent(id)}/feedback`, feedback);
+}
+
+/** Whether a section had the right amount of stories. Counted anonymously, like story feedback. */
+export function sendSectionFeedback(category: Category, amount: SectionAmount): Promise<void> {
+  return postFeedback(`/v1/feed/${category}/feedback`, { amount });
+}
+
+/**
+ * The weekly check-in that counts returning readers (lib/checkin.ts). Only `returning` is sent:
+ * no account, device id or anything about what the reader read.
+ */
+export async function sendCheckin(returning: boolean): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/checkins`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ returning }),
+  });
+  if (!res.ok) throw new Error(`Check-in failed (${res.status})`);
+}
+
+export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListing[]> {
+  return getJson<CorrectionListing[]>('/v1/corrections', signal);
 }
 
 export function fetchSources(signal?: AbortSignal): Promise<Source[]> {

@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from .classify import Verdict
+from .costs import Usage
+from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
 from .fetch import RawArticle
+from .merge import Item
+from .sources import SOURCES, SOURCES_BY_ID
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS articles (
@@ -30,21 +35,127 @@ CREATE TABLE IF NOT EXISTS articles (
     why_it_matters  TEXT,
     substance       INTEGER,
     sensationalism  INTEGER,
-    topics          TEXT,
+    topics          TEXT,  -- JSON lists from here to regions; vocabulary in interests.py
+    leagues         TEXT,
+    teams           TEXT,
+    regions         TEXT,
     policy_version  TEXT,
     classified_by   TEXT,  -- model that wrote the verdict, e.g. claude-opus-5-5, gpt-oss:20b
-    attempts        INTEGER NOT NULL DEFAULT 0
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    story_id        TEXT,  -- included articles: id of the story's first version (merge.py)
+    doc_ref         TEXT,  -- Decisions: the identified document, JSON (documents.py)
+    doc_status      TEXT,  -- NULL to do | skipped | found | not_found
+    doc_checked_at  TEXT,
+    document        TEXT,  -- JSON: kind, title, url, database
+    retracted_at    TEXT   -- set by the editor; the story leaves the feed, its page stays
 );
 CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_title ON articles (original_title);
+
+-- Every change to a story NoNews published, so none is silent. "before" keeps the wording
+-- readers saw. Kinds: source_correction, editor_correction and retraction are shown to readers;
+-- source_update (the source revised its text without noting a correction) is kept for the record.
+CREATE TABLE IF NOT EXISTS corrections (
+    id          INTEGER PRIMARY KEY,
+    article_id  TEXT NOT NULL,
+    at          TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    note        TEXT NOT NULL,
+    before      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_corrections ON corrections (article_id);
+
+-- Readers' "report a problem". No reader data is kept: only the story, reason and note.
+CREATE TABLE IF NOT EXISTS reports (
+    id           INTEGER PRIMARY KEY,
+    article_id   TEXT NOT NULL,
+    at           TEXT NOT NULL,
+    reason       TEXT NOT NULL,
+    note         TEXT NOT NULL,
+    resolved_at  TEXT,
+    resolution   TEXT
+);
+
+-- Readers' feedback: "this was useful", "not for me", and whether a section had the right amount.
+-- Counted for the editor and never used to rank stories. No reader data is kept.
+CREATE TABLE IF NOT EXISTS feedback (
+    id          INTEGER PRIMARY KEY,
+    at          TEXT NOT NULL,
+    kind        TEXT NOT NULL,             -- useful, not_for_me or section
+    category    TEXT NOT NULL,             -- the story's section, or the section asked about
+    article_id  TEXT,                      -- story feedback only
+    reason      TEXT NOT NULL DEFAULT '',  -- why not for me, or the section's amount
+    tag         TEXT NOT NULL DEFAULT ''   -- the interest seen less of ("topic:health")
+);
+CREATE INDEX IF NOT EXISTS idx_feedback ON feedback (at);
+
+-- Weekly returning readers. Once a week the app says whether it also checked in the week before.
+-- Only the week is kept: no reader id, device or time of day.
+CREATE TABLE IF NOT EXISTS checkins (
+    id         INTEGER PRIMARY KEY,
+    week       TEXT NOT NULL,     -- the Monday (UTC) that starts the week
+    came_back  INTEGER NOT NULL   -- 1 if the app also checked in the week before
+);
+CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
+
+-- What each Claude call cost (costs.py), for the editor only: `nonews costs`. Never published.
+CREATE TABLE IF NOT EXISTS api_usage (
+    id                  INTEGER PRIMARY KEY,
+    at                  TEXT NOT NULL,
+    task                TEXT NOT NULL,     -- classify, review, match or document
+    model               TEXT NOT NULL,     -- the model that answered
+    batch               INTEGER NOT NULL,  -- 1 if billed at the Batch API's half price
+    input_tokens        INTEGER NOT NULL,  -- uncached input
+    cache_write_tokens  INTEGER NOT NULL,
+    cache_read_tokens   INTEGER NOT NULL,
+    output_tokens       INTEGER NOT NULL,
+    cost_usd            REAL               -- at list price when recorded; NULL if unpriced
+);
+CREATE INDEX IF NOT EXISTS idx_api_usage ON api_usage (at);
 """
 
 MAX_ATTEMPTS = 3
 
 PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, category, headline, summary, "
-    "why_it_matters, substance, sensationalism, topics"
+    "why_it_matters, substance, sensationalism, topics, leagues, teams, regions, document, "
+    "policy_version, classified_by"
 )
+# Columns added after the first release, with their types, for databases created before them.
+ADDED_COLUMNS = {
+    "classified_by": "TEXT",
+    "story_id": "TEXT",
+    "doc_ref": "TEXT",
+    "doc_status": "TEXT",
+    "doc_checked_at": "TEXT",
+    "document": "TEXT",
+    "retracted_at": "TEXT",
+    "leagues": "TEXT",
+    "teams": "TEXT",
+    "regions": "TEXT",
+}
+TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
+PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
+REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
+# Words a source adds when it corrects a story. Their arrival in a revised feed item is what
+# makes a revision a public correction.
+CORRECTION_MARK = re.compile(
+    r"\b(correction|corrected|clarification|retracted|retraction|editor'?s note)\b", re.I
+)
+_WS = re.compile(r"\s+")
+PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES if s.kind == "primary")
+
+# The feed's quality bar. A story's other versions must meet it too.
+VISIBLE = "status = 'included' AND retracted_at IS NULL AND substance >= ? AND sensationalism <= ?"
+# Each story's lead: a primary source first, then the most substantive version, then the
+# earliest. Articles not yet grouped are their own story.
+_PRIMARY = ", ".join("?" * len(PRIMARY_SOURCE_IDS))
+STORIES = f"""
+    SELECT *, coalesce(story_id, id) AS story, row_number() OVER (
+        PARTITION BY coalesce(story_id, id)
+        ORDER BY source_id IN ({_PRIMARY}) DESC, substance DESC, published_at, id
+    ) AS rank
+    FROM articles WHERE {VISIBLE}"""  # noqa: S608 - placeholders and constants only
 
 
 class Store:
@@ -53,8 +164,10 @@ class Store:
         with self._conn() as conn:
             conn.executescript(SCHEMA)
             columns = {r["name"] for r in conn.execute("PRAGMA table_info(articles)")}
-            if "classified_by" not in columns:  # databases created before this column
-                conn.execute("ALTER TABLE articles ADD COLUMN classified_by TEXT")
+            for name, kind in ADDED_COLUMNS.items():
+                if name not in columns:
+                    conn.execute(f"ALTER TABLE articles ADD COLUMN {name} {kind}")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_story ON articles (story_id)")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -65,6 +178,49 @@ class Store:
             conn.commit()
         finally:
             conn.close()
+
+    def apply_source_updates(self, articles: list[RawArticle], now: datetime) -> int:
+        """Take in revisions of articles we already have. A revised story NoNews published is
+        reclassified from the new text, and its old wording is kept as a correction record;
+        a public one when the revision notes a correction. Returns how many were revised."""
+        revised = 0
+        with self._conn() as conn:
+            for a in articles:
+                row = conn.execute("SELECT * FROM articles WHERE id = ?", (a.id,)).fetchone()
+                if row is None or (_norm(row["original_title"]), _norm(row["description"])) == (
+                    _norm(a.title),
+                    _norm(a.description),
+                ):
+                    continue
+                revised += 1
+                conn.execute(
+                    "UPDATE articles SET original_title = ?, description = ? WHERE id = ?",
+                    (a.title, a.description, a.id),
+                )
+                if row["status"] != "included" or row["retracted_at"]:
+                    continue  # never published, or already retracted: nothing to reclassify
+                noted = CORRECTION_MARK.search(f"{a.title} {a.description}") and not (
+                    CORRECTION_MARK.search(f"{row['original_title']} {row['description']}")
+                )
+                source = SOURCES_BY_ID.get(a.source_id)
+                name = source.name if source else a.source_id
+                if noted:
+                    kind = "source_correction"
+                    note = (
+                        f"{name} corrected its story. NoNews rewrote this summary from the "
+                        "corrected text."
+                    )
+                else:
+                    kind = "source_update"
+                    note = f"{name} revised its story; NoNews reclassified it from the new text."
+                self._record(conn, row, now, kind, note)
+                # Back through the classifier; merging and the document lookup follow.
+                conn.execute(
+                    "UPDATE articles SET status = 'pending', attempts = 0, story_id = NULL "
+                    "WHERE id = ?",
+                    (a.id,),
+                )
+        return revised
 
     def add_raw(self, articles: list[RawArticle], fetched_at: datetime) -> int:
         """Insert new articles; skip URLs we have and headlines already seen (syndication)."""
@@ -119,7 +275,8 @@ class Store:
             conn.execute(
                 "UPDATE articles SET status = ?, category = ?, reject_reason = ?, headline = ?, "
                 "summary = ?, why_it_matters = ?, substance = ?, sensationalism = ?, topics = ?, "
-                "policy_version = ?, classified_by = ?, attempts = attempts + 1 WHERE id = ?",
+                "leagues = ?, teams = ?, regions = ?, policy_version = ?, classified_by = ?, "
+                "attempts = attempts + 1 WHERE id = ?",
                 (
                     "included" if verdict.include else "rejected",
                     verdict.category,
@@ -130,6 +287,9 @@ class Store:
                     verdict.substance,
                     verdict.sensationalism,
                     json.dumps(verdict.topics),
+                    json.dumps(verdict.leagues),
+                    json.dumps(verdict.teams),
+                    json.dumps(verdict.regions),
                     policy_version,
                     classified_by,
                     article_id,
@@ -152,35 +312,431 @@ class Store:
                 (MAX_ATTEMPTS, article_id),
             )
 
-    def feed(
+    def feed(  # noqa: PLR0913 - keyword-only filters
         self,
         category: str,
+        *,
         limit: int = 30,
         before: str | None = None,
+        since: str | None = None,
         min_substance: int = 3,
         max_sensationalism: int = 2,
     ) -> list[dict[str, Any]]:
-        sql = (
-            # Only a constant column list is interpolated; all values are bound parameters.
-            f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE status = 'included' AND category = ? "  # noqa: S608
-            "AND substance >= ? AND sensationalism <= ?"
-        )
-        params: list[Any] = [category, min_substance, max_sensationalism]
+        """One item per story: its lead version, with the others under "also". `before` and
+        `since` bound the publication time: before is exclusive, since inclusive."""
+        # Only constant SQL is interpolated; all values are bound parameters.
+        sql = f"SELECT {PUBLIC_COLUMNS}, story FROM ({STORIES} AND category = ?) WHERE rank = 1"  # noqa: S608
+        params: list[Any] = [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, category]
         if before:
             sql += " AND published_at < ?"
             params.append(before)
+        if since:
+            sql += " AND published_at >= ?"
+            params.append(since)
         sql += " ORDER BY published_at DESC LIMIT ?"
         params.append(limit)
         with self._conn() as conn:
-            return [_public(r) for r in conn.execute(sql, params).fetchall()]
+            leads = [dict(r) for r in conn.execute(sql, params).fetchall()]
+            stories = [a["story"] for a in leads]
+            also = self._versions(conn, stories, min_substance, max_sensationalism, min_rank=2)
+            corrected = {
+                h["article_id"]
+                for h in self._history(conn, [a["id"] for a in leads] or [""])
+                if h["kind"] in PUBLIC_KINDS
+            }
+        by_story: dict[str, list[dict[str, Any]]] = {}
+        for o in also:
+            by_story.setdefault(o.pop("story"), []).append(o)
+        return [
+            _with_versions(
+                {**_public(a), "corrected": a["id"] in corrected}, by_story.get(a["story"], [])
+            )
+            for a in leads
+        ]
 
-    def get(self, article_id: str) -> dict[str, Any] | None:
+    def get(
+        self, article_id: str, min_substance: int = 3, max_sensationalism: int = 2
+    ) -> dict[str, Any] | None:
+        """One version, with the story's other visible versions under "also". A story NoNews
+        once published stays readable after a retraction or revision, with its state shown."""
         with self._conn() as conn:
             row = conn.execute(
-                f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE id = ? AND status = 'included'",  # noqa: S608
+                f"SELECT {PUBLIC_COLUMNS}, status, retracted_at, "  # noqa: S608
+                "coalesce(story_id, id) AS story FROM articles WHERE id = ?",
                 (article_id,),
             ).fetchone()
-        return _public(row) if row else None
+            if not row:
+                return None
+            history = self._history(conn, [article_id])
+            if row["status"] != "included" and not history:
+                return None
+            others = self._versions(conn, [row["story"]], min_substance, max_sensationalism)
+        found = _public(row)
+        status, retracted_at = found.pop("status"), found.pop("retracted_at")
+        if retracted_at:
+            found["state"] = "retracted"
+        elif status == "included":
+            found["state"] = "published"
+        else:
+            # Waiting to be reclassified, or no longer meets the policy after a revision:
+            # show the wording readers last saw.
+            found["state"] = "updating" if status == "pending" else "removed"
+            found.update(history[-1]["before"])
+        found["corrections"] = [h for h in history if h["kind"] in PUBLIC_KINDS]
+        return _with_versions(found, [o for o in others if o["id"] != article_id])
+
+    def corrections(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Every public correction, newest first, with the story it belongs to."""
+        marks = ", ".join("?" * len(PUBLIC_KINDS))
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT c.article_id, c.at, c.kind, c.note, c.before, a.source_id, "  # noqa: S608
+                "coalesce(a.headline, '') AS headline FROM corrections c "
+                f"JOIN articles a ON a.id = c.article_id WHERE c.kind IN ({marks}) "
+                "ORDER BY c.at DESC, c.id DESC LIMIT ?",
+                (*PUBLIC_KINDS, limit),
+            ).fetchall()
+        return [{**dict(r), "before": json.loads(r["before"])} for r in rows]
+
+    def correct(self, article_id: str, note: str, fields: dict[str, str], now: datetime) -> None:
+        """The editor's correction of NoNews's own rewrite. The old wording stays public."""
+        fields = {k: v for k, v in fields.items() if v}
+        if not fields or set(fields) - set(REWRITE_COLUMNS):
+            raise ValueError(f"give at least one of {', '.join(REWRITE_COLUMNS)}")
+        with self._conn() as conn:
+            row = self._published(conn, article_id)
+            self._record(conn, row, now, "editor_correction", note)
+            sets = ", ".join(f"{k} = ?" for k in fields)
+            conn.execute(
+                f"UPDATE articles SET {sets} WHERE id = ?",  # noqa: S608 - names checked above
+                (*fields.values(), article_id),
+            )
+
+    def retract(self, article_id: str, note: str, now: datetime) -> None:
+        """Take a story out of the feed. Its page stays, marked retracted, with the note."""
+        with self._conn() as conn:
+            row = self._published(conn, article_id)
+            self._record(conn, row, now, "retraction", note)
+            conn.execute(
+                "UPDATE articles SET retracted_at = ? WHERE id = ?", (now.isoformat(), article_id)
+            )
+
+    # --- readers' reports ----------------------------------------------------------------------
+
+    def add_report(self, article_id: str, reason: str, note: str, now: datetime) -> int:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO reports (article_id, at, reason, note) VALUES (?, ?, ?, ?)",
+                (article_id, now.isoformat(), reason, note),
+            )
+            return int(cur.lastrowid or 0)
+
+    def reports(self, include_resolved: bool = False) -> list[dict[str, Any]]:
+        """Reports, oldest first, with the story's current headline."""
+        where = "" if include_resolved else "WHERE r.resolved_at IS NULL "
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT r.*, a.headline, a.source_id, a.url FROM reports r "  # noqa: S608
+                f"JOIN articles a ON a.id = r.article_id {where}ORDER BY r.at, r.id"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def resolve_report(self, report_id: int, resolution: str, now: datetime) -> None:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE reports SET resolved_at = ?, resolution = ? "
+                "WHERE id = ? AND resolved_at IS NULL",
+                (now.isoformat(), resolution, report_id),
+            )
+            if cur.rowcount == 0:
+                raise LookupError(f"no open report {report_id}")
+
+    def report_rate(self, since: datetime) -> tuple[int, int]:
+        """(reports, stories published) since a date: the report-a-problem rate."""
+        with self._conn() as conn:
+            reports = conn.execute(
+                "SELECT count(*) FROM reports WHERE at >= ?", (since.isoformat(),)
+            ).fetchone()[0]
+            stories = conn.execute(
+                "SELECT count(*) FROM articles WHERE status = 'included' AND published_at >= ?",
+                (since.isoformat(),),
+            ).fetchone()[0]
+        return int(reports), int(stories)
+
+    # --- readers' feedback ---------------------------------------------------------------------
+
+    def add_feedback(  # noqa: PLR0913
+        self,
+        kind: str,
+        category: str,
+        now: datetime,
+        *,
+        article_id: str | None = None,
+        reason: str = "",
+        tag: str = "",
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO feedback (at, kind, category, article_id, reason, tag) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (now.isoformat(), kind, category, article_id, reason, tag),
+            )
+
+    def feedback_summary(self, since: datetime, top: int = 5) -> dict[str, Any]:
+        """Feedback since a date, counted for the editor: by section, reason and story."""
+        start = since.isoformat()
+        with self._conn() as conn:
+            counts = conn.execute(
+                "SELECT kind, category, reason, tag, count(*) AS n FROM feedback WHERE at >= ? "
+                "GROUP BY kind, category, reason, tag",
+                (start,),
+            ).fetchall()
+            stories = conn.execute(
+                "SELECT f.kind, f.article_id, a.headline, a.source_id, count(*) AS n "
+                "FROM feedback f JOIN articles a ON a.id = f.article_id WHERE f.at >= ? "
+                "GROUP BY f.kind, f.article_id ORDER BY n DESC, f.article_id",
+                (start,),
+            ).fetchall()
+            published = conn.execute(
+                "SELECT category, count(*) AS n FROM articles "
+                "WHERE status = 'included' AND published_at >= ? GROUP BY category",
+                (start,),
+            ).fetchall()
+        summary: dict[str, Any] = {
+            "published": {r["category"]: r["n"] for r in published},
+            "useful": {},
+            "not_for_me": {},
+            "see_less": {},
+            "sections": {},
+            "top": {"useful": [], "not_for_me": []},
+        }
+        for r in counts:
+            n = r["n"]
+            if r["kind"] == "useful":
+                summary["useful"][r["category"]] = summary["useful"].get(r["category"], 0) + n
+            elif r["kind"] == "not_for_me":
+                nfm = summary["not_for_me"]
+                nfm[r["reason"]] = nfm.get(r["reason"], 0) + n
+                if r["tag"]:
+                    summary["see_less"][r["tag"]] = summary["see_less"].get(r["tag"], 0) + n
+            else:
+                amounts = summary["sections"].setdefault(r["category"], {})
+                amounts[r["reason"]] = amounts.get(r["reason"], 0) + n
+        for r in stories:
+            listed = summary["top"][r["kind"]]
+            if len(listed) < top:
+                listed.append({k: r[k] for k in ("article_id", "headline", "source_id", "n")})
+        return summary
+
+    # --- weekly metrics (roadmap item 10) -------------------------------------------------------
+
+    def add_checkin(self, returning: bool, now: datetime) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO checkins (week, came_back) VALUES (?, ?)",
+                (week_start(now).isoformat(), int(returning)),
+            )
+
+    def weekly_metrics(self, now: datetime, weeks: int = 8) -> list[dict[str, Any]]:
+        """Each week's readers, returning readers, feedback, reports and stories, oldest first.
+        None of it measures time spent in the app."""
+        this_week = week_start(now)
+        rows = []
+        with self._conn() as conn:
+            for back in range(weeks - 1, -1, -1):
+                start = this_week - timedelta(weeks=back)
+                lo, hi = start.isoformat(), (start + timedelta(weeks=1)).isoformat()
+                readers, returning = conn.execute(
+                    "SELECT count(*), coalesce(sum(came_back), 0) FROM checkins WHERE week = ?",
+                    (lo,),
+                ).fetchone()
+                kinds = dict(
+                    conn.execute(
+                        "SELECT kind, count(*) FROM feedback WHERE at >= ? AND at < ? "
+                        "GROUP BY kind",
+                        (lo, hi),
+                    ).fetchall()
+                )
+                reports = conn.execute(
+                    "SELECT count(*) FROM reports WHERE at >= ? AND at < ?", (lo, hi)
+                ).fetchone()[0]
+                published = conn.execute(
+                    "SELECT count(*) FROM articles WHERE status = 'included' "
+                    "AND published_at >= ? AND published_at < ?",
+                    (lo, hi),
+                ).fetchone()[0]
+                rows.append(
+                    {
+                        "week": lo,
+                        "readers": int(readers),
+                        "returning": int(returning),
+                        "useful": int(kinds.get("useful", 0)),
+                        "not_for_me": int(kinds.get("not_for_me", 0)),
+                        "reports": int(reports),
+                        "published": int(published),
+                    }
+                )
+        return rows
+
+    # --- private cost tracking (costs.py) ------------------------------------------------------
+
+    def add_usage(  # noqa: PLR0913
+        self,
+        task: str,
+        model: str,
+        usage: Usage,
+        cost_usd: float | None,
+        now: datetime,
+        *,
+        batch: bool = False,
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO api_usage (at, task, model, batch, input_tokens, cache_write_tokens, "
+                "cache_read_tokens, output_tokens, cost_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    now.isoformat(),
+                    task,
+                    model,
+                    int(batch),
+                    usage.input,
+                    usage.cache_write,
+                    usage.cache_read,
+                    usage.output,
+                    cost_usd,
+                ),
+            )
+
+    def monthly_costs(self, months: int, now: datetime) -> list[dict[str, Any]]:
+        """Per month (newest first), task and model: calls, tokens and dollars."""
+        first = _month_start(now, months - 1)
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT substr(at, 1, 7) AS month, task, model, count(*) AS calls, "
+                "sum(input_tokens) AS input, sum(cache_write_tokens) AS cache_write, "
+                "sum(cache_read_tokens) AS cache_read, sum(output_tokens) AS output, "
+                "sum(cost_usd) AS cost, sum(cost_usd IS NULL) AS unpriced "
+                "FROM api_usage WHERE at >= ? GROUP BY month, task, model "
+                "ORDER BY month DESC, cost DESC",
+                (first,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    @staticmethod
+    def _published(conn: sqlite3.Connection, article_id: str) -> sqlite3.Row:
+        row: sqlite3.Row | None = conn.execute(
+            "SELECT * FROM articles WHERE id = ? AND status = 'included' AND retracted_at IS NULL",
+            (article_id,),
+        ).fetchone()
+        if row is None:
+            raise LookupError(f"{article_id} is not a published story")
+        return row
+
+    @staticmethod
+    def _record(
+        conn: sqlite3.Connection, row: sqlite3.Row, now: datetime, kind: str, note: str
+    ) -> None:
+        """Keep the wording readers saw (row) before a change."""
+        before = {c: row[c] for c in REWRITE_COLUMNS}
+        conn.execute(
+            "INSERT INTO corrections (article_id, at, kind, note, before) VALUES (?, ?, ?, ?, ?)",
+            (row["id"], now.isoformat(), kind, note, json.dumps(before)),
+        )
+
+    @staticmethod
+    def _history(conn: sqlite3.Connection, ids: list[str]) -> list[dict[str, Any]]:
+        """All correction records for the given articles, oldest first."""
+        marks = ", ".join("?" * len(ids))
+        rows = conn.execute(
+            "SELECT article_id, at, kind, note, before FROM corrections "  # noqa: S608
+            f"WHERE article_id IN ({marks}) ORDER BY at, id",
+            ids,
+        ).fetchall()
+        return [{**dict(r), "before": json.loads(r["before"])} for r in rows]
+
+    @staticmethod
+    def _versions(
+        conn: sqlite3.Connection,
+        stories: list[str],
+        min_substance: int,
+        max_sensationalism: int,
+        min_rank: int = 1,
+    ) -> list[dict[str, Any]]:
+        """The visible versions of the given stories, oldest first; min_rank=2 skips leads."""
+        if not stories:
+            return []
+        marks = ", ".join("?" * len(stories))
+        rows = conn.execute(
+            f"SELECT id, source_id, url, published_at, headline, document, story FROM ({STORIES}) "  # noqa: S608
+            f"WHERE story IN ({marks}) AND rank >= ? ORDER BY published_at",
+            [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, *stories, min_rank],
+        )
+        return [dict(r) for r in rows]
+
+    # --- stories (merge.py) ------------------------------------------------------------------
+
+    def ungrouped(self) -> list[Item]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM articles WHERE status = 'included' AND story_id IS NULL "
+                "ORDER BY published_at, id"
+            ).fetchall()
+        return [_item(r) for r in rows]
+
+    def included_between(self, start: datetime, end: datetime) -> list[Item]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM articles WHERE status = 'included' AND published_at BETWEEN ? AND ?",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall()
+        return [_item(r) for r in rows]
+
+    def set_story(self, article_id: str, story_id: str) -> None:
+        with self._conn() as conn:
+            conn.execute("UPDATE articles SET story_id = ? WHERE id = ?", (story_id, article_id))
+
+    # --- primary documents (documents.py) ----------------------------------------------------
+
+    def needing_documents(self, now: datetime) -> list[DocJob]:
+        """Included Decisions stories from non-primary sources not yet looked up, and recent
+        ones whose document wasn't found a day or more ago."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM articles WHERE status = 'included' AND category = 'decisions' "  # noqa: S608
+                f"AND source_id NOT IN ({_PRIMARY}) AND (doc_status IS NULL OR "
+                "(doc_status = 'not_found' AND doc_checked_at < ? AND published_at > ?)) "
+                "ORDER BY published_at, id",
+                (
+                    *PRIMARY_SOURCE_IDS,
+                    (now - RETRY_AFTER).isoformat(),
+                    (now - RETRY_FOR).isoformat(),
+                ),
+            ).fetchall()
+        return [
+            DocJob(_item(r), DocRef.model_validate_json(r["doc_ref"]) if r["doc_ref"] else None)
+            for r in rows
+        ]
+
+    def save_doc_ref(self, article_id: str, ref: DocRef, status: str | None) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET doc_ref = ?, doc_status = ? WHERE id = ?",
+                (ref.model_dump_json(), status, article_id),
+            )
+
+    def save_document(
+        self, article_id: str, document: dict[str, str] | None, now: datetime
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET document = ?, doc_status = ?, doc_checked_at = ? WHERE id = ?",
+                (
+                    json.dumps(document) if document else None,
+                    "found" if document else "not_found",
+                    now.isoformat(),
+                    article_id,
+                ),
+            )
 
     def stats(self) -> dict[str, int]:
         with self._conn() as conn:
@@ -188,7 +744,52 @@ class Store:
             return {r["status"]: r["n"] for r in rows}
 
 
-def _public(row: sqlite3.Row) -> dict[str, Any]:
+def _public(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     d = dict(row)
-    d["topics"] = json.loads(d["topics"] or "[]")
+    d.pop("story", None)
+    for column in TAG_COLUMNS:
+        d[column] = json.loads(d[column] or "[]")
+    d["document"] = json.loads(d["document"]) if d.get("document") else None
     return d
+
+
+def _with_versions(article: dict[str, Any], others: list[dict[str, Any]]) -> dict[str, Any]:
+    """Attach a story's other versions. The story's primary document is this version's, or
+    else the first one another version found."""
+    for o in others:
+        o.pop("story", None)
+        doc = o.pop("document", None)
+        if article["document"] is None and doc:
+            article["document"] = json.loads(doc)
+    article["also"] = others
+    return article
+
+
+def _item(row: sqlite3.Row) -> Item:
+    return Item(
+        id=row["id"],
+        source_id=row["source_id"],
+        category=row["category"],
+        published_at=datetime.fromisoformat(row["published_at"]),
+        original_title=row["original_title"],
+        description=row["description"],
+        headline=row["headline"] or "",
+        summary=row["summary"] or "",
+        story_id=row["story_id"],
+    )
+
+
+def _norm(text: str | None) -> str:
+    return _WS.sub(" ", text or "").strip().lower()
+
+
+def week_start(when: datetime) -> date:
+    """The Monday (UTC) that starts the week `when` falls in."""
+    day = when.astimezone(UTC).date() if when.tzinfo else when.date()
+    return day - timedelta(days=day.weekday())
+
+
+def _month_start(now: datetime, back: int) -> str:
+    """The first day of the month `back` months before `now`'s, as "2026-10-01"."""
+    index = now.year * 12 + now.month - 1 - back
+    return f"{index // 12:04d}-{index % 12 + 1:02d}-01"

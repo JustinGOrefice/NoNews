@@ -18,7 +18,9 @@ from typing import Any, Literal, Protocol, cast, get_args, runtime_checkable
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from .costs import Meter, Task
 from .fetch import RawArticle
+from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
 from .sources import Source
 
 log = logging.getLogger(__name__)
@@ -79,7 +81,10 @@ class Verdict(BaseModel):
     why_it_matters: str
     substance: int
     sensationalism: int
-    topics: list[str]
+    topics: list[Topic]
+    leagues: list[League]
+    teams: list[str]
+    regions: list[str]
 
 
 # The policy lives in its own file so it can be reviewed and versioned apart from code.
@@ -159,15 +164,18 @@ class Classifier:
 
     workers = 4
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - optional settings
         self,
         client: anthropic.Anthropic | None = None,
         model: str | None = None,
         effort: Effort | None = None,
         review: bool | None = None,
         batch: bool | None = None,
+        *,
+        meter: Meter | None = None,
     ) -> None:
         self.client = client or anthropic.Anthropic()
+        self.meter = meter  # records each call's cost (costs.py); None in tests and the eval
         # Overridable so the eval can compare models; production uses the env defaults.
         self.model = model or MODEL
         self.effort: Effort = effort or EFFORT
@@ -266,6 +274,7 @@ class Classifier:
         except anthropic.APIConnectionError as e:
             log.warning("classify connection error for %s: %s", article.id, e)
             return None
+        self._record("classify", response)
         verdict = self._verdict_from(article, response)
         if verdict is not None and self.review and verdict.include:
             verdict = self._reviewed(article, source, verdict)
@@ -280,7 +289,12 @@ class Classifier:
         except anthropic.APIError as e:
             log.warning("review failed for %s: %s", article.id, e)
             return verdict
+        self._record("review", response)
         return self._apply_review(article, verdict, response)
+
+    def _record(self, task: Task, message: Any, *, batch: bool = False) -> None:
+        if self.meter is not None:
+            self.meter.record(task, self.model, message, batch=batch)
 
     # --- batches: half price, results within minutes to hours --------------------------------
 
@@ -293,7 +307,7 @@ class Classifier:
         again as a single call, which has them.
         """
         by_id = {a.id: (a, s) for a, s in items}
-        answers = self._run_batch({a.id: self._classify_params(a, s) for a, s in items})
+        answers = self._run_batch("classify", {a.id: self._classify_params(a, s) for a, s in items})
         out: dict[str, Verdict | None] = {}
         for aid, message in answers.items():
             article, source = by_id[aid]
@@ -308,7 +322,7 @@ class Classifier:
                 if v is not None and v.include and answers[aid].stop_reason != "refusal"
             }
             reviews = self._run_batch(
-                {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()}
+                "review", {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()}
             )
             for aid, v in to_review.items():
                 message = reviews.get(aid)
@@ -316,7 +330,7 @@ class Classifier:
                     out[aid] = self._apply_review(by_id[aid][0], v, message)
         return out
 
-    def _run_batch(self, requests: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    def _run_batch(self, task: Task, requests: dict[str, dict[str, Any]]) -> dict[str, Any]:
         """Submit one batch and wait for it. Returns each succeeded request's message, or
         None for a request that errored or expired; ids missing from the result weren't run."""
         if not requests:
@@ -345,6 +359,7 @@ class Classifier:
         for result in self.client.messages.batches.results(batch.id):
             if result.result.type == "succeeded":
                 out[result.custom_id] = result.result.message
+                self._record(task, result.result.message, batch=True)
             elif result.result.type in ("errored", "expired"):
                 out[result.custom_id] = None
             # canceled: not run, stays pending
@@ -356,12 +371,17 @@ def _normalize(v: Verdict) -> Verdict:
     substance = min(5, max(1, v.substance))
     sensationalism = min(5, max(1, v.sensationalism))
     include = v.include and v.category != "none" and v.reject_reason == "none"
+    sports = include and v.category == "sports"
     return v.model_copy(
         update={
             "substance": substance,
             "sensationalism": sensationalism,
             "include": include,
             "category": v.category if include else "none",
-            "topics": [t.strip().lower() for t in v.topics if t.strip()][:4],
+            "topics": list(dict.fromkeys(v.topics))[:MAX_TAGS],
+            # Leagues and teams only mean something on sports stories.
+            "leagues": list(dict.fromkeys(v.leagues))[:MAX_TAGS] if sports else [],
+            "teams": clean_names(v.teams) if sports else [],
+            "regions": clean_regions(v.regions),
         }
     )

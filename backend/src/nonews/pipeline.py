@@ -1,4 +1,5 @@
-"""Ingest pipeline: fetch feeds -> dedupe -> prefilter -> classify -> store."""
+"""Ingest pipeline: fetch feeds -> dedupe -> prefilter -> classify -> store -> merge ->
+link primary documents."""
 
 from __future__ import annotations
 
@@ -13,7 +14,9 @@ from pathlib import Path
 import anthropic
 
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
+from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
+from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
 from .sources import SOURCES, SOURCES_BY_ID, Source
 from .store import Store
@@ -31,10 +34,16 @@ POLICY_VERSION = hashlib.sha256(
 class IngestReport:
     fetched: int = 0
     new: int = 0
+    revised: int = 0  # stored articles whose source text changed
     prefiltered: int = 0
     included: int = 0
     rejected: int = 0
     failed: int = 0
+    merged: int = 0  # included versions added to a story already in the feed
+    merge_failed: int = 0  # matcher call failed; retried next run
+    documents_linked: int = 0
+    documents_not_found: int = 0
+    documents_failed: int = 0  # retried next run
     classifier_error: str | None = None
     source_errors: dict[str, str] = field(default_factory=dict)
 
@@ -53,6 +62,7 @@ def fetch_all(
                 log.warning("fetch failed for %s: %s", source.id, e)
                 continue
             report.fetched += len(articles)
+            report.revised += store.apply_source_updates(articles, now)
             report.new += store.add_raw(articles, now)
 
 
@@ -139,15 +149,23 @@ def _classify_as_batch(
             record(article, verdicts[article.id])
 
 
-def run_ingest(
+def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     store: Store,
     classifier: VerdictClassifier | None,
     per_source: int = 15,
     classify_limit: int = 200,
+    *,
     sources: tuple[Source, ...] = SOURCES,
+    matcher: Matcher | None = None,
+    documents: DocumentFinder | None = None,
 ) -> IngestReport:
     report = IngestReport()
     fetch_all(store, sources, per_source, report)
     if classifier is not None:
         classify_pending(store, classifier, classify_limit, report)
+        report.merged, report.merge_failed = group_stories(store, matcher)
+    if classifier is not None and documents is not None:
+        docs = link_documents(store, documents, datetime.now(UTC))
+        report.documents_linked, report.documents_not_found = docs.linked, docs.not_found
+        report.documents_failed = docs.failed
     return report

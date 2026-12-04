@@ -1,20 +1,42 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Link, useLocalSearchParams } from 'expo-router';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { SourceKindPill } from '@/components/article-card';
+import { CorrectionNote } from '@/components/correction-note';
+import { ReportProblem } from '@/components/report-problem';
+import { StoryFeedback } from '@/components/story-feedback';
+import { StoryTags } from '@/components/story-tags';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { WhyHere } from '@/components/why-here';
+import { isSaved, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { type Article, CATEGORY_INFO, fetchArticle, formatDate } from '@/lib/api';
+import {
+  type Article,
+  CATEGORY_INFO,
+  DOCUMENT_LABEL,
+  fetchArticle,
+  formatDate,
+  type StoryState,
+} from '@/lib/api';
+
+const STATE_BANNER: Partial<Record<StoryState, string>> = {
+  retracted: 'Retracted. This story was withdrawn from NoNews; the note below says why.',
+  updating:
+    'Being updated. The source revised this story, and NoNews is rewriting it. This is the earlier version.',
+  removed:
+    'No longer in NoNews. After the source revised this story, it no longer met the editorial policy. This is the version readers saw.',
+};
 
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
   const [article, setArticle] = useState<Article | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const saved = useSaved();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -27,9 +49,31 @@ export default function ArticleScreen() {
   }, [id]);
 
   if (error) {
+    const copy = saved.find((s) => s.id === id);
+    if (!copy) {
+      return (
+        <ThemedView style={styles.center}>
+          <ThemedText type="small">Couldn’t load this story ({error}).</ThemedText>
+        </ThemedView>
+      );
+    }
     return (
-      <ThemedView style={styles.center}>
-        <ThemedText type="small">Couldn’t load this story ({error}).</ThemedText>
+      <ThemedView style={styles.flex}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Showing your saved copy from {formatDate(copy.saved_at)}; the latest version couldn’t be
+            loaded.
+          </ThemedText>
+          <ThemedText style={styles.headline}>{copy.headline}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {copy.source.name} · {formatDate(copy.published_at)}
+          </ThemedText>
+          <ThemedText style={styles.body}>{copy.summary}</ThemedText>
+          <ThemedView type="backgroundElement" style={styles.callout}>
+            <ThemedText type="smallBold">Why it matters</ThemedText>
+            <ThemedText type="small">{copy.why_it_matters}</ThemedText>
+          </ThemedView>
+        </ScrollView>
       </ThemedView>
     );
   }
@@ -41,15 +85,14 @@ export default function ArticleScreen() {
     );
   }
 
-  const openOriginal = () => {
+  const open = (url: string) => {
     if (process.env.EXPO_OS === 'web') {
-      Linking.openURL(article.url);
+      Linking.openURL(url);
     } else {
-      openBrowserAsync(article.url, {
-        presentationStyle: WebBrowserPresentationStyle.AUTOMATIC,
-      });
+      openBrowserAsync(url, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC });
     }
   };
+  const doc = article.document;
 
   return (
     <ThemedView style={styles.flex}>
@@ -57,12 +100,25 @@ export default function ArticleScreen() {
         <ThemedText type="smallBold" themeColor="textSecondary">
           {CATEGORY_INFO[article.category].title.toUpperCase()}
         </ThemedText>
+        {article.state && STATE_BANNER[article.state] && (
+          <ThemedView type="backgroundSelected" style={styles.callout}>
+            <ThemedText type="smallBold">{STATE_BANNER[article.state]}</ThemedText>
+          </ThemedView>
+        )}
         <ThemedText style={styles.headline}>{article.headline}</ThemedText>
         <View style={styles.meta}>
           <SourceKindPill kind={article.source.kind} />
           <ThemedText type="small" themeColor="textSecondary">
             {article.source.name} · {formatDate(article.published_at)}
           </ThemedText>
+          <Pressable
+            onPress={() => void toggleSaved(article)}
+            accessibilityRole="button"
+            style={styles.save}>
+            <ThemedText type="smallBold">
+              {isSaved(saved, article.id) ? '★ Saved' : '☆ Save'}
+            </ThemedText>
+          </Pressable>
         </View>
 
         <ThemedText style={styles.body}>{article.summary}</ThemedText>
@@ -72,14 +128,55 @@ export default function ArticleScreen() {
           <ThemedText type="small">{article.why_it_matters}</ThemedText>
         </ThemedView>
 
-        {article.topics.length > 0 && (
-          <ThemedText type="small" themeColor="textSecondary">
-            {article.topics.map((t) => `#${t}`).join('  ')}
-          </ThemedText>
+        {article.corrections?.map((c) => (
+          <CorrectionNote key={`${c.kind}-${c.at}`} correction={c} />
+        ))}
+
+        <WhyHere article={article} />
+
+        <StoryTags article={article} />
+
+        {article.also.length > 0 && (
+          <View style={styles.also}>
+            <ThemedText type="smallBold">Also reported by</ThemedText>
+            {article.also.map((other) => (
+              <Link
+                key={other.id}
+                href={{ pathname: '/article/[id]', params: { id: other.id } }}
+                asChild>
+                <Pressable style={({ pressed }) => pressed && styles.pressed}>
+                  <ThemedView type="backgroundElement" style={styles.version}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {other.source.name} · {formatDate(other.published_at)}
+                    </ThemedText>
+                    <ThemedText type="small">{other.headline}</ThemedText>
+                  </ThemedView>
+                </Pressable>
+              </Link>
+            ))}
+          </View>
+        )}
+
+        {doc && (
+          <Pressable
+            onPress={() => open(doc.url)}
+            style={({ pressed }) => [
+              styles.button,
+              styles.docButton,
+              { borderColor: theme.text },
+              pressed && styles.pressed,
+            ]}>
+            <ThemedText type="smallBold">
+              {DOCUMENT_LABEL[doc.kind]} in {doc.database}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+              {doc.title}
+            </ThemedText>
+          </Pressable>
         )}
 
         <Pressable
-          onPress={openOriginal}
+          onPress={() => open(article.url)}
           style={({ pressed }) => [
             styles.button,
             { backgroundColor: theme.text },
@@ -94,6 +191,10 @@ export default function ArticleScreen() {
           This summary was written by AI from the source’s own text and checked against NoNews’s
           neutrality rules. Always read the original for the full story.
         </ThemedText>
+
+        {(article.state ?? 'published') === 'published' && <StoryFeedback article={article} />}
+
+        <ReportProblem articleId={article.id} />
       </ScrollView>
     </ThemedView>
   );
@@ -114,11 +215,15 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two },
   body: { fontSize: 17, lineHeight: 26, fontWeight: 400 },
   callout: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
+  also: { gap: Spacing.two },
+  version: { borderRadius: Spacing.two, padding: Spacing.two, gap: Spacing.half },
   button: {
     borderRadius: Spacing.three,
     paddingVertical: Spacing.three,
     paddingHorizontal: Spacing.three,
     alignItems: 'center',
   },
+  docButton: { borderWidth: 1, gap: Spacing.half },
   pressed: { opacity: 0.8 },
+  save: { marginLeft: 'auto' },
 });

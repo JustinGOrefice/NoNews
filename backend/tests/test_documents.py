@@ -1,0 +1,331 @@
+"""Primary-document links: identify, search, pick, retries, and what the API shows."""
+
+import json
+from datetime import date, timedelta
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from nonews.api import create_app
+from nonews.backends import make_document_finder
+from nonews.cli import load_env_file
+from nonews.documents import (
+    Congress,
+    CourtListener,
+    DocRef,
+    DocumentFinder,
+    FederalRegister,
+    congress_for,
+    link_documents,
+    parse_bill_number,
+)
+from nonews.merge import group_stories
+from tests.conftest import NOW
+from tests.test_merge import add
+
+RULE = {
+    "title": "Child Nutrition Programs: Aligning Program Requirements",
+    "html_url": "https://www.federalregister.gov/d/2026-1",
+    "publication_date": "2026-12-01",
+    "agencies": [{"name": "Agriculture Department"}],
+    "type": "Proposed Rule",
+}
+
+
+def ref(kind="federal_rule", queries=("child nutrition programs",), number=""):
+    return json.dumps(
+        {"kind": kind, "name": "", "number": number, "issuer": "", "search_queries": list(queries)}
+    )
+
+
+class FakeClaude:
+    """Answers identify calls with `identify` and pick calls with `pick`."""
+
+    def __init__(self, identify=None, pick=1, error=None):
+        self.identify, self.pick, self.error, self.systems = identify or ref(), pick, error, []
+        self.messages = SimpleNamespace(create=self._create)
+
+    def _create(self, system, **kwargs):
+        self.systems.append(system)
+        if self.error:
+            raise self.error
+        text = json.dumps({"result": self.pick}) if "search results" in system else self.identify
+        return SimpleNamespace(
+            stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)]
+        )
+
+
+def register(results=(RULE,), status=200):
+    """A Federal Register client whose API answers every search with `results`."""
+    seen = []
+
+    def handler(request):
+        seen.append(parse_qs(urlsplit(str(request.url)).query))
+        return httpx.Response(status, json={"results": list(results)})
+
+    resolver = FederalRegister(httpx.Client(transport=httpx.MockTransport(handler)))
+    return resolver, seen
+
+
+def finder(claude, resolver=None):
+    return DocumentFinder([resolver or register()[0]], client=claude)
+
+
+def doc_status(store, aid):
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(store.path)) as conn:
+        return conn.execute("SELECT doc_status FROM articles WHERE id = ?", (aid,)).fetchone()[0]
+
+
+def test_federal_register_runs_each_query_and_merges_results():
+    resolver, seen = register()
+    found = resolver.search(
+        DocRef.model_validate_json(
+            ref(queries=["school meals", "child nutrition"], number="2026-1")
+        ),
+        NOW.date(),
+    )
+    assert [q["conditions[term]"] for q in seen] == [
+        ["2026-1"],
+        ["school meals"],
+        ["child nutrition"],
+    ]
+    assert seen[0]["conditions[type][]"] == ["RULE", "PRORULE"]
+    assert seen[0]["conditions[publication_date][gte]"] == ["2026-10-03"]
+    assert [c.url for c in found] == [RULE["html_url"]]  # the same document once
+
+
+def test_story_gets_its_rule(store):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    claude = FakeClaude(pick=1)
+    report = link_documents(store, finder(claude), NOW)
+    assert (report.linked, report.not_found, report.failed) == (1, 0, 0)
+    doc = TestClient(create_app(store)).get("/v1/articles/a1").json()["document"]
+    assert doc == {
+        "kind": "federal_rule",
+        "title": RULE["title"],
+        "url": RULE["html_url"],
+        "database": "the Federal Register",
+    }
+    assert link_documents(store, finder(FakeClaude()), NOW).linked == 0  # done, not repeated
+
+
+def test_state_and_foreign_decisions_are_skipped_after_one_call(store):
+    add(store, "a1", "bbc-world", "City council bans e-bikes")
+    claude = FakeClaude(identify=ref(kind="other", queries=()))
+    link_documents(store, finder(claude), NOW)
+    assert len(claude.systems) == 1
+    assert doc_status(store, "a1") == "skipped"
+    assert link_documents(store, finder(claude), NOW).linked == 0
+    assert len(claude.systems) == 1
+
+
+def test_kind_without_a_database_waits_for_one(store):
+    add(store, "a1", "npr-politics", "Senate passes farm bill")
+    claude = FakeClaude(identify=ref(kind="us_bill"))
+    link_documents(store, finder(claude), NOW)
+    assert doc_status(store, "a1") is None  # identification kept; no lookup yet
+    link_documents(store, finder(claude), NOW)
+    assert len(claude.systems) == 1  # not identified again
+
+
+def test_no_match_is_searched_again_for_a_week(store):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    assert link_documents(store, finder(FakeClaude(pick=0)), NOW).not_found == 1
+    assert link_documents(store, finder(FakeClaude(pick=1)), NOW + timedelta(hours=2)).linked == 0
+    assert link_documents(store, finder(FakeClaude(pick=1)), NOW + timedelta(days=2)).linked == 1
+
+
+def test_old_story_not_found_is_left_alone(store):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    link_documents(store, finder(FakeClaude(pick=0)), NOW)
+    assert link_documents(store, finder(FakeClaude(pick=1)), NOW + timedelta(days=9)).linked == 0
+
+
+def test_empty_search_needs_no_pick_call(store):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    claude = FakeClaude()
+    assert link_documents(store, finder(claude, register(results=())[0]), NOW).not_found == 1
+    assert len(claude.systems) == 1
+
+
+@pytest.mark.parametrize("failure", ["claude", "register"])
+def test_failures_are_retried_next_run(store, failure):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    claude = FakeClaude(error=ValueError("bad answer") if failure == "claude" else None)
+    resolver = register(status=503)[0] if failure == "register" else None
+    assert link_documents(store, finder(claude, resolver), NOW).failed == 1
+    assert link_documents(store, finder(FakeClaude()), NOW).linked == 1
+
+
+def test_only_decisions_from_non_primary_sources(store):
+    add(store, "fr", "federal-register-significant", "Child nutrition programs rule")
+    add(store, "gn", "npr-politics", "Town opens library", category="good_news")
+    claude = FakeClaude()
+    link_documents(store, finder(claude), NOW)
+    assert claude.systems == []
+
+
+def test_story_shares_a_document_found_by_another_version(store):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules for ultraprocessed food")
+    add(store, "a2", "bbc-world", "USDA proposes school lunch rules on ultraprocessed food", 1)
+    group_stories(store, None)
+    store.save_document(
+        "a2", {"kind": "federal_rule", "title": "T", "url": "U", "database": "D"}, NOW
+    )
+    item = TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"][0]
+    assert item["id"] == "a1"
+    assert item["document"]["url"] == "U"
+    assert "document" not in item["also"][0]
+
+
+@pytest.mark.parametrize(("text", "stop"), [("nope", "end_turn"), ('{"result": 1}', "max_tokens")])
+def test_unusable_answers_raise(store, text, stop):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    item = store.needing_documents(NOW)[0].item
+    client = SimpleNamespace(
+        messages=SimpleNamespace(
+            create=lambda **_: SimpleNamespace(
+                stop_reason=stop, content=[SimpleNamespace(type="text", text=text)]
+            )
+        )
+    )
+    with pytest.raises(ValueError, match="document"):
+        DocumentFinder([], client=client).identify(item)
+
+
+# --- bills and court rulings ---------------------------------------------------------------
+
+
+def congress(bills=None, govinfo=("BILLS-119hr185enr", "BILLS-119hr185eh"), missing=()):
+    """A Congress resolver over fake GovInfo and Congress.gov APIs."""
+    calls = []
+    bills = bills or {
+        "hr/185": {
+            "title": "Epstein Files Transparency Act II",
+            "latestAction": {"actionDate": "2026-12-03", "text": "Signed by President."},
+            "policyArea": {"name": "Crime and Law Enforcement"},
+        }
+    }
+
+    def handler(request):
+        calls.append(request)
+        if request.url.host == "api.govinfo.gov":
+            return httpx.Response(200, json={"results": [{"packageId": p} for p in govinfo]})
+        key = "/".join(request.url.path.split("/")[-2:])
+        if key in missing or key not in bills:
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"bill": bills[key]})
+
+    return Congress("k", httpx.Client(transport=httpx.MockTransport(handler))), calls
+
+
+def test_bills_come_from_enrolled_list_title_search_and_number():
+    resolver, calls = congress(missing=("hr/999",))
+    found = resolver.search(
+        DocRef.model_validate_json(
+            ref(kind="us_bill", queries=["Epstein files"], number="H.R. 999")
+        ),
+        NOW.date(),
+    )
+    searches = [json.loads(c.content)["query"] for c in calls if c.url.host == "api.govinfo.gov"]
+    assert "billversion:enr" in searches[0]
+    assert searches[1].endswith("title:(Epstein files)")
+    assert all(c.headers["X-Api-Key"] == "k" for c in calls)
+    assert [(c.title, c.url) for c in found] == [
+        (
+            "Epstein Files Transparency Act II",
+            "https://www.congress.gov/bill/119th-congress/house-bill/185",
+        )
+    ]  # H.R. 999 doesn't exist; the two versions of H.R. 185 are one bill
+    assert found[0].status == "Signed by President. Policy area: Crime and Law Enforcement."
+
+
+def test_bill_status_reaches_the_pick_call(store):
+    add(store, "a1", "npr-politics", "Epstein bill heads to Trump")
+    claude = FakeClaude(identify=ref(kind="us_bill"))
+    seen = []
+    original = claude._create
+
+    def spy(system, **kwargs):
+        seen.append(kwargs["messages"][0]["content"])
+        return original(system, **kwargs)
+
+    claude.messages.create = spy
+    resolver = congress()[0]
+    assert link_documents(store, DocumentFinder([resolver], client=claude), NOW).linked == 1
+    assert json.loads(seen[1])["results"]["1"]["status"].startswith("Signed by President")
+
+
+@pytest.mark.parametrize(
+    ("text", "parsed"),
+    [("H.R. 185", ("hr", 185)), ("S. 5653", ("s", 5653)), ("H.J.Res. 12", ("hjres", 12)),
+     ("S.Con.Res. 3", ("sconres", 3)), ("H 185", None), ("Section 5", None)],
+)  # fmt: skip
+def test_bill_numbers(text, parsed):
+    assert parse_bill_number(text) == parsed
+
+
+def test_congress_number_changes_on_january_3():
+    assert [congress_for(date(*d)) for d in [(2026, 12, 4), (2027, 1, 2), (2027, 1, 3)]] == [
+        119,
+        119,
+        120,
+    ]
+
+
+def test_court_rulings_search_courtlistener_with_the_token():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        result = {
+            "caseName": "Doe v. Maine",
+            "absolute_url": "/opinion/1/doe-v-maine/",
+            "dateFiled": "2026-12-03",
+            "court": "Supreme Court of the United States",
+        }
+        return httpx.Response(200, json={"results": [result]})
+
+    resolver = CourtListener("t", httpx.Client(transport=httpx.MockTransport(handler)))
+    found = resolver.search(
+        DocRef.model_validate_json(ref(kind="federal_court_ruling", queries=["a", "b", "c"])),
+        NOW.date(),
+    )
+    assert len(seen) == 2  # the search limit is low; two queries at most
+    assert seen[0].headers["Authorization"] == "Token t"
+    assert seen[0].url.params["filed_after"] == "2026-11-18"
+    assert [c.url for c in found] == ["https://www.courtlistener.com/opinion/1/doe-v-maine/"]
+
+
+def test_rate_limit_is_a_failure_to_retry(store):
+    add(store, "a1", "npr-politics", "Supreme Court rules on vaccine exemptions")
+    limited = CourtListener(
+        "t", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(429)))
+    )
+    claude = FakeClaude(identify=ref(kind="federal_court_ruling"))
+    assert link_documents(store, DocumentFinder([limited], client=claude), NOW).failed == 1
+
+
+def test_keys_choose_the_databases(monkeypatch, tmp_path):
+    monkeypatch.delenv("NONEWS_BACKEND", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.delenv("CONGRESS_API_KEY", raising=False)
+    monkeypatch.delenv("COURTLISTENER_TOKEN", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("# keys\nCONGRESS_API_KEY='from-file'\nCOURTLISTENER_TOKEN=from-file\n")
+    monkeypatch.setenv("COURTLISTENER_TOKEN", "from-shell")
+    load_env_file(env)
+    import os
+
+    assert os.environ["CONGRESS_API_KEY"] == "from-file"
+    assert os.environ["COURTLISTENER_TOKEN"] == "from-shell"  # noqa: S105 - the shell wins
+    names = [r.name for r in make_document_finder().resolvers]
+    assert names == ["the Federal Register", "Congress.gov", "CourtListener"]
+    monkeypatch.setenv("NONEWS_BACKEND", "ollama")
+    assert make_document_finder() is None

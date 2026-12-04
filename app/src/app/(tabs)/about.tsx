@@ -1,14 +1,17 @@
+import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SourceKindPill } from '@/components/article-card';
+import { DigestSettings } from '@/components/digest-settings';
 import { ExternalLink } from '@/components/external-link';
 import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { fetchSources, type Source } from '@/lib/api';
+import { EDITOR_EMAIL, fetchSources, type Source } from '@/lib/api';
+import { useSaved } from '@/lib/saved';
 
 const PRINCIPLES = [
   [
@@ -31,6 +34,7 @@ const PRINCIPLES = [
 
 export default function AboutScreen() {
   const [sources, setSources] = useState<Source[] | null>(null);
+  const saved = useSaved();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -49,12 +53,70 @@ export default function AboutScreen() {
             News that matters, without the noise. Fewer stories, chosen with care.
           </ThemedText>
 
+          <Link href="/saved" asChild>
+            <Pressable style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedView type="backgroundElement" style={styles.commitment}>
+                <ThemedText type="smallBold">
+                  Saved stories{saved.length > 0 ? ` (${saved.length})` : ''}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Kept on this device only.
+                </ThemedText>
+              </ThemedView>
+            </Pressable>
+          </Link>
+
+          <Link href="/interests" asChild>
+            <Pressable style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedView type="backgroundElement" style={styles.commitment}>
+                <ThemedText type="smallBold">Your interests</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Topics, sports and region you see first. Nothing is hidden.
+                </ThemedText>
+              </ThemedView>
+            </Pressable>
+          </Link>
+
+          <DigestSettings />
+
           {PRINCIPLES.map(([title, body]) => (
             <View key={title} style={styles.section}>
               <ThemedText type="smallBold">{title}</ThemedText>
               <ThemedText type="small">{body}</ThemedText>
             </View>
           ))}
+
+          <ThemedView type="backgroundElement" style={styles.commitment}>
+            <ThemedText type="smallBold">NoNews never optimizes for engagement.</ThemedText>
+            <ThemedText type="small">
+              No streaks, no “breaking” badges, no endless feed, and no ranking by what keeps you
+              scrolling. Stories are ordered by date, the topics you choose, and substance. We count
+              whether readers come back each week, “this was useful” and “not for me” taps, whether
+              a section had the right amount, and reported problems, never time spent in the app.
+              Those counts are anonymous and never change which stories you see first. To count
+              returning readers, once a week the app sends only whether it was also opened the week
+              before. The only notification is the daily digest, and only if you turn it on.
+            </ThemedText>
+          </ThemedView>
+
+          <View style={styles.section}>
+            <ThemedText type="smallBold">Accountability</ThemedText>
+            <ThemedText type="small">
+              An AI model applies the public editorial policy; each story’s “Why is this here?”
+              shows how it was chosen. A person, the NoNews editor, owns the policy, the source list
+              and every reported problem. Corrections are published, never made silently.
+            </ThemedText>
+            <Link href="/corrections" asChild>
+              <Pressable>
+                <ThemedText type="linkPrimary">See all corrections</ThemedText>
+              </Pressable>
+            </Link>
+            {EDITOR_EMAIL && (
+              <ExternalLink href={`mailto:${EDITOR_EMAIL}`}>
+                <ThemedText type="linkPrimary">Contact the NoNews editor</ThemedText>
+              </ExternalLink>
+            )}
+          </View>
 
           <SupportCard />
 
@@ -102,6 +164,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   section: { gap: Spacing.one },
+  pressed: { opacity: 0.75 },
+  commitment: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
   sourcesHeading: { marginTop: Spacing.two },
   sourceRow: {
     flexDirection: 'row',

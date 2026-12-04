@@ -3,6 +3,8 @@
 import json
 from types import SimpleNamespace
 
+from anthropic.types import CacheCreation, Usage
+
 
 def verdict_json(**overrides):
     v = {
@@ -14,7 +16,10 @@ def verdict_json(**overrides):
         "why_it_matters": "Residents' water rates are set by the budget.",
         "substance": 4,
         "sensationalism": 1,
-        "topics": ["Local Government", " water "],
+        "topics": ["government", "environment", "government"],
+        "leagues": ["nba"],
+        "teams": ["Boston Celtics"],
+        "regions": ["US-OH", "Ohio", "us-oh", "us"],
     }
     v.update(overrides)
     return json.dumps(v)
@@ -49,12 +54,31 @@ class FakeClient:
                 SimpleNamespace(type="thinking", thinking=""),
                 SimpleNamespace(type="text", text=text),
             ],
+            model=kwargs.get("model"),
+            usage=fake_usage(),
         )
+
+
+def fake_usage(input_tokens=100, cache_write=0, cache_read=3800, output=200):
+    """A response's usage block, as the SDK returns it: a classify call reading the policy
+    from the prompt cache."""
+    return Usage(
+        input_tokens=input_tokens,
+        cache_creation_input_tokens=cache_write,
+        cache_read_input_tokens=cache_read,
+        output_tokens=output,
+        cache_creation=CacheCreation(
+            ephemeral_5m_input_tokens=cache_write, ephemeral_1h_input_tokens=0
+        ),
+    )
 
 
 def _message(text, stop_reason="end_turn"):
     return SimpleNamespace(
-        stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)]
+        stop_reason=stop_reason,
+        content=[SimpleNamespace(type="text", text=text)],
+        model="claude-opus-5-5",
+        usage=fake_usage(),
     )
 
 

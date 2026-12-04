@@ -8,7 +8,9 @@ def test_classify_parses_and_normalizes(raw_articles, source):
     assert v.include
     assert v.category == "decisions"
     assert (v.substance, v.sensationalism) == (5, 1)  # clamped
-    assert v.topics == ["local government", "water"]
+    assert v.topics == ["government", "environment"]  # duplicates dropped
+    assert (v.leagues, v.teams) == ([], [])  # sports stories only
+    assert v.regions == ["us-oh", "us"]  # valid codes, lowercased, unique
 
 
 def test_request_shape(raw_articles, source):
@@ -104,3 +106,29 @@ def test_a_failed_or_overlong_review_keeps_the_rewrite(raw_articles, source):
     v = Classifier(client, review=True).classify(raw_articles[0], source)
     assert v.neutral_headline == "City council adopts 2027 water budget"
     assert v.summary == "The council voted 7-2."
+
+
+def test_sports_story_keeps_leagues_and_teams(raw_articles, source):
+    reply = verdict_json(
+        category="sports",
+        topics=[],
+        leagues=["nba", "nba"],
+        teams=["  Boston   Celtics ", "boston celtics", "Miami Heat", "A", "B", "C"],
+    )
+    v = Classifier(FakeClient(reply)).classify(raw_articles[0], source)
+    assert v.leagues == ["nba"]
+    assert v.teams == ["Boston Celtics", "Miami Heat", "A", "B"]
+
+
+def test_topics_outside_the_list_are_unusable(raw_articles, source):
+    reply = verdict_json(topics=["local government"])
+    assert Classifier(FakeClient(reply)).classify(raw_articles[0], source) is None
+
+
+def test_interest_labels_cover_the_lists():
+    from typing import get_args
+
+    from nonews.interests import LEAGUE_LABELS, TOPIC_LABELS, League, Topic
+
+    assert list(TOPIC_LABELS) == list(get_args(Topic))
+    assert list(LEAGUE_LABELS) == list(get_args(League))
