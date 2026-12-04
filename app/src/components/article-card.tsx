@@ -12,7 +12,9 @@ export function ArticleCard({ article }: { article: Article }) {
       <Pressable style={({ pressed }) => pressed && styles.pressed}>
         <ThemedView type="backgroundElement" style={styles.card}>
           <ThemedText type="small" themeColor="textSecondary">
-            {article.source.name} · {formatDate(article.published_at)}
+            {article.source.name}
+            {article.also.length > 0 && ` + ${article.also.length} more`} ·{' '}
+            {formatDate(article.published_at)}
           </ThemedText>
           <ThemedText style={styles.headline}>{article.headline}</ThemedText>
           <ThemedText type="small" numberOfLines={3}>

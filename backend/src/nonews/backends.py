@@ -6,6 +6,7 @@ import os
 from typing import Literal, get_args
 
 from .classify import Classifier, VerdictClassifier
+from .merge import ClaudeMatcher, Matcher
 from .ollama import OllamaClassifier
 
 Backend = Literal["anthropic", "ollama"]
@@ -19,3 +20,11 @@ def make_classifier() -> VerdictClassifier:
     if backend == "ollama":
         return OllamaClassifier()
     raise ValueError(f"NONEWS_BACKEND must be one of {get_args(Backend)}, got {backend!r}")
+
+
+def make_matcher() -> Matcher | None:
+    """The same-event check for merging stories. The local backend has none, so it merges
+    only near-identical wording (see merge.STRICT_MIN)."""
+    if os.environ.get("NONEWS_BACKEND", "anthropic") == "anthropic":
+        return ClaudeMatcher()
+    return None

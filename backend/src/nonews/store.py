@@ -12,6 +12,8 @@ from typing import Any
 
 from .classify import Verdict
 from .fetch import RawArticle
+from .merge import Item
+from .sources import SOURCES
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS articles (
@@ -33,7 +35,8 @@ CREATE TABLE IF NOT EXISTS articles (
     topics          TEXT,
     policy_version  TEXT,
     classified_by   TEXT,  -- model that wrote the verdict, e.g. claude-opus-5-5, gpt-oss:20b
-    attempts        INTEGER NOT NULL DEFAULT 0
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    story_id        TEXT   -- included articles: id of the story's first version (merge.py)
 );
 CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_title ON articles (original_title);
@@ -45,6 +48,21 @@ PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, category, headline, summary, "
     "why_it_matters, substance, sensationalism, topics"
 )
+# Columns added after the first release, with their types, for databases created before them.
+ADDED_COLUMNS = {"classified_by": "TEXT", "story_id": "TEXT"}
+PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES if s.kind == "primary")
+
+# The feed's quality bar. A story's other versions must meet it too.
+VISIBLE = "status = 'included' AND substance >= ? AND sensationalism <= ?"
+# Each story's lead: a primary source first, then the most substantive version, then the
+# earliest. Articles not yet grouped are their own story.
+_PRIMARY = ", ".join("?" * len(PRIMARY_SOURCE_IDS))
+STORIES = f"""
+    SELECT *, coalesce(story_id, id) AS story, row_number() OVER (
+        PARTITION BY coalesce(story_id, id)
+        ORDER BY source_id IN ({_PRIMARY}) DESC, substance DESC, published_at, id
+    ) AS rank
+    FROM articles WHERE {VISIBLE}"""  # noqa: S608 - placeholders and constants only
 
 
 class Store:
@@ -53,8 +71,10 @@ class Store:
         with self._conn() as conn:
             conn.executescript(SCHEMA)
             columns = {r["name"] for r in conn.execute("PRAGMA table_info(articles)")}
-            if "classified_by" not in columns:  # databases created before this column
-                conn.execute("ALTER TABLE articles ADD COLUMN classified_by TEXT")
+            for name, kind in ADDED_COLUMNS.items():
+                if name not in columns:
+                    conn.execute(f"ALTER TABLE articles ADD COLUMN {name} {kind}")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_story ON articles (story_id)")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -160,27 +180,83 @@ class Store:
         min_substance: int = 3,
         max_sensationalism: int = 2,
     ) -> list[dict[str, Any]]:
-        sql = (
-            # Only a constant column list is interpolated; all values are bound parameters.
-            f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE status = 'included' AND category = ? "  # noqa: S608
-            "AND substance >= ? AND sensationalism <= ?"
-        )
-        params: list[Any] = [category, min_substance, max_sensationalism]
+        """One item per story: its lead version, with the others under "also"."""
+        # Only constant SQL is interpolated; all values are bound parameters.
+        sql = f"SELECT {PUBLIC_COLUMNS}, story FROM ({STORIES} AND category = ?) WHERE rank = 1"  # noqa: S608
+        params: list[Any] = [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, category]
         if before:
             sql += " AND published_at < ?"
             params.append(before)
         sql += " ORDER BY published_at DESC LIMIT ?"
         params.append(limit)
         with self._conn() as conn:
-            return [_public(r) for r in conn.execute(sql, params).fetchall()]
+            leads = [dict(r) for r in conn.execute(sql, params).fetchall()]
+            stories = [a["story"] for a in leads]
+            also = self._versions(conn, stories, min_substance, max_sensationalism, min_rank=2)
+        by_story: dict[str, list[dict[str, Any]]] = {}
+        for o in also:
+            by_story.setdefault(o.pop("story"), []).append(o)
+        return [{**_public(a), "also": by_story.get(a.pop("story"), [])} for a in leads]
 
-    def get(self, article_id: str) -> dict[str, Any] | None:
+    def get(
+        self, article_id: str, min_substance: int = 3, max_sensationalism: int = 2
+    ) -> dict[str, Any] | None:
+        """One included version, with the story's other visible versions under "also"."""
         with self._conn() as conn:
             row = conn.execute(
-                f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE id = ? AND status = 'included'",  # noqa: S608
+                f"SELECT {PUBLIC_COLUMNS}, coalesce(story_id, id) AS story FROM articles "  # noqa: S608
+                "WHERE id = ? AND status = 'included'",
                 (article_id,),
             ).fetchone()
-        return _public(row) if row else None
+            if not row:
+                return None
+            others = self._versions(conn, [row["story"]], min_substance, max_sensationalism)
+        found = _public(row)
+        found["also"] = [o for o in others if o["id"] != article_id]
+        for o in found["also"]:
+            o.pop("story")
+        return found
+
+    @staticmethod
+    def _versions(
+        conn: sqlite3.Connection,
+        stories: list[str],
+        min_substance: int,
+        max_sensationalism: int,
+        min_rank: int = 1,
+    ) -> list[dict[str, Any]]:
+        """The visible versions of the given stories, oldest first; min_rank=2 skips leads."""
+        if not stories:
+            return []
+        marks = ", ".join("?" * len(stories))
+        rows = conn.execute(
+            f"SELECT id, source_id, url, published_at, headline, story FROM ({STORIES}) "  # noqa: S608
+            f"WHERE story IN ({marks}) AND rank >= ? ORDER BY published_at",
+            [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, *stories, min_rank],
+        )
+        return [dict(r) for r in rows]
+
+    # --- stories (merge.py) ------------------------------------------------------------------
+
+    def ungrouped(self) -> list[Item]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM articles WHERE status = 'included' AND story_id IS NULL "
+                "ORDER BY published_at, id"
+            ).fetchall()
+        return [_item(r) for r in rows]
+
+    def included_between(self, start: datetime, end: datetime) -> list[Item]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM articles WHERE status = 'included' AND published_at BETWEEN ? AND ?",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall()
+        return [_item(r) for r in rows]
+
+    def set_story(self, article_id: str, story_id: str) -> None:
+        with self._conn() as conn:
+            conn.execute("UPDATE articles SET story_id = ? WHERE id = ?", (story_id, article_id))
 
     def stats(self) -> dict[str, int]:
         with self._conn() as conn:
@@ -188,7 +264,21 @@ class Store:
             return {r["status"]: r["n"] for r in rows}
 
 
-def _public(row: sqlite3.Row) -> dict[str, Any]:
+def _public(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     d = dict(row)
     d["topics"] = json.loads(d["topics"] or "[]")
     return d
+
+
+def _item(row: sqlite3.Row) -> Item:
+    return Item(
+        id=row["id"],
+        source_id=row["source_id"],
+        category=row["category"],
+        published_at=datetime.fromisoformat(row["published_at"]),
+        original_title=row["original_title"],
+        description=row["description"],
+        headline=row["headline"] or "",
+        summary=row["summary"] or "",
+        story_id=row["story_id"],
+    )

@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Link, useLocalSearchParams } from 'expo-router';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -78,6 +78,27 @@ export default function ArticleScreen() {
           </ThemedText>
         )}
 
+        {article.also.length > 0 && (
+          <View style={styles.also}>
+            <ThemedText type="smallBold">Also reported by</ThemedText>
+            {article.also.map((other) => (
+              <Link
+                key={other.id}
+                href={{ pathname: '/article/[id]', params: { id: other.id } }}
+                asChild>
+                <Pressable style={({ pressed }) => pressed && styles.pressed}>
+                  <ThemedView type="backgroundElement" style={styles.version}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {other.source.name} · {formatDate(other.published_at)}
+                    </ThemedText>
+                    <ThemedText type="small">{other.headline}</ThemedText>
+                  </ThemedView>
+                </Pressable>
+              </Link>
+            ))}
+          </View>
+        )}
+
         <Pressable
           onPress={openOriginal}
           style={({ pressed }) => [
@@ -114,6 +135,8 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two },
   body: { fontSize: 17, lineHeight: 26, fontWeight: 400 },
   callout: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
+  also: { gap: Spacing.two },
+  version: { borderRadius: Spacing.two, padding: Spacing.two, gap: Spacing.half },
   button: {
     borderRadius: Spacing.three,
     paddingVertical: Spacing.three,
