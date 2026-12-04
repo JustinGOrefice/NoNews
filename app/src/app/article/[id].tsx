@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { type Article, CATEGORY_INFO, fetchArticle, formatDate } from '@/lib/api';
+import { type Article, CATEGORY_INFO, DOCUMENT_LABEL, fetchArticle, formatDate } from '@/lib/api';
 
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -41,15 +41,14 @@ export default function ArticleScreen() {
     );
   }
 
-  const openOriginal = () => {
+  const open = (url: string) => {
     if (process.env.EXPO_OS === 'web') {
-      Linking.openURL(article.url);
+      Linking.openURL(url);
     } else {
-      openBrowserAsync(article.url, {
-        presentationStyle: WebBrowserPresentationStyle.AUTOMATIC,
-      });
+      openBrowserAsync(url, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC });
     }
   };
+  const doc = article.document;
 
   return (
     <ThemedView style={styles.flex}>
@@ -99,8 +98,26 @@ export default function ArticleScreen() {
           </View>
         )}
 
+        {doc && (
+          <Pressable
+            onPress={() => open(doc.url)}
+            style={({ pressed }) => [
+              styles.button,
+              styles.docButton,
+              { borderColor: theme.text },
+              pressed && styles.pressed,
+            ]}>
+            <ThemedText type="smallBold">
+              {DOCUMENT_LABEL[doc.kind]} in {doc.database}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+              {doc.title}
+            </ThemedText>
+          </Pressable>
+        )}
+
         <Pressable
-          onPress={openOriginal}
+          onPress={() => open(article.url)}
           style={({ pressed }) => [
             styles.button,
             { backgroundColor: theme.text },
@@ -143,5 +160,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     alignItems: 'center',
   },
+  docButton: { borderWidth: 1, gap: Spacing.half },
   pressed: { opacity: 0.8 },
 });

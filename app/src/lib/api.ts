@@ -32,6 +32,24 @@ export type OtherVersion = {
   headline: string;
 };
 
+export type DocumentKind = 'federal_rule' | 'executive_order' | 'us_bill' | 'federal_court_ruling';
+
+/** The official document a Decisions story comes from (backend documents.py). */
+export type PrimaryDocument = {
+  kind: DocumentKind;
+  title: string;
+  url: string;
+  /** Where it was found, e.g. "the Federal Register". */
+  database: string;
+};
+
+export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
+  federal_rule: 'Read the rule',
+  executive_order: 'Read the executive order',
+  us_bill: 'Read the bill',
+  federal_court_ruling: 'Read the ruling',
+};
+
 export type Article = {
   id: string;
   source_id: string;
@@ -46,6 +64,7 @@ export type Article = {
   sensationalism: number;
   topics: string[];
   also: OtherVersion[];
+  document: PrimaryDocument | null;
 };
 
 export type FeedPage = { items: Article[]; next_cursor: string | null };
