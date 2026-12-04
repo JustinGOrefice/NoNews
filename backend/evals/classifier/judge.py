@@ -19,7 +19,7 @@ from typing import Any
 import anthropic
 
 from nonews.classify import SYSTEM_PROMPT
-from nonews.sources import SOURCES
+from nonews.sources import SOURCES_BY_ID  # national and local (state) sources
 
 JUDGE_MODEL = "claude-opus-5-5"
 JUDGE_EFFORT = "medium"
@@ -101,7 +101,6 @@ PREPRINT_LABEL = re.compile(
     re.IGNORECASE,
 )
 # Only grade the label when the policy under test contains the rule (v0.4 and later).
-SOURCES_BY_ID = {s.id: s for s in SOURCES}
 POLICY_HAS_PREPRINT_RULE = "peer-reviewed" in SYSTEM_PROMPT
 
 JUDGE_SYSTEM = """You audit rewrites produced by NoNews, a news app that rewrites articles in \
