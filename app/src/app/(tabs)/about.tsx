@@ -1,5 +1,6 @@
+import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SourceKindPill } from '@/components/article-card';
@@ -8,7 +9,7 @@ import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { fetchSources, type Source } from '@/lib/api';
+import { EDITOR_EMAIL, fetchSources, type Source } from '@/lib/api';
 
 const PRINCIPLES = [
   [
@@ -56,6 +57,35 @@ export default function AboutScreen() {
             </View>
           ))}
 
+          <ThemedView type="backgroundElement" style={styles.commitment}>
+            <ThemedText type="smallBold">NoNews never optimizes for engagement.</ThemedText>
+            <ThemedText type="small">
+              No streaks, no “breaking” badges, no endless feed, and no ranking by what keeps you
+              scrolling. Stories are ordered by substance and date. We count whether readers come
+              back each week, “this was useful” taps and reported problems, never time spent in the
+              app.
+            </ThemedText>
+          </ThemedView>
+
+          <View style={styles.section}>
+            <ThemedText type="smallBold">Accountability</ThemedText>
+            <ThemedText type="small">
+              An AI model applies the public editorial policy; each story’s “Why is this here?”
+              shows how it was chosen. A person, the NoNews editor, owns the policy, the source list
+              and every reported problem. Corrections are published, never made silently.
+            </ThemedText>
+            <Link href="/corrections" asChild>
+              <Pressable>
+                <ThemedText type="linkPrimary">See all corrections</ThemedText>
+              </Pressable>
+            </Link>
+            {EDITOR_EMAIL && (
+              <ExternalLink href={`mailto:${EDITOR_EMAIL}`}>
+                <ThemedText type="linkPrimary">Contact the NoNews editor</ThemedText>
+              </ExternalLink>
+            )}
+          </View>
+
           <SupportCard />
 
           <ThemedText type="smallBold" style={styles.sourcesHeading}>
@@ -102,6 +132,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   section: { gap: Spacing.one },
+  commitment: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
   sourcesHeading: { marginTop: Spacing.two },
   sourceRow: {
     flexDirection: 'row',

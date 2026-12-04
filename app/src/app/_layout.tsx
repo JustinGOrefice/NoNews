@@ -7,6 +7,7 @@ export default function RootLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="corrections" options={{ title: 'Corrections' }} />
         <Stack.Screen
           name="article/[id]"
           options={{ title: '', headerBackButtonDisplayMode: 'minimal' }}

@@ -4,11 +4,28 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { SourceKindPill } from '@/components/article-card';
+import { CorrectionNote } from '@/components/correction-note';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { WhyHere } from '@/components/why-here';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { type Article, CATEGORY_INFO, DOCUMENT_LABEL, fetchArticle, formatDate } from '@/lib/api';
+import {
+  type Article,
+  CATEGORY_INFO,
+  DOCUMENT_LABEL,
+  fetchArticle,
+  formatDate,
+  type StoryState,
+} from '@/lib/api';
+
+const STATE_BANNER: Partial<Record<StoryState, string>> = {
+  retracted: 'Retracted. This story was withdrawn from NoNews; the note below says why.',
+  updating:
+    'Being updated. The source revised this story, and NoNews is rewriting it. This is the earlier version.',
+  removed:
+    'No longer in NoNews. After the source revised this story, it no longer met the editorial policy. This is the version readers saw.',
+};
 
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -56,6 +73,11 @@ export default function ArticleScreen() {
         <ThemedText type="smallBold" themeColor="textSecondary">
           {CATEGORY_INFO[article.category].title.toUpperCase()}
         </ThemedText>
+        {article.state && STATE_BANNER[article.state] && (
+          <ThemedView type="backgroundSelected" style={styles.callout}>
+            <ThemedText type="smallBold">{STATE_BANNER[article.state]}</ThemedText>
+          </ThemedView>
+        )}
         <ThemedText style={styles.headline}>{article.headline}</ThemedText>
         <View style={styles.meta}>
           <SourceKindPill kind={article.source.kind} />
@@ -70,6 +92,12 @@ export default function ArticleScreen() {
           <ThemedText type="smallBold">Why it matters</ThemedText>
           <ThemedText type="small">{article.why_it_matters}</ThemedText>
         </ThemedView>
+
+        {article.corrections?.map((c) => (
+          <CorrectionNote key={`${c.kind}-${c.at}`} correction={c} />
+        ))}
+
+        <WhyHere article={article} />
 
         {article.topics.length > 0 && (
           <ThemedText type="small" themeColor="textSecondary">

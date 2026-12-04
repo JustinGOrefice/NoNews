@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -14,7 +15,7 @@ from .classify import Verdict
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
 from .fetch import RawArticle
 from .merge import Item
-from .sources import SOURCES
+from .sources import SOURCES, SOURCES_BY_ID
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS articles (
@@ -41,17 +42,31 @@ CREATE TABLE IF NOT EXISTS articles (
     doc_ref         TEXT,  -- Decisions: the identified document, JSON (documents.py)
     doc_status      TEXT,  -- NULL to do | skipped | found | not_found
     doc_checked_at  TEXT,
-    document        TEXT   -- JSON: kind, title, url, database
+    document        TEXT,  -- JSON: kind, title, url, database
+    retracted_at    TEXT   -- set by the editor; the story leaves the feed, its page stays
 );
 CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_title ON articles (original_title);
+
+-- Every change to a story NoNews published, so none is silent. "before" keeps the wording
+-- readers saw. Kinds: source_correction, editor_correction and retraction are shown to readers;
+-- source_update (the source revised its text without noting a correction) is kept for the record.
+CREATE TABLE IF NOT EXISTS corrections (
+    id          INTEGER PRIMARY KEY,
+    article_id  TEXT NOT NULL,
+    at          TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    note        TEXT NOT NULL,
+    before      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_corrections ON corrections (article_id);
 """
 
 MAX_ATTEMPTS = 3
 
 PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, category, headline, summary, "
-    "why_it_matters, substance, sensationalism, topics, document"
+    "why_it_matters, substance, sensationalism, topics, document, policy_version, classified_by"
 )
 # Columns added after the first release, with their types, for databases created before them.
 ADDED_COLUMNS = {
@@ -61,11 +76,20 @@ ADDED_COLUMNS = {
     "doc_status": "TEXT",
     "doc_checked_at": "TEXT",
     "document": "TEXT",
+    "retracted_at": "TEXT",
 }
+PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
+REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
+# Words a source adds when it corrects a story. Their arrival in a revised feed item is what
+# makes a revision a public correction.
+CORRECTION_MARK = re.compile(
+    r"\b(correction|corrected|clarification|retracted|retraction|editor'?s note)\b", re.I
+)
+_WS = re.compile(r"\s+")
 PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES if s.kind == "primary")
 
 # The feed's quality bar. A story's other versions must meet it too.
-VISIBLE = "status = 'included' AND substance >= ? AND sensationalism <= ?"
+VISIBLE = "status = 'included' AND retracted_at IS NULL AND substance >= ? AND sensationalism <= ?"
 # Each story's lead: a primary source first, then the most substantive version, then the
 # earliest. Articles not yet grouped are their own story.
 _PRIMARY = ", ".join("?" * len(PRIMARY_SOURCE_IDS))
@@ -97,6 +121,49 @@ class Store:
             conn.commit()
         finally:
             conn.close()
+
+    def apply_source_updates(self, articles: list[RawArticle], now: datetime) -> int:
+        """Take in revisions of articles we already have. A revised story NoNews published is
+        reclassified from the new text, and its old wording is kept as a correction record;
+        a public one when the revision notes a correction. Returns how many were revised."""
+        revised = 0
+        with self._conn() as conn:
+            for a in articles:
+                row = conn.execute("SELECT * FROM articles WHERE id = ?", (a.id,)).fetchone()
+                if row is None or (_norm(row["original_title"]), _norm(row["description"])) == (
+                    _norm(a.title),
+                    _norm(a.description),
+                ):
+                    continue
+                revised += 1
+                conn.execute(
+                    "UPDATE articles SET original_title = ?, description = ? WHERE id = ?",
+                    (a.title, a.description, a.id),
+                )
+                if row["status"] != "included" or row["retracted_at"]:
+                    continue  # never published, or already retracted: nothing to reclassify
+                noted = CORRECTION_MARK.search(f"{a.title} {a.description}") and not (
+                    CORRECTION_MARK.search(f"{row['original_title']} {row['description']}")
+                )
+                source = SOURCES_BY_ID.get(a.source_id)
+                name = source.name if source else a.source_id
+                if noted:
+                    kind = "source_correction"
+                    note = (
+                        f"{name} corrected its story. NoNews rewrote this summary from the "
+                        "corrected text."
+                    )
+                else:
+                    kind = "source_update"
+                    note = f"{name} revised its story; NoNews reclassified it from the new text."
+                self._record(conn, row, now, kind, note)
+                # Back through the classifier; merging and the document lookup follow.
+                conn.execute(
+                    "UPDATE articles SET status = 'pending', attempts = 0, story_id = NULL "
+                    "WHERE id = ?",
+                    (a.id,),
+                )
+        return revised
 
     def add_raw(self, articles: list[RawArticle], fetched_at: datetime) -> int:
         """Insert new articles; skip URLs we have and headlines already seen (syndication)."""
@@ -205,25 +272,119 @@ class Store:
             leads = [dict(r) for r in conn.execute(sql, params).fetchall()]
             stories = [a["story"] for a in leads]
             also = self._versions(conn, stories, min_substance, max_sensationalism, min_rank=2)
+            corrected = {
+                h["article_id"]
+                for h in self._history(conn, [a["id"] for a in leads] or [""])
+                if h["kind"] in PUBLIC_KINDS
+            }
         by_story: dict[str, list[dict[str, Any]]] = {}
         for o in also:
             by_story.setdefault(o.pop("story"), []).append(o)
-        return [_with_versions(_public(a), by_story.get(a["story"], [])) for a in leads]
+        return [
+            _with_versions(
+                {**_public(a), "corrected": a["id"] in corrected}, by_story.get(a["story"], [])
+            )
+            for a in leads
+        ]
 
     def get(
         self, article_id: str, min_substance: int = 3, max_sensationalism: int = 2
     ) -> dict[str, Any] | None:
-        """One included version, with the story's other visible versions under "also"."""
+        """One version, with the story's other visible versions under "also". A story NoNews
+        once published stays readable after a retraction or revision, with its state shown."""
         with self._conn() as conn:
             row = conn.execute(
-                f"SELECT {PUBLIC_COLUMNS}, coalesce(story_id, id) AS story FROM articles "  # noqa: S608
-                "WHERE id = ? AND status = 'included'",
+                f"SELECT {PUBLIC_COLUMNS}, status, retracted_at, "  # noqa: S608
+                "coalesce(story_id, id) AS story FROM articles WHERE id = ?",
                 (article_id,),
             ).fetchone()
             if not row:
                 return None
+            history = self._history(conn, [article_id])
+            if row["status"] != "included" and not history:
+                return None
             others = self._versions(conn, [row["story"]], min_substance, max_sensationalism)
-        return _with_versions(_public(row), [o for o in others if o["id"] != article_id])
+        found = _public(row)
+        status, retracted_at = found.pop("status"), found.pop("retracted_at")
+        if retracted_at:
+            found["state"] = "retracted"
+        elif status == "included":
+            found["state"] = "published"
+        else:
+            # Waiting to be reclassified, or no longer meets the policy after a revision:
+            # show the wording readers last saw.
+            found["state"] = "updating" if status == "pending" else "removed"
+            found.update(history[-1]["before"])
+        found["corrections"] = [h for h in history if h["kind"] in PUBLIC_KINDS]
+        return _with_versions(found, [o for o in others if o["id"] != article_id])
+
+    def corrections(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Every public correction, newest first, with the story it belongs to."""
+        marks = ", ".join("?" * len(PUBLIC_KINDS))
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT c.article_id, c.at, c.kind, c.note, c.before, a.source_id, "  # noqa: S608
+                "coalesce(a.headline, '') AS headline FROM corrections c "
+                f"JOIN articles a ON a.id = c.article_id WHERE c.kind IN ({marks}) "
+                "ORDER BY c.at DESC, c.id DESC LIMIT ?",
+                (*PUBLIC_KINDS, limit),
+            ).fetchall()
+        return [{**dict(r), "before": json.loads(r["before"])} for r in rows]
+
+    def correct(self, article_id: str, note: str, fields: dict[str, str], now: datetime) -> None:
+        """The editor's correction of NoNews's own rewrite. The old wording stays public."""
+        fields = {k: v for k, v in fields.items() if v}
+        if not fields or set(fields) - set(REWRITE_COLUMNS):
+            raise ValueError(f"give at least one of {', '.join(REWRITE_COLUMNS)}")
+        with self._conn() as conn:
+            row = self._published(conn, article_id)
+            self._record(conn, row, now, "editor_correction", note)
+            sets = ", ".join(f"{k} = ?" for k in fields)
+            conn.execute(
+                f"UPDATE articles SET {sets} WHERE id = ?",  # noqa: S608 - names checked above
+                (*fields.values(), article_id),
+            )
+
+    def retract(self, article_id: str, note: str, now: datetime) -> None:
+        """Take a story out of the feed. Its page stays, marked retracted, with the note."""
+        with self._conn() as conn:
+            row = self._published(conn, article_id)
+            self._record(conn, row, now, "retraction", note)
+            conn.execute(
+                "UPDATE articles SET retracted_at = ? WHERE id = ?", (now.isoformat(), article_id)
+            )
+
+    @staticmethod
+    def _published(conn: sqlite3.Connection, article_id: str) -> sqlite3.Row:
+        row: sqlite3.Row | None = conn.execute(
+            "SELECT * FROM articles WHERE id = ? AND status = 'included' AND retracted_at IS NULL",
+            (article_id,),
+        ).fetchone()
+        if row is None:
+            raise LookupError(f"{article_id} is not a published story")
+        return row
+
+    @staticmethod
+    def _record(
+        conn: sqlite3.Connection, row: sqlite3.Row, now: datetime, kind: str, note: str
+    ) -> None:
+        """Keep the wording readers saw (row) before a change."""
+        before = {c: row[c] for c in REWRITE_COLUMNS}
+        conn.execute(
+            "INSERT INTO corrections (article_id, at, kind, note, before) VALUES (?, ?, ?, ?, ?)",
+            (row["id"], now.isoformat(), kind, note, json.dumps(before)),
+        )
+
+    @staticmethod
+    def _history(conn: sqlite3.Connection, ids: list[str]) -> list[dict[str, Any]]:
+        """All correction records for the given articles, oldest first."""
+        marks = ", ".join("?" * len(ids))
+        rows = conn.execute(
+            "SELECT article_id, at, kind, note, before FROM corrections "  # noqa: S608
+            f"WHERE article_id IN ({marks}) ORDER BY at, id",
+            ids,
+        ).fetchall()
+        return [{**dict(r), "before": json.loads(r["before"])} for r in rows]
 
     @staticmethod
     def _versions(
@@ -347,3 +508,7 @@ def _item(row: sqlite3.Row) -> Item:
         summary=row["summary"] or "",
         story_id=row["story_id"],
     )
+
+
+def _norm(text: str | None) -> str:
+    return _WS.sub(" ", text or "").strip().lower()

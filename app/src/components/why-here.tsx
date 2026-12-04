@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ExternalLink } from '@/components/external-link';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { type Article, CATEGORY_INFO, FEED_BAR, POLICY_LINKS } from '@/lib/api';
+
+/** "Why is this here?": how NoNews chose this story, so readers can check it (Philosophy 2.5). */
+export function WhyHere({ article }: { article: Article }) {
+  const [open, setOpen] = useState(false);
+  const section = CATEGORY_INFO[article.category];
+  const rows: [string, string][] = [
+    ['Section', `${section.title}: ${section.blurb}`],
+    [
+      'Substance',
+      `${article.substance} of 5. The feed shows stories scoring ${FEED_BAR.minSubstance} or more.`,
+    ],
+    [
+      'Sensationalism',
+      `${article.sensationalism} of 5. The feed shows stories scoring ${FEED_BAR.maxSensationalism} or less.`,
+    ],
+    ['Chosen by', article.classified_by ?? 'Unknown model'],
+    ['Policy version', article.policy_version ?? 'Unknown'],
+  ];
+
+  return (
+    <ThemedView type="backgroundElement" style={styles.box}>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button">
+        <ThemedText type="smallBold">{open ? '▾' : '▸'} Why is this here?</ThemedText>
+      </Pressable>
+      {open && (
+        <View style={styles.body}>
+          <ThemedText type="small">
+            An AI model applies NoNews’s public editorial policy to every story from the allowlisted
+            sources. It chose this one and wrote the neutral summary from the source’s own text.
+          </ThemedText>
+          {rows.map(([label, value]) => (
+            <View key={label} style={styles.row}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.label}>
+                {label}
+              </ThemedText>
+              <ThemedText type="small" style={styles.value}>
+                {value}
+              </ThemedText>
+            </View>
+          ))}
+          <View style={styles.links}>
+            <ExternalLink href={POLICY_LINKS.editorial}>
+              <ThemedText type="linkPrimary">Editorial policy</ThemedText>
+            </ExternalLink>
+            <ExternalLink href={POLICY_LINKS.review}>
+              <ThemedText type="linkPrimary">Balance standards</ThemedText>
+            </ExternalLink>
+            <ExternalLink href={POLICY_LINKS.history}>
+              <ThemedText type="linkPrimary">Policy history</ThemedText>
+            </ExternalLink>
+          </View>
+        </View>
+      )}
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two },
+  body: { gap: Spacing.two },
+  row: { flexDirection: 'row', gap: Spacing.two },
+  label: { width: 110 },
+  value: { flex: 1 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three },
+});

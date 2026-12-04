@@ -34,6 +34,7 @@ POLICY_VERSION = hashlib.sha256(
 class IngestReport:
     fetched: int = 0
     new: int = 0
+    revised: int = 0  # stored articles whose source text changed
     prefiltered: int = 0
     included: int = 0
     rejected: int = 0
@@ -61,6 +62,7 @@ def fetch_all(
                 log.warning("fetch failed for %s: %s", source.id, e)
                 continue
             report.fetched += len(articles)
+            report.revised += store.apply_source_updates(articles, now)
             report.new += store.add_raw(articles, now)
 
 
