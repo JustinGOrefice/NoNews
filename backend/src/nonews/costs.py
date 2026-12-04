@@ -102,7 +102,8 @@ class UsageStore(Protocol):
         now: datetime,
         *,
         batch: bool = False,
-    ) -> None: ...
+    ) -> None:
+        """Save one call's usage and its cost in dollars (None if the model has no price)."""
 
 
 class Meter:
