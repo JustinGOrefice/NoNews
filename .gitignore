@@ -14,3 +14,4 @@ htmlcov/
 # Classifier eval output: per-case transcripts and each person's harness approval stay local
 .claude/hillclimb/**/traces/
 .claude/hillclimb/**/harness.sha
+.claude/hillclimb/classifier/report.md

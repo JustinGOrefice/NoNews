@@ -30,6 +30,14 @@ PRICE = {"input_tokens": 4, "cache_creation_input_tokens": 5, "cache_read_input_
          "output_tokens": 20}  # fmt: skip
 
 
+def problems_only(text: str | None) -> str | None:
+    """The reviewer's problems. Its corrected fields are already in meta.verdict."""
+    try:
+        return json.dumps({"problems": json.loads(text or "")["problems"]}, ensure_ascii=False)
+    except (ValueError, KeyError, TypeError):
+        return text
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--src", required=True)
@@ -58,7 +66,9 @@ def main() -> None:
         trace_path = src / "traces" / f"{cid}_rep{rep}.json"
         shutil.copy(trace_path, dst / "traces" / trace_path.name)
         pre = _normalize(Verdict.model_validate_json(json.loads(trace_path.read_text())[2]["content"]))
-        row = {**row, "meta": {**row["meta"], "replayed_from": args.src}}
+        # usage is this replay's own spend (none for a rejected story), not the source run's.
+        row = {**row, "usage": {k: 0 for k in row["usage"]}}
+        row["meta"] = {**row["meta"], "replayed_from": args.src}
         if not pre.include:
             return row, 0.0
         case = cases[cid]
@@ -68,9 +78,11 @@ def main() -> None:
         text = next((b.text for b in msg.content if b.type == "text"), None)
         usage = {k: getattr(msg.usage, k) or 0 for k in PRICE}
         row["meta"].update(
-            verdict=verdict.model_dump(), review_output=text, pre_review_verdict=pre.model_dump()
+            verdict=verdict.model_dump(),
+            review_output=problems_only(text),
+            pre_review_verdict=pre.model_dump(),
         )
-        row["replay_usage"] = usage
+        row["usage"] = usage
         return row, sum(usage[k] * PRICE[k] for k in PRICE) / 1e6
 
     total = 0.0
