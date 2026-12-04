@@ -1,0 +1,168 @@
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+
+import { article } from '../../test/article';
+import { fresh } from '../../test/fresh';
+import type { Interests } from './interests';
+import { interestLabel, rank, regionLabel, storyInterests } from './interests';
+
+const none: Interests = { follow: [], less: [], region: null, introDone: true };
+const ids = (items: { article: { id: string } }[]) => items.map((r) => r.article.id);
+
+describe('rank', () => {
+  it('keeps the server order when the reader has no interests', () => {
+    const items = [article('a'), article('b'), article('c')];
+    expect(ids(rank(items, none))).toEqual(['a', 'b', 'c']);
+    expect(rank(items, none).every((r) => r.reason === null)).toBe(true);
+  });
+
+  it('puts substance-5 Decisions first, then followed, then the rest, then see-less', () => {
+    const items = [
+      article('plain'),
+      article('less', { topics: ['health'] }),
+      article('followed', { topics: ['space'] }),
+      article('big', { substance: 5, topics: ['health'] }),
+      article('plain2'),
+      article('followed2', { category: 'sports', leagues: ['nba'] }),
+    ];
+    const reader: Interests = {
+      ...none,
+      follow: ['topic:space', 'league:nba'],
+      less: ['topic:health'],
+    };
+    const ranked = rank(items, reader);
+    expect(ids(ranked)).toEqual(['big', 'followed', 'followed2', 'plain', 'plain2', 'less']);
+    expect(ranked[1].reason).toBe('Because you follow Space');
+    expect(ranked[2].reason).toBe('Because you follow NBA');
+    expect(ranked).toHaveLength(items.length); // nothing is removed
+  });
+
+  it('keeps substance-5 first only in Decisions', () => {
+    const items = [article('a'), article('b', { category: 'deep_dives', substance: 5 })];
+    expect(ids(rank(items, none))).toEqual(['a', 'b']);
+  });
+
+  it('moves a story down only when it is only about things the reader sees less of', () => {
+    const items = [
+      article('mixed', { topics: ['health', 'economy'] }),
+      article('only', { topics: ['health'] }),
+      article('untagged'),
+    ];
+    const reader: Interests = { ...none, less: ['topic:health'] };
+    expect(ids(rank(items, reader))).toEqual(['mixed', 'untagged', 'only']);
+  });
+
+  it('follows a team from a story', () => {
+    const items = [article('a'), article('b', { category: 'sports', teams: ['Boston Celtics'] })];
+    const ranked = rank(items, { ...none, follow: ['team:Boston Celtics'] });
+    expect(ids(ranked)).toEqual(['b', 'a']);
+    expect(ranked[0].reason).toBe('Because you follow Boston Celtics');
+  });
+
+  describe('region', () => {
+    const items = [
+      article('uk', { regions: ['gb'] }),
+      article('national', { regions: ['us'] }),
+      article('ohio', { regions: ['us-oh'] }),
+      article('texas', { regions: ['us-tx'] }),
+    ];
+
+    it('gives a state reader their state and national stories, each with the right reason', () => {
+      const ranked = rank(items, { ...none, region: 'us-oh' });
+      expect(ids(ranked)).toEqual(['national', 'ohio', 'uk', 'texas']);
+      expect(ranked[0].reason).toBe('Because you’re in the United States');
+      expect(ranked[1].reason).toBe('Because you’re in Ohio');
+      expect(ranked[2].reason).toBeNull();
+    });
+
+    it('gives a country reader only their country', () => {
+      const ranked = rank(items, { ...none, region: 'gb' });
+      expect(ids(ranked)).toEqual(['uk', 'national', 'ohio', 'texas']);
+      expect(ranked[0].reason).toBe('Because you’re in the United Kingdom');
+    });
+
+    it('prefers a followed interest as the reason', () => {
+      const story = article('a', { regions: ['us-oh'], topics: ['housing'] });
+      const [r] = rank([story], { ...none, region: 'us-oh', follow: ['topic:housing'] });
+      expect(r.reason).toBe('Because you follow Housing');
+    });
+
+    it('handles stories classified before regions existed', () => {
+      const story = article('old', { regions: undefined, leagues: undefined, teams: undefined });
+      expect(rank([story], { ...none, region: 'us' })[0].reason).toBeNull();
+    });
+  });
+});
+
+describe('labels', () => {
+  it('names interests and regions', () => {
+    expect(interestLabel('topic:public-safety')).toBe('Public safety');
+    expect(interestLabel('league:premier-league')).toBe('Premier League');
+    expect(interestLabel('team:Ohio State Buckeyes')).toBe('Ohio State Buckeyes');
+    expect(interestLabel('topic:unknown')).toBe('unknown');
+    expect(regionLabel('us-oh')).toBe('Ohio');
+    expect(regionLabel('ca')).toBe('Canada');
+    expect(regionLabel('fr')).toBe('FR');
+    expect(regionLabel('us-zz')).toBe('US-ZZ');
+  });
+
+  it('lists a story’s interests: topics, then leagues, then teams', () => {
+    const story = article('a', { topics: ['health'], leagues: ['nba'], teams: ['Boston Celtics'] });
+    expect(storyInterests(story)).toEqual(['topic:health', 'league:nba', 'team:Boston Celtics']);
+  });
+});
+
+describe('the interests store', () => {
+  const KEY = 'nonews.interests.v1';
+  const load = () => fresh(() => require('./interests') as typeof import('./interests'));
+
+  it('starts empty, and following and seeing less exclude each other', async () => {
+    const { mod, storage } = load();
+    await mod.toggleFollow('topic:health');
+    await mod.toggleFollow('topic:space');
+    await mod.toggleLess('topic:health'); // moves from follow to less
+    let saved = JSON.parse((await storage.getItem(KEY))!) as Interests;
+    expect(saved.follow).toEqual(['topic:space']);
+    expect(saved.less).toEqual(['topic:health']);
+    await mod.toggleFollow('topic:health'); // and back
+    await mod.toggleLess('topic:space');
+    await mod.toggleLess('topic:space'); // undo
+    saved = JSON.parse((await storage.getItem(KEY))!) as Interests;
+    expect(saved).toMatchObject({ follow: ['topic:health'], less: [] });
+    expect(mod.hasInterests(saved)).toBe(true);
+    await mod.toggleFollow('topic:health'); // unfollow
+    expect(mod.hasInterests(JSON.parse((await storage.getItem(KEY))!))).toBe(false);
+  });
+
+  it('remembers the region and the intro card', async () => {
+    const { mod, storage } = load();
+    await mod.setRegion('us-oh');
+    await mod.finishIntro();
+    expect(JSON.parse((await storage.getItem(KEY))!)).toMatchObject({
+      region: 'us-oh',
+      introDone: true,
+    });
+  });
+
+  it('reads what this device stored, for every screen using it', async () => {
+    const { mod, storage } = load();
+    await storage.setItem(KEY, JSON.stringify({ follow: ['topic:space'], region: 'gb' }));
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(result.current.region).toBe('gb'));
+    expect(result.current).toEqual({
+      follow: ['topic:space'],
+      less: [],
+      region: 'gb',
+      introDone: false,
+    });
+    await act(() => mod.toggleFollow('topic:health'));
+    expect(result.current.follow).toEqual(['topic:space', 'topic:health']);
+  });
+
+  it('starts empty when the stored value is unreadable', async () => {
+    const { mod, storage } = load();
+    await storage.setItem(KEY, '{not json');
+    const { result } = await renderHook(() => mod.useInterests());
+    await act(async () => {});
+    expect(result.current).toEqual({ follow: [], less: [], region: null, introDone: false });
+  });
+});

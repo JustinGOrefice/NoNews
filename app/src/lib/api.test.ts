@@ -1,0 +1,126 @@
+import {
+  API_URL,
+  fetchArticle,
+  fetchCorrections,
+  fetchSources,
+  formatDate,
+  fetchFeed,
+  reportProblem,
+  sendCheckin,
+  sendSectionFeedback,
+  sendStoryFeedback,
+} from './api';
+
+function respond(status: number, body: unknown = {}) {
+  const fetchMock = jest.fn(async (_url: string, _init?: RequestInit) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  }));
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+  return fetchMock;
+}
+
+const url = (mock: jest.Mock) => new URL(mock.mock.calls[0][0] as string);
+
+describe('fetchFeed', () => {
+  it('asks for the recent window, with the reader’s region for local decisions', async () => {
+    const mock = respond(200, { items: [], next_cursor: null });
+    await fetchFeed('decisions', {
+      since: '2026-12-01T00:00:00.000Z',
+      limit: 100,
+      region: 'us-oh',
+    });
+    const u = url(mock);
+    expect(`${u.origin}${u.pathname}`).toBe(`${API_URL}/v1/feed/decisions`);
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      limit: '100',
+      since: '2026-12-01T00:00:00.000Z',
+      region: 'us-oh',
+    });
+  });
+
+  it('asks for an earlier page, without a region when the reader has none', async () => {
+    const mock = respond(200, { items: [], next_cursor: null });
+    await fetchFeed('sports', { before: '2026-11-28T00:00:00Z', limit: 20, region: null });
+    expect(Object.fromEntries(url(mock).searchParams)).toEqual({
+      limit: '20',
+      before: '2026-11-28T00:00:00Z',
+    });
+  });
+
+  it('fails on an error status', async () => {
+    respond(503);
+    await expect(fetchFeed('decisions', { limit: 1 })).rejects.toThrow('Request failed (503)');
+  });
+});
+
+describe('sending', () => {
+  it('escapes story ids in paths', async () => {
+    const mock = respond(200, {});
+    await fetchArticle('a/b');
+    expect(mock.mock.calls[0][0]).toBe(`${API_URL}/v1/articles/a%2Fb`);
+  });
+
+  it('sends a report with only the reason and note', async () => {
+    const mock = respond(201);
+    await reportProblem('a1', 'slanted', 'One side only.');
+    const [path, init] = mock.mock.calls[0];
+    expect(path).toBe(`${API_URL}/v1/articles/a1/reports`);
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(init?.body as string)).toEqual({ reason: 'slanted', note: 'One side only.' });
+  });
+
+  it.each([
+    [429, 'Too many reports from this network. Try again later.'],
+    [500, 'Couldn’t send the report (500).'],
+  ])('explains a failed report (%i)', async (status, message) => {
+    respond(status);
+    await expect(reportProblem('a1', 'other', '')).rejects.toThrow(message);
+  });
+
+  it('sends feedback and check-ins with nothing about the reader', async () => {
+    const mock = respond(201);
+    await sendStoryFeedback('a1', { kind: 'not_for_me', reason: 'see_less', tag: 'topic:health' });
+    await sendSectionFeedback('good_news', 'too_few');
+    await sendCheckin(true);
+    const bodies = mock.mock.calls.map(([path, init]) => [path, JSON.parse(init?.body as string)]);
+    expect(bodies).toEqual([
+      [
+        `${API_URL}/v1/articles/a1/feedback`,
+        { kind: 'not_for_me', reason: 'see_less', tag: 'topic:health' },
+      ],
+      [`${API_URL}/v1/feed/good_news/feedback`, { amount: 'too_few' }],
+      [`${API_URL}/v1/checkins`, { returning: true }],
+    ]);
+  });
+
+  it.each([
+    [429, 'Too much feedback from this network. Try again later.'],
+    [400, 'Couldn’t send that (400).'],
+  ])('explains failed feedback (%i)', async (status, message) => {
+    respond(status);
+    await expect(sendStoryFeedback('a1', { kind: 'useful' })).rejects.toThrow(message);
+  });
+
+  it('fails a check-in on an error status', async () => {
+    respond(500);
+    await expect(sendCheckin(false)).rejects.toThrow('Check-in failed (500)');
+  });
+});
+
+describe('listings', () => {
+  it('fetches the corrections log and the sources', async () => {
+    const mock = respond(200, []);
+    await expect(fetchCorrections()).resolves.toEqual([]);
+    await fetchSources();
+    expect(mock.mock.calls.map(([path]) => path)).toEqual([
+      `${API_URL}/v1/corrections`,
+      `${API_URL}/v1/sources`,
+    ]);
+  });
+
+  it('formats dates for readers', () => {
+    expect(formatDate('2026-12-04T12:00:00Z')).toMatch(/Dec 4, 2026|4 Dec 2026/);
+  });
+});

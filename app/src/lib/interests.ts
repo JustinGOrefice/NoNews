@@ -233,11 +233,23 @@ export function storyInterests(a: Article): Interest[] {
   ];
 }
 
-/** Whether a story is about the reader's region. A state reader also gets national stories. */
-function inRegion(a: Article, region: string | null): boolean {
-  if (!region) return false;
+/**
+ * The reader's region a story is about, or null. A state reader also gets national stories, so
+ * for "us-oh" a story about Ohio matches "us-oh" and a national one matches "us".
+ */
+function regionMatch(a: Article, region: string | null): string | null {
+  if (!region) return null;
+  const regions = a.regions ?? [];
+  if (regions.includes(region)) return region;
   const country = region.split('-')[0];
-  return (a.regions ?? []).some((r) => r === region || r === country);
+  return regions.includes(country) ? country : null;
+}
+
+/** Countries whose names read with "the": "you’re in the United States". */
+const WITH_THE = new Set(['us', 'gb']);
+
+function placeName(code: string): string {
+  return WITH_THE.has(code) ? `the ${regionLabel(code)}` : regionLabel(code);
 }
 
 export type Ranked = { article: Article; reason: string | null };
@@ -254,13 +266,14 @@ export function rank(items: Article[], i: Interests): Ranked[] {
   const scored = items.map((article, index) => {
     const tags = storyInterests(article);
     const followed = tags.find((t) => i.follow.includes(t));
+    const place = regionMatch(article, i.region);
     let reason: string | null = null;
     if (followed) reason = `Because you follow ${interestLabel(followed)}`;
-    else if (inRegion(article, i.region)) reason = `Because you’re in ${regionLabel(i.region!)}`;
+    else if (place) reason = `Because you’re in ${placeName(place)}`;
     let group = 2;
     if (article.category === 'decisions' && article.substance >= 5) group = 0;
     else if (reason) group = 1;
-    else if (tags.length > 0 && tags.some((t) => i.less.includes(t))) group = 3;
+    else if (tags.length > 0 && tags.every((t) => i.less.includes(t))) group = 3;
     return { article, reason, group, index };
   });
   scored.sort((a, b) => a.group - b.group || a.index - b.index);

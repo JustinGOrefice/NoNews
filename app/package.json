@@ -34,11 +34,15 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-sonarjs": "^4.2.3",
+    "jest": "~30.5.2",
+    "jest-expo": "~58.0.16",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3"
   },
@@ -52,8 +56,32 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "audit": "npm audit --omit=dev --audit-level=high",
-    "check": "npm run typecheck && npm run lint && npm run format:check",
-    "typegen": "./scripts/generate-types.sh"
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
+    "typegen": "./scripts/generate-types.sh",
+    "test": "jest --coverage"
   },
-  "private": true
+  "private": true,
+  "jest": {
+    "preset": "jest-expo",
+    "setupFiles": [
+      "<rootDir>/jest.setup.ts"
+    ],
+    "moduleNameMapper": {
+      "^@/assets/(.*)$": "<rootDir>/assets/$1",
+      "^@/(.*)$": "<rootDir>/src/$1"
+    },
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/.expo/"
+    ],
+    "collectCoverageFrom": [
+      "src/lib/**/*.ts",
+      "src/hooks/use-feed.ts"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "lines": 80
+      }
+    }
+  }
 }

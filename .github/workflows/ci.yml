@@ -61,7 +61,7 @@ jobs:
           docker compose config --quiet
 
   app:
-    name: App (types, lint, format, audit)
+    name: App (types, lint, format, unit tests, audit)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -76,7 +76,7 @@ jobs:
       - run: npm ci
       - name: Generate Expo route types
         run: npm run typegen
-      - name: Typecheck, lint, format
+      - name: Typecheck, lint, format, unit tests
         run: npm run check
       - name: Dependency vulnerabilities (high and critical)
         run: npm run audit
