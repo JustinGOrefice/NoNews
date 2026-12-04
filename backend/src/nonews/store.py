@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .classify import Verdict
+from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
 from .fetch import RawArticle
 from .merge import Item
 from .sources import SOURCES
@@ -36,7 +37,11 @@ CREATE TABLE IF NOT EXISTS articles (
     policy_version  TEXT,
     classified_by   TEXT,  -- model that wrote the verdict, e.g. claude-opus-5-5, gpt-oss:20b
     attempts        INTEGER NOT NULL DEFAULT 0,
-    story_id        TEXT   -- included articles: id of the story's first version (merge.py)
+    story_id        TEXT,  -- included articles: id of the story's first version (merge.py)
+    doc_ref         TEXT,  -- Decisions: the identified document, JSON (documents.py)
+    doc_status      TEXT,  -- NULL to do | skipped | found | not_found
+    doc_checked_at  TEXT,
+    document        TEXT   -- JSON: kind, title, url, database
 );
 CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_title ON articles (original_title);
@@ -46,10 +51,17 @@ MAX_ATTEMPTS = 3
 
 PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, category, headline, summary, "
-    "why_it_matters, substance, sensationalism, topics"
+    "why_it_matters, substance, sensationalism, topics, document"
 )
 # Columns added after the first release, with their types, for databases created before them.
-ADDED_COLUMNS = {"classified_by": "TEXT", "story_id": "TEXT"}
+ADDED_COLUMNS = {
+    "classified_by": "TEXT",
+    "story_id": "TEXT",
+    "doc_ref": "TEXT",
+    "doc_status": "TEXT",
+    "doc_checked_at": "TEXT",
+    "document": "TEXT",
+}
 PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES if s.kind == "primary")
 
 # The feed's quality bar. A story's other versions must meet it too.
@@ -196,7 +208,7 @@ class Store:
         by_story: dict[str, list[dict[str, Any]]] = {}
         for o in also:
             by_story.setdefault(o.pop("story"), []).append(o)
-        return [{**_public(a), "also": by_story.get(a.pop("story"), [])} for a in leads]
+        return [_with_versions(_public(a), by_story.get(a["story"], [])) for a in leads]
 
     def get(
         self, article_id: str, min_substance: int = 3, max_sensationalism: int = 2
@@ -211,11 +223,7 @@ class Store:
             if not row:
                 return None
             others = self._versions(conn, [row["story"]], min_substance, max_sensationalism)
-        found = _public(row)
-        found["also"] = [o for o in others if o["id"] != article_id]
-        for o in found["also"]:
-            o.pop("story")
-        return found
+        return _with_versions(_public(row), [o for o in others if o["id"] != article_id])
 
     @staticmethod
     def _versions(
@@ -230,7 +238,7 @@ class Store:
             return []
         marks = ", ".join("?" * len(stories))
         rows = conn.execute(
-            f"SELECT id, source_id, url, published_at, headline, story FROM ({STORIES}) "  # noqa: S608
+            f"SELECT id, source_id, url, published_at, headline, document, story FROM ({STORIES}) "  # noqa: S608
             f"WHERE story IN ({marks}) AND rank >= ? ORDER BY published_at",
             [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, *stories, min_rank],
         )
@@ -258,6 +266,49 @@ class Store:
         with self._conn() as conn:
             conn.execute("UPDATE articles SET story_id = ? WHERE id = ?", (story_id, article_id))
 
+    # --- primary documents (documents.py) ----------------------------------------------------
+
+    def needing_documents(self, now: datetime) -> list[DocJob]:
+        """Included Decisions stories from non-primary sources not yet looked up, and recent
+        ones whose document wasn't found a day or more ago."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM articles WHERE status = 'included' AND category = 'decisions' "  # noqa: S608
+                f"AND source_id NOT IN ({_PRIMARY}) AND (doc_status IS NULL OR "
+                "(doc_status = 'not_found' AND doc_checked_at < ? AND published_at > ?)) "
+                "ORDER BY published_at, id",
+                (
+                    *PRIMARY_SOURCE_IDS,
+                    (now - RETRY_AFTER).isoformat(),
+                    (now - RETRY_FOR).isoformat(),
+                ),
+            ).fetchall()
+        return [
+            DocJob(_item(r), DocRef.model_validate_json(r["doc_ref"]) if r["doc_ref"] else None)
+            for r in rows
+        ]
+
+    def save_doc_ref(self, article_id: str, ref: DocRef, status: str | None) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET doc_ref = ?, doc_status = ? WHERE id = ?",
+                (ref.model_dump_json(), status, article_id),
+            )
+
+    def save_document(
+        self, article_id: str, document: dict[str, str] | None, now: datetime
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET document = ?, doc_status = ?, doc_checked_at = ? WHERE id = ?",
+                (
+                    json.dumps(document) if document else None,
+                    "found" if document else "not_found",
+                    now.isoformat(),
+                    article_id,
+                ),
+            )
+
     def stats(self) -> dict[str, int]:
         with self._conn() as conn:
             rows = conn.execute("SELECT status, count(*) n FROM articles GROUP BY status")
@@ -266,8 +317,22 @@ class Store:
 
 def _public(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     d = dict(row)
+    d.pop("story", None)
     d["topics"] = json.loads(d["topics"] or "[]")
+    d["document"] = json.loads(d["document"]) if d.get("document") else None
     return d
+
+
+def _with_versions(article: dict[str, Any], others: list[dict[str, Any]]) -> dict[str, Any]:
+    """Attach a story's other versions. The story's primary document is this version's, or
+    else the first one another version found."""
+    for o in others:
+        o.pop("story", None)
+        doc = o.pop("document", None)
+        if article["document"] is None and doc:
+            article["document"] = json.loads(doc)
+    article["also"] = others
+    return article
 
 
 def _item(row: sqlite3.Row) -> Item:

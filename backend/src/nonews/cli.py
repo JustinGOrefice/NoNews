@@ -40,13 +40,19 @@ def main() -> None:
     store = Store(args.db)
 
     if args.command == "ingest":
-        from .backends import make_classifier, make_matcher
+        from .backends import make_classifier, make_document_finder, make_matcher
         from .pipeline import run_ingest
 
         classifier = None if args.fetch_only else make_classifier()
         matcher = None if args.fetch_only else make_matcher()
+        documents = None if args.fetch_only else make_document_finder()
         report = run_ingest(
-            store, classifier, args.per_source, args.classify_limit, matcher=matcher
+            store,
+            classifier,
+            args.per_source,
+            args.classify_limit,
+            matcher=matcher,
+            documents=documents,
         )
         print(json.dumps(asdict(report), indent=2))
     elif args.command == "serve":

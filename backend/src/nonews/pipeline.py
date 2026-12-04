@@ -1,4 +1,5 @@
-"""Ingest pipeline: fetch feeds -> dedupe -> prefilter -> classify -> store -> merge."""
+"""Ingest pipeline: fetch feeds -> dedupe -> prefilter -> classify -> store -> merge ->
+link primary documents."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from pathlib import Path
 import anthropic
 
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
+from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
 from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
@@ -38,6 +40,9 @@ class IngestReport:
     failed: int = 0
     merged: int = 0  # included versions added to a story already in the feed
     merge_failed: int = 0  # matcher call failed; retried next run
+    documents_linked: int = 0
+    documents_not_found: int = 0
+    documents_failed: int = 0  # retried next run
     classifier_error: str | None = None
     source_errors: dict[str, str] = field(default_factory=dict)
 
@@ -150,10 +155,15 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     *,
     sources: tuple[Source, ...] = SOURCES,
     matcher: Matcher | None = None,
+    documents: DocumentFinder | None = None,
 ) -> IngestReport:
     report = IngestReport()
     fetch_all(store, sources, per_source, report)
     if classifier is not None:
         classify_pending(store, classifier, classify_limit, report)
         report.merged, report.merge_failed = group_stories(store, matcher)
+    if classifier is not None and documents is not None:
+        docs = link_documents(store, documents, datetime.now(UTC))
+        report.documents_linked, report.documents_not_found = docs.linked, docs.not_found
+        report.documents_failed = docs.failed
     return report

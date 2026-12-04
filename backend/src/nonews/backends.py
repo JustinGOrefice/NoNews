@@ -6,6 +6,7 @@ import os
 from typing import Literal, get_args
 
 from .classify import Classifier, VerdictClassifier
+from .documents import DocumentFinder, FederalRegister
 from .merge import ClaudeMatcher, Matcher
 from .ollama import OllamaClassifier
 
@@ -28,3 +29,10 @@ def make_matcher() -> Matcher | None:
     if os.environ.get("NONEWS_BACKEND", "anthropic") == "anthropic":
         return ClaudeMatcher()
     return None
+
+
+def make_document_finder() -> DocumentFinder | None:
+    """Primary-document links for Decisions stories (Claude backend only)."""
+    if os.environ.get("NONEWS_BACKEND", "anthropic") != "anthropic":
+        return None
+    return DocumentFinder([FederalRegister()])
