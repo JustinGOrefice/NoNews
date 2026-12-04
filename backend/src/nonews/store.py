@@ -74,6 +74,19 @@ CREATE TABLE IF NOT EXISTS reports (
     resolved_at  TEXT,
     resolution   TEXT
 );
+
+-- Readers' feedback: "this was useful", "not for me", and whether a section had the right amount.
+-- Counted for the editor and never used to rank stories. No reader data is kept.
+CREATE TABLE IF NOT EXISTS feedback (
+    id          INTEGER PRIMARY KEY,
+    at          TEXT NOT NULL,
+    kind        TEXT NOT NULL,             -- useful, not_for_me or section
+    category    TEXT NOT NULL,             -- the story's section, or the section asked about
+    article_id  TEXT,                      -- story feedback only
+    reason      TEXT NOT NULL DEFAULT '',  -- why not for me, or the section's amount
+    tag         TEXT NOT NULL DEFAULT ''   -- the interest seen less of ("topic:health")
+);
+CREATE INDEX IF NOT EXISTS idx_feedback ON feedback (at);
 """
 
 MAX_ATTEMPTS = 3
@@ -424,6 +437,71 @@ class Store:
                 (since.isoformat(),),
             ).fetchone()[0]
         return int(reports), int(stories)
+
+    # --- readers' feedback ---------------------------------------------------------------------
+
+    def add_feedback(  # noqa: PLR0913
+        self,
+        kind: str,
+        category: str,
+        now: datetime,
+        *,
+        article_id: str | None = None,
+        reason: str = "",
+        tag: str = "",
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO feedback (at, kind, category, article_id, reason, tag) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (now.isoformat(), kind, category, article_id, reason, tag),
+            )
+
+    def feedback_summary(self, since: datetime, top: int = 5) -> dict[str, Any]:
+        """Feedback since a date, counted for the editor: by section, reason and story."""
+        start = since.isoformat()
+        with self._conn() as conn:
+            counts = conn.execute(
+                "SELECT kind, category, reason, tag, count(*) AS n FROM feedback WHERE at >= ? "
+                "GROUP BY kind, category, reason, tag",
+                (start,),
+            ).fetchall()
+            stories = conn.execute(
+                "SELECT f.kind, f.article_id, a.headline, a.source_id, count(*) AS n "
+                "FROM feedback f JOIN articles a ON a.id = f.article_id WHERE f.at >= ? "
+                "GROUP BY f.kind, f.article_id ORDER BY n DESC, f.article_id",
+                (start,),
+            ).fetchall()
+            published = conn.execute(
+                "SELECT category, count(*) AS n FROM articles "
+                "WHERE status = 'included' AND published_at >= ? GROUP BY category",
+                (start,),
+            ).fetchall()
+        summary: dict[str, Any] = {
+            "published": {r["category"]: r["n"] for r in published},
+            "useful": {},
+            "not_for_me": {},
+            "see_less": {},
+            "sections": {},
+            "top": {"useful": [], "not_for_me": []},
+        }
+        for r in counts:
+            n = r["n"]
+            if r["kind"] == "useful":
+                summary["useful"][r["category"]] = summary["useful"].get(r["category"], 0) + n
+            elif r["kind"] == "not_for_me":
+                nfm = summary["not_for_me"]
+                nfm[r["reason"]] = nfm.get(r["reason"], 0) + n
+                if r["tag"]:
+                    summary["see_less"][r["tag"]] = summary["see_less"].get(r["tag"], 0) + n
+            else:
+                amounts = summary["sections"].setdefault(r["category"], {})
+                amounts[r["reason"]] = amounts.get(r["reason"], 0) + n
+        for r in stories:
+            listed = summary["top"][r["kind"]]
+            if len(listed) < top:
+                listed.append({k: r[k] for k in ("article_id", "headline", "source_id", "n")})
+        return summary
 
     @staticmethod
     def _published(conn: sqlite3.Connection, article_id: str) -> sqlite3.Row:

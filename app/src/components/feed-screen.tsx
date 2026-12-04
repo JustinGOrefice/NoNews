@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,7 +17,16 @@ import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { RECENT_DAYS, useFeed } from '@/hooks/use-feed';
 import { useTheme } from '@/hooks/use-theme';
-import { API_URL, type Article, type Category, CATEGORY_INFO } from '@/lib/api';
+import {
+  API_URL,
+  type Article,
+  type Category,
+  CATEGORY_INFO,
+  SECTION_AMOUNTS,
+  type SectionAmount,
+  sendSectionFeedback,
+} from '@/lib/api';
+import { feedbackReady, rememberSection, shouldAskSection, useFeedback } from '@/lib/feedback';
 import { finishIntro, hasInterests, useInterests } from '@/lib/interests';
 
 type Row =
@@ -79,7 +89,7 @@ export function FeedScreen({ category }: { category: Category }) {
             item.kind === 'story' ? (
               <ArticleCard article={item.article} reason={item.reason} />
             ) : (
-              <CaughtUp empty={item.empty} />
+              <CaughtUp empty={item.empty} category={category} />
             )
           }
           ListHeaderComponent={header}
@@ -120,7 +130,7 @@ function EarlierFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
 }
 
 /** The end of the feed. Older stories load only when the reader asks. */
-function CaughtUp({ empty }: { empty: boolean }) {
+function CaughtUp({ empty, category }: { empty: boolean; category: Category }) {
   return (
     <View style={styles.caughtUp}>
       <ThemedText type="smallBold">
@@ -131,7 +141,60 @@ function CaughtUp({ empty }: { empty: boolean }) {
           ? 'NoNews only shows stories that pass its filter. Quiet days are a feature.'
           : `That’s everything from the last ${RECENT_DAYS} days.`}
       </ThemedText>
+      <AmountQuestion category={category} />
     </View>
+  );
+}
+
+/**
+ * "Was this the right amount?" at the end of a section, at most once a week. Answers are counted
+ * anonymously for the editor, who sets how much each section includes. They never rank stories.
+ */
+function AmountQuestion({ category }: { category: Category }) {
+  const feedback = useFeedback();
+  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (sent) {
+    return (
+      <ThemedText type="small" themeColor="textSecondary" style={styles.amount}>
+        Thanks. The editor reads these when deciding how much each section includes.
+      </ThemedText>
+    );
+  }
+  if (!feedbackReady() || !shouldAskSection(feedback, category)) return null;
+
+  const answer = (amount: SectionAmount) => {
+    setSending(true);
+    setError(null);
+    sendSectionFeedback(category, amount)
+      .then(() => {
+        setSent(true);
+        return rememberSection(category);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Couldn’t send that.'))
+      .finally(() => setSending(false));
+  };
+
+  return (
+    <ThemedView type="backgroundElement" style={[styles.intro, styles.amount]}>
+      <ThemedText type="small">
+        Was this the right amount of {CATEGORY_INFO[category].title}?
+      </ThemedText>
+      <View style={styles.introActions}>
+        {(Object.keys(SECTION_AMOUNTS) as SectionAmount[]).map((a) => (
+          <Pressable
+            key={a}
+            onPress={() => answer(a)}
+            disabled={sending}
+            accessibilityRole="button">
+            <ThemedText type="linkPrimary">{SECTION_AMOUNTS[a]}</ThemedText>
+          </Pressable>
+        ))}
+      </View>
+      {error && <ThemedText type="small">{error}</ThemedText>}
+    </ThemedView>
   );
 }
 
@@ -186,6 +249,11 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.three,
     gap: Spacing.one,
     alignItems: 'center',
+  },
+  amount: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    marginTop: Spacing.two,
   },
   footer: {
     alignSelf: 'center',

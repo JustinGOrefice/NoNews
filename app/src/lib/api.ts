@@ -190,6 +190,45 @@ export async function reportProblem(id: string, reason: ReportReason, note: stri
   if (!res.ok) throw new Error(`Couldn’t send the report (${res.status}).`);
 }
 
+export type NotForMeReason = 'see_less' | 'too_minor' | 'not_interesting';
+
+/** Story feedback. `tag` ("topic:health") goes with see_less: the interest to see less of. */
+export type StoryFeedback =
+  | { kind: 'useful' }
+  | { kind: 'not_for_me'; reason: Exclude<NotForMeReason, 'see_less'> }
+  | { kind: 'not_for_me'; reason: 'see_less'; tag: string };
+
+export type SectionAmount = 'too_few' | 'about_right' | 'too_many';
+
+export const SECTION_AMOUNTS: Record<SectionAmount, string> = {
+  too_few: 'Too few',
+  about_right: 'About right',
+  too_many: 'Too many',
+};
+
+async function postFeedback(path: string, body: object): Promise<void> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 429) throw new Error('Too much feedback from this network. Try again later.');
+  if (!res.ok) throw new Error(`Couldn’t send that (${res.status}).`);
+}
+
+/**
+ * "This was useful" or "not for me". Counted anonymously for the editor: it never changes how
+ * stories are ranked, and no account or personal data is sent.
+ */
+export function sendStoryFeedback(id: string, feedback: StoryFeedback): Promise<void> {
+  return postFeedback(`/v1/articles/${encodeURIComponent(id)}/feedback`, feedback);
+}
+
+/** Whether a section had the right amount of stories. Counted anonymously, like story feedback. */
+export function sendSectionFeedback(category: Category, amount: SectionAmount): Promise<void> {
+  return postFeedback(`/v1/feed/${category}/feedback`, { amount });
+}
+
 export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListing[]> {
   return getJson<CorrectionListing[]>('/v1/corrections', signal);
 }

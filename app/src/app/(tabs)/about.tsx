@@ -91,9 +91,10 @@ export default function AboutScreen() {
             <ThemedText type="small">
               No streaks, no “breaking” badges, no endless feed, and no ranking by what keeps you
               scrolling. Stories are ordered by date, the topics you choose, and substance. We count
-              whether readers come back each week, “this was useful” taps and reported problems,
-              never time spent in the app. The only notification is the daily digest, and only if
-              you turn it on.
+              whether readers come back each week, “this was useful” and “not for me” taps, whether
+              a section had the right amount, and reported problems, never time spent in the app.
+              Those counts are anonymous and never change which stories you see first. The only
+              notification is the daily digest, and only if you turn it on.
             </ThemedText>
           </ThemedView>
 

@@ -9,6 +9,7 @@ import os
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from .store import Store
 
@@ -57,6 +58,10 @@ def build_parser() -> argparse.ArgumentParser:
     resolve = sub.add_parser("resolve", help="close a report, saying what was done")
     resolve.add_argument("report_id", type=int)
     resolve.add_argument("--note", required=True, help="e.g. 'corrected', 'no change: accurate'")
+    feedback = sub.add_parser(
+        "feedback", help="readers' feedback: useful, not for me, and section length"
+    )
+    feedback.add_argument("--days", type=int, default=7)
 
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
@@ -132,6 +137,30 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
     elif args.command == "resolve":
         store.resolve_report(args.report_id, args.note, now)
         print(f"resolved #{args.report_id}")
+    elif args.command == "feedback":
+        print_feedback(store.feedback_summary(now - timedelta(days=args.days)), args.days)
+
+
+def print_feedback(s: dict[str, Any], days: int) -> None:
+    """The editor's view of readers' feedback. None of it changes how stories are ranked."""
+    print(f"Last {days} days")
+    print("This was useful (taps / stories published):")
+    for category in sorted(set(s["published"]) | set(s["useful"])):
+        print(f"    {category}: {s['useful'].get(category, 0)} / {s['published'].get(category, 0)}")
+    print("Not for me:")
+    for reason, n in sorted(s["not_for_me"].items(), key=lambda x: -x[1]):
+        print(f"    {reason}: {n}")
+    for tag, n in sorted(s["see_less"].items(), key=lambda x: -x[1]):
+        print(f"        {tag}: {n}")
+    print("Section length (too few / about right / too many):")
+    for category, a in sorted(s["sections"].items()):
+        counts = " / ".join(str(a.get(k, 0)) for k in ("too_few", "about_right", "too_many"))
+        print(f"    {category}: {counts}")
+    for kind, title in (("useful", "Most useful"), ("not_for_me", "Most often not for me")):
+        if s["top"][kind]:
+            print(f"{title}:")
+            for t in s["top"][kind]:
+                print(f"    {t['n']}  {t['article_id']} {t['source_id']}: {t['headline']}")
 
 
 if __name__ == "__main__":
