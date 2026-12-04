@@ -7,7 +7,7 @@ import threading
 import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -80,8 +80,15 @@ def create_app(store: Store | None = None) -> FastAPI:
         category: FeedCategory,
         limit: int = Query(30, ge=1, le=100),
         before: str | None = Query(None, description="ISO timestamp cursor for pagination"),
+        since: Annotated[
+            datetime | None, Query(description="ISO timestamp: only stories from then on")
+        ] = None,
     ) -> dict[str, Any]:
-        items = [with_source(a) for a in store.feed(category, limit=limit, before=before)]
+        # Stored times are UTC isoformat strings, compared as text: match that format.
+        start = since.astimezone(UTC).isoformat() if since else None
+        items = [
+            with_source(a) for a in store.feed(category, limit=limit, before=before, since=start)
+        ]
         next_cursor = items[-1]["published_at"] if len(items) == limit else None
         return {"items": items, "next_cursor": next_cursor}
 

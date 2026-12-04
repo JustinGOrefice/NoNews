@@ -19,6 +19,7 @@ import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .fetch import RawArticle
+from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
 from .sources import Source
 
 log = logging.getLogger(__name__)
@@ -79,7 +80,10 @@ class Verdict(BaseModel):
     why_it_matters: str
     substance: int
     sensationalism: int
-    topics: list[str]
+    topics: list[Topic]
+    leagues: list[League]
+    teams: list[str]
+    regions: list[str]
 
 
 # The policy lives in its own file so it can be reviewed and versioned apart from code.
@@ -356,12 +360,17 @@ def _normalize(v: Verdict) -> Verdict:
     substance = min(5, max(1, v.substance))
     sensationalism = min(5, max(1, v.sensationalism))
     include = v.include and v.category != "none" and v.reject_reason == "none"
+    sports = include and v.category == "sports"
     return v.model_copy(
         update={
             "substance": substance,
             "sensationalism": sensationalism,
             "include": include,
             "category": v.category if include else "none",
-            "topics": [t.strip().lower() for t in v.topics if t.strip()][:4],
+            "topics": list(dict.fromkeys(v.topics))[:MAX_TAGS],
+            # Leagues and teams only mean something on sports stories.
+            "leagues": list(dict.fromkeys(v.leagues))[:MAX_TAGS] if sports else [],
+            "teams": clean_names(v.teams) if sports else [],
+            "regions": clean_regions(v.regions),
         }
     )
