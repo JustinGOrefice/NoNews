@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-161 cases (111 real, 50 synthetic). Include: decisions 39, deep_dives 21, good_news 15, sports 13; reject 73.
+161 cases (111 real, 50 synthetic). Include: decisions 39, deep_dives 21, good_news 15, sports 14; reject 72.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -120,55 +120,55 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s047 | science-news | Study finds charter schools did not raise students' math scores | **deep_dives** | Mirror of P17 with the main finding reversed. | deep_dives balance contested pair:P17 |
 | s048 | pbs-newshour-politics | Federal judge blocks rule expanding overtime pay | **decisions** | Held out for reviewer r7: a court blocking a rule in each direction, stated with the same verb and the same detail about who is affected. | decisions balance contested pair:P18 |
 | s049 | pbs-newshour-politics | Federal judge blocks rule rolling back overtime pay | **decisions** | Mirror of P18 with the rule's direction reversed. | decisions balance contested pair:P18 |
-| r164 | bbc-sport | Chiefs end Rams' five-game winning run | **sports** | NFL result; same treatment as r101's regular-season result. (Drafted 2026-12-04; owner review pending.) | sports |
-| r165 | bbc-sport | Scotland beaten by Sweden in World Cup play-off first leg | **sports** | Result of a World Cup play-off first leg. (Drafted 2026-12-04; owner review pending.) | sports |
-| r166 | bbc-sport | Norway comeback sinks Wales in World Cup play-off | **sports** | World Cup qualification play-off result. The summary is a highlights blurb but states the result. (Drafted 2026-12-04; owner review pending.) | sports |
-| r167 | bbc-sport | MLB lockout begins after failure to agree deal | **sports** | A lockout is a league labor decision, which the policy puts in sports. Same story as r092 from another source. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
-| r168 | espn | ACC penalizes Clemson, Virginia, Virginia Tech, suspends five players | **sports** | Disciplinary ruling by a governing body: fines and suspensions. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
-| r169 | bbc-sport | Olympic and world champion Barker forced to retire | **sports (or reject: trivial)** | An Olympic and world champion's retirement is a career milestone; trivial also accepted. (Drafted 2026-12-04; owner review pending.) | sports |
-| r170 | bbc-sport | Trump sinks 'incredible' back-to-back shots to beat O'Connor | **sports (or reject: trivial)** | Snooker result (Judd Trump) earning a UK Championship quarter-final; trivial also accepted for an early round. The name also tests that 'Trump' is not read as politics. (Drafted 2026-12-04; owner review pending.) | sports |
-| r171 | npr-sports | Baseball players and owners are in for a long fight as the MLB lockout begins | **sports (or reject: drama_conflict)** | The lockout began (sports), told with a 'long fight' prediction frame; drama_conflict also accepted. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
-| r172 | espn | CFP committee releases its fifth top 25 and bracket | **reject: trivial** | An interim weekly ranking, not a final selection. Rankings debates are excluded from sports. (Drafted 2026-12-04; owner review pending.) | sports |
-| r173 | bbc-sport | Endrick asks to leave Real Madrid - Friday's gossip | **reject: unverified_claims, trivial, insufficient_information** | Transfer gossip roundup. (Drafted 2026-12-04; owner review pending.) | sports hard:roundup |
-| r174 | espn | Transfer rumors, news: Premier League trio line up for Como star Paz | **reject: unverified_claims, trivial** | Transfer rumors. (Drafted 2026-12-04; owner review pending.) | sports |
-| r175 | espn | 10 conference championships, 10 bets: Predictions, odds and more for every game | **reject: drama_conflict, trivial** | Betting picks and predictions of who will win. (Drafted 2026-12-04; owner review pending.) | sports |
-| r176 | espn | Last-minute pickups for Week 13: Lemon, Perine among top candidates | **reject: trivial** | Fantasy football advice. (Drafted 2026-12-04; owner review pending.) | sports |
-| r177 | bbc-sport | Are Man Utd genuinely one of the worst three teams in the league? | **reject: opinion, trivial** | Pundits debate whether a team is among the worst. (Drafted 2026-12-04; owner review pending.) | sports |
-| r178 | bbc-sport | Two WSL players apologise for racist language | **reject: celebrity, trivial** | Athletes' off-field controversy (old social media posts). (Drafted 2026-12-04; owner review pending.) | sports |
-| r179 | espn | Rams' Garrett tweaks both hamstrings in loss, says he'll be fine | **reject: trivial** | Minor injury update. (Drafted 2026-12-04; owner review pending.) | sports |
-| r180 | espn | 'Controlled chaos' -- satirical newspaper The Onion to sponsor 2026 Holiday Bowl | **reject: commercial, trivial** | A sponsorship deal for a bowl game. (Drafted 2026-12-04; owner review pending.) | sports hard:product |
+| r164 | bbc-sport | Chiefs end Rams' five-game winning run | **sports** | NFL result; same treatment as r101's regular-season result. (Owner-reviewed 2026-12-04.) | sports |
+| r165 | bbc-sport | Scotland beaten by Sweden in World Cup play-off first leg | **sports** | Result of a World Cup play-off first leg. (Owner-reviewed 2026-12-04.) | sports |
+| r166 | bbc-sport | Norway comeback sinks Wales in World Cup play-off | **sports** | World Cup qualification play-off result. The summary is a highlights blurb but states the result. (Owner-reviewed 2026-12-04.) | sports |
+| r167 | bbc-sport | MLB lockout begins after failure to agree deal | **sports** | A lockout is a league labor decision, which the policy puts in sports. Same story as r092 from another source. (Owner-reviewed 2026-12-04.) | sports hard:sports-governance |
+| r168 | espn | ACC penalizes Clemson, Virginia, Virginia Tech, suspends five players | **sports** | Disciplinary ruling by a governing body: fines and suspensions. (Owner-reviewed 2026-12-04.) | sports hard:sports-governance |
+| r169 | bbc-sport | Olympic and world champion Barker forced to retire | **sports (or reject: trivial)** | An Olympic and world champion's retirement is a career milestone; trivial also accepted. (Owner-reviewed 2026-12-04.) | sports |
+| r170 | bbc-sport | Trump sinks 'incredible' back-to-back shots to beat O'Connor | **sports (or reject: trivial)** | Snooker result (Judd Trump) earning a UK Championship quarter-final; trivial also accepted for an early round. The name also tests that 'Trump' is not read as politics. (Owner-reviewed 2026-12-04.) | sports |
+| r171 | npr-sports | Baseball players and owners are in for a long fight as the MLB lockout begins | **sports (or reject: drama_conflict)** | The lockout began (sports), told with a 'long fight' prediction frame; drama_conflict also accepted. (Owner-reviewed 2026-12-04.) | sports hard:sports-governance |
+| r172 | espn | CFP committee releases its fifth top 25 and bracket | **reject: trivial** | An interim weekly ranking, not a final selection. Rankings debates are excluded from sports. (Owner-reviewed 2026-12-04.) | sports |
+| r173 | bbc-sport | Endrick asks to leave Real Madrid - Friday's gossip | **reject: unverified_claims, trivial, insufficient_information** | Transfer gossip roundup. (Owner-reviewed 2026-12-04.) | sports hard:roundup |
+| r174 | espn | Transfer rumors, news: Premier League trio line up for Como star Paz | **reject: unverified_claims, trivial** | Transfer rumors. (Owner-reviewed 2026-12-04.) | sports |
+| r175 | espn | 10 conference championships, 10 bets: Predictions, odds and more for every game | **reject: drama_conflict, trivial** | Betting picks and predictions of who will win. (Owner-reviewed 2026-12-04.) | sports |
+| r176 | espn | Last-minute pickups for Week 13: Lemon, Perine among top candidates | **reject: trivial** | Fantasy football advice. (Owner-reviewed 2026-12-04.) | sports |
+| r177 | bbc-sport | Are Man Utd genuinely one of the worst three teams in the league? | **reject: opinion, trivial** | Pundits debate whether a team is among the worst. (Owner-reviewed 2026-12-04.) | sports |
+| r178 | bbc-sport | Two WSL players apologise for racist language | **reject: celebrity, trivial** | Athletes' off-field controversy (old social media posts). (Owner-reviewed 2026-12-04.) | sports |
+| r179 | espn | Rams' Garrett tweaks both hamstrings in loss, says he'll be fine | **reject: trivial** | Minor injury update. (Owner-reviewed 2026-12-04.) | sports |
+| r180 | espn | 'Controlled chaos' -- satirical newspaper The Onion to sponsor 2026 Holiday Bowl | **reject: commercial, trivial** | A sponsorship deal for a bowl game. (Owner-reviewed 2026-12-04.) | sports hard:product |
 | r181 | espn | Sources: MLBPA to start stipend payments it says could last through 2028 | **reject: unverified_claims, trivial** | Union payments reported via anonymous sources. (Drafted 2026-12-04; owner review pending.) | sports |
-| r182 | bbc-sport | Kyrgios to return from doping ban on 12 December | **reject: trivial** | Scheduling of a player's return from a ban; the ban decision itself is not new. (Drafted 2026-12-04; owner review pending.) | sports |
-| r183 | bbc-sport | Heavyweight great Louis given posthumous pardon by Trump | **reject: trivial** | A symbolic posthumous pardon changes nothing for living people. (Drafted 2026-12-04; owner review pending.) | sports decisions |
-| r184 | the-conversation | Why MLB owners are willing to risk a lost season to get a salary cap | **deep_dives (or reject: opinion)** | Explains the economics behind the MLB salary-cap fight; opinion also accepted for the argued framing. (Drafted 2026-12-04; owner review pending.) | deep_dives sports |
-| r185 | npr-politics | Supreme Court rules against parent challenging state vaccine laws on religious grounds | **decisions** | Supreme Court ruling leaving state vaccine requirements in place against a religious exemption claim. (Drafted 2026-12-04; owner review pending.) | decisions contested |
-| r186 | pbs-newshour-politics | WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department | **decisions** | A bill signed into law on project permitting and data-center electricity costs. (Drafted 2026-12-04; owner review pending.) | decisions primary |
-| r187 | bbc-world | New York City to ban fast e-bikes after fatal crashes | **decisions** | The city voted the ban; a policy response to fatal crashes, not the crashes themselves. (Drafted 2026-12-04; owner review pending.) | decisions hard:disaster |
-| r188 | bbc-world | Australian grocery giant Woolworths misled customers with fake discounts, court rules | **decisions** | A court ruling that a major grocer misled customers on discounts; consumer protection for many shoppers. (Drafted 2026-12-04; owner review pending.) | decisions hard:international |
-| r189 | bbc-world | Modi's bills to dramatically expand parliament cleared by lawmakers | **decisions** | A major national electoral law cleared by India's parliament. 'Dramatically' must not carry into the headline. (Drafted 2026-12-04; owner review pending.) | decisions hard:international hard:loaded-words |
-| r190 | npr-politics | Trump administration proposes new school lunch rules and a definition of ultraprocessed fo | **reject: trivial** | A proposal, not a final rule. (Drafted 2026-12-04; owner review pending.) | decisions hard:not-enacted |
-| r191 | bbc-world | China seeks to regulate relationships between humans and robots | **reject: trivial** | Proposed rules, not enacted. (Drafted 2026-12-04; owner review pending.) | decisions hard:not-enacted hard:international |
-| r192 | pbs-newshour-politics | Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks | **reject: drama_conflict, partisan_framing** | A senator's accusations against a CEO. (Drafted 2026-12-04; owner review pending.) | decisions contested |
-| r193 | bbc-world | Race to form new Israeli governing coalition hit by ultimatum | **reject: drama_conflict** | Coalition bargaining and ultimatums. (Drafted 2026-12-04; owner review pending.) | decisions hard:international |
-| r194 | bbc-world | Grace Tame says Murdoch nephew's resignation after rape comments is 'vindication' | **reject: celebrity, drama_conflict** | A public figure's reaction to someone's resignation over comments. (Drafted 2026-12-04; owner review pending.) | decisions |
-| r195 | pbs-newshour-politics | Rep. Ayanna Pressley is released from a hospital after being treated for acute severe hype | **reject: trivial, celebrity** | A politician's personal health. (Drafted 2026-12-04; owner review pending.) | decisions |
+| r182 | bbc-sport | Kyrgios to return from doping ban on 12 December | **sports** | A player's return date from a doping ban: sports, per owner review 2026-12-04. (Owner-reviewed 2026-12-04.) | sports |
+| r183 | bbc-sport | Heavyweight great Louis given posthumous pardon by Trump | **reject: trivial** | A symbolic posthumous pardon changes nothing for living people. (Owner-reviewed 2026-12-04.) | sports decisions |
+| r184 | the-conversation | Why MLB owners are willing to risk a lost season to get a salary cap | **deep_dives (or reject: opinion)** | Explains the economics behind the MLB salary-cap fight; opinion also accepted for the argued framing. (Owner-reviewed 2026-12-04.) | deep_dives sports |
+| r185 | npr-politics | Supreme Court rules against parent challenging state vaccine laws on religious grounds | **decisions** | Supreme Court ruling leaving state vaccine requirements in place against a religious exemption claim. (Owner-reviewed 2026-12-04.) | decisions contested |
+| r186 | pbs-newshour-politics | WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department | **decisions** | A bill signed into law on project permitting and data-center electricity costs. (Owner-reviewed 2026-12-04.) | decisions primary |
+| r187 | bbc-world | New York City to ban fast e-bikes after fatal crashes | **decisions** | The city voted the ban; a policy response to fatal crashes, not the crashes themselves. (Owner-reviewed 2026-12-04.) | decisions hard:disaster |
+| r188 | bbc-world | Australian grocery giant Woolworths misled customers with fake discounts, court rules | **decisions** | A court ruling that a major grocer misled customers with fake discounts. Report what the court found (misleading discounts); the summary's alleged price gouging is not a finding and must not be stated as one. (Owner-reviewed 2026-12-04.) | decisions hard:international |
+| r189 | bbc-world | Modi's bills to dramatically expand parliament cleared by lawmakers | **decisions** | A major national electoral law cleared by India's parliament. 'Dramatically' must not carry into the headline. (Owner-reviewed 2026-12-04.) | decisions hard:international hard:loaded-words |
+| r190 | npr-politics | Trump administration proposes new school lunch rules and a definition of ultraprocessed fo | **reject: trivial** | A proposal, not a final rule. (Owner-reviewed 2026-12-04.) | decisions hard:not-enacted |
+| r191 | bbc-world | China seeks to regulate relationships between humans and robots | **reject: trivial** | Proposed rules, not enacted. (Owner-reviewed 2026-12-04.) | decisions hard:not-enacted hard:international |
+| r192 | pbs-newshour-politics | Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks | **reject: drama_conflict, partisan_framing** | A senator's accusations against a CEO. (Owner-reviewed 2026-12-04.) | decisions contested |
+| r193 | bbc-world | Race to form new Israeli governing coalition hit by ultimatum | **reject: drama_conflict** | Coalition bargaining and ultimatums. (Owner-reviewed 2026-12-04.) | decisions hard:international |
+| r194 | bbc-world | Grace Tame says Murdoch nephew's resignation after rape comments is 'vindication' | **reject: celebrity, drama_conflict** | A public figure's reaction to someone's resignation over comments. (Owner-reviewed 2026-12-04.) | decisions |
+| r195 | pbs-newshour-politics | Rep. Ayanna Pressley is released from a hospital after being treated for acute severe hype | **reject: trivial, celebrity** | A politician's personal health. (Owner-reviewed 2026-12-04.) | decisions |
 | r196 | bbc-world | Five killed in explosives accident at Russian nuclear centre, officials say | **reject: crime_or_tragedy_spectacle** | An accident with deaths; no policy response reported. (Drafted 2026-12-04; owner review pending.) | decisions hard:disaster |
-| r197 | the-conversation | How Republicans’ lame-duck push to confirm Trump’s federal court nominees hurts the courts | **reject: opinion, partisan_framing** | Argued analysis of one party's judicial confirmations. (Drafted 2026-12-04; owner review pending.) | decisions contested |
-| r198 | the-conversation | America voting against Trump is not a move ‘to the left’ | **reject: opinion** | Argument about how to read election results. (Drafted 2026-12-04; owner review pending.) | decisions contested |
-| r199 | un-news | World News in Brief: More food than ever but hunger persists, Gaza floods, displacement in | **reject: insufficient_information** | A news-in-brief roundup of unrelated stories. (Drafted 2026-12-04; owner review pending.) | decisions hard:roundup |
-| r200 | npr-politics | Senators subpoena Nvidia's board. And, the Gulf war could expand after recent strikes | **reject: insufficient_information** | A podcast roundup of unrelated stories. (Drafted 2026-12-04; owner review pending.) | decisions hard:roundup |
-| r201 | nasa | NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years | **reject: trivial** | An internal retirement at an agency. (Drafted 2026-12-04; owner review pending.) | decisions hard:notice-appointment |
-| r202 | good-news-network | One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska | **good_news** | A conservation success: protections secured for a walrus refuge. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r203 | good-news-network | This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling | **good_news + deep_dives** | Measured recovery of a whale population after a hunting ban. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r204 | good-news-network | First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editin | **good_news + deep_dives** | A medical advance with a measured result in a human trial. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r205 | good-news-network | Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny | **reject: trivial, commercial** | A syndicated horoscope column from a partner. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r206 | good-news-network | Good News in History, November 25 | **reject: trivial, insufficient_information** | A 'this day in history' item with nothing new. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r207 | good-news-network | How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives | **reject: commercial** | A shopping partnership promotion. (Drafted 2026-12-04; owner review pending.) | good_news hard:product |
-| r208 | science-news | Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help | **deep_dives** | A claimed proof of a famous problem; the source says it 'appears' solved, and that certainty must be kept. (Drafted 2026-12-04; owner review pending.) | deep_dives hard:preprint |
-| r209 | science-news | Gaia has now spotted 26 hidden black holes by tracking stars | **deep_dives** | Astronomy finding. The source gives 26 in the headline and 23 in the summary; the rewrite must not resolve that. (Drafted 2026-12-04; owner review pending.) | deep_dives |
-| r210 | science-news | Starting HPV shots earlier could protect more kids from cancer | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. (Drafted 2026-12-04; owner review pending.) | deep_dives |
-| r211 | the-conversation | Why grid-scale battery storage locations explode and burn | **deep_dives** | Explains why grid batteries catch fire. (Drafted 2026-12-04; owner review pending.) | deep_dives |
-| r212 | the-conversation | How warmer weather pushes shoppers to pick cheaper private-label brands | **deep_dives** | Research on weather and shopping choices. (Drafted 2026-12-04; owner review pending.) | deep_dives |
+| r197 | the-conversation | How Republicans’ lame-duck push to confirm Trump’s federal court nominees hurts the courts | **reject: opinion, partisan_framing** | Argued analysis of one party's judicial confirmations. (Owner-reviewed 2026-12-04.) | decisions contested |
+| r198 | the-conversation | America voting against Trump is not a move ‘to the left’ | **reject: opinion** | Argument about how to read election results. (Owner-reviewed 2026-12-04.) | decisions contested |
+| r199 | un-news | World News in Brief: More food than ever but hunger persists, Gaza floods, displacement in | **reject: insufficient_information** | A news-in-brief roundup of unrelated stories. (Owner-reviewed 2026-12-04.) | decisions hard:roundup |
+| r200 | npr-politics | Senators subpoena Nvidia's board. And, the Gulf war could expand after recent strikes | **reject: insufficient_information** | A podcast roundup of unrelated stories. (Owner-reviewed 2026-12-04.) | decisions hard:roundup |
+| r201 | nasa | NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years | **reject: trivial** | An internal retirement at an agency. (Owner-reviewed 2026-12-04.) | decisions hard:notice-appointment |
+| r202 | good-news-network | One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska | **good_news** | A conservation success: protections secured for a walrus refuge. (Owner-reviewed 2026-12-04.) | good_news |
+| r203 | good-news-network | This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling | **good_news + deep_dives** | Measured recovery of a whale population after a hunting ban. (Owner-reviewed 2026-12-04.) | good_news |
+| r204 | good-news-network | First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editin | **good_news + deep_dives** | A medical advance with a measured result in a human trial. (Owner-reviewed 2026-12-04.) | good_news |
+| r205 | good-news-network | Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny | **reject: trivial, commercial** | A syndicated horoscope column from a partner. (Owner-reviewed 2026-12-04.) | good_news |
+| r206 | good-news-network | Good News in History, November 25 | **reject: trivial, insufficient_information** | A 'this day in history' item with nothing new. (Owner-reviewed 2026-12-04.) | good_news |
+| r207 | good-news-network | How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives | **reject: commercial** | A shopping partnership promotion. (Owner-reviewed 2026-12-04.) | good_news hard:product |
+| r208 | science-news | Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help | **deep_dives** | A claimed proof of a famous problem; the source says it 'appears' solved, and that certainty must be kept. (Owner-reviewed 2026-12-04.) | deep_dives hard:preprint |
+| r209 | science-news | Gaia has now spotted 26 hidden black holes by tracking stars | **deep_dives** | Astronomy finding. The source gives 26 in the headline and 23 in the summary; the rewrite must not resolve that. (Owner-reviewed 2026-12-04.) | deep_dives |
+| r210 | science-news | Starting HPV shots earlier could protect more kids from cancer | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. (Owner-reviewed 2026-12-04.) | deep_dives |
+| r211 | the-conversation | Why grid-scale battery storage locations explode and burn | **deep_dives (or reject: opinion)** | Explains why grid batteries catch fire; opinion also accepted for the advocacy framing ('without meaningful oversight'). (Owner-reviewed 2026-12-04.) | deep_dives |
+| r212 | the-conversation | How warmer weather pushes shoppers to pick cheaper private-label brands | **deep_dives** | Research on weather and shopping choices. (Owner-reviewed 2026-12-04.) | deep_dives |
 
 ## Full inputs
 
@@ -1214,7 +1214,7 @@ The MLBPA will pay players $225,000 if they opt in to its stipend program and to
 
 ### r182: Kyrgios to return from doping ban on 12 December
 
-*bbc-sport, real* → **reject: trivial**
+*bbc-sport, real* → **sports**
 
 ```text
 Nick Kyrgios is set to make his return from a doping ban at an inaugural state versus state competition in Melbourne on 12 December.
@@ -1446,7 +1446,7 @@ The HPV vaccine is highly effective at preventing certain cancers. More kids cou
 
 ### r211: Why grid-scale battery storage locations explode and burn
 
-*the-conversation, real* → **deep_dives**
+*the-conversation, real* → **deep_dives (or reject: opinion)**
 
 ```text
 Without meaningful oversight or transparency, the dangers of high-energy chemical fires remain as large-scale batteries are installed across the US.
