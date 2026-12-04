@@ -11,10 +11,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal
-
-if TYPE_CHECKING:
-    from .store import Store
+from typing import Any, Literal, Protocol
 
 log = logging.getLogger(__name__)
 
@@ -92,10 +89,26 @@ def cost(model: str, usage: Usage, *, batch: bool = False) -> float | None:
     return dollars * BATCH_DISCOUNT if batch else dollars
 
 
+class UsageStore(Protocol):
+    """Where usage is saved: store.Store. A protocol, so this module imports nothing of
+    NoNews's and the store can import Usage without an import cycle."""
+
+    def add_usage(  # noqa: PLR0913
+        self,
+        task: str,
+        model: str,
+        usage: Usage,
+        cost_usd: float | None,
+        now: datetime,
+        *,
+        batch: bool = False,
+    ) -> None: ...
+
+
 class Meter:
     """Records each Claude call's usage and cost in the store. Recording never fails a call."""
 
-    def __init__(self, store: Store) -> None:
+    def __init__(self, store: UsageStore) -> None:
         self.store = store
 
     def record(self, task: Task, requested: str, message: Any, *, batch: bool = False) -> None:
