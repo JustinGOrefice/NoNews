@@ -153,21 +153,27 @@ def _server(store: Store, args: argparse.Namespace) -> None:
 
 
 def _ingest(store: Store, args: argparse.Namespace) -> None:
-    from .backends import make_classifier, make_document_finder, make_matcher
+    from .backends import (
+        make_classifier,
+        make_document_finder,
+        make_local_screen,
+        make_matcher,
+        make_state_fetcher,
+    )
     from .costs import Meter
     from .pipeline import run_ingest
 
     meter = Meter(store)
-    classifier = None if args.fetch_only else make_classifier(meter)
-    matcher = None if args.fetch_only else make_matcher(meter)
-    documents = None if args.fetch_only else make_document_finder(meter)
+    classify = not args.fetch_only
     report = run_ingest(
         store,
-        classifier,
+        make_classifier(meter) if classify else None,
         args.per_source,
         args.classify_limit,
-        matcher=matcher,
-        documents=documents,
+        matcher=make_matcher(meter) if classify else None,
+        documents=make_document_finder(meter) if classify else None,
+        states=make_state_fetcher(),
+        screen=make_local_screen(meter) if classify else None,
     )
     print(json.dumps(asdict(report), indent=2))
 

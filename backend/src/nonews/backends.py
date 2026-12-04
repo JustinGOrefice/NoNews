@@ -8,8 +8,10 @@ from typing import Literal, get_args
 from .classify import Classifier, VerdictClassifier
 from .costs import Meter
 from .documents import Congress, CourtListener, DocumentFinder, FederalRegister, Resolver
+from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
 from .ollama import OllamaClassifier
+from .states import OpenStates
 
 Backend = Literal["anthropic", "ollama"]
 
@@ -42,3 +44,17 @@ def make_document_finder(meter: Meter | None = None) -> DocumentFinder | None:
     if token := os.environ.get("COURTLISTENER_TOKEN"):
         resolvers.append(CourtListener(token))
     return DocumentFinder(resolvers, meter=meter)
+
+
+def make_state_fetcher() -> OpenStates | None:
+    """Laws enacted by state legislatures, when OPENSTATES_API_KEY is set."""
+    key = os.environ.get("OPENSTATES_API_KEY")
+    return OpenStates(key) if key else None
+
+
+def make_local_screen(meter: Meter | None = None) -> LocalScreen | None:
+    """The Haiku check for local laws (Claude backend only). Without it, local laws that pass
+    the title rules all go to the classifier."""
+    if os.environ.get("NONEWS_BACKEND", "anthropic") == "anthropic":
+        return HaikuScreen(meter=meter)
+    return None

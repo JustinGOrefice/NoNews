@@ -16,7 +16,7 @@ from .costs import Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
 from .fetch import RawArticle
 from .merge import Item
-from .sources import SOURCES, SOURCES_BY_ID
+from .sources import SOURCES_BY_ID
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS articles (
@@ -144,7 +144,18 @@ CORRECTION_MARK = re.compile(
     r"\b(correction|corrected|clarification|retracted|retraction|editor'?s note)\b", re.I
 )
 _WS = re.compile(r"\s+")
-PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES if s.kind == "primary")
+PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.kind == "primary")
+LOCAL_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.scope)
+
+
+def _scope_filter(region: str | None) -> tuple[str, list[str]]:
+    """SQL limiting the feed to national stories, plus local ones for the reader's region."""
+    here = [s.id for s in SOURCES_BY_ID.values() if region and s.scope == region]
+    sql = f"(source_id NOT IN ({', '.join('?' * len(LOCAL_SOURCE_IDS))})"
+    if here:
+        sql += f" OR source_id IN ({', '.join('?' * len(here))})"
+    return sql + ")", [*LOCAL_SOURCE_IDS, *here]
+
 
 # The feed's quality bar. A story's other versions must meet it too.
 VISIBLE = "status = 'included' AND retracted_at IS NULL AND substance >= ? AND sensationalism <= ?"
@@ -324,14 +335,19 @@ class Store:
         limit: int = 30,
         before: str | None = None,
         since: str | None = None,
+        region: str | None = None,
         min_substance: int = 3,
         max_sensationalism: int = 2,
     ) -> list[dict[str, Any]]:
         """One item per story: its lead version, with the others under "also". `before` and
-        `since` bound the publication time: before is exclusive, since inclusive."""
+        `since` bound the publication time: before is exclusive, since inclusive. Local stories
+        appear only for readers in their `region`."""
         # Only constant SQL is interpolated; all values are bound parameters.
         sql = f"SELECT {PUBLIC_COLUMNS}, story FROM ({STORIES} AND category = ?) WHERE rank = 1"  # noqa: S608
         params: list[Any] = [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, category]
+        scope_sql, scope_params = _scope_filter(region)
+        sql += f" AND {scope_sql}"
+        params += scope_params
         if before:
             sql += " AND published_at < ?"
             params.append(before)

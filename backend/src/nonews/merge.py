@@ -23,6 +23,7 @@ import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .costs import Meter
+from .sources import SOURCES_BY_ID
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +78,12 @@ class Item:
 
     def text(self) -> str:
         return f"{self.original_title} {self.original_title} {self.headline} {self.summary}"
+
+    @property
+    def scope(self) -> str | None:
+        """The region of a local source ("us-oh"); None for national sources."""
+        source = SOURCES_BY_ID.get(self.source_id)
+        return source.scope if source else None
 
     def brief(self) -> dict[str, str]:
         return {
@@ -164,7 +171,14 @@ def candidates(item: Item, pool: list[Item]) -> list[tuple[float, Item]]:
     vecs = _vectors([item, *(p for p in pool if p.id != item.id)])
     best: dict[str, tuple[float, Item]] = {}
     for p in pool:
-        if p.story_id is None or p.id == item.id or p.category != item.category:
+        # Local stories only join stories from the same place, so a state's law never
+        # becomes part of a national story that every reader sees (or the reverse).
+        if (
+            p.story_id is None
+            or p.id == item.id
+            or p.category != item.category
+            or p.scope != item.scope
+        ):
             continue
         score = _similarity(vecs[item.id], vecs[p.id])
         if score >= CANDIDATE_MIN and score > best.get(p.story_id, (0.0, p))[0]:

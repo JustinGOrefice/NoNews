@@ -1,0 +1,236 @@
+"""Local decisions: state laws from Open States, the local screen, and scoped feeds."""
+
+import json
+from datetime import date
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from nonews import backends, pipeline
+from nonews.api import create_app
+from nonews.fetch import RawArticle
+from nonews.local_screen import HaikuScreen, routine_title
+from nonews.merge import group_stories
+from nonews.sources import SOURCES_BY_ID
+from nonews.states import OpenStates, jurisdiction
+from tests.conftest import NOW
+from tests.test_merge import FakeMatcher, FakeMessagesClient, add
+
+OHIO = SOURCES_BY_ID["oh-legislature"]
+
+
+def bill(identifier, title, actions, **extra):
+    return {
+        "identifier": identifier,
+        "title": title,
+        "openstates_url": f"https://openstates.org/oh/bills/136/{identifier.replace(' ', '')}/",
+        "actions": actions,
+        "abstracts": [{"abstract": f"<p>About {identifier}.</p>"}],
+        "sources": [{"url": f"https://legislature.ohio.gov/{identifier.replace(' ', '')}"}],
+        **extra,
+    }
+
+
+def signed(day, kind="executive-signature"):
+    return {"date": day, "classification": [kind], "description": "Signed by the Governor"}
+
+
+PASSED = {"date": "2026-12-01", "classification": ["passage"], "description": "Passed"}
+
+
+def open_states(pages):
+    """An OpenStates client whose API answers with `pages` (one list of bills per page)."""
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        page = int(request.url.params["page"])
+        body = {"results": pages[page - 1], "pagination": {"max_page": len(pages)}}
+        return httpx.Response(200, json=body)
+
+    client = OpenStates("secret", httpx.Client(transport=httpx.MockTransport(handler)))
+    return client, requests
+
+
+def test_enacted_bills_become_articles():
+    client, requests = open_states(
+        [
+            [
+                bill("HB 96", "Caps insulin copays", [PASSED, signed("2026-12-02")]),
+                bill("SB 2", "Changes a filing date", [PASSED]),  # passed, not yet law
+                bill("HB 7", "Old law", [signed("2026-11-01")]),  # became law before `since`
+            ],
+            [bill("HB 8", "Law without signature", [signed("2026-12-01", "became-law")])],
+        ]
+    )
+    articles = client.enacted(OHIO, date(2026, 11, 30))
+    assert [a.title for a in articles] == [
+        "Ohio HB 96: Caps insulin copays",
+        "Ohio HB 8: Law without signature",
+    ]
+    first = articles[0]
+    assert first.source_id == "oh-legislature"
+    assert first.url == "https://legislature.ohio.gov/HB96"  # the legislature's own page
+    assert first.description == "About HB 96. Became law 2026-12-02 (Signed by the Governor)."
+    assert first.published_at.date() == date(2026, 12, 2)
+    assert len(requests) == 2  # both pages
+    assert requests[0].headers["X-API-KEY"] == "secret"
+    assert "secret" not in str(requests[0].url)  # the key never goes in a URL
+    assert requests[0].url.params["jurisdiction"] == jurisdiction("oh")
+    assert requests[0].url.params.get_list("include") == ["actions", "abstracts", "sources"]
+    assert jurisdiction("dc") == "ocd-jurisdiction/country:us/district:dc/government"
+
+
+class FakeStates:
+    def __init__(self, fail_on=(), status=500):
+        self.fail_on, self.status, self.calls = set(fail_on), status, []
+
+    def enacted(self, source, since):
+        self.calls.append(source.id)
+        if source.id in self.fail_on:
+            request = httpx.Request("GET", "https://v3.openstates.org/bills")
+            response = httpx.Response(self.status, request=request)
+            raise httpx.HTTPStatusError("failed", request=request, response=response)
+        if source.id != "oh-legislature":
+            return []
+        url = "https://legislature.ohio.gov/hb96"
+        return [RawArticle("oh1", source.id, url, "Ohio HB 96: Caps insulin copays", "", NOW)]
+
+
+def test_fetch_skips_a_failing_state_and_stops_at_the_rate_limit(store):
+    report = pipeline.IngestReport()
+    pipeline.fetch_state_laws(store, FakeStates(fail_on={"ak-legislature"}), report, NOW)
+    assert (report.fetched, report.new) == (1, 1)
+    assert list(report.source_errors) == ["ak-legislature"]
+
+    limited = FakeStates(fail_on={"al-legislature"}, status=429)
+    pipeline.fetch_state_laws(store, limited, pipeline.IngestReport(), NOW)
+    assert limited.calls == ["al-legislature"]  # the first state hit the limit: stop
+
+
+@pytest.mark.parametrize(
+    ("title", "routine"),
+    [
+        ("Ohio HB 12: Designates a portion of State Route 4 as the Smith Memorial Highway", True),
+        ("Texas SB 3: Designating the second week of May as Bee Week", True),
+        ("Ohio HB 30: Makes technical corrections to the Revised Code", True),
+        ("Iowa SF 9: An Act for the relief of John Doe", True),
+        ("Ohio HB 96: Provides property tax relief of up to $500 for seniors", False),
+        ("Ohio HB 50: Names the state's new health insurance exchange", False),
+    ],
+)
+def test_routine_titles(title, routine):
+    assert routine_title(title) is routine
+
+
+class FakeScreen:
+    def __init__(self, answer=True, error=None):
+        self.answer, self.error, self.seen = answer, error, []
+
+    def significant(self, article):
+        self.seen.append(article.id)
+        if self.error:
+            raise self.error
+        return self.answer
+
+
+def law(store, aid, title):
+    url = f"https://legislature.ohio.gov/{aid}"
+    store.add_raw([RawArticle(aid, "oh-legislature", url, title, "", NOW)], NOW)
+
+
+@pytest.mark.parametrize(
+    ("screen", "kept"),
+    [(FakeScreen(True), True), (FakeScreen(False), False), (FakeScreen(error=ValueError()), True)],
+)
+def test_local_screen(store, screen, kept):
+    law(store, "oh1", "Ohio HB 96: Caps insulin copays")
+    law(store, "oh2", "Ohio HB 12: Names the Smith Memorial Bridge")
+    add(store, "n1", "npr-politics", "Senate passes farm bill")  # national: never screened
+    store.add_raw(
+        [
+            RawArticle(
+                "n2", "npr-politics", "https://example.org/n2", "Congress passes bill", "", NOW
+            )
+        ],
+        NOW,
+    )
+    report = pipeline.IngestReport()
+    remaining = pipeline._screen(store, store.pending(50), report, screen)
+    assert [a.id for a in remaining] == (["oh1", "n2"] if kept else ["n2"])
+    assert screen.seen == ["oh1"]  # the bridge was dropped by its title, for free
+    assert (report.prefiltered, report.screened_out) == (1, 0 if kept else 1)
+
+
+@pytest.mark.parametrize(("answer", "expected"), [(True, True), (False, False)])
+def test_haiku_screen_reads_the_answer(answer, expected):
+    client = FakeMessagesClient(json.dumps({"significant": answer}))
+    article = RawArticle("oh1", "oh-legislature", "u", "Ohio HB 96: Caps insulin copays", "", NOW)
+    assert HaikuScreen(client).significant(article) is expected
+    assert client.requests[0]["model"] == "claude-haiku-5-5"
+
+
+@pytest.mark.parametrize(
+    ("text", "stop"), [("nope", "end_turn"), ('{"significant": 1}', "max_tokens")]
+)
+def test_haiku_screen_raises_on_unusable_answers(text, stop):
+    article = RawArticle("oh1", "oh-legislature", "u", "t", "", NOW)
+    with pytest.raises(ValueError, match="screen"):
+        HaikuScreen(FakeMessagesClient(text, stop)).significant(article)
+
+
+def test_local_stories_reach_only_readers_there(store):
+    add(store, "oh1", "oh-legislature", "Ohio caps insulin copays at $35")
+    add(store, "n1", "npr-politics", "Senate passes farm bill", hours=1)
+    api = TestClient(create_app(store))
+
+    def ids(**params):
+        return [i["id"] for i in api.get("/v1/feed/decisions", params=params).json()["items"]]
+
+    assert ids() == ["n1"]
+    assert ids(region="us") == ["n1"]  # a country alone adds no state's laws
+    assert ids(region="us-tx") == ["n1"]
+    assert ids(region="us-oh") == ["n1", "oh1"]
+    assert api.get("/v1/feed/decisions", params={"region": "Ohio"}).status_code == 422
+    page = api.get("/v1/articles/oh1").json()  # a direct link works for anyone
+    assert page["source"] == {
+        "id": "oh-legislature",
+        "name": "Ohio Legislature",
+        "kind": "primary",
+        "homepage": "https://openstates.org/oh/",
+        "scope": "us-oh",
+    }
+
+
+def test_local_and_national_versions_never_merge(store):
+    add(store, "n1", "npr-politics", "Ohio caps insulin copays at $35 a month")
+    group_stories(store, None)
+    add(store, "oh1", "oh-legislature", "Ohio caps insulin copays at $35 a month", hours=1)
+    matcher = FakeMatcher(answer=0)
+    group_stories(store, matcher)
+    assert matcher.calls == []  # no candidate across scopes
+
+
+def test_backends_build_the_state_fetcher_only_with_a_key(monkeypatch):
+    monkeypatch.delenv("OPENSTATES_API_KEY", raising=False)
+    assert backends.make_state_fetcher() is None
+    monkeypatch.setenv("OPENSTATES_API_KEY", "k")
+    assert isinstance(backends.make_state_fetcher(), OpenStates)
+    monkeypatch.setenv("NONEWS_BACKEND", "ollama")
+    assert backends.make_local_screen() is None
+    monkeypatch.setenv("NONEWS_BACKEND", "anthropic")
+    assert isinstance(backends.make_local_screen(), HaikuScreen)
+
+
+def test_haiku_screen_records_its_cost():
+    calls = []
+
+    class Meter:
+        def record(self, task, requested, message, **kw):
+            calls.append((task, requested))
+
+    client = FakeMessagesClient(json.dumps({"significant": True}))
+    article = RawArticle("oh1", "oh-legislature", "u", "t", "", NOW)
+    HaikuScreen(client, meter=Meter()).significant(article)
+    assert calls == [("screen", "claude-haiku-5-5")]

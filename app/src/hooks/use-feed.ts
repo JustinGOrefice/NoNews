@@ -38,6 +38,7 @@ export function useFeed(category: Category) {
   const [state, setState] = useState<State>(initial);
   const inFlight = useRef<AbortController | null>(null);
   const interests = useInterests();
+  const region = interests.region;
 
   const start = useCallback(() => {
     inFlight.current?.abort();
@@ -51,7 +52,11 @@ export function useFeed(category: Category) {
     const controller = start();
     const since = new Date(Date.now() - RECENT_DAYS * 24 * 3600 * 1000).toISOString();
     try {
-      const page = await fetchFeed(category, { since, limit: RECENT_LIMIT }, controller.signal);
+      const page = await fetchFeed(
+        category,
+        { since, limit: RECENT_LIMIT, region },
+        controller.signal
+      );
       setState({ ...initial, recent: page.items, since, loading: false });
     } catch (e) {
       if (controller.signal.aborted) return;
@@ -62,8 +67,9 @@ export function useFeed(category: Category) {
         error: e instanceof Error ? e.message : 'Something went wrong',
       }));
     }
-  }, [category, start]);
+  }, [category, region, start]);
 
+  // Runs again when the reader changes region: local stories come and go.
   useEffect(() => {
     load();
     return () => inFlight.current?.abort();
@@ -83,7 +89,11 @@ export function useFeed(category: Category) {
     const controller = start();
     setState((s) => ({ ...s, loadingEarlier: true, earlierFailed: false }));
     try {
-      const page = await fetchFeed(category, { before, limit: EARLIER_PAGE }, controller.signal);
+      const page = await fetchFeed(
+        category,
+        { before, limit: EARLIER_PAGE, region },
+        controller.signal
+      );
       setState((s) => ({
         ...s,
         earlier: [...s.earlier, ...page.items],
@@ -95,7 +105,7 @@ export function useFeed(category: Category) {
         setState((s) => ({ ...s, loadingEarlier: false, earlierFailed: true }));
       }
     }
-  }, [category, state, start]);
+  }, [category, region, state, start]);
 
   const ranked: Ranked[] = useMemo(() => rank(state.recent, interests), [state.recent, interests]);
 

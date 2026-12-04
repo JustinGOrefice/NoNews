@@ -97,7 +97,7 @@ class RateLimit:
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
     s = SOURCES_BY_ID.get(article["source_id"])
     article["source"] = (
-        {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage}
+        {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage, "scope": s.scope}
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
     )
@@ -180,11 +180,19 @@ def create_app(store: Store | None = None) -> FastAPI:
         since: Annotated[
             datetime | None, Query(description="ISO timestamp: only stories from then on")
         ] = None,
+        region: Annotated[
+            str | None,
+            Query(
+                pattern=r"^[a-z]{2}(-[a-z]{2})?$",
+                description='The reader\'s region ("us-oh"): adds local stories from there',
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         # Stored times are UTC isoformat strings, compared as text: match that format.
         start = since.astimezone(UTC).isoformat() if since else None
         items = [
-            with_source(a) for a in store.feed(category, limit=limit, before=before, since=start)
+            with_source(a)
+            for a in store.feed(category, limit=limit, before=before, since=start, region=region)
         ]
         next_cursor = items[-1]["published_at"] if len(items) == limit else None
         return {"items": items, "next_cursor": next_cursor}
