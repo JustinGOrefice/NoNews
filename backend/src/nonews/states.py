@@ -25,12 +25,19 @@ API = "https://v3.openstates.org"
 HTTP_TIMEOUT_S = 30
 PER_PAGE = 20
 MAX_PAGES = 5  # per state per run; a busy signing week rarely needs more
-# The free tier allows only a few requests a minute (six in 30 seconds hit a 429), so requests
-# are spaced out: a run over every state takes about 11 minutes. A 429 waits once, then fails.
+# The free tier allows only a few requests a minute (six in 30 seconds hit a 429) and 250 a
+# day. Requests are spaced out, so a run over every state takes about 11 minutes. A 429 for the
+# minute's limit waits once, then fails; one for the day's limit fails at once.
 REQUEST_GAP_S = 12.0
 RATE_LIMIT_WAIT_S = 60.0
+TOO_MANY = httpx.codes.TOO_MANY_REQUESTS
 # Open States action classifications that mean the bill is now law.
 ENACTED = {"became-law", "executive-signature"}
+
+
+def daily_limit(resp: httpx.Response) -> bool:
+    """Whether a 429 is for the day's limit ("exceeded limit of 250/day"), not the minute's."""
+    return resp.status_code == TOO_MANY and "/day" in resp.text
 
 
 def jurisdiction(code: str) -> str:
@@ -57,7 +64,7 @@ class OpenStates:
                 self.sleep(max(0.0, self.last + self.gap_s - time.monotonic()))
             self.last = time.monotonic()
             resp = self.http.get(f"{API}/bills", headers=self.headers, params=params)
-            if resp.status_code != httpx.codes.TOO_MANY_REQUESTS or attempt:
+            if resp.status_code != TOO_MANY or attempt or daily_limit(resp):
                 break
             log.info("Open States rate limit; waiting %ss", RATE_LIMIT_WAIT_S)
             self.sleep(RATE_LIMIT_WAIT_S)

@@ -98,14 +98,14 @@ def test_enacted_bills_become_articles():
 
 
 class FakeStates:
-    def __init__(self, fail_on=(), status=500):
-        self.fail_on, self.status, self.calls = set(fail_on), status, []
+    def __init__(self, fail_on=(), status=500, body=""):
+        self.fail_on, self.status, self.body, self.calls = set(fail_on), status, body, []
 
     def enacted(self, source, since):
         self.calls.append(source.id)
         if source.id in self.fail_on:
             request = httpx.Request("GET", "https://v3.openstates.org/bills")
-            response = httpx.Response(self.status, request=request)
+            response = httpx.Response(self.status, text=self.body, request=request)
             raise httpx.HTTPStatusError("failed", request=request, response=response)
         if source.id != "oh-legislature":
             return []
@@ -296,16 +296,42 @@ def test_a_later_effective_date_is_kept():
     )
 
 
-def test_each_state_is_asked_at_most_every_six_hours(store):
+def test_each_state_is_asked_at_most_once_a_day(store):
     states = FakeStates(fail_on={"az-legislature"}, status=429)
     pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW)
     assert states.calls == ["al-legislature", "ak-legislature", "az-legislature"]
     states = FakeStates()
     pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW + timedelta(hours=1))
-    assert states.calls[0] == "az-legislature"  # cut off by the limit: asked again
+    assert states.calls[0] == "az-legislature"  # cut off by the minute's limit: asked again
     assert len(states.calls) == len(STATE_SOURCES) - 2  # Alabama and Alaska: asked an hour ago
     later = FakeStates()
     pipeline.fetch_state_laws(
-        store, later, pipeline.IngestReport(), NOW + timedelta(hours=6, minutes=30)
+        store, later, pipeline.IngestReport(), NOW + timedelta(hours=24, minutes=30)
     )
-    assert later.calls == ["al-legislature", "ak-legislature"]  # the rest were asked 5.5h ago
+    assert later.calls == ["al-legislature", "ak-legislature"]  # the rest were asked 23.5h ago
+
+
+def test_the_daily_limit_stops_state_laws_until_the_next_day(store):
+    used_up = FakeStates(fail_on={"ak-legislature"}, status=429, body="exceeded limit of 250/day")
+    pipeline.fetch_state_laws(store, used_up, pipeline.IngestReport(), NOW)
+    assert used_up.calls == ["al-legislature", "ak-legislature"]
+    same_day = FakeStates()
+    pipeline.fetch_state_laws(store, same_day, pipeline.IngestReport(), NOW + timedelta(hours=23))
+    assert same_day.calls == []  # no requests wasted on a limit that's still reached
+    next_day = FakeStates()
+    pipeline.fetch_state_laws(store, next_day, pipeline.IngestReport(), NOW + timedelta(hours=24))
+    assert next_day.calls[:2] == ["al-legislature", "ak-legislature"]  # both due again
+
+
+def test_a_daily_limit_answer_fails_without_waiting():
+    waits = []
+
+    def handler(request):
+        return httpx.Response(429, json={"detail": "exceeded limit of 250/day: 251"})
+
+    client = OpenStates(
+        "k", httpx.Client(transport=httpx.MockTransport(handler)), gap_s=0, sleep=waits.append
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        client.enacted(OHIO, date(2026, 11, 30))
+    assert 60.0 not in waits  # waiting a minute wouldn't help
