@@ -21,7 +21,7 @@ from .local_screen import LocalScreen, routine_title
 from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
 from .sources import SOURCES, SOURCES_BY_ID, STATE_SOURCES, Source
-from .states import OpenStates
+from .states import TOO_MANY, OpenStates, daily_limit
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -73,31 +73,35 @@ def fetch_all(
 # State laws: look back a few days, so a missed run or a late-recorded signature still counts.
 # Laws seen before are skipped when stored.
 STATE_LOOKBACK = timedelta(days=3)
-# Each state at most this often (about 200 Open States requests a day), however often ingest runs.
+# Each state at most once a day, however often ingest runs. Open States' free tier allows 250
+# requests a day: one pass over the states is 51 requests, plus extra pages for busy states.
 # A state skipped after a rate limit isn't marked, so the next run asks it.
-STATE_EVERY = timedelta(hours=6)
+STATE_EVERY = timedelta(hours=24)
+DAILY_LIMIT_KEY = "openstates:daily-limit"
 
 
 def fetch_state_laws(
     store: Store, states: OpenStates, report: IngestReport, now: datetime | None = None
 ) -> None:
     now = now or datetime.now(UTC)
+    hit = store.last_polled(DAILY_LIMIT_KEY)
+    if hit is not None and hit.date() == now.date():
+        return  # the day's requests are used up: wait for the next UTC day
     since = (now - STATE_LOOKBACK).date()
     for source in STATE_SOURCES:
         key = f"openstates:{source.id}"
         last = store.last_polled(key)
         if last is not None and now - last < STATE_EVERY:
-            continue  # asked recently; laws are signed a few times a day at most
+            continue  # asked today; laws are signed a few times a day at most
         try:
             articles = states.enacted(source, since)
         except httpx.HTTPError as e:
             report.source_errors[source.id] = f"{type(e).__name__}: {e}"
             log.warning("Open States failed for %s: %s", source.id, e)
-            if (
-                isinstance(e, httpx.HTTPStatusError)
-                and e.response.status_code == httpx.codes.TOO_MANY_REQUESTS
-            ):
-                break  # over the rate limit: the other states wait for the next run
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+                if daily_limit(e.response):
+                    store.mark_polled(DAILY_LIMIT_KEY, now)
+                break  # over the rate limit: the other states wait for a later run
             continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
