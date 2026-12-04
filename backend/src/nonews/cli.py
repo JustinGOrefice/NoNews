@@ -62,6 +62,10 @@ def build_parser() -> argparse.ArgumentParser:
         "feedback", help="readers' feedback: useful, not for me, and section length"
     )
     feedback.add_argument("--days", type=int, default=7)
+    metrics = sub.add_parser(
+        "metrics", help="weekly readers, returning readers, useful taps and report rate"
+    )
+    metrics.add_argument("--weeks", type=int, default=8)
 
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
@@ -139,6 +143,32 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
         print(f"resolved #{args.report_id}")
     elif args.command == "feedback":
         print_feedback(store.feedback_summary(now - timedelta(days=args.days)), args.days)
+    elif args.command == "metrics":
+        print_metrics(store.weekly_metrics(now, args.weeks))
+
+
+def pct(part: int, whole: int) -> str:
+    return f"{100 * part / whole:.0f}%" if whole else "-"
+
+
+def print_metrics(weeks: list[dict[str, Any]]) -> None:
+    """Roadmap item 10: what NoNews counts instead of engagement. The current week is partial."""
+    print(
+        f"{'Week of':<11} {'Readers':>7} {'Returning':>9} {'Kept':>5} {'Useful':>6} "
+        f"{'Not for me':>10} {'Reports':>7} {'Stories':>7} {'Report rate':>11}"
+    )
+    previous = 0
+    for w in weeks:
+        print(
+            f"{w['week']:<11} {w['readers']:>7} {w['returning']:>9} "
+            f"{pct(w['returning'], previous):>5} {w['useful']:>6} {w['not_for_me']:>10} "
+            f"{w['reports']:>7} {w['published']:>7} {pct(w['reports'], w['published']):>11}"
+        )
+        previous = w["readers"]
+    print(
+        "Readers: apps that checked in that week. Returning: those that also did the week before."
+    )
+    print("Kept: returning readers as a share of the week before's readers.")
 
 
 def print_feedback(s: dict[str, Any], days: int) -> None:

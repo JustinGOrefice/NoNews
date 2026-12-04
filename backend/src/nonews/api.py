@@ -22,6 +22,7 @@ REPORTS_PER_HOUR = 10  # per client address, held in memory only
 NotForMe = Literal["see_less", "too_minor", "not_interesting"]
 SectionAmount = Literal["too_few", "about_right", "too_many"]
 FEEDBACK_PER_HOUR = 60
+CHECKINS_PER_HOUR = 30  # one per device a week; leaves room for shared networks
 
 
 class ProblemReport(BaseModel):
@@ -49,6 +50,14 @@ class StoryFeedback(BaseModel):
         if (self.reason == "see_less") != bool(self.tag):
             raise ValueError("a tag goes with see_less, and only with it")
         return self
+
+
+class Checkin(BaseModel):
+    """The app's weekly check-in: only whether it also checked in the week before."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    returning: bool
 
 
 class SectionFeedback(BaseModel):
@@ -103,8 +112,18 @@ def client_key(request: Request) -> str:
 
 
 def add_feedback_routes(app: FastAPI, store: Store) -> None:
-    """Readers' feedback, counted for the editor (`nonews feedback`). It never ranks stories."""
+    """Readers' feedback and weekly check-ins, counted for the editor (`nonews feedback`,
+    `nonews metrics`). None of it ranks stories."""
     feedback_limit = RateLimit(FEEDBACK_PER_HOUR)
+    checkin_limit = RateLimit(CHECKINS_PER_HOUR)
+
+    @app.post("/v1/checkins", status_code=201)
+    def checkin(body: Checkin, request: Request) -> dict[str, bool]:
+        """Counts weekly returning readers. Only the week and the flag are kept."""
+        if not checkin_limit.allow(client_key(request)):
+            raise HTTPException(429, "too many check-ins; try again later")
+        store.add_checkin(body.returning, datetime.now(UTC))
+        return {"ok": True}
 
     @app.post("/v1/articles/{article_id}/feedback", status_code=201)
     def story_feedback(article_id: str, body: StoryFeedback, request: Request) -> dict[str, bool]:

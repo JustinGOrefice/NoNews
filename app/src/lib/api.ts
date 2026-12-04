@@ -229,6 +229,19 @@ export function sendSectionFeedback(category: Category, amount: SectionAmount): 
   return postFeedback(`/v1/feed/${category}/feedback`, { amount });
 }
 
+/**
+ * The weekly check-in that counts returning readers (lib/checkin.ts). Only `returning` is sent:
+ * no account, device id or anything about what the reader read.
+ */
+export async function sendCheckin(returning: boolean): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/checkins`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ returning }),
+  });
+  if (!res.ok) throw new Error(`Check-in failed (${res.status})`);
+}
+
 export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListing[]> {
   return getJson<CorrectionListing[]>('/v1/corrections', signal);
 }
