@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .classify import Verdict
+from .costs import Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
 from .fetch import RawArticle
 from .merge import Item
@@ -96,6 +97,21 @@ CREATE TABLE IF NOT EXISTS checkins (
     came_back  INTEGER NOT NULL   -- 1 if the app also checked in the week before
 );
 CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
+
+-- What each Claude call cost (costs.py), for the editor only: `nonews costs`. Never published.
+CREATE TABLE IF NOT EXISTS api_usage (
+    id                  INTEGER PRIMARY KEY,
+    at                  TEXT NOT NULL,
+    task                TEXT NOT NULL,     -- classify, review, match or document
+    model               TEXT NOT NULL,     -- the model that answered
+    batch               INTEGER NOT NULL,  -- 1 if billed at the Batch API's half price
+    input_tokens        INTEGER NOT NULL,  -- uncached input
+    cache_write_tokens  INTEGER NOT NULL,
+    cache_read_tokens   INTEGER NOT NULL,
+    output_tokens       INTEGER NOT NULL,
+    cost_usd            REAL               -- at list price when recorded; NULL if unpriced
+);
+CREATE INDEX IF NOT EXISTS idx_api_usage ON api_usage (at);
 """
 
 MAX_ATTEMPTS = 3
@@ -562,6 +578,50 @@ class Store:
                 )
         return rows
 
+    # --- private cost tracking (costs.py) ------------------------------------------------------
+
+    def add_usage(  # noqa: PLR0913
+        self,
+        task: str,
+        model: str,
+        usage: Usage,
+        cost_usd: float | None,
+        now: datetime,
+        *,
+        batch: bool = False,
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO api_usage (at, task, model, batch, input_tokens, cache_write_tokens, "
+                "cache_read_tokens, output_tokens, cost_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    now.isoformat(),
+                    task,
+                    model,
+                    int(batch),
+                    usage.input,
+                    usage.cache_write,
+                    usage.cache_read,
+                    usage.output,
+                    cost_usd,
+                ),
+            )
+
+    def monthly_costs(self, months: int, now: datetime) -> list[dict[str, Any]]:
+        """Per month (newest first), task and model: calls, tokens and dollars."""
+        first = _month_start(now, months - 1)
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT substr(at, 1, 7) AS month, task, model, count(*) AS calls, "
+                "sum(input_tokens) AS input, sum(cache_write_tokens) AS cache_write, "
+                "sum(cache_read_tokens) AS cache_read, sum(output_tokens) AS output, "
+                "sum(cost_usd) AS cost, sum(cost_usd IS NULL) AS unpriced "
+                "FROM api_usage WHERE at >= ? GROUP BY month, task, model "
+                "ORDER BY month DESC, cost DESC",
+                (first,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     @staticmethod
     def _published(conn: sqlite3.Connection, article_id: str) -> sqlite3.Row:
         row: sqlite3.Row | None = conn.execute(
@@ -727,3 +787,9 @@ def week_start(when: datetime) -> date:
     """The Monday (UTC) that starts the week `when` falls in."""
     day = when.astimezone(UTC).date() if when.tzinfo else when.date()
     return day - timedelta(days=day.weekday())
+
+
+def _month_start(now: datetime, back: int) -> str:
+    """The first day of the month `back` months before `now`'s, as "2026-10-01"."""
+    index = now.year * 12 + now.month - 1 - back
+    return f"{index // 12:04d}-{index % 12 + 1:02d}-01"

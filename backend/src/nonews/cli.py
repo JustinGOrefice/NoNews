@@ -66,6 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
         "metrics", help="weekly readers, returning readers, useful taps and report rate"
     )
     metrics.add_argument("--weeks", type=int, default=8)
+    costs = sub.add_parser("costs", help="what the Claude calls cost, by month (private)")
+    costs.add_argument("--months", type=int, default=3)
 
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
@@ -104,11 +106,13 @@ def main() -> None:
 
 def _ingest(store: Store, args: argparse.Namespace) -> None:
     from .backends import make_classifier, make_document_finder, make_matcher
+    from .costs import Meter
     from .pipeline import run_ingest
 
-    classifier = None if args.fetch_only else make_classifier()
-    matcher = None if args.fetch_only else make_matcher()
-    documents = None if args.fetch_only else make_document_finder()
+    meter = Meter(store)
+    classifier = None if args.fetch_only else make_classifier(meter)
+    matcher = None if args.fetch_only else make_matcher(meter)
+    documents = None if args.fetch_only else make_document_finder(meter)
     report = run_ingest(
         store,
         classifier,
@@ -145,6 +149,32 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
         print_feedback(store.feedback_summary(now - timedelta(days=args.days)), args.days)
     elif args.command == "metrics":
         print_metrics(store.weekly_metrics(now, args.weeks))
+    elif args.command == "costs":
+        print_costs(store.monthly_costs(args.months, now))
+
+
+def print_costs(rows: list[dict[str, Any]]) -> None:
+    """Private: what the Claude calls cost at list price, per month, task and model. The
+    Anthropic console is the bill; this splits it by what NoNews used the calls for."""
+    if not rows:
+        print("No Claude calls recorded yet.")
+        return
+    months: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        months.setdefault(r["month"], []).append(r)
+    for month, items in months.items():
+        total = sum(r["cost"] or 0 for r in items)
+        classified = sum(r["calls"] for r in items if r["task"] == "classify")
+        print(f"{month}: ${total:,.2f}")
+        for r in items:
+            tokens = r["input"] + r["cache_write"] + r["cache_read"]
+            unpriced = f"  ({r['unpriced']} unpriced)" if r["unpriced"] else ""
+            print(
+                f"    {r['task']:<9} {r['model']:<18} {r['calls']:>6} calls  "
+                f"{tokens:>11,} in  {r['output']:>9,} out  ${r['cost'] or 0:>8,.2f}{unpriced}"
+            )
+        if classified:
+            print(f"    per article classified (all tasks): ${total / classified:.4f}")
 
 
 def pct(part: int, whole: int) -> str:

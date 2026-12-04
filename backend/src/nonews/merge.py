@@ -22,6 +22,8 @@ from typing import Protocol
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from .costs import Meter
+
 log = logging.getLogger(__name__)
 
 MATCH_MODEL = os.environ.get("NONEWS_MATCH_MODEL", "claude-haiku-5-5")
@@ -97,9 +99,15 @@ class Match(BaseModel):
 
 
 class ClaudeMatcher:
-    def __init__(self, client: anthropic.Anthropic | None = None, model: str | None = None):
+    def __init__(
+        self,
+        client: anthropic.Anthropic | None = None,
+        model: str | None = None,
+        meter: Meter | None = None,
+    ):
         self.client = client or anthropic.Anthropic()
         self.model = model or MATCH_MODEL
+        self.meter = meter
 
     def same_event(self, item: Item, candidates: list[Item]) -> int | None:
         payload = {
@@ -116,6 +124,8 @@ class ClaudeMatcher:
             },
             messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
         )
+        if self.meter is not None:
+            self.meter.record("match", self.model, message)
         text = next((b.text for b in message.content if b.type == "text"), None)
         if message.stop_reason != "end_turn" or text is None:
             raise ValueError(f"match stopped with {message.stop_reason}")
