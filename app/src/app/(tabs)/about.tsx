@@ -93,8 +93,9 @@ export default function AboutScreen() {
               scrolling. Stories are ordered by date, the topics you choose, and substance. We count
               whether readers come back each week, “this was useful” and “not for me” taps, whether
               a section had the right amount, and reported problems, never time spent in the app.
-              Those counts are anonymous and never change which stories you see first. The only
-              notification is the daily digest, and only if you turn it on.
+              Those counts are anonymous and never change which stories you see first. To count
+              returning readers, once a week the app sends only whether it was also opened the week
+              before. The only notification is the daily digest, and only if you turn it on.
             </ThemedText>
           </ThemedView>
 

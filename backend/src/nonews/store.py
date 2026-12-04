@@ -7,7 +7,7 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +87,15 @@ CREATE TABLE IF NOT EXISTS feedback (
     tag         TEXT NOT NULL DEFAULT ''   -- the interest seen less of ("topic:health")
 );
 CREATE INDEX IF NOT EXISTS idx_feedback ON feedback (at);
+
+-- Weekly returning readers. Once a week the app says whether it also checked in the week before.
+-- Only the week is kept: no reader id, device or time of day.
+CREATE TABLE IF NOT EXISTS checkins (
+    id         INTEGER PRIMARY KEY,
+    week       TEXT NOT NULL,     -- the Monday (UTC) that starts the week
+    came_back  INTEGER NOT NULL   -- 1 if the app also checked in the week before
+);
+CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
 """
 
 MAX_ATTEMPTS = 3
@@ -503,6 +512,56 @@ class Store:
                 listed.append({k: r[k] for k in ("article_id", "headline", "source_id", "n")})
         return summary
 
+    # --- weekly metrics (roadmap item 10) -------------------------------------------------------
+
+    def add_checkin(self, returning: bool, now: datetime) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO checkins (week, came_back) VALUES (?, ?)",
+                (week_start(now).isoformat(), int(returning)),
+            )
+
+    def weekly_metrics(self, now: datetime, weeks: int = 8) -> list[dict[str, Any]]:
+        """Each week's readers, returning readers, feedback, reports and stories, oldest first.
+        None of it measures time spent in the app."""
+        this_week = week_start(now)
+        rows = []
+        with self._conn() as conn:
+            for back in range(weeks - 1, -1, -1):
+                start = this_week - timedelta(weeks=back)
+                lo, hi = start.isoformat(), (start + timedelta(weeks=1)).isoformat()
+                readers, returning = conn.execute(
+                    "SELECT count(*), coalesce(sum(came_back), 0) FROM checkins WHERE week = ?",
+                    (lo,),
+                ).fetchone()
+                kinds = dict(
+                    conn.execute(
+                        "SELECT kind, count(*) FROM feedback WHERE at >= ? AND at < ? "
+                        "GROUP BY kind",
+                        (lo, hi),
+                    ).fetchall()
+                )
+                reports = conn.execute(
+                    "SELECT count(*) FROM reports WHERE at >= ? AND at < ?", (lo, hi)
+                ).fetchone()[0]
+                published = conn.execute(
+                    "SELECT count(*) FROM articles WHERE status = 'included' "
+                    "AND published_at >= ? AND published_at < ?",
+                    (lo, hi),
+                ).fetchone()[0]
+                rows.append(
+                    {
+                        "week": lo,
+                        "readers": int(readers),
+                        "returning": int(returning),
+                        "useful": int(kinds.get("useful", 0)),
+                        "not_for_me": int(kinds.get("not_for_me", 0)),
+                        "reports": int(reports),
+                        "published": int(published),
+                    }
+                )
+        return rows
+
     @staticmethod
     def _published(conn: sqlite3.Connection, article_id: str) -> sqlite3.Row:
         row: sqlite3.Row | None = conn.execute(
@@ -662,3 +721,9 @@ def _item(row: sqlite3.Row) -> Item:
 
 def _norm(text: str | None) -> str:
     return _WS.sub(" ", text or "").strip().lower()
+
+
+def week_start(when: datetime) -> date:
+    """The Monday (UTC) that starts the week `when` falls in."""
+    day = when.astimezone(UTC).date() if when.tzinfo else when.date()
+    return day - timedelta(days=day.weekday())
