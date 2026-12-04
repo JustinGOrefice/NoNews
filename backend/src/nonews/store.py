@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -115,6 +115,7 @@ CREATE INDEX IF NOT EXISTS idx_api_usage ON api_usage (at);
 """
 
 MAX_ATTEMPTS = 3
+BUSY_TIMEOUT_S = 30
 
 PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, category, headline, summary, "
@@ -162,6 +163,9 @@ class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         with self._conn() as conn:
+            # Write-ahead logging lets readers (the API) carry on while ingest writes.
+            # The setting is stored in the database file.
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
             columns = {r["name"] for r in conn.execute("PRAGMA table_info(articles)")}
             for name, kind in ADDED_COLUMNS.items():
@@ -171,7 +175,8 @@ class Store:
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.path)
+        # The API reads while ingest writes: wait for a lock rather than fail at once.
+        conn = sqlite3.connect(self.path, timeout=BUSY_TIMEOUT_S)
         conn.row_factory = sqlite3.Row
         try:
             yield conn
@@ -577,6 +582,15 @@ class Store:
                     }
                 )
         return rows
+
+    # --- backups ---------------------------------------------------------------------------------
+
+    def backup(self, dest: str | Path) -> None:
+        """A consistent copy of the database, taken while it's in use (SQLite's backup API)."""
+        with self._conn() as conn, closing(sqlite3.connect(dest)) as target:
+            conn.backup(target)
+            # One self-contained file, with no -wal or -shm beside it, to copy off the server.
+            target.execute("PRAGMA journal_mode=DELETE")
 
     # --- private cost tracking (costs.py) ------------------------------------------------------
 
