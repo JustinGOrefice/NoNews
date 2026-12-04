@@ -87,24 +87,48 @@ DROP only when the article is clearly one of these:
 PROMPTS = {"policy": SYSTEM_PROMPT + TRIAGE_TASK, "short": SHORT_PROMPT}
 
 
-def triage(http: httpx.Client, model: str, system: str, case: dict[str, Any]) -> dict[str, Any]:
+def answer_text(message: dict[str, Any]) -> str:
+    """The reply's JSON text. Lemonade files a reasoning model's whole reply under "thinking"
+    when the model never closes its thinking, leaving content empty; then the answer is the
+    last JSON object in the thinking (earlier braces quote the prompt's format)."""
+    content = message.get("content") or ""
+    if "{" in content:
+        return json_object_text(content)
+    thinking = message.get("thinking") or ""
+    start, end = thinking.rfind("{"), thinking.rfind("}")
+    return thinking[start : end + 1] if 0 <= start < end else content
+
+
+def triage(
+    http: httpx.Client, args: argparse.Namespace, system: str, case: dict[str, Any]
+) -> dict[str, Any]:
     """One triage call. keep is True unless the model clearly answered keep=false."""
     user = build_user_message(article_for(case), SOURCES_BY_ID[case["source_id"]])
+    if args.no_think:
+        user += " /no_think"  # Qwen3 models skip reasoning; Lemonade ignores `think`
+    options: dict[str, Any] = {"temperature": 0}
+    if args.max_tokens:
+        options["num_predict"] = args.max_tokens
     body = {
-        "model": model,
+        "model": args.model,
         "stream": False,
         "format": "json",
-        "options": {"temperature": 0},
+        "options": options,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
     }
     start = time.monotonic()
     error = None
     reply: dict[str, Any] = {}
     try:
-        r = http.post("/api/chat", json=body)
+        try:
+            r = http.post("/api/chat", json=body)
+        except httpx.TransportError as e:
+            # Lost the server or relay: stop rather than record a fail-open "keep" for
+            # every remaining case. Rerunning resumes from here.
+            sys.exit(f"stopping at {case['id']}: {type(e).__name__}: {e}")
         r.raise_for_status()
         data = r.json()
-        reply = json.loads(json_object_text(data["message"]["content"]))
+        reply = json.loads(answer_text(data["message"]))
         usage = {"input": data.get("prompt_eval_count"), "output": data.get("eval_count")}
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
         error, usage = f"{type(e).__name__}: {e}", {}
@@ -147,6 +171,8 @@ def main() -> None:
     p.add_argument("--prompt", choices=sorted(PROMPTS), default="policy")
     p.add_argument("--variant", required=True, help="t<N>")
     p.add_argument("--limit", type=int)
+    p.add_argument("--no-think", action="store_true", help="append /no_think (Qwen3 models)")
+    p.add_argument("--max-tokens", type=int, help="output budget (num_predict)")
     args = p.parse_args()
 
     out = OUT / args.variant
@@ -155,7 +181,7 @@ def main() -> None:
     done = {json.loads(line)["id"] for line in results.open()} if results.exists() else set()
     cases = [json.loads(line) for line in CASES.open()][: args.limit]
     base = os.environ.get("OLLAMA_API_BASE", DEFAULT_BASE_URL)
-    http = httpx.Client(base_url=base, timeout=httpx.Timeout(600, connect=5))
+    http = httpx.Client(base_url=base, timeout=httpx.Timeout(1800, connect=5))
     with results.open("a") as f:
         for i, case in enumerate(cases, 1):
             if case["id"] in done:
@@ -165,11 +191,13 @@ def main() -> None:
                 "id": case["id"],
                 "model": args.model,
                 "prompt": args.prompt,
+                "no_think": args.no_think,
+                "max_tokens": args.max_tokens,
                 "expected_include": exp["include"],
                 "expected_categories": exp["categories"],
                 # Borderline stories where a reject is also an accepted answer.
                 "drop_ok": bool(exp.get("also_reject_reasons")),
-                **triage(http, args.model, PROMPTS[args.prompt], case),
+                **triage(http, args, PROMPTS[args.prompt], case),
             }
             f.write(json.dumps(row) + "\n")
             f.flush()

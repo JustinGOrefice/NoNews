@@ -39,7 +39,7 @@ def make_handler(target: str) -> type[BaseHTTPRequestHandler]:
         def _forward(self) -> None:
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             cmd = [CURL, "-s", "-X", self.command, "-H", "Content-Type: application/json"]
-            cmd += ["-w", "\n%{http_code}", "--max-time", "900", target + self.path]
+            cmd += ["-w", "\n%{http_code}", "--max-time", "1800", target + self.path]
             if body:
                 cmd += ["--data-binary", "@-"]
             # Fixed executable and arguments; only the request path and body come from the
