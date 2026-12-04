@@ -61,7 +61,7 @@ jobs:
           docker compose config --quiet
 
   app:
-    name: App (types, lint, format, unit tests, audit)
+    name: App (types, lint, format, audit)  # required by the "Protect main" ruleset: keep the name
     runs-on: ubuntu-latest
     defaults:
       run:
