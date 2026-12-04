@@ -84,6 +84,11 @@ export type Article = {
   substance: number;
   sensationalism: number;
   topics: string[];
+  /** Sports stories: leagues (or sports) and teams. Absent from stories classified before them. */
+  leagues?: string[];
+  teams?: string[];
+  /** Where a decision applies: "us", "us-oh", "gb", "eu". */
+  regions?: string[];
   also: OtherVersion[];
   document: PrimaryDocument | null;
   /** The policy version (hash of both policy files) and the model that chose this story. */
@@ -147,13 +152,15 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** A section's stories, newest first: those since `since`, or a page of those before `before`. */
 export function fetchFeed(
   category: Category,
-  cursor?: string | null,
+  window: { since?: string; before?: string; limit: number },
   signal?: AbortSignal
 ): Promise<FeedPage> {
-  const params = new URLSearchParams({ limit: '20' });
-  if (cursor) params.set('before', cursor);
+  const params = new URLSearchParams({ limit: String(window.limit) });
+  if (window.since) params.set('since', window.since);
+  if (window.before) params.set('before', window.before);
   return getJson<FeedPage>(`/v1/feed/${category}?${params}`, signal);
 }
 

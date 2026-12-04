@@ -5,8 +5,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { type Article, formatDate, SOURCE_KIND_LABEL } from '@/lib/api';
+import { interestLabel, storyInterests } from '@/lib/interests';
 
-export function ArticleCard({ article }: { article: Article }) {
+/** `reason` says why personalization moved the story up ("Because you follow Health"). */
+export function ArticleCard({ article, reason }: { article: Article; reason?: string | null }) {
   return (
     <Link href={{ pathname: '/article/[id]', params: { id: article.id } }} asChild>
       <Pressable style={({ pressed }) => pressed && styles.pressed}>
@@ -23,12 +25,19 @@ export function ArticleCard({ article }: { article: Article }) {
           </ThemedText>
           <View style={styles.footer}>
             <SourceKindPill kind={article.source.kind} />
-            {article.topics.slice(0, 2).map((t) => (
-              <ThemedText key={t} type="small" themeColor="textSecondary">
-                #{t}
-              </ThemedText>
-            ))}
+            {storyInterests(article)
+              .slice(0, 2)
+              .map((t) => (
+                <ThemedText key={t} type="small" themeColor="textSecondary">
+                  {interestLabel(t)}
+                </ThemedText>
+              ))}
           </View>
+          {reason && (
+            <ThemedText type="small" themeColor="textSecondary">
+              {reason}
+            </ThemedText>
+          )}
         </ThemedView>
       </Pressable>
     </Link>
