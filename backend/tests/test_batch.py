@@ -10,10 +10,6 @@ def _classifier(client, **kwargs):
     return c
 
 
-def test_batch_is_off_by_default():
-    assert Classifier(FakeBatchClient()).batch is False
-
-
 def test_one_batch_classifies_every_article(raw_articles, source):
     client = FakeBatchClient(polls=3)
     out = _classifier(client).classify_batch([(a, source) for a in raw_articles])

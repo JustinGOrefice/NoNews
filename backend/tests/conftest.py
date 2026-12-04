@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from nonews import classify
 from nonews.fetch import parse_feed
 from nonews.sources import SOURCES_BY_ID
 from nonews.store import Store
@@ -24,3 +25,10 @@ def raw_articles(source):
 @pytest.fixture
 def store(tmp_path):
     return Store(tmp_path / "test.db")
+
+
+@pytest.fixture(autouse=True)
+def _one_call_per_article(monkeypatch):
+    """Tests opt in to the reviewer and batches explicitly, whatever the production defaults."""
+    monkeypatch.setattr(classify, "REVIEW", False)
+    monkeypatch.setattr(classify, "BATCH", False)
