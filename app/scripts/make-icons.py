@@ -39,6 +39,8 @@ def main() -> None:
     # Splash: the mark alone, on the splash background colour set in app.json.
     mark(512, 1.0, TEAL, INK).save(OUT / "splash-icon.png")
     mark(512, 1.0, LIGHT_TEAL, PAPER).save(OUT / "splash-icon-dark.png")
+    # Android status-bar icon for the daily digest: all white on transparency, 96x96.
+    mark(96, 1.15, (255, 255, 255), (255, 255, 255)).save(OUT / "notification-icon.png")
 
 
 if __name__ == "__main__":
