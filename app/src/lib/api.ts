@@ -50,6 +50,27 @@ export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   federal_court_ruling: 'Read the ruling',
 };
 
+/** A change to a story NoNews published. `before` is the wording readers saw until then. */
+export type Correction = {
+  at: string;
+  kind: 'source_correction' | 'editor_correction' | 'retraction';
+  note: string;
+  before: { headline: string; summary: string; why_it_matters: string };
+};
+
+export type CorrectionListing = Correction & {
+  article_id: string;
+  source_id: string;
+  source: Source;
+  headline: string;
+};
+
+/**
+ * published: in the feed. retracted: withdrawn by the editor. updating: the source revised it
+ * and it's being reclassified. removed: after a revision it no longer meets the policy.
+ */
+export type StoryState = 'published' | 'retracted' | 'updating' | 'removed';
+
 export type Article = {
   id: string;
   source_id: string;
@@ -65,7 +86,28 @@ export type Article = {
   topics: string[];
   also: OtherVersion[];
   document: PrimaryDocument | null;
+  /** The policy version (hash of both policy files) and the model that chose this story. */
+  policy_version: string | null;
+  classified_by: string | null;
+  /** Feed items only: whether the story has a public correction. */
+  corrected?: boolean;
+  /** Story pages only. */
+  state?: StoryState;
+  corrections?: Correction[];
 };
+
+const REPO = 'https://github.com/JustinGOrefice/NoNews';
+export const POLICY_LINKS = {
+  editorial: `${REPO}/blob/main/backend/src/nonews/editorial_policy.md`,
+  review: `${REPO}/blob/main/backend/src/nonews/review_policy.md`,
+  history: `${REPO}/commits/main/backend/src/nonews/editorial_policy.md`,
+} as const;
+
+/** The feed's quality bar (backend store.feed). */
+export const FEED_BAR = { minSubstance: 3, maxSensationalism: 2 } as const;
+
+/** Contact for the NoNews editor (Philosophy 2.6). Hidden until set. */
+export const EDITOR_EMAIL = process.env.EXPO_PUBLIC_EDITOR_EMAIL || null;
 
 export type FeedPage = { items: Article[]; next_cursor: string | null };
 
@@ -117,6 +159,10 @@ export function fetchFeed(
 
 export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {
   return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, signal);
+}
+
+export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListing[]> {
+  return getJson<CorrectionListing[]>('/v1/corrections', signal);
 }
 
 export function fetchSources(signal?: AbortSignal): Promise<Source[]> {

@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .store import Store
@@ -37,6 +38,20 @@ def main() -> None:
     ingest.add_argument(
         "--fetch-only", action="store_true", help="fetch and store without classifying"
     )
+
+    correct = sub.add_parser(
+        "correct", help="correct NoNews's rewrite of a story; the old wording stays public"
+    )
+    correct.add_argument("article_id")
+    correct.add_argument("--note", required=True, help="what was wrong, shown to readers")
+    correct.add_argument("--headline")
+    correct.add_argument("--summary")
+    correct.add_argument("--why", help="new why_it_matters")
+    retract = sub.add_parser(
+        "retract", help="take a story out of the feed; its page stays, marked retracted"
+    )
+    retract.add_argument("article_id")
+    retract.add_argument("--note", required=True, help="why, shown to readers")
 
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
@@ -69,6 +84,19 @@ def main() -> None:
             documents=documents,
         )
         print(json.dumps(asdict(report), indent=2))
+    elif args.command in ("correct", "retract"):
+        now = datetime.now(UTC)
+        try:
+            if args.command == "correct":
+                fields = {"headline": args.headline, "summary": args.summary}
+                store.correct(
+                    args.article_id, args.note, {**fields, "why_it_matters": args.why}, now
+                )
+            else:
+                store.retract(args.article_id, args.note, now)
+        except (LookupError, ValueError) as e:
+            parser.error(str(e))
+        print(f"{args.command}ed {args.article_id}; it's listed at /v1/corrections")
     elif args.command == "serve":
         import uvicorn
 

@@ -52,6 +52,11 @@ def create_app(store: Store | None = None) -> FastAPI:
             raise HTTPException(404, "article not found")
         return with_source(found)
 
+    @app.get("/v1/corrections")
+    def corrections(limit: int = Query(50, ge=1, le=200)) -> list[dict[str, Any]]:
+        """Every public correction and retraction, newest first."""
+        return [with_source(c) for c in store.corrections(limit)]
+
     @app.get("/v1/sources")
     def sources() -> list[dict[str, Any]]:
         return [

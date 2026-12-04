@@ -15,6 +15,7 @@ export function ArticleCard({ article }: { article: Article }) {
             {article.source.name}
             {article.also.length > 0 && ` + ${article.also.length} more`} ·{' '}
             {formatDate(article.published_at)}
+            {article.corrected && ' · Corrected'}
           </ThemedText>
           <ThemedText style={styles.headline}>{article.headline}</ThemedText>
           <ThemedText type="small" numberOfLines={3}>
