@@ -35,6 +35,9 @@ from run_eval import CASES, SOURCES_BY_ID, article_for  # noqa: E402
 OUT = HERE.parents[2] / ".claude" / "hillclimb" / "triage"
 REASONS = list(get_args(RejectReason))
 DROP_REASONS = set(REASONS) - {"none"}
+# Reasons the first pass may give but not act on: "too thin to judge" is a call for the
+# stronger editor. Qwen3.5-4B lost a deep dive with a teaser summary this way (t6, t7).
+DEFER_REASONS = {"insufficient_information"}
 
 ANSWER = (
     'Reply with only a JSON object: {"keep": true or false, "reason": "..."}. '
@@ -163,6 +166,7 @@ def triage(
         isinstance(reply, dict)
         and reply.get("keep") is False
         and reply.get("reason") in DROP_REASONS
+        and not (args.defer_thin and reply.get("reason") in DEFER_REASONS)
     )
     if not error and not isinstance(reply.get("keep"), bool):
         error = f"no boolean keep in {reply!r}"[:200]
@@ -203,6 +207,11 @@ def main() -> None:
         action="store_true",
         help="pre-fill an empty <think></think> so reasoning models answer directly",
     )
+    p.add_argument(
+        "--defer-thin",
+        action="store_true",
+        help="keep articles dropped as insufficient_information (left to the classifier)",
+    )
     args = p.parse_args()
 
     out = OUT / args.variant
@@ -224,6 +233,7 @@ def main() -> None:
                 "no_think": args.no_think,
                 "max_tokens": args.max_tokens,
                 "prefill_think": args.prefill_think,
+                "defer_thin": args.defer_thin,
                 "expected_include": exp["include"],
                 "expected_categories": exp["categories"],
                 # Borderline stories where a reject is also an accepted answer.
