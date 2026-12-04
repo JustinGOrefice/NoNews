@@ -21,6 +21,7 @@ import anthropic
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from .costs import Meter
 from .merge import Item
 
 log = logging.getLogger(__name__)
@@ -325,10 +326,12 @@ class DocumentFinder:
         resolvers: list[Resolver],
         client: anthropic.Anthropic | None = None,
         model: str | None = None,
+        meter: Meter | None = None,
     ) -> None:
         self.resolvers = resolvers
         self.client = client or anthropic.Anthropic()
         self.model = model or DOC_MODEL
+        self.meter = meter
 
     def resolver_for(self, kind: str) -> Resolver | None:
         return next((r for r in self.resolvers if kind in r.kinds), None)
@@ -344,6 +347,8 @@ class DocumentFinder:
             },
             messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
         )
+        if self.meter is not None:
+            self.meter.record("document", self.model, message)
         text = next((b.text for b in message.content if b.type == "text"), None)
         if message.stop_reason != "end_turn" or text is None:
             raise ValueError(f"document call stopped with {message.stop_reason}")

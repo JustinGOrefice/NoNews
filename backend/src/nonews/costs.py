@@ -1,0 +1,114 @@
+"""What NoNews's Claude calls cost, recorded for the editor only (`nonews costs`). Never published.
+
+Each call's token counts come back with the response, so recording them costs nothing extra.
+Dollars are worked out when the call is recorded, from the list prices below, and stored, so
+past months keep the prices that applied then. Update PRICES when Anthropic's prices change:
+https://platform.claude.com/docs/en/about-claude/pricing
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from .store import Store
+
+log = logging.getLogger(__name__)
+
+Task = Literal["classify", "review", "match", "document"]
+
+
+@dataclass(frozen=True)
+class Price:
+    """US dollars per million tokens."""
+
+    input: float
+    output: float
+    cache_read: float
+
+
+# First-party API list prices (checked 2026-12-04). Haiku 5.5's are for prompts up to 100K
+# tokens; NoNews's prompts are a few thousand.
+PRICES: dict[str, Price] = {
+    "claude-opus-5-5": Price(input=4.00, output=20.00, cache_read=0.20),
+    "claude-sonnet-5-5": Price(input=2.00, output=10.00, cache_read=0.10),
+    "claude-haiku-5-5": Price(input=0.10, output=0.50, cache_read=0.01),
+}
+CACHE_WRITE_5M = 1.25  # times the input price
+CACHE_WRITE_1H = 2.0
+BATCH_DISCOUNT = 0.5  # the Message Batches API bills half
+
+
+@dataclass(frozen=True)
+class Usage:
+    input: int = 0  # uncached input only
+    cache_write_5m: int = 0
+    cache_write_1h: int = 0
+    cache_read: int = 0
+    output: int = 0
+
+    @property
+    def cache_write(self) -> int:
+        return self.cache_write_5m + self.cache_write_1h
+
+    @classmethod
+    def of(cls, message: Any) -> Usage | None:
+        """The usage block of a Messages API response, or None if it has none."""
+        u = getattr(message, "usage", None)
+        if u is None:
+            return None
+        written = _int(u, "cache_creation_input_tokens")
+        split = getattr(u, "cache_creation", None)
+        one_hour = _int(split, "ephemeral_1h_input_tokens") if split is not None else 0
+        return cls(
+            input=_int(u, "input_tokens"),
+            cache_write_5m=written - one_hour,
+            cache_write_1h=one_hour,
+            cache_read=_int(u, "cache_read_input_tokens"),
+            output=_int(u, "output_tokens"),
+        )
+
+
+def _int(obj: Any, name: str) -> int:
+    value = getattr(obj, name, 0)
+    return value if isinstance(value, int) else 0
+
+
+def cost(model: str, usage: Usage, *, batch: bool = False) -> float | None:
+    """Dollars for one call at list prices, or None for a model without a price."""
+    p = PRICES.get(model)
+    if p is None:
+        return None
+    dollars = (
+        usage.input * p.input
+        + usage.cache_write_5m * p.input * CACHE_WRITE_5M
+        + usage.cache_write_1h * p.input * CACHE_WRITE_1H
+        + usage.cache_read * p.cache_read
+        + usage.output * p.output
+    ) / 1_000_000
+    return dollars * BATCH_DISCOUNT if batch else dollars
+
+
+class Meter:
+    """Records each Claude call's usage and cost in the store. Recording never fails a call."""
+
+    def __init__(self, store: Store) -> None:
+        self.store = store
+
+    def record(self, task: Task, requested: str, message: Any, *, batch: bool = False) -> None:
+        try:
+            usage = Usage.of(message)
+            if usage is None:
+                return
+            # The model that answered: with server-side fallbacks it can differ from the request.
+            served = getattr(message, "model", None)
+            model = served if isinstance(served, str) and served else requested
+            dollars = cost(model, usage, batch=batch)
+            if dollars is None:
+                log.warning("no price for %s; add it to costs.PRICES", model)
+            self.store.add_usage(task, model, usage, dollars, datetime.now(UTC), batch=batch)
+        except Exception:  # cost tracking must never break ingest
+            log.exception("couldn't record usage for a %s call", task)
