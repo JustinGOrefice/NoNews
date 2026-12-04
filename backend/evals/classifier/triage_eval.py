@@ -106,30 +106,55 @@ def triage(
     user = build_user_message(article_for(case), SOURCES_BY_ID[case["source_id"]])
     if args.no_think:
         user += " /no_think"  # Qwen3 models skip reasoning; Lemonade ignores `think`
-    options: dict[str, Any] = {"temperature": 0}
-    if args.max_tokens:
-        options["num_predict"] = args.max_tokens
-    body = {
-        "model": args.model,
-        "stream": False,
-        "format": "json",
-        "options": options,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-    }
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    if args.prefill_think:
+        # Start the reply with an empty, closed thinking block so the model cannot reason.
+        # /no_think alone did not always hold for Qwen3.5-4B (t5), and Lemonade ignores both
+        # `think` and enable_thinking. Ollama's /api/chat won't continue an assistant turn,
+        # so this goes to Lemonade's OpenAI-style endpoint.
+        path = "/api/v1/chat/completions"
+        body: dict[str, Any] = {
+            "model": args.model,
+            "temperature": 0,
+            "messages": [*messages, {"role": "assistant", "content": "<think>\n\n</think>\n\n"}],
+        }
+        if args.max_tokens:
+            body["max_tokens"] = args.max_tokens
+    else:
+        path = "/api/chat"
+        options: dict[str, Any] = {"temperature": 0}
+        if args.max_tokens:
+            options["num_predict"] = args.max_tokens
+        body = {
+            "model": args.model,
+            "stream": False,
+            "format": "json",
+            "options": options,
+            "messages": messages,
+        }
     start = time.monotonic()
     error = None
     reply: dict[str, Any] = {}
     try:
         try:
-            r = http.post("/api/chat", json=body)
+            r = http.post(path, json=body)
         except httpx.TransportError as e:
             # Lost the server or relay: stop rather than record a fail-open "keep" for
             # every remaining case. Rerunning resumes from here.
             sys.exit(f"stopping at {case['id']}: {type(e).__name__}: {e}")
         r.raise_for_status()
         data = r.json()
-        reply = json.loads(answer_text(data["message"]))
-        usage = {"input": data.get("prompt_eval_count"), "output": data.get("eval_count")}
+        if args.prefill_think:
+            msg = data["choices"][0]["message"]
+            message = {"content": msg.get("content"), "thinking": msg.get("reasoning_content")}
+            usage = {
+                "input": data["usage"].get("prompt_tokens"),
+                "output": data["usage"].get("completion_tokens"),
+            }
+        else:
+            message = data["message"]
+            usage = {"input": data.get("prompt_eval_count"), "output": data.get("eval_count")}
+        reply = json.loads(answer_text(message))
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
         error, usage = f"{type(e).__name__}: {e}", {}
     # A drop must name a real reject reason. In t1 the model dropped a sports result with
@@ -173,6 +198,11 @@ def main() -> None:
     p.add_argument("--limit", type=int)
     p.add_argument("--no-think", action="store_true", help="append /no_think (Qwen3 models)")
     p.add_argument("--max-tokens", type=int, help="output budget (num_predict)")
+    p.add_argument(
+        "--prefill-think",
+        action="store_true",
+        help="pre-fill an empty <think></think> so reasoning models answer directly",
+    )
     args = p.parse_args()
 
     out = OUT / args.variant
@@ -193,6 +223,7 @@ def main() -> None:
                 "prompt": args.prompt,
                 "no_think": args.no_think,
                 "max_tokens": args.max_tokens,
+                "prefill_think": args.prefill_think,
                 "expected_include": exp["include"],
                 "expected_categories": exp["categories"],
                 # Borderline stories where a reject is also an accepted answer.
