@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ import anthropic
 sys.path.insert(0, str(Path.cwd() / "evals" / "classifier"))
 from run_eval import CASES, FLOW, article_for, load_rows  # noqa: E402
 
+from nonews import classify  # noqa: E402
 from nonews.classify import Classifier, Verdict, _normalize  # noqa: E402
 from nonews.sources import SOURCES_BY_ID  # noqa: E402
 
@@ -33,7 +35,11 @@ def main() -> None:
     p.add_argument("--src", required=True)
     p.add_argument("--dst", required=True)
     p.add_argument("--ids", help="comma-separated case ids (pilot)")
+    p.add_argument("--prompt", help="review policy file to use instead of src/nonews/review_policy.md")
     args = p.parse_args()
+    if args.prompt:
+        text = Path(args.prompt).read_text()
+        classify.REVIEW_PROMPT = re.sub(r"<!--.*?-->\s*", "", text, flags=re.DOTALL)  # as _prompt()
     src, dst = FLOW / args.src, FLOW / args.dst
     (dst / "traces").mkdir(parents=True, exist_ok=True)
     out_file = dst / "results.jsonl"
