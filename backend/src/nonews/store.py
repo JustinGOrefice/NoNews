@@ -34,7 +34,10 @@ CREATE TABLE IF NOT EXISTS articles (
     why_it_matters  TEXT,
     substance       INTEGER,
     sensationalism  INTEGER,
-    topics          TEXT,
+    topics          TEXT,  -- JSON lists from here to regions; vocabulary in interests.py
+    leagues         TEXT,
+    teams           TEXT,
+    regions         TEXT,
     policy_version  TEXT,
     classified_by   TEXT,  -- model that wrote the verdict, e.g. claude-opus-5-5, gpt-oss:20b
     attempts        INTEGER NOT NULL DEFAULT 0,
@@ -77,7 +80,8 @@ MAX_ATTEMPTS = 3
 
 PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, category, headline, summary, "
-    "why_it_matters, substance, sensationalism, topics, document, policy_version, classified_by"
+    "why_it_matters, substance, sensationalism, topics, leagues, teams, regions, document, "
+    "policy_version, classified_by"
 )
 # Columns added after the first release, with their types, for databases created before them.
 ADDED_COLUMNS = {
@@ -88,7 +92,11 @@ ADDED_COLUMNS = {
     "doc_checked_at": "TEXT",
     "document": "TEXT",
     "retracted_at": "TEXT",
+    "leagues": "TEXT",
+    "teams": "TEXT",
+    "regions": "TEXT",
 }
+TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
 REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
 # Words a source adds when it corrects a story. Their arrival in a revised feed item is what
@@ -229,7 +237,8 @@ class Store:
             conn.execute(
                 "UPDATE articles SET status = ?, category = ?, reject_reason = ?, headline = ?, "
                 "summary = ?, why_it_matters = ?, substance = ?, sensationalism = ?, topics = ?, "
-                "policy_version = ?, classified_by = ?, attempts = attempts + 1 WHERE id = ?",
+                "leagues = ?, teams = ?, regions = ?, policy_version = ?, classified_by = ?, "
+                "attempts = attempts + 1 WHERE id = ?",
                 (
                     "included" if verdict.include else "rejected",
                     verdict.category,
@@ -240,6 +249,9 @@ class Store:
                     verdict.substance,
                     verdict.sensationalism,
                     json.dumps(verdict.topics),
+                    json.dumps(verdict.leagues),
+                    json.dumps(verdict.teams),
+                    json.dumps(verdict.regions),
                     policy_version,
                     classified_by,
                     article_id,
@@ -262,21 +274,27 @@ class Store:
                 (MAX_ATTEMPTS, article_id),
             )
 
-    def feed(
+    def feed(  # noqa: PLR0913 - keyword-only filters
         self,
         category: str,
+        *,
         limit: int = 30,
         before: str | None = None,
+        since: str | None = None,
         min_substance: int = 3,
         max_sensationalism: int = 2,
     ) -> list[dict[str, Any]]:
-        """One item per story: its lead version, with the others under "also"."""
+        """One item per story: its lead version, with the others under "also". `before` and
+        `since` bound the publication time: before is exclusive, since inclusive."""
         # Only constant SQL is interpolated; all values are bound parameters.
         sql = f"SELECT {PUBLIC_COLUMNS}, story FROM ({STORIES} AND category = ?) WHERE rank = 1"  # noqa: S608
         params: list[Any] = [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, category]
         if before:
             sql += " AND published_at < ?"
             params.append(before)
+        if since:
+            sql += " AND published_at >= ?"
+            params.append(since)
         sql += " ORDER BY published_at DESC LIMIT ?"
         params.append(limit)
         with self._conn() as conn:
@@ -532,7 +550,8 @@ class Store:
 def _public(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     d = dict(row)
     d.pop("story", None)
-    d["topics"] = json.loads(d["topics"] or "[]")
+    for column in TAG_COLUMNS:
+        d[column] = json.loads(d[column] or "[]")
     d["document"] = json.loads(d["document"]) if d.get("document") else None
     return d
 

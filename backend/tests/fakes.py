@@ -14,7 +14,10 @@ def verdict_json(**overrides):
         "why_it_matters": "Residents' water rates are set by the budget.",
         "substance": 4,
         "sensationalism": 1,
-        "topics": ["Local Government", " water "],
+        "topics": ["government", "environment", "government"],
+        "leagues": ["nba"],
+        "teams": ["Boston Celtics"],
+        "regions": ["US-OH", "Ohio", "us-oh", "us"],
     }
     v.update(overrides)
     return json.dumps(v)

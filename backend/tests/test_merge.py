@@ -33,6 +33,9 @@ def add(store, aid, source_id, title, hours=0, category="decisions", substance=4
         substance=substance,
         sensationalism=1,
         topics=[],
+        leagues=[],
+        teams=[],
+        regions=[],
     )
     store.save_verdict(aid, verdict, "test", "test-model")
 

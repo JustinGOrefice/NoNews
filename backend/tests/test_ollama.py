@@ -36,7 +36,9 @@ def test_classify_parses_and_normalizes(raw_articles, source):
     v = _ollama(handler).classify(raw_articles[0], source)
     assert v.include
     assert (v.substance, v.sensationalism) == (5, 1)  # clamped, same as Claude's path
-    assert v.topics == ["local government", "water"]
+    assert v.topics == ["government", "environment"]  # duplicates dropped
+    assert (v.leagues, v.teams) == ([], [])  # sports stories only
+    assert v.regions == ["us-oh", "us"]  # valid codes, lowercased, unique
 
 
 def test_request_shape(raw_articles, source):
