@@ -311,10 +311,12 @@ def main() -> None:
     if not FLOW.exists():
         print(f"No eval results yet ({FLOW} does not exist). Run run_eval.py first.")
         return
-    variants = sorted(
-        (d for d in FLOW.iterdir() if d.is_dir() and re.fullmatch(r"baseline|v\d+", d.name)),
-        key=lambda d: (d.name != "baseline", int(d.name[1:]) if d.name != "baseline" else 0),
+    # Run names as in run_eval.py: baseline, v<N> or v<N>-<tag>, ordered by number.
+    named = [(d, re.fullmatch(r"baseline|v(\d+)((?:-[a-z0-9]+)*)", d.name)) for d in FLOW.iterdir()]
+    runs = sorted(
+        (d.name != "baseline", int(m[1] or 0), d.name) for d, m in named if d.is_dir() and m
     )
+    variants = [FLOW / name for *_, name in runs]
     sections, heads = [], []
     for d in variants:
         lines, head = variant_report(d.name, d)
