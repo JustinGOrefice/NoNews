@@ -6,6 +6,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 import { SourceKindPill } from '@/components/article-card';
 import { CorrectionNote } from '@/components/correction-note';
 import { ReportProblem } from '@/components/report-problem';
+import { StoryTags } from '@/components/story-tags';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
@@ -132,11 +133,7 @@ export default function ArticleScreen() {
 
         <WhyHere article={article} />
 
-        {article.topics.length > 0 && (
-          <ThemedText type="small" themeColor="textSecondary">
-            {article.topics.map((t) => `#${t}`).join('  ')}
-          </ThemedText>
-        )}
+        <StoryTags article={article} />
 
         {article.also.length > 0 && (
           <View style={styles.also}>

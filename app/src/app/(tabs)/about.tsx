@@ -66,6 +66,17 @@ export default function AboutScreen() {
             </Pressable>
           </Link>
 
+          <Link href="/interests" asChild>
+            <Pressable style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedView type="backgroundElement" style={styles.commitment}>
+                <ThemedText type="smallBold">Your interests</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Topics, sports and region you see first. Nothing is hidden.
+                </ThemedText>
+              </ThemedView>
+            </Pressable>
+          </Link>
+
           <DigestSettings />
 
           {PRINCIPLES.map(([title, body]) => (
@@ -79,9 +90,10 @@ export default function AboutScreen() {
             <ThemedText type="smallBold">NoNews never optimizes for engagement.</ThemedText>
             <ThemedText type="small">
               No streaks, no “breaking” badges, no endless feed, and no ranking by what keeps you
-              scrolling. Stories are ordered by substance and date. We count whether readers come
-              back each week, “this was useful” taps and reported problems, never time spent in the
-              app. The only notification is the daily digest, and only if you turn it on.
+              scrolling. Stories are ordered by date, the topics you choose, and substance. We count
+              whether readers come back each week, “this was useful” taps and reported problems,
+              never time spent in the app. The only notification is the daily digest, and only if
+              you turn it on.
             </ThemedText>
           </ThemedView>
 

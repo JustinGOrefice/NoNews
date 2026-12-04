@@ -1,0 +1,268 @@
+/**
+ * Personalization, kept on this device only. A reader follows topics, sports and teams, picks a
+ * region, and can see less of a topic. That only reorders a section: nothing is ever hidden,
+ * and the most significant Decisions stay at the top (wiki: Personalization).
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
+
+import type { Article } from '@/lib/api';
+
+// Keep in step with backend/src/nonews/interests.py, the lists the classifier picks from.
+export const TOPIC_LABELS: Record<string, string> = {
+  economy: 'Economy & business',
+  work: 'Jobs & work',
+  health: 'Health',
+  science: 'Science',
+  space: 'Space',
+  environment: 'Environment & climate',
+  energy: 'Energy',
+  technology: 'Technology',
+  courts: 'Courts & law',
+  elections: 'Elections & voting',
+  government: 'Government & budgets',
+  security: 'Defense & security',
+  immigration: 'Immigration',
+  education: 'Education',
+  housing: 'Housing',
+  transportation: 'Transportation',
+  'public-safety': 'Public safety',
+  rights: 'Civil rights',
+  consumers: 'Consumers & money',
+  food: 'Food & farming',
+  world: 'World affairs',
+  community: 'Communities',
+  culture: 'Culture & history',
+};
+
+export const LEAGUE_LABELS: Record<string, string> = {
+  nfl: 'NFL',
+  nba: 'NBA',
+  wnba: 'WNBA',
+  mlb: 'MLB',
+  nhl: 'NHL',
+  mls: 'MLS',
+  nwsl: 'NWSL',
+  'college-football': 'College football',
+  'college-basketball': 'College basketball',
+  'premier-league': 'Premier League',
+  'club-soccer': 'Other club soccer',
+  'international-soccer': 'International soccer',
+  tennis: 'Tennis',
+  golf: 'Golf',
+  motorsport: 'Motorsport',
+  cricket: 'Cricket',
+  rugby: 'Rugby',
+  olympics: 'Olympics',
+  athletics: 'Track & field',
+  cycling: 'Cycling',
+  'other-sports': 'Other sports',
+};
+
+/** Countries NoNews's sources cover, by ISO code. */
+export const COUNTRIES: Record<string, string> = {
+  us: 'United States',
+  gb: 'United Kingdom',
+  ca: 'Canada',
+  au: 'Australia',
+  ie: 'Ireland',
+  nz: 'New Zealand',
+  in: 'India',
+};
+
+export const US_STATES: Record<string, string> = {
+  al: 'Alabama',
+  ak: 'Alaska',
+  az: 'Arizona',
+  ar: 'Arkansas',
+  ca: 'California',
+  co: 'Colorado',
+  ct: 'Connecticut',
+  de: 'Delaware',
+  dc: 'District of Columbia',
+  fl: 'Florida',
+  ga: 'Georgia',
+  hi: 'Hawaii',
+  id: 'Idaho',
+  il: 'Illinois',
+  in: 'Indiana',
+  ia: 'Iowa',
+  ks: 'Kansas',
+  ky: 'Kentucky',
+  la: 'Louisiana',
+  me: 'Maine',
+  md: 'Maryland',
+  ma: 'Massachusetts',
+  mi: 'Michigan',
+  mn: 'Minnesota',
+  ms: 'Mississippi',
+  mo: 'Missouri',
+  mt: 'Montana',
+  ne: 'Nebraska',
+  nv: 'Nevada',
+  nh: 'New Hampshire',
+  nj: 'New Jersey',
+  nm: 'New Mexico',
+  ny: 'New York',
+  nc: 'North Carolina',
+  nd: 'North Dakota',
+  oh: 'Ohio',
+  ok: 'Oklahoma',
+  or: 'Oregon',
+  pa: 'Pennsylvania',
+  ri: 'Rhode Island',
+  sc: 'South Carolina',
+  sd: 'South Dakota',
+  tn: 'Tennessee',
+  tx: 'Texas',
+  ut: 'Utah',
+  vt: 'Vermont',
+  va: 'Virginia',
+  wa: 'Washington',
+  wv: 'West Virginia',
+  wi: 'Wisconsin',
+  wy: 'Wyoming',
+};
+
+/** An interest: "topic:health", "league:nba" or "team:Boston Celtics". */
+export type Interest = `${'topic' | 'league' | 'team'}:${string}`;
+
+export type Interests = {
+  follow: Interest[];
+  less: Interest[];
+  /** A country code ("us") or a U.S. state ("us-oh"); null for none. */
+  region: string | null;
+  /** The reader closed the "make NoNews yours" card. */
+  introDone: boolean;
+};
+
+const KEY = 'nonews.interests.v1';
+const EMPTY: Interests = { follow: [], less: [], region: null, introDone: false };
+
+let current: Interests = EMPTY;
+let loaded = false;
+const listeners = new Set<() => void>();
+
+function emit() {
+  listeners.forEach((l) => l());
+}
+
+async function load() {
+  if (loaded) return;
+  loaded = true;
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    current = raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Interests>) } : EMPTY;
+  } catch {
+    current = EMPTY;
+  }
+  emit();
+}
+
+function update(change: Partial<Interests>): Promise<void> {
+  current = { ...current, ...change };
+  emit();
+  return AsyncStorage.setItem(KEY, JSON.stringify(current));
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  void load();
+  return () => listeners.delete(listener);
+}
+
+export function useInterests(): Interests {
+  return useSyncExternalStore(
+    subscribe,
+    () => current,
+    () => current
+  );
+}
+
+export function hasInterests(i: Interests): boolean {
+  return i.follow.length > 0 || i.less.length > 0 || i.region !== null;
+}
+
+const without = (list: Interest[], x: Interest) => list.filter((y) => y !== x);
+
+/** Follow an interest (and stop seeing less of it), or stop following it. */
+export function toggleFollow(x: Interest): Promise<void> {
+  const following = current.follow.includes(x);
+  return update({
+    follow: following ? without(current.follow, x) : [...current.follow, x],
+    less: without(current.less, x),
+  });
+}
+
+/** See less of an interest (and stop following it), or undo that. */
+export function toggleLess(x: Interest): Promise<void> {
+  const less = current.less.includes(x);
+  return update({
+    less: less ? without(current.less, x) : [...current.less, x],
+    follow: without(current.follow, x),
+  });
+}
+
+export function setRegion(region: string | null): Promise<void> {
+  return update({ region });
+}
+
+export function finishIntro(): Promise<void> {
+  return update({ introDone: true });
+}
+
+export function interestLabel(x: Interest): string {
+  const [kind, value] = [x.slice(0, x.indexOf(':')), x.slice(x.indexOf(':') + 1)];
+  if (kind === 'topic') return TOPIC_LABELS[value] ?? value;
+  if (kind === 'league') return LEAGUE_LABELS[value] ?? value;
+  return value;
+}
+
+export function regionLabel(code: string): string {
+  const [country, state] = code.split('-');
+  if (state) return US_STATES[state] ?? code.toUpperCase();
+  return COUNTRIES[country] ?? code.toUpperCase();
+}
+
+/** A story's followable interests: its topics, then leagues, then teams. */
+export function storyInterests(a: Article): Interest[] {
+  return [
+    ...a.topics.map((t) => `topic:${t}` as const),
+    ...(a.leagues ?? []).map((l) => `league:${l}` as const),
+    ...(a.teams ?? []).map((t) => `team:${t}` as const),
+  ];
+}
+
+/** Whether a story is about the reader's region. A state reader also gets national stories. */
+function inRegion(a: Article, region: string | null): boolean {
+  if (!region) return false;
+  const country = region.split('-')[0];
+  return (a.regions ?? []).some((r) => r === region || r === country);
+}
+
+export type Ranked = { article: Article; reason: string | null };
+
+/**
+ * Reorder a section's stories, keeping the server's order (newest first) within each group:
+ * 1. the most significant Decisions (substance 5), for everyone;
+ * 2. stories matching something the reader follows, or their region;
+ * 3. everything else;
+ * 4. stories only about things the reader sees less of.
+ * Nothing is removed. `reason` says why a story moved up.
+ */
+export function rank(items: Article[], i: Interests): Ranked[] {
+  const scored = items.map((article, index) => {
+    const tags = storyInterests(article);
+    const followed = tags.find((t) => i.follow.includes(t));
+    let reason: string | null = null;
+    if (followed) reason = `Because you follow ${interestLabel(followed)}`;
+    else if (inRegion(article, i.region)) reason = `Because you’re in ${regionLabel(i.region!)}`;
+    let group = 2;
+    if (article.category === 'decisions' && article.substance >= 5) group = 0;
+    else if (reason) group = 1;
+    else if (tags.length > 0 && tags.some((t) => i.less.includes(t))) group = 3;
+    return { article, reason, group, index };
+  });
+  scored.sort((a, b) => a.group - b.group || a.index - b.index);
+  return scored.map(({ article, reason }) => ({ article, reason }));
+}
