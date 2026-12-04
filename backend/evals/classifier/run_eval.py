@@ -10,6 +10,10 @@ its rewrite graded by a Claude judge (see judge.py). Results land in
 .claude/hillclimb/classifier/<variant>/ as results.jsonl, traces/<id>_rep<k>.json and
 errors.jsonl. Rerunning resumes: finished (case, rep) rows are skipped.
 
+For parallel work, give each workstream a tag and let the runner pick the number:
+--variant new-npu creates the next free v<N>-npu, checking this checkout, other worktrees
+and every fetched branch. Resume it by its printed name (--variant v73-npu).
+
 Judge calls run through Claude Code on your Claude.ai subscription by default (not billed;
 they count against the plan's usage limits). --judge-via api bills them to the API instead.
 The classifier always runs on the real backend, because it is the code under test.
@@ -25,10 +29,13 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import fcntl
 import hashlib
 import json
 import os
 import random
+import re
+import subprocess
 import sys
 import threading
 import time
@@ -95,6 +102,50 @@ def check_harness(approve: bool) -> None:
             file=sys.stderr,
         )
         sys.exit(2)
+
+
+# --- run names -----------------------------------------------------------------------------
+
+# baseline, v<N>, or v<N>-<tag>. A tag per workstream (v73-npu) keeps parallel sessions and
+# branches from ever writing to the same folder, even if they pick the same number.
+VARIANT_RE = re.compile(r"baseline|v(\d+)((?:-[a-z0-9]+)*)")
+NEW_RE = re.compile(r"new((?:-[a-z0-9]+)*)")
+
+
+def is_variant(name: str) -> bool:
+    return VARIANT_RE.fullmatch(name) is not None
+
+
+def _git(*args: str) -> list[str]:
+    cmd = ["git", "-C", str(REPO), *args]
+    run = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    return run.stdout.splitlines() if run.returncode == 0 else []
+
+
+def taken_numbers() -> set[int]:
+    """Run numbers in use in this checkout, in other worktrees, and on every local and
+    remote-tracking branch (as of the last fetch)."""
+    rel = FLOW.relative_to(REPO)
+    names: set[str] = set()
+    worktrees = [Path(line[9:]) for line in _git("worktree", "list", "--porcelain")
+                 if line.startswith("worktree ")]  # fmt: skip
+    for flow in {FLOW, *(w / rel for w in worktrees)}:
+        if flow.is_dir():
+            names |= {d.name for d in flow.iterdir() if d.is_dir()}
+    for ref in _git("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"):
+        names |= {Path(n).name for n in _git("ls-tree", "-d", "--name-only", f"{ref}:{rel}")}
+    return {int(m[1]) for n in names if (m := VARIANT_RE.fullmatch(n)) and m[1]}
+
+
+def reserve_variant(tag: str) -> str:
+    """Create the next free v<N>[-tag] folder. A lock makes concurrent runs in this
+    checkout take different numbers."""
+    FLOW.mkdir(parents=True, exist_ok=True)
+    with (FLOW / ".reserve.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        n = max(taken_numbers(), default=0) + 1
+        (FLOW / f"v{n}{tag}").mkdir()
+    return f"v{n}{tag}"
 
 
 # --- recording wrappers: capture the raw call without changing the classifier ---------------
@@ -598,7 +649,12 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--backend", choices=["anthropic", "ollama"], default="anthropic")
     p.add_argument("--model", help="model to test (default: claude-opus-5-5 / gpt-oss:20b)")
-    p.add_argument("--variant", default="baseline", help="baseline or v<N>")
+    p.add_argument(
+        "--variant",
+        default="baseline",
+        help="baseline, v<N> or v<N>-<tag> (e.g. v73-npu).\n"
+        "new or new-<tag> takes the next free number and prints the name; resume with that name",
+    )
     p.add_argument("--reps", type=int, default=1)
     p.add_argument("--timeout-s", type=float, default=1500, help="per-case ceiling")
     p.add_argument("--concurrency", type=int, help="parallel cases (default 4 Claude, 1 Ollama)")
@@ -638,13 +694,11 @@ def main() -> None:
     p.add_argument("--approve-harness", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()
 
-    def is_variant(name: str) -> bool:
-        return name == "baseline" or (name[:1] == "v" and name[1:].isdigit())
-
-    if not is_variant(args.variant):
-        p.error("--variant must be 'baseline' or v<N>")
+    new = NEW_RE.fullmatch(args.variant)
+    if not new and not is_variant(args.variant):
+        p.error("--variant must be baseline, v<N>, v<N>-<tag>, new or new-<tag> (tag: a-z, 0-9)")
     if args.rejudge and (not is_variant(args.rejudge) or args.rejudge == args.variant):
-        p.error("--rejudge must name another variant ('baseline' or v<N>)")
+        p.error("--rejudge must name another run (baseline, v<N> or v<N>-<tag>)")
     args.model = args.model or ("claude-opus-5-5" if args.backend == "anthropic" else "gpt-oss:20b")
     args.concurrency = args.concurrency or (4 if args.backend == "anthropic" else 1)
     if args.judge is None:
@@ -659,6 +713,9 @@ def main() -> None:
     check_harness(args.approve_harness)
     if args.approve_harness:
         return
+    if new:
+        args.variant = reserve_variant(new[1])
+        print(f"new run: {args.variant} (to resume, rerun with --variant {args.variant})")
 
     cases = [json.loads(line) for line in CASES.open()]
     if args.ids:

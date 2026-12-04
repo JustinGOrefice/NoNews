@@ -15,3 +15,4 @@ htmlcov/
 .claude/hillclimb/**/traces/
 .claude/hillclimb/**/harness.sha
 .claude/hillclimb/classifier/report.md
+.claude/hillclimb/classifier/.reserve.lock
