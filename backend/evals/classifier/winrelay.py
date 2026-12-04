@@ -20,7 +20,7 @@ Run (from backend/):
         --backend ollama --model Qwen3-4B-Instruct-2507-NPU --variant v<N> --no-judge
 
 On a 32 GB Ryzen AI 9 365, gpt-oss-20b-NPU and Phi-4-NPU fail to load ("Not enough video
-memory"); Qwen3-4B-Instruct-2507-NPU runs. See .claude/hillclimb/classifier/v42/change.md.
+memory"); Qwen3-4B-Instruct-2507-NPU runs. See .claude/hillclimb/classifier/v53/change.md.
 """
 
 from __future__ import annotations
