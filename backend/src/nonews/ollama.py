@@ -36,6 +36,9 @@ DEFAULT_MODEL = "gpt-oss:20b"
 # The policy plus one article is about 1.5k tokens; 8K leaves room for reasoning while
 # keeping the KV cache small enough that a 20B model stays fully in 16 GB of VRAM.
 DEFAULT_NUM_CTX = 8192
+# One more try when a reply is not a valid Verdict, telling the model what was wrong.
+REPAIR_ATTEMPTS = 1
+MAX_REPAIR_PROBLEMS = 5
 
 # gpt-oss takes a reasoning level instead of on/off thinking.
 _THINK: dict[Effort, Literal["low", "medium", "high"]] = {
@@ -77,27 +80,50 @@ class OllamaClassifier:
         # Local generation of a reasoning model can take a while on a busy GPU.
         self.http = http or httpx.Client(base_url=base, timeout=httpx.Timeout(300, connect=5))
 
-    def _request(self, article: RawArticle, source: Source) -> dict[str, Any]:
+    def _request(self, messages: list[dict[str, str]]) -> dict[str, Any]:
         return {
             "model": self.model,
             "stream": False,
             "think": _THINK[EFFORT],
             "format": "json",
             "options": {"num_ctx": self.num_ctx, "temperature": 0},
-            "messages": [
-                {"role": "system", "content": LOCAL_SYSTEM_PROMPT},
-                {"role": "user", "content": build_user_message(article, source)},
-            ],
+            "messages": messages,
         }
 
     def classify(self, article: RawArticle, source: Source) -> Verdict | None:
         """Return a Verdict, or None if the output was unusable.
 
+        A reply that is not a valid Verdict gets one more try, with the validation errors
+        sent back to the model. Small local models sometimes invent enum values, and not
+        every server enforces the schema in `format` (Lemonade's NPU backend ignores it).
+
         Raises ClassifierUnavailable when Ollama is not running or lacks the model,
         so the run stops instead of burning every article's retry attempts.
         """
+        messages = [
+            {"role": "system", "content": LOCAL_SYSTEM_PROMPT},
+            {"role": "user", "content": build_user_message(article, source)},
+        ]
+        for attempt in range(1 + REPAIR_ATTEMPTS):
+            content = self._chat(messages, article)
+            if content is None:
+                return None
+            try:
+                return _normalize(Verdict.model_validate_json(json_object_text(content)))
+            except ValidationError as e:
+                level = logging.WARNING if attempt == REPAIR_ATTEMPTS else logging.INFO
+                log.log(level, "invalid verdict from %s for %s: %s", self.model, article.id, e)
+                messages = [
+                    *messages,
+                    {"role": "assistant", "content": content},
+                    {"role": "user", "content": _repair_message(e)},
+                ]
+        return None
+
+    def _chat(self, messages: list[dict[str, str]], article: RawArticle) -> str | None:
+        """One chat call: the reply text, or None if the call failed or was cut off."""
         try:
-            response = self.http.post("/api/chat", json=self._request(article, source))
+            response = self.http.post("/api/chat", json=self._request(messages))
         except (httpx.ConnectError, httpx.ConnectTimeout) as e:
             raise ClassifierUnavailable(
                 f"cannot reach Ollama at {self.http.base_url} (is `ollama serve` running?)"
@@ -123,9 +149,31 @@ class OllamaClassifier:
         if body.get("done_reason") != "stop":
             log.info("ollama classify for %s stopped with %s", article.id, body.get("done_reason"))
             return None
-        try:
-            verdict = Verdict.model_validate_json(body["message"]["content"])
-        except (KeyError, TypeError, ValidationError) as e:
-            log.warning("invalid verdict from %s for %s: %s", self.model, article.id, e)
+        content = (body.get("message") or {}).get("content")
+        if not isinstance(content, str):
+            log.warning("no message content from %s for %s", self.model, article.id)
             return None
-        return _normalize(verdict)
+        return content
+
+
+def json_object_text(reply: str) -> str:
+    """The JSON object in a reply, without the Markdown fence some local models wrap it in.
+
+    Returns the text from the first "{" to the last "}", or the reply unchanged when it has
+    no braces (so validation reports it as not JSON).
+    """
+    start, end = reply.find("{"), reply.rfind("}")
+    return reply[start : end + 1] if 0 <= start < end else reply
+
+
+def _repair_message(error: ValidationError) -> str:
+    """Tell the model which fields were wrong, in pydantic's words (which list valid values)."""
+    problems = "\n".join(
+        f"- {'.'.join(map(str, err['loc'])) or 'reply'}: {err['msg']}"
+        for err in error.errors()[:MAX_REPAIR_PROBLEMS]
+    )
+    return (
+        "Your reply does not match the JSON schema:\n"
+        f"{problems}\n"
+        "Reply again with only the corrected JSON object."
+    )
