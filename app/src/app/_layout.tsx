@@ -8,6 +8,7 @@ export default function RootLayout() {
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="corrections" options={{ title: 'Corrections' }} />
+        <Stack.Screen name="saved" options={{ title: 'Saved stories' }} />
         <Stack.Screen
           name="article/[id]"
           options={{ title: '', headerBackButtonDisplayMode: 'minimal' }}

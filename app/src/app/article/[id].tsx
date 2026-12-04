@@ -9,6 +9,7 @@ import { ReportProblem } from '@/components/report-problem';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
+import { isSaved, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -33,6 +34,7 @@ export default function ArticleScreen() {
   const theme = useTheme();
   const [article, setArticle] = useState<Article | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const saved = useSaved();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,9 +47,31 @@ export default function ArticleScreen() {
   }, [id]);
 
   if (error) {
+    const copy = saved.find((s) => s.id === id);
+    if (!copy) {
+      return (
+        <ThemedView style={styles.center}>
+          <ThemedText type="small">Couldn’t load this story ({error}).</ThemedText>
+        </ThemedView>
+      );
+    }
     return (
-      <ThemedView style={styles.center}>
-        <ThemedText type="small">Couldn’t load this story ({error}).</ThemedText>
+      <ThemedView style={styles.flex}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Showing your saved copy from {formatDate(copy.saved_at)}; the latest version couldn’t be
+            loaded.
+          </ThemedText>
+          <ThemedText style={styles.headline}>{copy.headline}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {copy.source.name} · {formatDate(copy.published_at)}
+          </ThemedText>
+          <ThemedText style={styles.body}>{copy.summary}</ThemedText>
+          <ThemedView type="backgroundElement" style={styles.callout}>
+            <ThemedText type="smallBold">Why it matters</ThemedText>
+            <ThemedText type="small">{copy.why_it_matters}</ThemedText>
+          </ThemedView>
+        </ScrollView>
       </ThemedView>
     );
   }
@@ -85,6 +109,14 @@ export default function ArticleScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             {article.source.name} · {formatDate(article.published_at)}
           </ThemedText>
+          <Pressable
+            onPress={() => void toggleSaved(article)}
+            accessibilityRole="button"
+            style={styles.save}>
+            <ThemedText type="smallBold">
+              {isSaved(saved, article.id) ? '★ Saved' : '☆ Save'}
+            </ThemedText>
+          </Pressable>
         </View>
 
         <ThemedText style={styles.body}>{article.summary}</ThemedText>
@@ -193,4 +225,5 @@ const styles = StyleSheet.create({
   },
   docButton: { borderWidth: 1, gap: Spacing.half },
   pressed: { opacity: 0.8 },
+  save: { marginLeft: 'auto' },
 });

@@ -10,6 +10,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { EDITOR_EMAIL, fetchSources, type Source } from '@/lib/api';
+import { useSaved } from '@/lib/saved';
 
 const PRINCIPLES = [
   [
@@ -32,6 +33,7 @@ const PRINCIPLES = [
 
 export default function AboutScreen() {
   const [sources, setSources] = useState<Source[] | null>(null);
+  const saved = useSaved();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -49,6 +51,19 @@ export default function AboutScreen() {
           <ThemedText themeColor="textSecondary">
             News that matters, without the noise. Fewer stories, chosen with care.
           </ThemedText>
+
+          <Link href="/saved" asChild>
+            <Pressable style={({ pressed }) => pressed && styles.pressed}>
+              <ThemedView type="backgroundElement" style={styles.commitment}>
+                <ThemedText type="smallBold">
+                  Saved stories{saved.length > 0 ? ` (${saved.length})` : ''}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Kept on this device only.
+                </ThemedText>
+              </ThemedView>
+            </Pressable>
+          </Link>
 
           {PRINCIPLES.map(([title, body]) => (
             <View key={title} style={styles.section}>
@@ -132,6 +147,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   section: { gap: Spacing.one },
+  pressed: { opacity: 0.75 },
   commitment: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
   sourcesHeading: { marginTop: Spacing.two },
   sourceRow: {
