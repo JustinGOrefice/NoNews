@@ -40,11 +40,14 @@ def main() -> None:
     store = Store(args.db)
 
     if args.command == "ingest":
-        from .backends import make_classifier
+        from .backends import make_classifier, make_matcher
         from .pipeline import run_ingest
 
         classifier = None if args.fetch_only else make_classifier()
-        report = run_ingest(store, classifier, args.per_source, args.classify_limit)
+        matcher = None if args.fetch_only else make_matcher()
+        report = run_ingest(
+            store, classifier, args.per_source, args.classify_limit, matcher=matcher
+        )
         print(json.dumps(asdict(report), indent=2))
     elif args.command == "serve":
         import uvicorn

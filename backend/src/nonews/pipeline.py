@@ -1,4 +1,4 @@
-"""Ingest pipeline: fetch feeds -> dedupe -> prefilter -> classify -> store."""
+"""Ingest pipeline: fetch feeds -> dedupe -> prefilter -> classify -> store -> merge."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import anthropic
 
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
 from .fetch import RawArticle, fetch_source
+from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
 from .sources import SOURCES, SOURCES_BY_ID, Source
 from .store import Store
@@ -35,6 +36,8 @@ class IngestReport:
     included: int = 0
     rejected: int = 0
     failed: int = 0
+    merged: int = 0  # included versions added to a story already in the feed
+    merge_failed: int = 0  # matcher call failed; retried next run
     classifier_error: str | None = None
     source_errors: dict[str, str] = field(default_factory=dict)
 
@@ -139,15 +142,18 @@ def _classify_as_batch(
             record(article, verdicts[article.id])
 
 
-def run_ingest(
+def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     store: Store,
     classifier: VerdictClassifier | None,
     per_source: int = 15,
     classify_limit: int = 200,
+    *,
     sources: tuple[Source, ...] = SOURCES,
+    matcher: Matcher | None = None,
 ) -> IngestReport:
     report = IngestReport()
     fetch_all(store, sources, per_source, report)
     if classifier is not None:
         classify_pending(store, classifier, classify_limit, report)
+        report.merged, report.merge_failed = group_stories(store, matcher)
     return report

@@ -22,6 +22,16 @@ export type Source = {
   homepage?: string;
 };
 
+/** Another source's version of the same story, as merged by the backend (merge.py). */
+export type OtherVersion = {
+  id: string;
+  source_id: string;
+  source: Source;
+  url: string;
+  published_at: string;
+  headline: string;
+};
+
 export type Article = {
   id: string;
   source_id: string;
@@ -35,6 +45,7 @@ export type Article = {
   substance: number;
   sensationalism: number;
   topics: string[];
+  also: OtherVersion[];
 };
 
 export type FeedPage = { items: Article[]; next_cursor: string | null };

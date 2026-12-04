@@ -27,6 +27,8 @@ def create_app(store: Store | None = None) -> FastAPI:
             if s
             else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
         )
+        for other in article.get("also", []):
+            with_source(other)
         return article
 
     @app.get("/health")
