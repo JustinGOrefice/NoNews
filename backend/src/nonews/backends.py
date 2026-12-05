@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from typing import Literal, get_args
 
+from .cities import Legistar
 from .classify import Classifier, VerdictClassifier
 from .costs import Meter
 from .documents import Congress, CourtListener, DocumentFinder, FederalRegister, Resolver
@@ -12,6 +13,7 @@ from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
 from .ollama import OllamaClassifier
 from .results import BallDontLie
+from .sources import CITIES
 from .states import OpenStates
 
 Backend = Literal["anthropic", "ollama"]
@@ -51,6 +53,14 @@ def make_state_fetcher() -> OpenStates | None:
     """Laws enacted by state legislatures, when OPENSTATES_API_KEY is set."""
     key = os.environ.get("OPENSTATES_API_KEY")
     return OpenStates(key) if key else None
+
+
+def make_city_fetcher() -> Legistar:
+    """City council decisions. Most cities need no key; New York and Philadelphia need their
+    tokens (LEGISTAR_TOKEN_NYC, LEGISTAR_TOKEN_PHILA) and are skipped without them."""
+    return Legistar(
+        {c.slug: os.environ[c.key_env] for c in CITIES if c.key_env and os.environ.get(c.key_env)}
+    )
 
 
 def make_results_fetcher() -> BallDontLie | None:

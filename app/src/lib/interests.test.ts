@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { article } from '../../test/article';
 import { fresh } from '../../test/fresh';
 import type { Interests } from './interests';
-import { interestLabel, rank, regionLabel, storyInterests } from './interests';
+import { citiesIn, interestLabel, rank, regionLabel, stateOf, storyInterests } from './interests';
 
 const none: Interests = { follow: [], less: [], region: null, introDone: true };
 const ids = (items: { article: { id: string } }[]) => items.map((r) => r.article.id);
@@ -80,6 +80,25 @@ describe('rank', () => {
       expect(ranked[0].reason).toBe('Because you’re in the United Kingdom');
     });
 
+    it('gives a city reader their city, state and national stories, closest reason first', () => {
+      const city = article('columbus', {
+        regions: ['us-oh'],
+        source: {
+          id: 'columbus-council',
+          name: 'Columbus City Council',
+          kind: 'primary',
+          scope: 'us-oh-columbus',
+        },
+      });
+      const ranked = rank([...items, city], { ...none, region: 'us-oh-columbus' });
+      expect(ids(ranked)).toEqual(['national', 'ohio', 'columbus', 'uk', 'texas']);
+      expect(ranked.map((r) => r.reason).slice(0, 3)).toEqual([
+        'Because you’re in the United States',
+        'Because you’re in Ohio',
+        'Because you’re in Columbus',
+      ]);
+    });
+
     it('prefers a followed interest as the reason', () => {
       const story = article('a', { regions: ['us-oh'], topics: ['housing'] });
       const [r] = rank([story], { ...none, region: 'us-oh', follow: ['topic:housing'] });
@@ -103,6 +122,20 @@ describe('labels', () => {
     expect(regionLabel('ca')).toBe('Canada');
     expect(regionLabel('fr')).toBe('FR');
     expect(regionLabel('us-zz')).toBe('US-ZZ');
+    expect(regionLabel('us-wa-seattle')).toBe('Seattle');
+    expect(regionLabel('us-wa-tacoma')).toBe('US-WA-TACOMA');
+  });
+
+  it('lists a state’s covered cities by name, and finds the state of a region', () => {
+    expect(citiesIn('us-pa')).toEqual([
+      ['us-pa-philadelphia', 'Philadelphia'],
+      ['us-pa-pittsburgh', 'Pittsburgh'],
+    ]);
+    expect(citiesIn('us-wy')).toEqual([]);
+    expect(stateOf('us-pa-philadelphia')).toBe('us-pa');
+    expect(stateOf('us-pa')).toBe('us-pa');
+    expect(stateOf('us')).toBeNull();
+    expect(stateOf(null)).toBeNull();
   });
 
   it('lists a story’s interests: topics, then leagues, then teams', () => {

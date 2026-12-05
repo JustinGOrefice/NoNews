@@ -219,9 +219,49 @@ export function interestLabel(x: Interest): string {
 }
 
 export function regionLabel(code: string): string {
-  const [country, state] = code.split('-');
+  const [country, state, city] = code.split('-');
+  if (city) return US_CITIES[code] ?? code.toUpperCase();
   if (state) return US_STATES[state] ?? code.toUpperCase();
   return COUNTRIES[country] ?? code.toUpperCase();
+}
+
+/**
+ * Cities whose council decisions NoNews covers, by region code ("us-<state>-<city>"). Must
+ * match CITIES in the backend's sources.py (a backend test checks).
+ */
+export const US_CITIES: Record<string, string> = {
+  'us-md-baltimore': 'Baltimore',
+  'us-ma-boston': 'Boston',
+  'us-oh-columbus': 'Columbus',
+  'us-co-denver': 'Denver',
+  'us-ca-fresno': 'Fresno',
+  'us-mo-kansascity': 'Kansas City',
+  'us-ky-louisville': 'Louisville',
+  'us-wi-madison': 'Madison',
+  'us-wi-milwaukee': 'Milwaukee',
+  'us-tn-nashville': 'Nashville',
+  'us-nj-newark': 'Newark',
+  'us-ny-nyc': 'New York City',
+  'us-ca-oakland': 'Oakland',
+  'us-pa-philadelphia': 'Philadelphia',
+  'us-az-phoenix': 'Phoenix',
+  'us-pa-pittsburgh': 'Pittsburgh',
+  'us-va-richmond': 'Richmond',
+  'us-wa-seattle': 'Seattle',
+  'us-mn-stpaul': 'Saint Paul',
+};
+
+/** The covered cities in a state ("us-pa"), by name. */
+export function citiesIn(state: string): [string, string][] {
+  return Object.entries(US_CITIES)
+    .filter(([code]) => code.startsWith(`${state}-`))
+    .sort(([, a], [, b]) => a.localeCompare(b));
+}
+
+/** The state part of a region code: "us-wa" for "us-wa-seattle" or "us-wa"; else null. */
+export function stateOf(region: string | null): string | null {
+  const parts = region?.split('-') ?? [];
+  return parts.length >= 2 ? `${parts[0]}-${parts[1]}` : null;
 }
 
 /** A story's followable interests: its topics, then leagues, then teams. */
@@ -234,15 +274,20 @@ export function storyInterests(a: Article): Interest[] {
 }
 
 /**
- * The reader's region a story is about, or null. A state reader also gets national stories, so
- * for "us-oh" a story about Ohio matches "us-oh" and a national one matches "us".
+ * The reader's region a story is about, or null, the closest first. A state reader also gets
+ * national stories, so for "us-oh" a story about Ohio matches "us-oh" and a national one "us".
+ * A city reader also gets their state's laws. A city council's decisions are tagged with the
+ * state (the classifier knows no cities), so they match the city through their source.
  */
 function regionMatch(a: Article, region: string | null): string | null {
   if (!region) return null;
-  const regions = a.regions ?? [];
-  if (regions.includes(region)) return region;
-  const country = region.split('-')[0];
-  return regions.includes(country) ? country : null;
+  const regions = [...(a.regions ?? []), ...(a.source.scope ? [a.source.scope] : [])];
+  const parts = region.split('-');
+  for (let n = parts.length; n > 0; n--) {
+    const place = parts.slice(0, n).join('-');
+    if (regions.includes(place)) return place;
+  }
+  return null;
 }
 
 /** Countries whose names read with "the": "you’re in the United States". */

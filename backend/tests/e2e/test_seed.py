@@ -21,6 +21,13 @@ def test_the_seed_gives_the_app_tests_their_stories(tmp_path):
         "court-ruling",
         "water-bill",
     ]
+    assert ids("decisions", region="us-oh-columbus") == [
+        "farm-bill",
+        "ohio-insulin",
+        "columbus-fees",
+        "court-ruling",
+        "water-bill",
+    ]
     assert ids("deep_dives") == ["sleep-study", "mars-rock"]
     assert ids("good_news") == ["reef-recovery"]
     assert ids("sports") == ["marathon-record"]
