@@ -15,6 +15,7 @@ from .ollama import OllamaClassifier
 from .results import BallDontLie
 from .sources import CITIES
 from .states import OpenStates
+from .tagger import Tagger
 
 Backend = Literal["anthropic", "ollama"]
 
@@ -74,4 +75,12 @@ def make_local_screen(meter: Meter | None = None) -> LocalScreen | None:
     the title rules all go to the classifier."""
     if os.environ.get("NONEWS_BACKEND", "anthropic") == "anthropic":
         return HaikuScreen(meter=meter)
+    return None
+
+
+def make_tagger(meter: Meter | None = None) -> Tagger | None:
+    """The hidden balance tagger (Claude backend only). Without it, `nonews balance` has
+    nothing to count."""
+    if os.environ.get("NONEWS_BACKEND", "anthropic") == "anthropic":
+        return Tagger(meter=meter)
     return None

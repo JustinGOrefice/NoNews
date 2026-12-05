@@ -15,7 +15,7 @@ from typing import Any, Literal, Protocol
 
 log = logging.getLogger(__name__)
 
-Task = Literal["classify", "review", "match", "document", "screen"]
+Task = Literal["classify", "review", "match", "document", "screen", "tag"]
 
 
 @dataclass(frozen=True)

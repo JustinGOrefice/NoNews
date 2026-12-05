@@ -68,6 +68,10 @@ def build_parser() -> argparse.ArgumentParser:
     metrics.add_argument("--weeks", type=int, default=8)
     costs = sub.add_parser("costs", help="what the Claude calls cost, by month (private)")
     costs.add_argument("--months", type=int, default=3)
+    balance = sub.add_parser(
+        "balance", help="who decided and whose cause it advances, plus silent topics (private)"
+    )
+    balance.add_argument("--days", type=int, default=30)
 
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
@@ -163,6 +167,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_matcher,
         make_results_fetcher,
         make_state_fetcher,
+        make_tagger,
     )
     from .costs import Meter
     from .pipeline import run_ingest
@@ -180,6 +185,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         cities=make_city_fetcher(),
         screen=make_local_screen(meter) if classify else None,
         results=make_results_fetcher(),
+        tagger=make_tagger(meter) if classify else None,
     )
     print(json.dumps(asdict(report), indent=2))
 
@@ -205,12 +211,22 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
     elif args.command == "resolve":
         store.resolve_report(args.report_id, args.note, now)
         print(f"resolved #{args.report_id}")
-    elif args.command == "feedback":
+    else:
+        _report(store, args, now)
+
+
+def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
+    """The editor's read-only reports."""
+    if args.command == "feedback":
         print_feedback(store.feedback_summary(now - timedelta(days=args.days)), args.days)
     elif args.command == "metrics":
         print_metrics(store.weekly_metrics(now, args.weeks))
     elif args.command == "costs":
         print_costs(store.monthly_costs(args.months, now))
+    elif args.command == "balance":
+        from .balance import format_report, report
+
+        print(format_report(report(store, now, timedelta(days=args.days))))
 
 
 def print_costs(rows: list[dict[str, Any]]) -> None:
