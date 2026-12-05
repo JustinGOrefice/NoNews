@@ -34,7 +34,13 @@ MAX_QUERIES = 3
 HTTP_TIMEOUT_S = 20
 
 DocKind = Literal[
-    "federal_rule", "executive_order", "us_bill", "federal_court_ruling", "other", "none"
+    "federal_rule",
+    "executive_order",
+    "us_bill",
+    "federal_court_ruling",
+    "state_court_ruling",
+    "other",
+    "none",
 ]
 
 IDENTIFY_PROMPT = """\
@@ -46,8 +52,10 @@ Kinds:
 - executive_order: a U.S. presidential executive order, memorandum or proclamation.
 - us_bill: a bill or act of the U.S. Congress, whether pending, passed or signed into law.
 - federal_court_ruling: a decision of the U.S. Supreme Court or another federal court.
-- other: any other official document: state or local laws, state courts, other countries,
-  international bodies.
+- state_court_ruling: a decision of a U.S. state court, such as a state supreme court or
+  court of appeals.
+- other: any other official document: state or local laws, other countries, international
+  bodies.
 - none: the article isn't about a decision recorded in a document, or doesn't say enough to
   tell which one.
 
@@ -274,14 +282,15 @@ def _quote(query: str) -> str:
     return re.sub(r"[\"\[\]{}]", " ", query)
 
 
-# --- federal court rulings: CourtListener ---------------------------------------------------
+# --- court rulings: CourtListener -----------------------------------------------------------
 
 
 class CourtListener:
-    """Federal court opinions from courtlistener.com (Free Law Project). Needs an API token."""
+    """Federal and state court opinions from courtlistener.com (Free Law Project). Needs an API
+    token. The search covers every court; the pick call checks the court is the right one."""
 
     name = "CourtListener"
-    kinds = frozenset({"federal_court_ruling"})
+    kinds = frozenset({"federal_court_ruling", "state_court_ruling"})
     URL = "https://www.courtlistener.com/api/rest/v4/search/"
 
     def __init__(self, token: str, http: httpx.Client | None = None) -> None:
