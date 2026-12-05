@@ -208,6 +208,7 @@ describe('withTeamResults', () => {
       follow: ['team:Boston Celtics', 'team:Chicago Cubs', 'league:nba'],
       less: [],
       region: null,
+      prefer: null,
       introDone: true,
     };
     const merged = feed.withTeamResults([story], games, follows);

@@ -6,7 +6,12 @@ A separate call after the editorial classifier tags each article it judged:
 - who decided and whose cause the outcome advances, for published Decisions and Good News;
 - the kind of body that decided, for published Decisions.
 
-The tags are counted by `nonews balance` and never shown to readers. They live in their own
+The tags are counted by `nonews balance` and never shown to readers.
+
+A second, smaller call judges each published story's format, quick update or long read (roadmap
+item 11). The format is public: the app moves a reader's preferred format up within each group
+of a section. It has its own call because adding it to the tagging call made the side tags
+less steady (eval runs t7 and t8 against t4 and t9, 2026-12-05). They live in their own
 call because asking the classifier for them made its rewrites of mirrored stories drift apart
 (eval runs v92/v93, 2026-12-05). The tagger reads the source's own headline and summary, never
 the rewrite, plus the section the classifier chose.
@@ -35,6 +40,7 @@ log = logging.getLogger(__name__)
 Side = Literal["left", "right", "both", "none"]
 CauseSide = Literal["left", "right", "neither"]
 Body = Literal["government", "legislature", "court", "independent", "international", "other"]
+Format = Literal["quick", "long"]
 # Where the classifier put the article: its section if published, otherwise "rejected".
 Section = Literal["decisions", "good_news", "deep_dives", "sports", "rejected"]
 SIDED_SECTIONS = ("decisions", "good_news")
@@ -44,16 +50,18 @@ MAX_TOPICS = 3
 # Separate settings so sides can move to a larger model if the eval (evals/tagger) calls for it.
 SIDE_MODEL = os.environ.get("NONEWS_TAG_SIDE_MODEL", "claude-haiku-5-5")
 TOPIC_MODEL = os.environ.get("NONEWS_TAG_TOPIC_MODEL", "claude-haiku-5-5")
+FORMAT_MODEL = os.environ.get("NONEWS_FORMAT_MODEL", "claude-haiku-5-5")
 EFFORT: Effort = "low"
 TAG_WORKERS = 4
 
 
-def _prompt() -> str:
-    text = (Path(__file__).parent / "tagging_policy.md").read_text()
+def _prompt(name: str) -> str:
+    text = (Path(__file__).parent / name).read_text()
     return re.sub(r"<!--.*?-->\s*", "", text, flags=re.DOTALL)
 
 
-TAG_PROMPT = _prompt()
+TAG_PROMPT = _prompt("tagging_policy.md")
+FORMAT_PROMPT = _prompt("format_policy.md")
 
 
 class Tags(BaseModel):
@@ -67,6 +75,16 @@ class Tags(BaseModel):
 
 def tag_schema() -> dict[str, Any]:
     return Tags.model_json_schema()
+
+
+class FormatAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    format: Format
+
+
+def format_schema() -> dict[str, Any]:
+    return FormatAnswer.model_json_schema()
 
 
 def build_tag_message(article: RawArticle, source: Source, section: Section) -> str:
@@ -101,19 +119,21 @@ class TaggerUnavailable(Exception):  # noqa: N818 - reads naturally at raise sit
 class Tagger:
     workers = TAG_WORKERS
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - optional settings are keyword-only
         self,
         client: anthropic.Anthropic | None = None,
         meter: Meter | None = None,
         *,
         side_model: str = SIDE_MODEL,
         topic_model: str = TOPIC_MODEL,
+        format_model: str = FORMAT_MODEL,
         effort: Effort = EFFORT,
     ) -> None:
         self.client = client or anthropic.Anthropic()
         self.meter = meter
         self.side_model = side_model
         self.topic_model = topic_model
+        self.format_model = format_model
         self.effort = effort
 
     def model_for(self, section: Section) -> str:
@@ -121,36 +141,58 @@ class Tagger:
 
     def tag(self, article: RawArticle, source: Source, section: Section) -> tuple[Tags, str] | None:
         """The article's tags and the model that gave them, or None if the call failed."""
-        model = self.model_for(section)
+        answer = self._ask("tag", Tags, (article, source, section))
+        if answer is None:
+            return None
+        tags, model = answer
+        return normalize(tags, section), model
+
+    def format(self, article: RawArticle, source: Source, section: Section) -> Format | None:
+        """A published story's format, or None if the call failed."""
+        answer = self._ask("format", FormatAnswer, (article, source, section))
+        return answer[0].format if answer is not None else None
+
+    def _ask[M: BaseModel](
+        self,
+        task: Literal["tag", "format"],
+        answer: type[M],
+        item: tuple[RawArticle, Source, Section],
+    ) -> tuple[M, str] | None:
+        """One structured call: the parsed answer and the model that gave it."""
+        article, source, section = item
+        if task == "tag":
+            model, system = self.model_for(section), TAG_PROMPT
+        else:
+            model, system = self.format_model, FORMAT_PROMPT
         try:
             message = self.client.messages.create(
                 model=model,
                 max_tokens=400,
-                system=TAG_PROMPT,
+                system=system,
                 output_config={
                     "effort": self.effort,
-                    "format": {"type": "json_schema", "schema": tag_schema()},
+                    "format": {"type": "json_schema", "schema": answer.model_json_schema()},
                 },
                 messages=[{"role": "user", "content": build_tag_message(article, source, section)}],
             )
         except anthropic.RateLimitError as e:
             raise TaggerUnavailable(str(e)) from e
         except anthropic.APIError as e:
-            log.warning("tagging failed for %s: %s", article.id, e)
+            log.warning("%s failed for %s: %s", task, article.id, e)
             return None
         if self.meter is not None:
-            self.meter.record("tag", model, message)
+            self.meter.record(task, model, message)
         text = next((b.text for b in message.content if b.type == "text"), None)
         if message.stop_reason != "end_turn" or text is None:
-            log.warning("tagging %s stopped with %s", article.id, message.stop_reason)
+            log.warning("%s for %s stopped with %s", task, article.id, message.stop_reason)
             return None
         try:
-            tags = Tags.model_validate_json(text)
+            parsed = answer.model_validate_json(text)
         except ValidationError as e:
-            log.warning("invalid tags for %s: %s", article.id, e)
+            log.warning("invalid %s answer for %s: %s", task, article.id, e)
             return None
         served = getattr(message, "model", None)
-        return normalize(tags, section), served if isinstance(served, str) and served else model
+        return parsed, served if isinstance(served, str) and served else model
 
 
 def section_of(status: str, category: str | None) -> Section:

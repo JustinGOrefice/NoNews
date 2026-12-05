@@ -82,6 +82,8 @@ export type CorrectionListing = Correction & {
  */
 export type StoryState = 'published' | 'retracted' | 'updating' | 'removed';
 
+export type Format = 'quick' | 'long';
+
 export type Article = {
   id: string;
   source_id: string;
@@ -100,6 +102,8 @@ export type Article = {
   teams?: string[];
   /** Where a decision applies: "us", "us-oh", "gb", "eu". */
   regions?: string[];
+  /** Quick update or long read, judged by the tagger after the story is chosen; null until then. */
+  format?: Format | null;
   also: OtherVersion[];
   document: PrimaryDocument | null;
   /** The policy version (hash of both policy files) and the model that chose this story. */

@@ -33,7 +33,7 @@ from .sources import (
 )
 from .states import TOO_MANY, OpenStates, daily_limit
 from .store import Store
-from .tagger import Tagger, TaggerUnavailable, Tags, section_of
+from .tagger import Format, Tagger, TaggerUnavailable, Tags, section_of
 
 log = logging.getLogger(__name__)
 
@@ -337,14 +337,25 @@ TAG_WINDOW = timedelta(days=30)  # the balance report's window: older articles a
 TAG_LIMIT = 300  # per run; the rest wait for the next run
 
 
+Tagged = tuple[Tags, str, Format | None]  # tags, the model that gave them, the format
+
+
 def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestReport) -> None:
-    """Give hidden balance tags to articles the classifier judged (tagger.py)."""
+    """Give articles the classifier judged their hidden balance tags, and published stories
+    their format (tagger.py). If either call fails, the article is tried again next run."""
     pending = store.untagged(now - TAG_WINDOW, TAG_LIMIT)
 
-    def work(item: tuple[RawArticle, str, str | None]) -> tuple[str, tuple[Tags, str] | None]:
+    def work(item: tuple[RawArticle, str, str | None]) -> tuple[str, Tagged | None]:
         article, status, category = item
         source = SOURCES_BY_ID[article.source_id]
-        return article.id, tagger.tag(article, source, section_of(status, category))
+        section = section_of(status, category)
+        tagged = tagger.tag(article, source, section)
+        if tagged is None:
+            return article.id, None
+        if section == "rejected":
+            return article.id, (*tagged, None)
+        story_format = tagger.format(article, source, section)
+        return article.id, None if story_format is None else (*tagged, story_format)
 
     with ThreadPoolExecutor(max_workers=tagger.workers) as pool:
         for future in [pool.submit(work, item) for item in pending]:
@@ -356,6 +367,6 @@ def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestRepor
             if result is None:
                 report.tag_failed += 1
                 continue
-            tags, model = result
-            store.save_tags(article_id, tags, model)
+            tags, model, story_format = result
+            store.save_tags(article_id, tags, model, story_format)
             report.tagged += 1
