@@ -92,11 +92,23 @@ def test_cities_that_need_a_token_wait_for_it():
     without, _ = legistar([])
     assert without.ready(SEATTLE)
     assert not without.ready(NYC)
-    client, requests = legistar([matter(1, kind="Introduction")], tokens={"nyc": KEY})
+    summary = "This bill would require the city to publish data on gender-based violence."
+    nyc_item = matter(1, kind="Introduction", status="Enacted", MatterEXText5=summary)
+    client, requests = legistar([nyc_item], tokens={"nyc": KEY})
     assert client.ready(NYC)
     [article] = client.passed(NYC, SINCE, TODAY)
-    assert article.url.startswith("https://legistar.council.nyc.gov/LegislationDetail.aspx?")
     assert requests[0].url.params["token"] == KEY
+    # New York's public site numbers items differently from the API: link through the gateway.
+    assert article.url == "https://legistar.council.nyc.gov/gateway.aspx?M=L&ID=1"
+    assert summary in article.description  # its plain-language summary helps the classifier
+    assert article.description.endswith("Passed 2026-12-01 (Introduction, Enacted).")
+
+
+def test_other_cities_link_to_the_item_and_have_no_summary_field():
+    client, _ = legistar([matter(1, MatterEXText5="Not a summary in Seattle.")])
+    [article] = client.passed(SEATTLE, SINCE, TODAY)
+    assert "LegislationDetail.aspx?ID=1&GUID=GUID-1" in article.url
+    assert "Not a summary" not in article.description
 
 
 def test_errors_never_carry_the_token(store, caplog):

@@ -208,6 +208,11 @@ class City:
     # proclamations, reports and appeals are left out.
     types: frozenset[str]
     site: str = ""  # the public Legistar site, when it isn't <client>.legistar.com
+    # Link through Legistar's gateway, which takes the API's item ID. New York's public site
+    # numbers items differently from its API, so LegislationDetail links fail there.
+    gateway: bool = False
+    # A field with a plain-language summary of the item, for cities that fill one in.
+    summary_field: str | None = None
     # The environment variable with the city's API token, for the few cities that require one.
     # A city without its token is skipped.
     key_env: str | None = None
@@ -228,7 +233,7 @@ def _types(*names: str) -> frozenset[str]:
 # Large cities whose Legistar records say what passed. Not here: cities that publish only
 # agendas there (Mesa, Sacramento, San José), and cities on other systems (Chicago, Los Angeles,
 # Houston; issue #76). The lists of types were checked against each city's November 2026
-# records; New York's and Philadelphia's are unchecked until their tokens arrive.
+# records (New York's in December); Philadelphia's are unchecked until its token arrives (#81).
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
          _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
@@ -254,7 +259,7 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution")),
     City("nyc", "New York City", "ny", "New York City Council", "nyc",
          _types("Introduction", "Resolution"), site="https://legistar.council.nyc.gov",
-         key_env="LEGISTAR_TOKEN_NYC"),
+         gateway=True, summary_field="MatterEXText5", key_env="LEGISTAR_TOKEN_NYC"),
     City("oakland", "Oakland", "ca", "Oakland City Council", "oakland",
          _types("City Resolution", "Ordinance")),
     City("philadelphia", "Philadelphia", "pa", "Philadelphia City Council", "phila",
