@@ -12,6 +12,8 @@ import logging
 import os
 import re
 import time
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast, get_args, runtime_checkable
 
@@ -149,13 +151,35 @@ class VerdictClassifier(Protocol):
         """Return a Verdict, or None if the output was unusable."""
 
 
+@dataclass(frozen=True)
+class SavedBatch:
+    """A submitted batch, as saved so a restarted ingest can collect it."""
+
+    id: str
+    task: Task
+    custom_ids: list[str]
+    submitted_at: datetime
+    collected: bool = False  # its results were read once and their cost recorded
+
+
+class BatchLedger(Protocol):
+    """Where submitted batches are saved until their results are stored (the Store)."""
+
+    def save_batch(self, batch: SavedBatch) -> None: ...
+    def saved_batches(self, task: Task) -> list[SavedBatch]: ...
+    def mark_batch_collected(self, batch_id: str) -> None: ...
+    def clear_batches(self) -> None: ...
+
+
 @runtime_checkable
 class BatchClassifier(VerdictClassifier, Protocol):
     """A backend that can also classify many articles in one cheaper batch."""
 
     batch: bool
 
-    def classify_batch(self, items: list[tuple[RawArticle, Source]]) -> dict[str, Verdict | None]:
+    def classify_batch(
+        self, items: list[tuple[RawArticle, Source]], ledger: BatchLedger | None = None
+    ) -> dict[str, Verdict | None]:
         """Verdicts by article id; ids left out were not processed."""
 
 
@@ -298,16 +322,24 @@ class Classifier:
 
     # --- batches: half price, results within minutes to hours --------------------------------
 
-    def classify_batch(self, items: list[tuple[RawArticle, Source]]) -> dict[str, Verdict | None]:
+    def classify_batch(
+        self, items: list[tuple[RawArticle, Source]], ledger: BatchLedger | None = None
+    ) -> dict[str, Verdict | None]:
         """Classify many articles through the Message Batches API.
 
         Returns a verdict (or None for an unusable answer) per article id. Articles missing
         from the result were not processed (the batch timed out or failed) and stay pending.
         Batches can't use server-side fallbacks, so an article the model refuses is sent
         again as a single call, which has them.
+
+        With a ledger, each batch is saved as it is submitted and cleared only when this
+        returns. An ingest stopped while waiting (a deploy) finds the saved batches on its next
+        run and collects their results rather than paying for the same requests again.
         """
         by_id = {a.id: (a, s) for a, s in items}
-        answers = self._run_batch("classify", {a.id: self._classify_params(a, s) for a, s in items})
+        answers = self._run_batch(
+            "classify", {a.id: self._classify_params(a, s) for a, s in items}, ledger
+        )
         out: dict[str, Verdict | None] = {}
         for aid, message in answers.items():
             article, source = by_id[aid]
@@ -322,47 +354,92 @@ class Classifier:
                 if v is not None and v.include and answers[aid].stop_reason != "refusal"
             }
             reviews = self._run_batch(
-                "review", {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()}
+                "review",
+                {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()},
+                ledger,
             )
             for aid, v in to_review.items():
                 message = reviews.get(aid)
                 if message is not None:
                     out[aid] = self._apply_review(by_id[aid][0], v, message)
+        if ledger is not None:
+            # The caller stores these verdicts next, in moments. A batch this run didn't
+            # need (its articles were stored or dropped since) goes too.
+            ledger.clear_batches()
         return out
 
-    def _run_batch(self, task: Task, requests: dict[str, dict[str, Any]]) -> dict[str, Any]:
-        """Submit one batch and wait for it. Returns each succeeded request's message, or
-        None for a request that errored or expired; ids missing from the result weren't run."""
+    def _run_batch(
+        self, task: Task, requests: dict[str, dict[str, Any]], ledger: BatchLedger | None
+    ) -> dict[str, Any]:
+        """Answer one task's requests through batches: first any batch an earlier run saved
+        that covers some of them, then a new batch for the rest. Returns each succeeded
+        request's message, or None for a request that errored or expired; ids missing from
+        the result weren't run."""
         if not requests:
             return {}
+        saved = [
+            b
+            for b in (ledger.saved_batches(task) if ledger is not None else [])
+            if not requests.keys().isdisjoint(b.custom_ids)
+        ]
+        covered = {i for b in saved for i in b.custom_ids}
+        rest = {i: p for i, p in requests.items() if i not in covered}
+        if saved:
+            log.info("resuming %d %s batch(es) from an earlier run", len(saved), task)
+        if rest:
+            new = self._submit(task, rest, ledger)
+            if new is not None:
+                saved.append(new)
+        out: dict[str, Any] = {}
+        for batch in saved:
+            answers = self._collect(batch, ledger)
+            out.update((i, m) for i, m in answers.items() if i in requests)
+        return out
+
+    def _submit(
+        self, task: Task, requests: dict[str, dict[str, Any]], ledger: BatchLedger | None
+    ) -> SavedBatch | None:
         try:
-            batch = self.client.messages.batches.create(
+            created = self.client.messages.batches.create(
                 requests=cast(Any, [{"custom_id": i, "params": p} for i, p in requests.items()])
             )
         except anthropic.RateLimitError:
             raise
         except anthropic.APIError as e:
             log.warning("batch create failed: %s", e)
+            return None
+        batch = SavedBatch(created.id, task, list(requests), datetime.now(UTC))
+        if ledger is not None:
+            ledger.save_batch(batch)
+        log.info("batch %s submitted with %d requests", batch.id, len(requests))
+        return batch
+
+    def _collect(self, batch: SavedBatch, ledger: BatchLedger | None) -> dict[str, Any]:
+        """Wait for one batch and read its results. Its cost is recorded the first time."""
+        deadline = batch.submitted_at + timedelta(seconds=BATCH_TIMEOUT_S)
+        try:
+            status = self.client.messages.batches.retrieve(batch.id)
+        except anthropic.NotFoundError:  # a saved batch from another account, or long gone
+            log.warning("batch %s not found; its requests are sent again next run", batch.id)
             return {}
-        log.info(
-            "batch %s submitted with %d requests; waiting for results", batch.id, len(requests)
-        )
-        deadline = time.monotonic() + BATCH_TIMEOUT_S
-        while batch.processing_status != "ended":
-            if time.monotonic() > deadline:
+        while status.processing_status != "ended":
+            if datetime.now(UTC) > deadline:
                 log.warning("batch %s not done after %ss; canceling", batch.id, BATCH_TIMEOUT_S)
                 self.client.messages.batches.cancel(batch.id)
                 return {}
             self.sleep(BATCH_POLL_S)
-            batch = self.client.messages.batches.retrieve(batch.id)
+            status = self.client.messages.batches.retrieve(batch.id)
         out: dict[str, Any] = {}
         for result in self.client.messages.batches.results(batch.id):
             if result.result.type == "succeeded":
                 out[result.custom_id] = result.result.message
-                self._record(task, result.result.message, batch=True)
+                if not batch.collected:
+                    self._record(batch.task, result.result.message, batch=True)
             elif result.result.type in ("errored", "expired"):
                 out[result.custom_id] = None
             # canceled: not run, stays pending
+        if ledger is not None and not batch.collected:
+            ledger.mark_batch_collected(batch.id)
         return out
 
 

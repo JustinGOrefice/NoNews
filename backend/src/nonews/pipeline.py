@@ -160,7 +160,7 @@ def classify_pending(
             report.rejected += 1
 
     if isinstance(classifier, BatchClassifier) and classifier.batch and to_classify:
-        _classify_as_batch(classifier, to_classify, record, report)
+        _classify_as_batch(store, classifier, to_classify, record, report)
     else:
         _classify_one_by_one(classifier, to_classify, record, report)
 
@@ -230,15 +230,19 @@ def _classify_one_by_one(
 
 
 def _classify_as_batch(
+    store: Store,
     classifier: BatchClassifier,
     articles: list[RawArticle],
     record: Callable[[RawArticle, Verdict | None], None],
     report: IngestReport,
 ) -> None:
     """Half-price path: one batch for all pending articles. Articles the batch didn't
-    process (timeout, failed submit) stay pending for the next run."""
+    process (timeout, failed submit) stay pending for the next run. The store keeps each
+    batch's id until its verdicts are stored, so a restart collects it rather than paying
+    again."""
+    items = [(a, SOURCES_BY_ID[a.source_id]) for a in articles]
     try:
-        verdicts = classifier.classify_batch([(a, SOURCES_BY_ID[a.source_id]) for a in articles])
+        verdicts = classifier.classify_batch(items, store)
     except anthropic.RateLimitError:
         log.warning("rate limited; leaving the articles for the next run")
         return
