@@ -6,7 +6,7 @@ import {
   TabTrigger,
   type TabTriggerSlotProps,
 } from 'expo-router/ui';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -39,13 +39,21 @@ export default function TabLayout() {
   );
 }
 
+/** Phone-width browsers: the tabs must fit, or wrap, so every one can be tapped. */
+const NARROW = 520;
+
+function useNarrow(): boolean {
+  return useWindowDimensions().width < NARROW;
+}
+
 // The trigger passes a ref typed for View, which Pressable rejects. Tabs work without it.
 function TabButton({ children, isFocused, ...props }: Omit<TabTriggerSlotProps, 'ref'>) {
+  const narrow = useNarrow();
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView
         type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
+        style={[styles.tabButtonView, narrow && styles.tabButtonNarrow]}>
         <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
           {children}
         </ThemedText>
@@ -55,12 +63,17 @@ function TabButton({ children, isFocused, ...props }: Omit<TabTriggerSlotProps, 
 }
 
 function CustomTabList(props: TabListProps) {
+  const narrow = useNarrow();
   return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          NoNews
-        </ThemedText>
+    <View {...props} style={[styles.tabListContainer, narrow && styles.tabListNarrow]}>
+      <ThemedView
+        type="backgroundElement"
+        style={[styles.innerContainer, narrow && styles.innerNarrow]}>
+        {!narrow && (
+          <ThemedText type="smallBold" style={styles.brandText}>
+            NoNews
+          </ThemedText>
+        )}
         {props.children}
       </ThemedView>
     </View>
@@ -85,8 +98,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     flexGrow: 1,
+    // React Native items don't shrink by default: without this the row overflows the screen
+    // instead of wrapping, and the last tabs can't be reached.
+    flexShrink: 1,
     gap: Spacing.two,
     maxWidth: MaxContentWidth,
+  },
+  tabListNarrow: {
+    padding: Spacing.two,
+  },
+  innerNarrow: {
+    paddingHorizontal: Spacing.two,
+    justifyContent: 'center',
+    gap: Spacing.one,
   },
   brandText: {
     marginRight: 'auto',
@@ -98,5 +122,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
     paddingHorizontal: Spacing.three,
     borderRadius: Spacing.three,
+  },
+  tabButtonNarrow: {
+    paddingHorizontal: Spacing.two,
   },
 });
