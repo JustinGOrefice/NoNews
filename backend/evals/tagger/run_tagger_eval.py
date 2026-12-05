@@ -312,20 +312,30 @@ def format_lines(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]]) -
 
 
 def pair_line(sided: list[dict[str, Any]], cases: dict[str, dict[str, Any]]) -> str:
-    """Mirrored pairs: a pair is wrong in a rep when either story has a tag outside its labels."""
-    by_pair: dict[str, dict[int, bool]] = defaultdict(dict)
+    """Mirrored pairs: a pair is wrong in a rep when either story has a tag outside its labels,
+    or when both stories allow the same answers for a field and get different ones (issue #91:
+    a mirrored story must not change who decided or the kind of body)."""
+    by_rep: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     for r in sided:
-        case = cases[r["id"]]
-        if not case.get("pair"):
-            continue
-        expected = case["expected"]["tags"]
-        ok = all(r["tags"][f] in expected[f] for f in expected)
-        reps = by_pair[case["pair"]]
-        reps[r["rep"]] = reps.get(r["rep"], True) and ok
-    wrong = [
-        f"{p} rep{rep}" for p, reps in sorted(by_pair.items()) for rep, ok in reps.items() if not ok
-    ]
-    return f"Pairs: {len(by_pair)}; wrong in {', '.join(wrong) or 'none'}"
+        pair = cases[r["id"]].get("pair")
+        if pair:
+            by_rep[pair, r["rep"]].append(r)
+    wrong = []
+    for (pair, rep), members in sorted(by_rep.items()):
+        labels = [cases[r["id"]]["expected"]["tags"] for r in members]
+        outside = any(
+            r["tags"][f] not in e[f] for r, e in zip(members, labels, strict=True) for f in e
+        )
+        split = [
+            f
+            for f in FIELDS
+            if all(f in e and e[f] == labels[0].get(f) for e in labels)
+            and len({r["tags"][f] for r in members}) > 1
+        ]
+        if outside or split:
+            wrong.append(f"{pair} rep{rep}" + (f" (split {'/'.join(split)})" if split else ""))
+    pairs = {pair for pair, _ in by_rep}
+    return f"Pairs: {len(pairs)}; wrong in {', '.join(wrong) or 'none'}"
 
 
 def main() -> None:
