@@ -115,7 +115,9 @@ def _article(
     if not since <= when <= today or not matter.get("MatterId") or not matter.get("MatterGuid"):
         return None
     page = (
-        f"{city.homepage}/LegislationDetail.aspx"
+        f"{city.homepage}/gateway.aspx?M=L&ID={matter['MatterId']}"
+        if city.gateway
+        else f"{city.homepage}/LegislationDetail.aspx"
         f"?ID={matter['MatterId']}&GUID={matter['MatterGuid']}"
     )
     file = clean_text(matter.get("MatterFile"), 40)
@@ -128,7 +130,12 @@ def _article(
     )
     # The city and file number make the title unique: many items share a generic title.
     title = clean_text(f"{city.name} {file}: {short}")
-    description = f"{full} Passed {when.isoformat()} ({kind}, {status})."
+    summary = (
+        clean_text(matter.get(city.summary_field), DESCRIPTION_CHARS) if city.summary_field else ""
+    )
+    description = " ".join(
+        part for part in (full, summary, f"Passed {when.isoformat()} ({kind}, {status}).") if part
+    )
     return RawArticle(
         id=article_id(page),
         source_id=source.id,
