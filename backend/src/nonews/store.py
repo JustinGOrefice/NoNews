@@ -159,11 +159,18 @@ RESULTS_BY_LEAGUE = {s.league: s.id for s in SOURCES_BY_ID.values() if s.league}
 NOT_RESULTS = f"source_id NOT IN ({', '.join(repr(i) for i in RESULTS_SOURCE_IDS)})"
 
 
+def _within(region: str | None) -> set[str]:
+    """The reader's region and the larger ones it lies in: "us-wa-seattle" is also "us-wa"."""
+    parts = region.split("-") if region else []
+    return {"-".join(parts[:n]) for n in range(1, len(parts) + 1)}
+
+
 def _scope_filter(region: str | None) -> tuple[str, list[str]]:
-    """SQL limiting the feed to national stories, plus local ones for the reader's region.
-    Results are never part of it."""
+    """SQL limiting the feed to national stories, plus local ones for the reader's region: a
+    city reader also gets their state's laws. Results are never part of it."""
     hidden = [*LOCAL_SOURCE_IDS, *RESULTS_SOURCE_IDS]
-    here = [s.id for s in SOURCES_BY_ID.values() if region and s.scope == region]
+    places = _within(region)
+    here = [s.id for s in SOURCES_BY_ID.values() if s.scope in places]
     sql = f"(source_id NOT IN ({', '.join('?' * len(hidden))})"
     if here:
         sql += f" OR source_id IN ({', '.join('?' * len(here))})"

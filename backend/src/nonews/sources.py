@@ -28,8 +28,8 @@ class Source:
     kind: SourceKind
     # Hint only; the classifier makes the final category decision.
     leaning_category: Literal["decisions", "good_news", "deep_dives", "sports"]
-    # Local sources only: the region whose readers see these stories ("us-oh"). National
-    # sources (None) are shown to everyone.
+    # Local sources only: the region whose readers see these stories ("us-oh", or a city:
+    # "us-wa-seattle"). National sources (None) are shown to everyone.
     scope: str | None = None
     # Results sources only: the league of these final scores. They go only to readers who
     # follow one of the teams, through /v1/feed/sports/results, never the main feed.
@@ -194,6 +194,97 @@ STATE_SOURCES: tuple[Source, ...] = tuple(
     for code, name in US_STATES.items()
 )
 
+
+# --- Local: decisions by U.S. city councils, from the Legistar Web API (cities.py) ---
+@dataclass(frozen=True)
+class City:
+    slug: str  # the last part of the region code: "us-wa-seattle"
+    name: str  # "Seattle"
+    state: str  # postal code, a key of US_STATES
+    council: str  # the source name readers see
+    client: str  # Legistar's name for the city: webapi.legistar.com/v1/<client>
+    # Legistar item types that are council decisions, exactly as the city names them. Each city
+    # names its own ("Ordinance (Ord)", "City Resolution", "Bill"); minutes, appointments,
+    # proclamations, reports and appeals are left out.
+    types: frozenset[str]
+    site: str = ""  # the public Legistar site, when it isn't <client>.legistar.com
+    # The environment variable with the city's API token, for the few cities that require one.
+    # A city without its token is skipped.
+    key_env: str | None = None
+
+    @property
+    def scope(self) -> str:
+        return f"us-{self.state}-{self.slug}"
+
+    @property
+    def homepage(self) -> str:
+        return self.site or f"https://{self.client}.legistar.com"
+
+
+def _types(*names: str) -> frozenset[str]:
+    return frozenset(names)
+
+
+# Large cities whose Legistar records say what passed. Not here: cities that publish only
+# agendas there (Mesa, Sacramento, San José), and cities on other systems (Chicago, Los Angeles,
+# Houston; issue #76). The lists of types were checked against each city's November 2026
+# records; New York's and Philadelphia's are unchecked until their tokens arrive.
+CITIES: tuple[City, ...] = (
+    City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
+         _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
+    City("boston", "Boston", "ma", "Boston City Council", "boston",
+         _types("Mayor Order", "Council Order", "Council Home Rule Petition",
+                "Council Legislative Resolution")),
+    City("columbus", "Columbus", "oh", "Columbus City Council", "columbus",
+         _types("Ordinance", "Resolution")),
+    City("denver", "Denver", "co", "Denver City Council", "denver", _types("Bill", "Resolution")),
+    City("fresno", "Fresno", "ca", "Fresno City Council", "fresno", _types("Action Item")),
+    City("kansascity", "Kansas City", "mo", "Kansas City Council", "kansascity",
+         _types("Ordinance", "Resolution")),
+    City("louisville", "Louisville", "ky", "Louisville Metro Council", "louisville",
+         _types("Ordinance", "Resolution")),
+    City("madison", "Madison", "wi", "Madison Common Council", "madison",
+         _types("Ordinance", "Resolution")),
+    City("milwaukee", "Milwaukee", "wi", "Milwaukee Common Council", "milwaukee",
+         _types("Ordinance", "Charter Ordinance", "Resolution", "Resolution-Immediate Adoption",
+                "Budget")),
+    City("nashville", "Nashville", "tn", "Metro Nashville Council", "nashville",
+         _types("Bill", "Resolution")),
+    City("newark", "Newark", "nj", "Newark Municipal Council", "newark",
+         _types("Ordinance", "Resolution")),
+    City("nyc", "New York City", "ny", "New York City Council", "nyc",
+         _types("Introduction", "Resolution"), site="https://legistar.council.nyc.gov",
+         key_env="LEGISTAR_TOKEN_NYC"),
+    City("oakland", "Oakland", "ca", "Oakland City Council", "oakland",
+         _types("City Resolution", "Ordinance")),
+    City("philadelphia", "Philadelphia", "pa", "Philadelphia City Council", "phila",
+         _types("Bill", "Resolution"), key_env="LEGISTAR_TOKEN_PHILA"),
+    City("phoenix", "Phoenix", "az", "Phoenix City Council", "phoenix",
+         _types("Ordinance-S", "Ordinance-G", "Resolution")),
+    City("pittsburgh", "Pittsburgh", "pa", "Pittsburgh City Council", "pittsburgh",
+         _types("Ordinance", "Resolution")),
+    City("richmond", "Richmond", "va", "Richmond City Council", "richmondva",
+         _types("Ordinance", "Resolution")),
+    City("seattle", "Seattle", "wa", "Seattle City Council", "seattle",
+         _types("Ordinance (Ord)", "Resolution (Res)")),
+    City("stpaul", "Saint Paul", "mn", "Saint Paul City Council", "stpaul",
+         _types("Ordinance", "Resolution", "Resolution-Public Hearing")),
+)  # fmt: skip
+CITIES_BY_SLUG: dict[str, City] = {c.slug: c for c in CITIES}
+
+CITY_SOURCES: tuple[Source, ...] = tuple(
+    Source(
+        id=f"{c.slug}-council",
+        name=c.council,
+        feed_url="",  # fetched through the Legistar Web API, not a feed
+        homepage=c.homepage,
+        kind="primary",
+        leaning_category="decisions",
+        scope=c.scope,
+    )
+    for c in CITIES
+)
+
 # Regular-season final scores from BALLDONTLIE (results.py), for followers of the teams.
 # These four leagues are on its free tier; others need a paid plan per league.
 RESULTS_LEAGUES = {"nba": "NBA", "nfl": "NFL", "mlb": "MLB", "wnba": "WNBA"}
@@ -211,4 +302,6 @@ RESULTS_SOURCES: tuple[Source, ...] = tuple(
     for league, label in RESULTS_LEAGUES.items()
 )
 
-SOURCES_BY_ID: dict[str, Source] = {s.id: s for s in (*SOURCES, *STATE_SOURCES, *RESULTS_SOURCES)}
+SOURCES_BY_ID: dict[str, Source] = {
+    s.id: s for s in (*SOURCES, *STATE_SOURCES, *CITY_SOURCES, *RESULTS_SOURCES)
+}

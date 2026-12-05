@@ -49,6 +49,14 @@ STORIES = (
         regions=["us-oh"],
     ),
     Story(
+        "columbus-fees",
+        "columbus-council",
+        "Columbus City Council caps late fees on water bills",
+        6,
+        topics=["economy"],
+        regions=["us-oh"],
+    ),
+    Story(
         "court-ruling",
         "pbs-newshour-politics",
         "Supreme Court upholds federal wetlands rule",

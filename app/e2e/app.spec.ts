@@ -62,6 +62,20 @@ test('a reader in a state sees the laws it enacts, and only they do', async ({ p
   await page.goBack();
   await expect(headline(page, STORIES.ohioLaw.headline)).toBeVisible();
   await expect(page.getByText('Because you’re in Ohio')).toBeVisible();
+  await expect(headline(page, STORIES.columbusFees.headline)).toBeHidden(); // a city's, not the state's
+});
+
+test('a reader in a city also sees what its council passes', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Choose interests' }).click();
+  await page.getByText('United States', { exact: true }).click();
+  await page.getByText('Ohio', { exact: true }).click();
+  await shown(page, 'Columbus').click();
+
+  await page.goBack();
+  await expect(headline(page, STORIES.columbusFees.headline)).toBeVisible();
+  await expect(page.getByText('Because you’re in Columbus')).toBeVisible();
+  await expect(headline(page, STORIES.ohioLaw.headline)).toBeVisible(); // the state's laws too
 });
 
 test('a reader can report a problem with a story', async ({ page }) => {
