@@ -105,14 +105,17 @@ def _two_pending(store, raw_articles):
     """The classifiable fixture article, and a newer one fetched after the batch went out."""
     store.add_raw(raw_articles, NOW)
     [kept] = [a for a in store.pending(50) if not pipeline.prefilter_reason(a.title)]
-    later = replace(
-        kept,
-        id="later",
-        url="https://example.org/later",
-        title="County opens a second recycling center",
-        published_at=kept.published_at + timedelta(hours=1),
+    return kept, _newer(kept, "later", "County opens a second recycling center")
+
+
+def _newer(article, aid, title):
+    return replace(
+        article,
+        id=aid,
+        url=f"https://example.org/{aid}",
+        title=title,
+        published_at=article.published_at + timedelta(hours=1),
     )
-    return kept, later
 
 
 def test_a_restart_while_classifying_collects_the_saved_batch(store, raw_articles):
@@ -137,9 +140,22 @@ def test_a_restart_while_classifying_collects_the_saved_batch(store, raw_article
 
 
 def test_a_restart_while_reviewing_pays_for_nothing_twice(store, raw_articles):
-    kept, _ = _two_pending(store, raw_articles)
+    kept, later = _two_pending(store, raw_articles)
+    refused = _newer(kept, "refused", "State adopts new rules for school buses")
+    store.add_raw([later, refused], NOW)
+    rejected = verdict_json(include=False, category="none", reject_reason="trivial")
     fixed = review_json([1], why_it_matters="Water rates rise 4%.")
-    client = FakeBatchClient(answers=[{}, {kept.id: ("succeeded", "end_turn", fixed)}], polls=2)
+    client = FakeBatchClient(
+        answers=[
+            {
+                later.id: ("succeeded", "end_turn", rejected),
+                refused.id: ("succeeded", "refusal", ""),
+            },
+            {kept.id: ("succeeded", "end_turn", fixed)},
+        ],
+        polls=2,
+        texts=[verdict_json(), review_json()],  # the refusal's single classify and review calls
+    )
     meter = Meter(store)
     first = _classifier(client, review=True, meter=meter)
 
@@ -150,18 +166,53 @@ def test_a_restart_while_reviewing_pays_for_nothing_twice(store, raw_articles):
     first.sleep = stop_in_review
     with pytest.raises(RestartedError):
         pipeline.classify_pending(store, first, 50, pipeline.IngestReport())
+    # Stored before the review wait: the rejection and the refusal's single-call verdict.
+    assert [a.id for a in store.pending(50)] == [kept.id]
+    assert store.get(refused.id)["headline"]
+    assert len(client.requests) == 2
     assert [b.collected for b in store.saved_batches("classify")] == [True]
     assert [b.collected for b in store.saved_batches("review")] == [False]
+    with store._conn() as conn:
+        costed = conn.execute("SELECT count(*) FROM api_usage").fetchone()[0]
 
     pipeline.classify_pending(
         store, _classifier(client, review=True, meter=meter), 50, pipeline.IngestReport()
     )
     assert len(client.batches) == 2  # no batch sent again
+    assert len(client.requests) == 2  # nor the refusal's single calls
     assert store.get(kept.id)["why_it_matters"] == "Water rates rise 4%."
     with store._conn() as conn:
-        rows = conn.execute("SELECT task FROM api_usage ORDER BY id").fetchall()
-    assert [r["task"] for r in rows] == ["classify", "review"]  # each cost recorded once
+        rows = conn.execute("SELECT task FROM api_usage WHERE id > ?", (costed,)).fetchall()
+    assert [r["task"] for r in rows] == ["review"]  # only the review batch was costed now
     assert store.saved_batches("review") == []
+
+
+def test_a_restart_while_storing_verdicts_collects_the_batch_again(store, raw_articles):
+    _kept, later = _two_pending(store, raw_articles)
+    store.add_raw([later], NOW)
+    client = FakeBatchClient()
+    save = store.save_verdict
+    saved = []
+
+    def save_one_then_stop(*args, **kwargs):
+        if saved:
+            raise RestartedError
+        saved.append(args[0])
+        save(*args, **kwargs)
+
+    store.save_verdict = save_one_then_stop
+    with pytest.raises(RestartedError):
+        pipeline.classify_pending(store, _classifier(client), 50, pipeline.IngestReport())
+    assert len(store.pending(50)) == 1
+    assert [b.id for b in store.saved_batches("classify")] == ["b0"]  # kept until all stored
+
+    del store.save_verdict
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client), 50, report)
+    assert report.included == 1
+    assert len(client.batches) == 1
+    assert store.pending(50) == []
+    assert store.saved_batches("classify") == []
 
 
 def test_a_saved_batch_that_is_gone_is_sent_again_next_run(store, raw_articles):

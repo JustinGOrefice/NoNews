@@ -236,23 +236,22 @@ def _classify_as_batch(
     record: Callable[[RawArticle, Verdict | None], None],
     report: IngestReport,
 ) -> None:
-    """Half-price path: one batch for all pending articles. Articles the batch didn't
-    process (timeout, failed submit) stay pending for the next run. The store keeps each
-    batch's id until its verdicts are stored, so a restart collects it rather than paying
-    again."""
-    items = [(a, SOURCES_BY_ID[a.source_id]) for a in articles]
+    """Half-price path: one batch for all pending articles. Each verdict is stored as soon
+    as it is final, and the store keeps each batch's id until the last one is, so a restart
+    collects the batch rather than paying again. Articles the batch didn't process (timeout,
+    failed submit) stay pending for the next run."""
+    by_id = {a.id: a for a in articles}
     try:
-        verdicts = classifier.classify_batch(items, store)
+        classifier.classify_batch(
+            [(a, SOURCES_BY_ID[a.source_id]) for a in articles],
+            store,
+            on_verdict=lambda aid, verdict: record(by_id[aid], verdict),
+        )
     except anthropic.RateLimitError:
-        log.warning("rate limited; leaving the articles for the next run")
-        return
+        log.warning("rate limited; leaving the remaining articles for the next run")
     except ClassifierUnavailable as e:
-        log.error("%s; leaving the articles for the next run", e)
+        log.error("%s; leaving the remaining articles for the next run", e)
         report.classifier_error = str(e)
-        return
-    for article in articles:
-        if article.id in verdicts:
-            record(article, verdicts[article.id])
 
 
 def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only

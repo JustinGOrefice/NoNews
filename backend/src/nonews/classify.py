@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -162,6 +163,10 @@ class SavedBatch:
     collected: bool = False  # its results were read once and their cost recorded
 
 
+# Called with each article id and its verdict (None: unusable) as soon as the verdict is final.
+OnVerdict = Callable[[str, Verdict | None], None]
+
+
 class BatchLedger(Protocol):
     """Where submitted batches are saved until their results are stored (the Store)."""
 
@@ -185,7 +190,10 @@ class BatchClassifier(VerdictClassifier, Protocol):
     batch: bool
 
     def classify_batch(
-        self, items: list[tuple[RawArticle, Source]], ledger: BatchLedger | None = None
+        self,
+        items: list[tuple[RawArticle, Source]],
+        ledger: BatchLedger | None = None,
+        on_verdict: OnVerdict | None = None,
     ) -> dict[str, Verdict | None]:
         """Verdicts by article id; ids left out were not processed."""
 
@@ -330,7 +338,10 @@ class Classifier:
     # --- batches: half price, results within minutes to hours --------------------------------
 
     def classify_batch(
-        self, items: list[tuple[RawArticle, Source]], ledger: BatchLedger | None = None
+        self,
+        items: list[tuple[RawArticle, Source]],
+        ledger: BatchLedger | None = None,
+        on_verdict: OnVerdict | None = None,
     ) -> dict[str, Verdict | None]:
         """Classify many articles through the Message Batches API.
 
@@ -339,39 +350,53 @@ class Classifier:
         Batches can't use server-side fallbacks, so an article the model refuses is sent
         again as a single call, which has them.
 
-        With a ledger, each batch is saved as it is submitted and cleared only when this
-        returns. An ingest stopped while waiting (a deploy) finds the saved batches on its next
-        run and collects their results rather than paying for the same requests again.
+        Each verdict also goes to on_verdict the moment it is final: a rejection when the
+        classify batch is read, a refusal's when its single call returns, an included story's
+        when its review is applied. The caller stores it there.
+
+        With a ledger, each batch is saved as it is submitted and cleared only after the last
+        verdict was handed over. An ingest stopped on the way (a deploy) finds the saved batches
+        on its next run and collects them for the articles still pending, rather than paying
+        for the same requests again.
         """
+        out: dict[str, Verdict | None] = {}
+
+        def final(aid: str, verdict: Verdict | None) -> None:
+            out[aid] = verdict
+            if on_verdict is not None:
+                on_verdict(aid, verdict)
+
         by_id = {a.id: (a, s) for a, s in items}
         answers = self._run_batch(
             "classify", {a.id: self._classify_params(a, s) for a, s in items}, ledger
         )
-        out: dict[str, Verdict | None] = {}
+        to_review: dict[str, Verdict] = {}
+        refused = []
         for aid, message in answers.items():
-            article, source = by_id[aid]
             if message is not None and message.stop_reason == "refusal":
-                out[aid] = self.classify(article, source)  # includes the review
+                refused.append(aid)
                 continue
-            out[aid] = self._verdict_from(article, message) if message is not None else None
-        if self.review:
-            to_review = {
-                aid: v
-                for aid, v in out.items()
-                if v is not None and v.include and answers[aid].stop_reason != "refusal"
-            }
-            reviews = self._run_batch(
-                "review",
-                {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()},
-                ledger,
-            )
-            for aid, v in to_review.items():
-                message = reviews.get(aid)
-                if message is not None:
-                    out[aid] = self._apply_review(by_id[aid][0], v, message)
+            verdict = self._verdict_from(by_id[aid][0], message) if message is not None else None
+            if self.review and verdict is not None and verdict.include:
+                to_review[aid] = verdict
+            else:
+                final(aid, verdict)
+        for aid in refused:
+            final(aid, self.classify(*by_id[aid]))  # includes the review
+        reviews = self._run_batch(
+            "review",
+            {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()},
+            ledger,
+        )
+        for aid, classified in to_review.items():
+            message = reviews.get(aid)  # none (the review batch failed): kept as classified
+            if message is None:
+                final(aid, classified)
+            else:
+                final(aid, self._apply_review(by_id[aid][0], classified, message))
         if ledger is not None:
-            # The caller stores these verdicts next, in moments. A batch this run didn't
-            # need (its articles were stored or dropped since) goes too.
+            # Every verdict is stored by now. A batch this run didn't need (its articles
+            # were stored or dropped since) goes too.
             ledger.clear_batches()
         return out
 
