@@ -1,6 +1,6 @@
-"""Ingest pipeline: fetch feeds, state laws and final scores -> dedupe -> prefilter (and the
-local screen) -> classify -> store -> merge -> link primary documents. Final scores are stored
-written up, with no classifier call."""
+"""Ingest pipeline: fetch feeds, state laws, city council decisions and final scores -> dedupe
+-> prefilter (and the local screen) -> classify -> store -> merge -> link primary documents.
+Final scores are stored written up, with no classifier call."""
 
 from __future__ import annotations
 
@@ -15,14 +15,22 @@ from pathlib import Path
 import anthropic
 import httpx
 
+from .cities import Legistar
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
 from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
-from .local_screen import LocalScreen, routine_title
+from .local_screen import CITY_SOURCE_IDS, LocalScreen, routine_title
 from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
 from .results import BallDontLie
-from .sources import RESULTS_SOURCES, SOURCES, SOURCES_BY_ID, STATE_SOURCES, Source
+from .sources import (
+    CITY_SOURCES,
+    RESULTS_SOURCES,
+    SOURCES,
+    SOURCES_BY_ID,
+    STATE_SOURCES,
+    Source,
+)
 from .states import TOO_MANY, OpenStates, daily_limit
 from .store import Store
 
@@ -105,6 +113,39 @@ def fetch_state_laws(
                 if daily_limit(e.response):
                     store.mark_polled(DAILY_LIMIT_KEY, now)
                 break  # over the rate limit: the other states wait for a later run
+            continue
+        report.fetched += len(articles)
+        report.new += store.add_raw(articles, now)
+        store.mark_polled(key, now)
+
+
+# City councils: look back further than for states. Cities often record a vote days later,
+# when the minutes are approved. Items seen before are skipped when stored.
+CITY_LOOKBACK = timedelta(days=10)
+# Each city at most this often. Councils meet weekly at most; Legistar publishes no limits, so
+# stay polite: one request per city per run, about 76 a day in all.
+CITY_EVERY = timedelta(hours=6)
+
+
+def fetch_city_decisions(
+    store: Store, cities: Legistar, report: IngestReport, now: datetime | None = None
+) -> None:
+    now = now or datetime.now(UTC)
+    since = (now - CITY_LOOKBACK).date()
+    for source in CITY_SOURCES:
+        if not cities.ready(source):
+            continue  # a city that needs a token, without one
+        key = f"legistar:{source.id}"
+        last = store.last_polled(key)
+        if last is not None and now - last < CITY_EVERY:
+            continue
+        try:
+            articles = cities.passed(source, since, now.date())
+        except httpx.HTTPError as e:
+            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            log.warning("Legistar failed for %s: %s", source.id, e)
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+                break  # over a rate limit: the other cities wait for a later run
             continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
@@ -195,7 +236,7 @@ def _screen(
 def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None:
     """Local laws: free title rules, then the screen. A screen failure lets the law through to
     the classifier, which decides anyway."""
-    if routine_title(article.title):
+    if routine_title(article.title, city=article.source_id in CITY_SOURCE_IDS):
         return "routine_law"
     if screen is None:
         return None
@@ -264,6 +305,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     matcher: Matcher | None = None,
     documents: DocumentFinder | None = None,
     states: OpenStates | None = None,
+    cities: Legistar | None = None,
     screen: LocalScreen | None = None,
     results: BallDontLie | None = None,
 ) -> IngestReport:
@@ -271,6 +313,8 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     fetch_all(store, sources, per_source, report)
     if states is not None:
         fetch_state_laws(store, states, report)
+    if cities is not None:
+        fetch_city_decisions(store, cities, report)
     if results is not None:
         fetch_results(store, results, report)
     if classifier is not None:

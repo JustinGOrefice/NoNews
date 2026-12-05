@@ -4,11 +4,13 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import {
+  citiesIn,
   COUNTRIES,
   type Interest,
   interestLabel,
   LEAGUE_LABELS,
   setRegion,
+  stateOf,
   toggleFollow,
   toggleLess,
   TOPIC_LABELS,
@@ -21,6 +23,8 @@ export default function InterestsScreen() {
   const follows = (x: Interest) => interests.follow.includes(x);
   const teams = interests.follow.filter((x) => x.startsWith('team:'));
   const country = interests.region?.split('-')[0] ?? null;
+  const state = stateOf(interests.region);
+  const cities = state ? citiesIn(state) : [];
 
   return (
     <ThemedView style={styles.flex}>
@@ -95,8 +99,28 @@ export default function InterestsScreen() {
               <Chip
                 key={code}
                 label={name}
-                selected={interests.region === `us-${code}`}
+                selected={state === `us-${code}`}
                 onPress={() => void setRegion(`us-${code}`)}
+              />
+            ))}
+          </Section>
+        )}
+
+        {state && cities.length > 0 && (
+          <Section
+            title="Your city"
+            note="Adds what your city council passes to Decisions. State and national decisions still count.">
+            <Chip
+              label="None"
+              selected={interests.region === state}
+              onPress={() => void setRegion(state)}
+            />
+            {cities.map(([code, name]) => (
+              <Chip
+                key={code}
+                label={name}
+                selected={interests.region === code}
+                onPress={() => void setRegion(code)}
               />
             ))}
           </Section>

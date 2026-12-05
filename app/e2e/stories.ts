@@ -2,6 +2,10 @@
 export const STORIES = {
   farmBill: { id: 'farm-bill', headline: 'Senate passes farm bill renewing crop insurance' },
   ohioLaw: { id: 'ohio-insulin', headline: 'Ohio HB 96: Caps insulin copays at $35 a month' },
+  columbusFees: {
+    id: 'columbus-fees',
+    headline: 'Columbus City Council caps late fees on water bills',
+  },
   courtRuling: { id: 'court-ruling', headline: 'Supreme Court upholds federal wetlands rule' },
   waterBill: { id: 'water-bill', headline: 'House approves water infrastructure bill' },
   sleepStudy: { id: 'sleep-study', headline: 'How sleep clears waste from the brain' },
