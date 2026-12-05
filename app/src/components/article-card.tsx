@@ -7,7 +7,7 @@ import { Spacing } from '@/constants/theme';
 import { type Article, formatDate, SOURCE_KIND_LABEL } from '@/lib/api';
 import { interestLabel, storyInterests } from '@/lib/interests';
 
-/** `reason` says why personalization moved the story up ("Because you follow Health"). */
+/** `reason` says why personalization placed the story ("Because you follow Health", "Outside your interests"). */
 export function ArticleCard({ article, reason }: { article: Article; reason?: string | null }) {
   return (
     <Link href={{ pathname: '/article/[id]', params: { id: article.id } }} asChild>

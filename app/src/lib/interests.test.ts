@@ -51,6 +51,58 @@ describe('rank', () => {
     expect(ids(rank(items, reader))).toEqual(['mixed', 'untagged', 'only']);
   });
 
+  describe('variety', () => {
+    const reader: Interests = { ...none, follow: ['topic:space'], less: ['topic:health'] };
+    const space = (id: string) => article(id, { topics: ['space'] });
+
+    it('gives every 4th place after the top Decisions to a story outside the reader’s interests', () => {
+      const items = [
+        article('o1'),
+        space('m1'),
+        article('big', { substance: 5 }),
+        space('m2'),
+        article('o2'),
+        space('m3'),
+        space('m4'),
+        space('m5'),
+        space('m6'),
+        space('m7'),
+        article('o3'),
+      ];
+      const ranked = rank(items, reader);
+      expect(ids(ranked)).toEqual([
+        'big',
+        'm1',
+        'm2',
+        'm3',
+        'o1',
+        'm4',
+        'm5',
+        'm6',
+        'o2',
+        'm7',
+        'o3',
+      ]);
+      expect(ranked[4].reason).toBe('Outside your interests');
+      expect(ranked[8].reason).toBe('Outside your interests');
+      expect(ranked[10].reason).toBeNull(); // after the matched stories run out, no label
+      expect(ranked[1].reason).toBe('Because you follow Space');
+    });
+
+    it('never pulls up a see-less story', () => {
+      const items = ['m1', 'm2', 'm3', 'm4', 'm5'].map(space);
+      items.push(article('less', { topics: ['health'] }));
+      expect(ids(rank(items, reader))).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'less']);
+    });
+
+    it('changes nothing when no story matches', () => {
+      const items = [article('a'), article('b'), article('c'), article('d'), article('e')];
+      const ranked = rank(items, reader);
+      expect(ids(ranked)).toEqual(['a', 'b', 'c', 'd', 'e']);
+      expect(ranked.every((r) => r.reason === null)).toBe(true);
+    });
+  });
+
   it('follows a team from a story', () => {
     const items = [article('a'), article('b', { category: 'sports', teams: ['Boston Celtics'] })];
     const ranked = rank(items, { ...none, follow: ['team:Boston Celtics'] });
