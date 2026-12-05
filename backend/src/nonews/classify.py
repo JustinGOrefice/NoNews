@@ -55,7 +55,10 @@ REVIEW = _flag("NONEWS_REVIEW", default=True)
 # time-critical. Set NONEWS_BATCH=0 for one call per article (results right away).
 BATCH = _flag("NONEWS_BATCH", default=True)
 BATCH_POLL_S = 30
-BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel and leave the articles for the next run
+BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel; what didn't run waits for the next run
+# Polls to wait for a canceled batch to end (about 10 minutes), so its finished requests,
+# already paid for, are still read. A cancellation that hangs past this can't block ingest.
+CANCEL_POLLS = 20
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
@@ -446,21 +449,48 @@ class Classifier:
         log.info("batch %s submitted with %d requests", batch.id, len(requests))
         return batch
 
-    def _collect(self, batch: SavedBatch, ledger: BatchLedger | None) -> dict[str, Any]:
-        """Wait for one batch and read its results. Its cost is recorded the first time."""
+    def _wait(self, batch: SavedBatch) -> bool:
+        """Wait for a batch to end; False if it can't be read this run.
+
+        A batch still running after BATCH_TIMEOUT_S is canceled, then read once it ends: the
+        requests that finished are billed, so their answers are used. The rest come back
+        canceled and stay pending."""
         deadline = batch.submitted_at + timedelta(seconds=BATCH_TIMEOUT_S)
         try:
             status = self.client.messages.batches.retrieve(batch.id)
         except anthropic.NotFoundError:  # a saved batch from another account, or long gone
             log.warning("batch %s not found; its requests are sent again next run", batch.id)
-            return {}
+            return False
+        cancel_polls: int | None = None  # polls since canceling
         while status.processing_status != "ended":
-            if datetime.now(UTC) > deadline:
-                log.warning("batch %s not done after %ss; canceling", batch.id, BATCH_TIMEOUT_S)
-                self.client.messages.batches.cancel(batch.id)
-                return {}
+            if cancel_polls is None and datetime.now(UTC) > deadline:
+                log.warning(
+                    "batch %s not done after %ss; canceling, keeping what finished",
+                    batch.id,
+                    BATCH_TIMEOUT_S,
+                )
+                try:
+                    self.client.messages.batches.cancel(batch.id)
+                except anthropic.APIError as e:  # already ending, or canceled by a run before
+                    log.warning("batch %s cancel failed: %s", batch.id, e)
+                cancel_polls = 0
+            elif cancel_polls is not None:
+                if cancel_polls >= CANCEL_POLLS:
+                    log.warning(
+                        "batch %s still not ended after canceling; its requests are sent "
+                        "again next run",
+                        batch.id,
+                    )
+                    return False
+                cancel_polls += 1
             self.sleep(BATCH_POLL_S)
             status = self.client.messages.batches.retrieve(batch.id)
+        return True
+
+    def _collect(self, batch: SavedBatch, ledger: BatchLedger | None) -> dict[str, Any]:
+        """Wait for one batch and read its results. Its cost is recorded the first time."""
+        if not self._wait(batch):
+            return {}
         out: dict[str, Any] = {}
         for result in self.client.messages.batches.results(batch.id):
             if result.result.type == "succeeded":

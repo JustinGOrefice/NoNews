@@ -91,10 +91,10 @@ class FakeBatchClient(FakeClient):
     verdict (a clean review, for a review request), unless `answers`
     gives that batch an entry for the id: ("succeeded", stop_reason, text), ("errored",),
     or ("canceled",). The batch reports "in_progress" for `polls` retrieves, then "ended";
-    with polls=None it never ends. Batch ids in `gone` are not found, as with another
-    account's batch."""
+    with polls=None it never ends, unless `cancel_ends`: then it ends on the retrieve after a
+    cancel. Batch ids in `gone` are not found, as with another account's batch."""
 
-    def __init__(self, answers=(), polls=1, gone=(), **kwargs):
+    def __init__(self, answers=(), polls=1, gone=(), cancel_ends=False, **kwargs):
         super().__init__(**kwargs)
         self.answers = list(answers)
         self.polls = polls
@@ -102,18 +102,24 @@ class FakeBatchClient(FakeClient):
         self.batches = []  # the request lists submitted, in order
         self.retrieves = 0
         self.canceled = []
+        self.cancel_ends = cancel_ends
         self.messages = SimpleNamespace(
             batches=SimpleNamespace(
                 create=self._create_batch,
                 retrieve=self._retrieve,
                 results=self._results,
-                cancel=self.canceled.append,
+                cancel=self._cancel,
             )
         )
 
     def _status(self, n):
         ended = self.polls is not None and self.retrieves >= self.polls
         return SimpleNamespace(id=f"b{n}", processing_status="ended" if ended else "in_progress")
+
+    def _cancel(self, batch_id):
+        self.canceled.append(batch_id)
+        if self.cancel_ends:
+            self.polls = self.retrieves + 1
 
     def _create_batch(self, requests):
         self.batches.append(list(requests))
