@@ -17,6 +17,7 @@ from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
 from .fetch import RawArticle
 from .merge import Item
 from .sources import SOURCES_BY_ID
+from .tagger import Tags
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS articles (
@@ -150,6 +151,12 @@ ADDED_COLUMNS = {
     "leagues": "TEXT",
     "teams": "TEXT",
     "regions": "TEXT",
+    # Hidden balance tags from the tagger (tagger.py): counted by `nonews balance`, never public.
+    "decided_by": "TEXT",
+    "advances": "TEXT",
+    "body": "TEXT",
+    "tag_topics": "TEXT",  # topics for the silent-gap check, on included and rejected alike
+    "tagged_by": "TEXT",  # the tagger's model; NULL until tagged, reset when reclassified
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
@@ -167,6 +174,12 @@ LOCAL_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.scope)
 RESULTS_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league)
 RESULTS_BY_LEAGUE = {s.league: s.id for s in SOURCES_BY_ID.values() if s.league}
 NOT_RESULTS = f"source_id NOT IN ({', '.join(repr(i) for i in RESULTS_SOURCE_IDS)})"
+# Articles the editorial classifier judged: not those the free rules or the local screen
+# rejected first ("prefilter"), and not final scores ("results").
+_JUDGED = (
+    "status IN ('included', 'rejected') AND policy_version NOT IN ('prefilter', 'results') "
+    f"AND {NOT_RESULTS}"
+)
 
 
 def _within(region: str | None) -> set[str]:
@@ -388,7 +401,9 @@ class Store:
                 "UPDATE articles SET status = ?, category = ?, reject_reason = ?, headline = ?, "
                 "summary = ?, why_it_matters = ?, substance = ?, sensationalism = ?, topics = ?, "
                 "leagues = ?, teams = ?, regions = ?, policy_version = ?, classified_by = ?, "
-                "attempts = attempts + 1 WHERE id = ?",
+                # A new verdict needs new tags.
+                "decided_by = NULL, advances = NULL, body = NULL, tag_topics = NULL, "
+                "tagged_by = NULL, attempts = attempts + 1 WHERE id = ?",
                 (
                     "included" if verdict.include else "rejected",
                     verdict.category,
@@ -921,6 +936,88 @@ class Store:
                     article_id,
                 ),
             )
+
+    # --- balance tags and counts (tagger.py, balance.py) -------------------------------------
+
+    def untagged(self, since: datetime, limit: int) -> list[tuple[RawArticle, str, str | None]]:
+        """Articles the classifier judged since a date that the tagger hasn't tagged yet,
+        newest first, with their status and category."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM articles WHERE {_JUDGED} AND tagged_by IS NULL "  # noqa: S608
+                "AND published_at >= ? ORDER BY published_at DESC LIMIT ?",
+                (since.isoformat(), limit),
+            ).fetchall()
+        return [
+            (
+                RawArticle(
+                    id=r["id"],
+                    source_id=r["source_id"],
+                    url=r["url"],
+                    title=r["original_title"],
+                    description=r["description"],
+                    published_at=datetime.fromisoformat(r["published_at"]),
+                ),
+                r["status"],
+                r["category"],
+            )
+            for r in rows
+        ]
+
+    def save_tags(self, article_id: str, tags: Tags, tagged_by: str) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET decided_by = ?, advances = ?, body = ?, tag_topics = ?, "
+                "tagged_by = ? WHERE id = ?",
+                (
+                    tags.decided_by,
+                    tags.advances,
+                    tags.body,
+                    json.dumps(tags.topics),
+                    tagged_by,
+                    article_id,
+                ),
+            )
+
+    def balance_rows(self, since: datetime) -> list[dict[str, Any]]:
+        """Published Decisions and Good News since a date, with their hidden balance tags
+        (None until tagged)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT category, decided_by, advances, body, regions, tagged_by FROM articles "  # noqa: S608
+                "WHERE status = 'included' AND retracted_at IS NULL "
+                f"AND category IN ('decisions', 'good_news') AND {NOT_RESULTS} "
+                "AND published_at >= ?",
+                (since.isoformat(),),
+            ).fetchall()
+        return [
+            {
+                "category": r["category"],
+                "decided_by": r["decided_by"],
+                "advances": r["advances"],
+                "body": r["body"],
+                "regions": json.loads(r["regions"] or "[]"),
+                "tagged": r["tagged_by"] is not None,
+            }
+            for r in rows
+        ]
+
+    def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]] | None]:
+        """(included, tagger topics) for every article the classifier judged since a date, or
+        None for one not tagged yet. Articles rejected by the free rules or the local screen
+        never reach the classifier and are left out."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                f"SELECT status, tag_topics, tagged_by FROM articles WHERE {_JUDGED} "  # noqa: S608
+                "AND published_at >= ?",
+                (since.isoformat(),),
+            ).fetchall()
+        return [
+            (r["status"] == "included", json.loads(r["tag_topics"] or "[]"))
+            if r["tagged_by"] is not None
+            else None
+            for r in rows
+        ]
 
     def stats(self) -> dict[str, int]:
         with self._conn() as conn:

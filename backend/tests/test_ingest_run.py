@@ -65,3 +65,14 @@ def test_cli_fetch_only_prints_report(tmp_path, raw_articles, monkeypatch, capsy
     report = json.loads(capsys.readouterr().out)
     assert report["new"] == 2
     assert "quanta" in report["source_errors"]
+
+
+def test_tagger_runs_after_classification(store, raw_articles, monkeypatch):
+    from tests.test_tagger import FakeTagger
+
+    monkeypatch.setattr(pipeline, "fetch_source", _fake_fetch(raw_articles))
+    tagger = FakeTagger()
+    report = pipeline.run_ingest(
+        store, Classifier(FakeClient()), sources=TWO_SOURCES, tagger=tagger
+    )
+    assert report.tagged == len(tagger.seen) == report.included + report.rejected

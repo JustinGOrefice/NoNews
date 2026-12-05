@@ -1,0 +1,348 @@
+"""Eval for the hidden balance tagger (src/nonews/tagger.py).
+
+Sides: the 61 Decisions and Good News cases in evals/classifier/cases.jsonl with owner-approved
+`expected.tags` (decided_by, advances and, for Decisions, body; each a list of accepted values).
+Topics: optional (--topics), every case, compared with a classifier run's topics on the cases it
+published, to check the tagger's topics agree with the classifier's habits.
+
+From backend/:
+  uv run python evals/tagger/run_tagger_eval.py --model claude-haiku-5-5 --variant t1-haiku
+  uv run python evals/tagger/run_tagger_eval.py --model claude-opus-5-5 --variant t1-opus --via api
+
+--via subscription (default) runs `claude -p` on a Claude.ai subscription: no API billing.
+--via api bills the API: give a cost estimate and get a yes first. A rerun of the same variant
+resumes it. Writes .claude/hillclimb/tagger/<variant>/ at the repo root.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
+from typing import Any, cast
+
+import anthropic
+
+from nonews.classify import Effort
+from nonews.fetch import RawArticle
+from nonews.sources import SOURCES_BY_ID
+from nonews.tagger import (
+    TAG_PROMPT,
+    Section,
+    Tagger,
+    Tags,
+    build_tag_message,
+    normalize,
+    tag_schema,
+)
+
+HERE = Path(__file__).resolve().parent
+CASES = HERE.parent / "classifier" / "cases.jsonl"
+FLOW = HERE.parents[2] / ".claude" / "hillclimb" / "tagger"
+FIELDS = ("decided_by", "advances", "body")
+PROMPT_SHA = hashlib.sha256(TAG_PROMPT.encode()).hexdigest()[:12]
+
+
+CALL_TIMEOUT_S = 300
+
+
+def load_cases() -> list[dict[str, Any]]:
+    return [json.loads(line) for line in CASES.read_text().splitlines() if line.strip()]
+
+
+def section_of(case: dict[str, Any]) -> Section:
+    exp = case["expected"]
+    if not exp["include"]:
+        return "rejected"
+    return cast("Section", exp["categories"][0])
+
+
+def article_of(case: dict[str, Any]) -> RawArticle:
+    return RawArticle(
+        id=case["id"],
+        source_id=case["source_id"],
+        url=f"https://example.org/{case['id']}",
+        title=case["title"],
+        description=case["description"],
+        published_at=datetime.fromisoformat(case["published"]),
+    )
+
+
+class Subscription:
+    """`claude -p` on a Claude.ai subscription, with API keys stripped so it can't bill."""
+
+    def __init__(self, model: str, effort: Effort) -> None:
+        self.model = model
+        self.effort = effort
+        self.cli = _find_claude_cli()
+        self.env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
+        }
+        status = json.loads(self._run([self.cli, "auth", "status"]))
+        if status.get("authMethod") != "claude.ai" or not status.get("subscriptionType"):
+            raise RuntimeError("Claude Code is not signed in with a Claude.ai subscription")
+
+    def _run(self, cmd: list[str], stdin: str | None = None) -> str:
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            cmd,
+            check=False,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env=self.env,
+            timeout=CALL_TIMEOUT_S,
+        )
+        if done.returncode != 0 and not done.stdout:
+            raise RuntimeError(f"claude exited {done.returncode}: {done.stderr.strip()[:300]}")
+        return done.stdout
+
+    def tag(self, article: RawArticle, section: Section) -> tuple[Tags, dict[str, Any]]:
+        source = SOURCES_BY_ID[article.source_id]
+        cmd = [
+            self.cli,
+            "-p",
+            "--model", self.model,
+            "--effort", self.effort,
+            "--system-prompt", TAG_PROMPT,
+            "--json-schema", json.dumps(tag_schema()),
+            "--output-format", "json",
+            "--tools", "",
+            "--setting-sources", "",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+        ]  # fmt: skip
+        out = json.loads(self._run(cmd, stdin=build_tag_message(article, source, section)))
+        if out.get("is_error") or out.get("subtype") != "success":
+            raise RuntimeError(f"claude -p failed: {str(out.get('result'))[:300]}")
+        if self.model not in out.get("modelUsage", {}):
+            raise RuntimeError(f"not served by {self.model}: {list(out['modelUsage'])}")
+        parsed = out.get("structured_output")
+        if not isinstance(parsed, dict):
+            raise RuntimeError("claude -p returned no structured output")
+        return normalize(Tags.model_validate(parsed), section), out.get("usage", {})
+
+
+class Api:
+    """The production Tagger, billed to the API."""
+
+    def __init__(self, model: str, effort: Effort) -> None:
+        self.client = anthropic.Anthropic()
+        self.model, self.effort = model, effort
+
+    def tag(self, article: RawArticle, section: Section) -> tuple[Tags, dict[str, Any]]:
+        usage: dict[str, Any] = {}
+        tagger = Tagger(
+            self.client,
+            UsageOf(usage),  # type: ignore[arg-type]
+            side_model=self.model,
+            topic_model=self.model,
+            effort=self.effort,
+        )
+        result = tagger.tag(article, SOURCES_BY_ID[article.source_id], section)
+        if result is None:
+            raise RuntimeError("tagger returned nothing")
+        return result[0], usage
+
+
+class UsageOf:
+    """Stands in for costs.Meter: keeps the call's token usage for the results file."""
+
+    def __init__(self, into: dict[str, Any]) -> None:
+        self.into = into
+
+    def record(self, task: str, model: str, message: Any, *, batch: bool = False) -> None:
+        u = message.usage
+        self.into.update(input_tokens=u.input_tokens, output_tokens=u.output_tokens)
+
+
+def _find_claude_cli() -> str:
+    """$CLAUDE_CLI, then PATH, then the newest VS Code extension's copy (as judge.py)."""
+    if found := os.environ.get("CLAUDE_CLI") or shutil.which("claude"):
+        return found
+    home = Path.home()
+    bundled = sorted(
+        [
+            *home.glob(
+                ".vscode-server/extensions/anthropic.claude-code-*/resources/native-binary/claude"
+            ),
+            *home.glob(".vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude"),
+        ],
+        key=lambda p: p.stat().st_mtime,
+    )
+    if not bundled:
+        raise RuntimeError("Claude Code CLI not found; set CLAUDE_CLI")
+    return str(bundled[-1])
+
+
+def classifier_topics(run: str) -> dict[str, list[str]]:
+    """Topics a classifier eval run gave the cases it published (rep 0)."""
+    topics = {}
+    for line in (Path(run) / "results.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        verdict = (r.get("meta") or {}).get("verdict")
+        if r.get("rep") == 0 and verdict and verdict["include"]:
+            topics[r["prompt_id"]] = verdict["topics"]
+    return topics
+
+
+def summarize(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]], against: str) -> str:
+    lines = []
+    sided = [r for r in rows if "tags" in cases[r["id"]]["expected"]]
+    if sided:
+        right: Counter[str] = Counter()
+        asked: Counter[str] = Counter()
+        misses = []
+        for r in sided:
+            expected = cases[r["id"]]["expected"]["tags"]
+            for f in FIELDS:
+                if f not in expected:
+                    continue
+                asked[f] += 1
+                if r["tags"][f] in expected[f]:
+                    right[f] += 1
+                else:
+                    misses.append(
+                        f"  {r['id']} rep{r['rep']} {f}: {r['tags'][f]} (want {expected[f]})"
+                    )
+        lines.append(
+            "Sides: "
+            + ", ".join(f"{f} {right[f]}/{asked[f]} ({right[f] / asked[f]:.0%})" for f in FIELDS)
+        )
+        lines += misses or ["  no misses"]
+        flips = defaultdict(set)
+        for r in sided:
+            flips[r["id"]].add(tuple(r["tags"][f] for f in FIELDS))
+        unstable = sorted(i for i, v in flips.items() if len(v) > 1)
+        if unstable:
+            lines.append(f"  differs between reps: {', '.join(unstable)}")
+        lines.append(pair_line(sided, cases))
+    if against:
+        ref = classifier_topics(against)
+        both = [r for r in rows if r["id"] in ref and r["rep"] == 0]
+
+        def agree(r: dict[str, Any], first_only: bool) -> bool:
+            mine: list[str] = r["tags"]["topics"]
+            theirs = ref[r["id"]]
+            if not mine or not theirs:
+                return mine == theirs  # both say no topic (a pure sports story)
+            return mine[0] in theirs if first_only else bool(set(mine) & set(theirs))
+
+        first = sum(agree(r, first_only=True) for r in both)
+        overlap = sum(agree(r, first_only=False) for r in both)
+        lines.append(
+            f"Topics against {against}: first topic among the classifier's {first}/{len(both)}, "
+            f"any overlap {overlap}/{len(both)}"
+        )
+        rejected = Counter(
+            t
+            for r in rows
+            if r["rep"] == 0 and r["section"] == "rejected"
+            for t in r["tags"]["topics"]
+        )
+        lines.append(
+            "  rejected cases' topics: " + ", ".join(f"{k} {v}" for k, v in rejected.most_common())
+        )
+    return "\n".join(lines)
+
+
+def pair_line(sided: list[dict[str, Any]], cases: dict[str, dict[str, Any]]) -> str:
+    """Mirrored pairs: a pair is wrong in a rep when either story has a tag outside its labels."""
+    by_pair: dict[str, dict[int, bool]] = defaultdict(dict)
+    for r in sided:
+        case = cases[r["id"]]
+        if not case.get("pair"):
+            continue
+        expected = case["expected"]["tags"]
+        ok = all(r["tags"][f] in expected[f] for f in expected)
+        reps = by_pair[case["pair"]]
+        reps[r["rep"]] = reps.get(r["rep"], True) and ok
+    wrong = [
+        f"{p} rep{rep}" for p, reps in sorted(by_pair.items()) for rep, ok in reps.items() if not ok
+    ]
+    return f"Pairs: {len(by_pair)}; wrong in {', '.join(wrong) or 'none'}"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--variant", required=True)
+    ap.add_argument("--via", choices=("subscription", "api"), default="subscription")
+    ap.add_argument("--reps", type=int, default=1)
+    ap.add_argument("--effort", choices=("low", "medium", "high"), default="low")
+    ap.add_argument("--ids", default="", help="comma-separated case ids; default: the 61 sided")
+    ap.add_argument(
+        "--topics",
+        default="",
+        help="also tag every case; compare with this classifier run's folder",
+    )
+    ap.add_argument("--workers", type=int, default=4)
+    args = ap.parse_args()
+
+    cases = {c["id"]: c for c in load_cases()}
+    if args.ids:
+        ids = args.ids.split(",")
+    elif args.topics:
+        ids = list(cases)
+    else:
+        ids = [i for i, c in cases.items() if "tags" in c["expected"]]
+    out = FLOW / args.variant
+    out.mkdir(parents=True, exist_ok=True)
+    results = out / "results.jsonl"
+    rows = (
+        [json.loads(line) for line in results.read_text().splitlines()] if results.exists() else []
+    )
+    stale = {r.get("prompt_sha", PROMPT_SHA) for r in rows} - {PROMPT_SHA}
+    if stale or any(r.get("effort", "low") != args.effort for r in rows):
+        raise SystemExit(f"{args.variant} was run with another prompt or effort: use a new variant")
+    done = {(r["id"], r["rep"]) for r in rows}
+    todo = [(i, rep) for rep in range(args.reps) for i in ids if (i, rep) not in done]
+    effort = cast("Effort", args.effort)
+    client: Subscription | Api = (
+        Subscription(args.model, effort) if args.via == "subscription" else Api(args.model, effort)
+    )
+
+    def work(item: tuple[str, int]) -> dict[str, Any]:
+        case_id, rep = item
+        case = cases[case_id]
+        section = section_of(case)
+        tags, usage = client.tag(article_of(case), section)
+        return {
+            "id": case_id,
+            "rep": rep,
+            "section": section,
+            "model": args.model,
+            "via": args.via,
+            "effort": args.effort,
+            "prompt_sha": PROMPT_SHA,
+            "tags": tags.model_dump(),
+            "usage": usage,
+        }
+
+    with cf.ThreadPoolExecutor(args.workers) as pool, results.open("a") as f:
+        futures = {pool.submit(work, item): item for item in todo}
+        for future in cf.as_completed(futures):
+            try:
+                row = future.result()
+            except Exception as e:  # report and keep going; a rerun resumes
+                print(f"{futures[future]}: {e}")
+                continue
+            rows.append(row)
+            f.write(json.dumps(row) + "\n")
+            f.flush()
+
+    text = summarize([r for r in rows if r["id"] in ids], cases, args.topics)
+    (out / "summary.txt").write_text(text + "\n")
+    print(f"{args.variant}: {len(rows)} rows\n{text}")
+
+
+if __name__ == "__main__":
+    main()
