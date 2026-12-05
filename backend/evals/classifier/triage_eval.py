@@ -87,7 +87,24 @@ DROP only when the article is clearly one of these:
 
 {ANSWER}"""
 
-PROMPTS = {"policy": SYSTEM_PROMPT + TRIAGE_TASK, "short": SHORT_PROMPT}
+# "When in doubt, keep" made small models keep stories the policy's own rulings settle (t8
+# kept 26 trivial rejects). This names those rulings as clear drops; it adds no new rule.
+RULINGS = """
+
+These are clear drops under the rulings above, even when the source is official or the topic
+is important: not yet decided (an announced plan, a proposal, a draft, a rule open for comment,
+a bill passed by one chamber only, a postponement or a vote put off) -> trivial; a correction to
+an earlier document -> trivial; a leadership election inside a party or chamber, an internal
+appointment or retirement -> trivial; the death of a minor figure -> trivial; a roundup of
+unrelated stories -> insufficient_information; in sport, anything that is not a result, record,
+achievement or decision by a league or governing body (injury updates, comments on a coach's
+job, interim rankings, previews, betting or fantasy advice, rumors) -> trivial."""
+
+PROMPTS = {
+    "policy": SYSTEM_PROMPT + TRIAGE_TASK,
+    "rulings": SYSTEM_PROMPT + TRIAGE_TASK + RULINGS,
+    "short": SHORT_PROMPT,
+}
 
 
 def answer_text(message: dict[str, Any]) -> str:
