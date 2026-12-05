@@ -152,15 +152,22 @@ CORRECTION_MARK = re.compile(
 _WS = re.compile(r"\s+")
 PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.kind == "primary")
 LOCAL_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.scope)
+# Final scores (results.py): only for followers of the teams, never in the main feed, in a
+# story or in the counts of stories published.
+RESULTS_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league)
+RESULTS_BY_LEAGUE = {s.league: s.id for s in SOURCES_BY_ID.values() if s.league}
+NOT_RESULTS = f"source_id NOT IN ({', '.join(repr(i) for i in RESULTS_SOURCE_IDS)})"
 
 
 def _scope_filter(region: str | None) -> tuple[str, list[str]]:
-    """SQL limiting the feed to national stories, plus local ones for the reader's region."""
+    """SQL limiting the feed to national stories, plus local ones for the reader's region.
+    Results are never part of it."""
+    hidden = [*LOCAL_SOURCE_IDS, *RESULTS_SOURCE_IDS]
     here = [s.id for s in SOURCES_BY_ID.values() if region and s.scope == region]
-    sql = f"(source_id NOT IN ({', '.join('?' * len(LOCAL_SOURCE_IDS))})"
+    sql = f"(source_id NOT IN ({', '.join('?' * len(hidden))})"
     if here:
         sql += f" OR source_id IN ({', '.join('?' * len(here))})"
-    return sql + ")", [*LOCAL_SOURCE_IDS, *here]
+    return sql + ")", [*hidden, *here]
 
 
 # The feed's quality bar. A story's other versions must meet it too.
@@ -270,6 +277,69 @@ class Store:
                 )
                 added += 1
         return added
+
+    def add_results(
+        self, games: list[tuple[RawArticle, Verdict]], fetched_at: datetime, classified_by: str
+    ) -> int:
+        """Insert final scores already written up, with no classifier: each is published at
+        once as its own story. Games we have are skipped."""
+        added = 0
+        with self._conn() as conn:
+            for a, v in games:
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO articles (id, source_id, url, original_title, "
+                    "description, published_at, fetched_at, status, category, reject_reason, "
+                    "headline, summary, why_it_matters, substance, sensationalism, topics, "
+                    "leagues, teams, regions, policy_version, classified_by, attempts, story_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'included', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                    "'results', ?, 1, ?)",
+                    (
+                        a.id,
+                        a.source_id,
+                        a.url,
+                        a.title,
+                        a.description,
+                        a.published_at.isoformat(),
+                        fetched_at.isoformat(),
+                        v.category,
+                        v.reject_reason,
+                        v.neutral_headline,
+                        v.summary,
+                        v.why_it_matters,
+                        v.substance,
+                        v.sensationalism,
+                        json.dumps(v.topics),
+                        json.dumps(v.leagues),
+                        json.dumps(v.teams),
+                        json.dumps(v.regions),
+                        classified_by,
+                        a.id,
+                    ),
+                )
+                added += cur.rowcount
+        return added
+
+    def results(
+        self, leagues: list[str], *, since: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        """Final scores in these leagues, newest first. The reader's device keeps only its
+        teams' games, so the server never learns which teams anyone follows."""
+        ids = [RESULTS_BY_LEAGUE[lg] for lg in leagues if lg in RESULTS_BY_LEAGUE]
+        if not ids:
+            return []
+        sql = (
+            f"SELECT {PUBLIC_COLUMNS} FROM articles WHERE status = 'included' "  # noqa: S608
+            f"AND retracted_at IS NULL AND source_id IN ({', '.join('?' * len(ids))})"
+        )
+        params: list[Any] = list(ids)
+        if since:
+            sql += " AND published_at >= ?"
+            params.append(since)
+        sql += " ORDER BY published_at DESC, id LIMIT ?"
+        params.append(limit)
+        with self._conn() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [{**_public(r), "corrected": False, "also": []} for r in rows]
 
     def pending(self, limit: int) -> list[RawArticle]:
         with self._conn() as conn:
@@ -485,7 +555,8 @@ class Store:
                 "SELECT count(*) FROM reports WHERE at >= ?", (since.isoformat(),)
             ).fetchone()[0]
             stories = conn.execute(
-                "SELECT count(*) FROM articles WHERE status = 'included' AND published_at >= ?",
+                f"SELECT count(*) FROM articles WHERE status = 'included' AND {NOT_RESULTS} "  # noqa: S608
+                "AND published_at >= ?",
                 (since.isoformat(),),
             ).fetchone()[0]
         return int(reports), int(stories)
@@ -525,8 +596,9 @@ class Store:
                 (start,),
             ).fetchall()
             published = conn.execute(
-                "SELECT category, count(*) AS n FROM articles "
-                "WHERE status = 'included' AND published_at >= ? GROUP BY category",
+                "SELECT category, count(*) AS n FROM articles "  # noqa: S608
+                f"WHERE status = 'included' AND {NOT_RESULTS} AND published_at >= ? "
+                "GROUP BY category",
                 (start,),
             ).fetchall()
         summary: dict[str, Any] = {
@@ -588,7 +660,7 @@ class Store:
                     "SELECT count(*) FROM reports WHERE at >= ? AND at < ?", (lo, hi)
                 ).fetchone()[0]
                 published = conn.execute(
-                    "SELECT count(*) FROM articles WHERE status = 'included' "
+                    f"SELECT count(*) FROM articles WHERE status = 'included' AND {NOT_RESULTS} "  # noqa: S608
                     "AND published_at >= ? AND published_at < ?",
                     (lo, hi),
                 ).fetchone()[0]
@@ -737,7 +809,8 @@ class Store:
     def included_between(self, start: datetime, end: datetime) -> list[Item]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT * FROM articles WHERE status = 'included' AND published_at BETWEEN ? AND ?",
+                f"SELECT * FROM articles WHERE status = 'included' AND {NOT_RESULTS} "  # noqa: S608
+                "AND published_at BETWEEN ? AND ?",
                 (start.isoformat(), end.isoformat()),
             ).fetchall()
         return [_item(r) for r in rows]

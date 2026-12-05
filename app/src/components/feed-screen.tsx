@@ -73,7 +73,7 @@ export function FeedScreen({ category }: { category: Category }) {
       ? []
       : [
           ...feed.ranked.map((r) => ({ kind: 'story' as const, ...r })),
-          { kind: 'caught-up', empty: feed.recent.length === 0 },
+          { kind: 'caught-up', empty: feed.ranked.length === 0 },
           ...feed.earlier.map((article) => ({ kind: 'story' as const, article, reason: null })),
         ];
 

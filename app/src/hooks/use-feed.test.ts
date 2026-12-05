@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import type { Article, FeedPage } from '@/lib/api';
+import type { Interests } from '@/lib/interests';
 
 import { article } from '../../test/article';
 import { fresh } from '../../test/fresh';
@@ -10,20 +11,28 @@ const THREE_DAYS_AGO = '2026-12-01T12:00:00.000Z';
 
 type Window = { since?: string; before?: string; limit: number; region?: string | null };
 
-function load(answer: (w: Window) => Promise<Article[]>) {
+function load(
+  answer: (w: Window) => Promise<Article[]>,
+  scores: () => Promise<Article[]> = async () => []
+) {
   const fetchFeed = jest.fn(async (_c: string, w: Window): Promise<FeedPage> => ({
     items: await answer(w),
     next_cursor: null,
   }));
+  const fetchResults = jest.fn(async (_since: string) => ({ items: await scores() }));
   const { mod } = fresh(() => {
-    jest.doMock('@/lib/api', () => ({ fetchFeed }));
+    jest.doMock('@/lib/api', () => ({ fetchFeed, fetchResults }));
     return {
       feed: require('./use-feed') as typeof import('./use-feed'),
       interests: require('@/lib/interests') as typeof import('@/lib/interests'),
     };
   });
-  return { ...mod, fetchFeed };
+  return { ...mod, fetchFeed, fetchResults };
 }
+
+const RESULTS = { id: 'results-nba', name: 'NBA results', kind: 'results' as const };
+const game = (id: string, teams: string[], published_at: string) =>
+  article(id, { category: 'sports', source_id: RESULTS.id, source: RESULTS, teams, published_at });
 
 const page = (prefix: string, n: number, from = '2026-11-30') =>
   Array.from({ length: n }, (_, i) =>
@@ -136,5 +145,73 @@ describe('useFeed', () => {
       ['oh1', 'Because you’re in Ohio'],
       ['n1', null],
     ]);
+  });
+
+  it('adds followed teams’ final scores to Sports, and asks only once a team is followed', async () => {
+    const story = article('s1', { category: 'sports', published_at: '2026-12-03T10:00:00Z' });
+    const celtics = game('g1', ['Boston Celtics', 'New York Knicks'], '2026-12-03T02:00:00Z');
+    const jazz = game('g2', ['Utah Jazz', 'Denver Nuggets'], '2026-12-03T12:00:00Z');
+    const { feed, interests, fetchResults } = load(
+      async () => [story],
+      async () => [jazz, celtics]
+    );
+    const { result } = await renderHook(() => feed.useFeed('sports'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchResults).not.toHaveBeenCalled(); // no team followed: no scores asked for
+    expect(result.current.ranked.map((r) => r.article.id)).toEqual(['s1']);
+
+    await act(() => interests.toggleFollow('team:Boston Celtics'));
+    await waitFor(() => expect(result.current.ranked).toHaveLength(2));
+    expect(fetchResults).toHaveBeenCalledWith(THREE_DAYS_AGO, expect.anything());
+    // Only the followed team's game, ranked up like any followed story.
+    expect(result.current.ranked.map((r) => [r.article.id, r.reason])).toEqual([
+      ['g1', 'Because you follow Boston Celtics'],
+      ['s1', null],
+    ]);
+  });
+
+  it('shows the section’s stories when the scores fail to load', async () => {
+    const story = article('s1', { category: 'sports' });
+    const { feed, interests, fetchResults } = load(
+      async () => [story],
+      async () => {
+        throw new Error('offline');
+      }
+    );
+    await act(() => interests.toggleFollow('team:Boston Celtics'));
+    const { result } = await renderHook(() => feed.useFeed('sports'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchResults).toHaveBeenCalled();
+    expect(result.current.error).toBeNull();
+    expect(result.current.ranked.map((r) => r.article.id)).toEqual(['s1']);
+  });
+
+  it('never asks for scores outside Sports', async () => {
+    const { feed, interests, fetchResults } = load(async () => []);
+    await act(() => interests.toggleFollow('team:Boston Celtics'));
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchResults).not.toHaveBeenCalled();
+  });
+});
+
+describe('withTeamResults', () => {
+  it('keeps followed teams’ games, newest first among the stories', () => {
+    const { feed } = load(async () => []);
+    const story = article('s1', { published_at: '2026-12-03T10:00:00Z' });
+    const games = [
+      game('g1', ['Boston Celtics', 'New York Knicks'], '2026-12-03T12:00:00Z'),
+      game('g2', ['Utah Jazz', 'Denver Nuggets'], '2026-12-03T11:00:00Z'),
+      game('g3', ['Chicago Cubs', 'St. Louis Cardinals'], '2026-12-02T11:00:00Z'),
+    ];
+    const follows: Interests = {
+      follow: ['team:Boston Celtics', 'team:Chicago Cubs', 'league:nba'],
+      less: [],
+      region: null,
+      introDone: true,
+    };
+    const merged = feed.withTeamResults([story], games, follows);
+    expect(merged.map((a) => a.id)).toEqual(['g1', 's1', 'g3']);
+    expect(feed.withTeamResults([story], [], follows)).toEqual([story]);
   });
 });

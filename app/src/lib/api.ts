@@ -13,13 +13,20 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:800
 export type Category = 'decisions' | 'good_news' | 'deep_dives' | 'sports';
 
 export type SourceKind =
-  'primary' | 'public_broadcaster' | 'science' | 'solutions_journalism' | 'sports_media';
+  | 'primary'
+  | 'public_broadcaster'
+  | 'science'
+  | 'solutions_journalism'
+  | 'sports_media'
+  | 'results';
 
 export type Source = {
   id: string;
   name: string;
   kind: SourceKind | 'unknown';
   homepage?: string;
+  /** Results sources only: the league of their final scores. */
+  league?: string | null;
 };
 
 /** Another source's version of the same story, as merged by the backend (merge.py). */
@@ -141,6 +148,7 @@ export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
   science: 'Science & research',
   solutions_journalism: 'Solutions journalism',
   sports_media: 'Sports media',
+  results: 'Final score',
   unknown: 'Source',
 };
 
@@ -167,6 +175,24 @@ export function fetchFeed(
   // Adds local decisions (a state's laws) for readers there.
   if (window.region) params.set('region', window.region);
   return getJson<FeedPage>(`/v1/feed/${category}?${params}`, signal);
+}
+
+/** Leagues with regular-season final scores (backend results.py). */
+export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba'] as const;
+
+/**
+ * Regular-season final scores since `since`, in every results league. The app keeps only the
+ * games of teams the reader follows, so the server never learns which teams those are.
+ */
+export function fetchResults(since: string, signal?: AbortSignal): Promise<{ items: Article[] }> {
+  const params = new URLSearchParams({ since });
+  for (const league of RESULTS_LEAGUES) params.append('leagues', league);
+  return getJson<{ items: Article[] }>(`/v1/feed/sports/results?${params}`, signal);
+}
+
+/** A final score from the scores service: no AI chose it or wrote it. */
+export function isResult(article: Pick<Article, 'source'>): boolean {
+  return article.source.kind === 'results';
 }
 
 export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {

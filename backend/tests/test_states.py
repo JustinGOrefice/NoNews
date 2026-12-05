@@ -223,6 +223,7 @@ def test_local_stories_reach_only_readers_there(store):
         "kind": "primary",
         "homepage": "https://openstates.org/oh/",
         "scope": "us-oh",
+        "league": None,
     }
 
 
