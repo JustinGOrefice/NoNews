@@ -73,10 +73,11 @@ def test_final_regular_season_games_are_written_up():
         "Chicago Bulls beat Detroit Pistons 90-88",
     ]
     article, verdict = games[0]
-    assert article.title == "NBA 2026-12-02: New York Knicks 104 at Boston Celtics 112"
+    # Played on December 1 (the league's date), though it started after midnight UTC.
+    assert article.title == "NBA 2026-12-01: New York Knicks 104 at Boston Celtics 112"
     assert article.published_at == datetime(2026, 12, 2, 0, 30, tzinfo=UTC)
     assert verdict.summary == (
-        "The Boston Celtics beat the New York Knicks 112-104 at home on December 2. "
+        "The Boston Celtics beat the New York Knicks 112-104 at home on December 1. "
         "NBA regular season, final score."
     )
     assert "on the road" in games[1][1].summary
@@ -108,6 +109,20 @@ def test_each_league_reads_its_own_fields():
     }
     _, verdict = write_up(SOURCES_BY_ID["results-mlb"], "mlb", LEAGUES["mlb"], mlb)
     assert verdict.neutral_headline == "St. Louis Cardinals beat Chicago Cubs 5-3"
+    assert "on July 4." in verdict.summary  # an afternoon start: the same day
+    nfl = {
+        "id": 3,
+        "date": "2026-12-04T01:15:00.000Z",  # Thursday night, 8:15 pm Eastern
+        "status": "Final",
+        "postseason": False,
+        "home_team": team("Los Angeles Rams"),
+        "visitor_team": team("Kansas City Chiefs"),
+        "home_team_score": 10,
+        "visitor_team_score": 17,
+    }
+    article, verdict = write_up(SOURCES_BY_ID["results-nfl"], "nfl", LEAGUES["nfl"], nfl)
+    assert article.title == "NFL 2026-12-03: Kansas City Chiefs 17 at Los Angeles Rams 10"
+    assert "on the road on December 3." in verdict.summary
     wnba = {
         "id": 7,
         "date": "2026-08-01",

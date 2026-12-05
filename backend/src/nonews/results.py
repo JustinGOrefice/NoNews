@@ -16,7 +16,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -36,6 +36,9 @@ MAX_PAGES = 3  # per league per run; a full NBA or MLB slate over two days fits 
 REQUEST_GAP_S = 13.0
 RATE_LIMIT_WAIT_S = 60.0
 WHY = "A regular-season result for a team you follow."
+# All four leagues play in North America and list games by the local date. A start time in UTC
+# minus 5 hours gives that date: an evening game at 00:00-03:00 UTC belongs to the day before.
+SCHEDULE_OFFSET = timedelta(hours=5)
 
 
 @dataclass(frozen=True)
@@ -161,6 +164,15 @@ def _when(game: dict[str, Any]) -> datetime | None:
     return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
+def game_day(game: dict[str, Any], when: datetime) -> date:
+    """The date the game was played, as the league lists it. NBA and WNBA give it as `date`;
+    NFL and MLB give only the start time in UTC."""
+    try:
+        return date.fromisoformat(str(game.get("date") or ""))
+    except ValueError:
+        return (when - SCHEDULE_OFFSET).date()
+
+
 def write_up(
     source: Source, league: str, api: LeagueApi, game: dict[str, Any]
 ) -> tuple[RawArticle, Verdict] | None:
@@ -177,7 +189,8 @@ def write_up(
     if when is None or game.get("id") is None:
         return None
     label = RESULTS_LEAGUES[league]
-    day = f"{when:%B} {when.day}"
+    played = game_day(game, when)
+    day = f"{played:%B} {played.day}"
     if home_score == away_score:
         headline = f"{home} and {away} tie {home_score}-{away_score}"
         summary = f"The {home} and the {away} tied {home_score}-{away_score} on {day}."
@@ -196,7 +209,7 @@ def write_up(
         url=HOMEPAGE,
         # The date and score make the title unique, so add_raw's headline check never
         # mistakes two meetings of the same teams for one story.
-        title=f"{label} {when.date().isoformat()}: {away} {away_score} at {home} {home_score}",
+        title=f"{label} {played.isoformat()}: {away} {away_score} at {home} {home_score}",
         description=summary,
         published_at=when,
     )
