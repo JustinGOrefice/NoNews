@@ -1,6 +1,6 @@
 """Ingest pipeline: fetch feeds, state laws, city council decisions and final scores -> dedupe
--> prefilter (and the local screen) -> classify -> store -> merge -> link primary documents.
-Final scores are stored written up, with no classifier call."""
+-> prefilter (and the local screen) -> classify -> store -> merge -> link primary documents ->
+hidden balance tags. Final scores are stored written up, with no classifier call."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from .sources import (
 )
 from .states import TOO_MANY, OpenStates, daily_limit
 from .store import Store
+from .tagger import Tagger, TaggerUnavailable, Tags, section_of
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +60,8 @@ class IngestReport:
     documents_linked: int = 0
     documents_not_found: int = 0
     documents_failed: int = 0  # retried next run
+    tagged: int = 0  # articles given hidden balance tags (tagger.py)
+    tag_failed: int = 0  # retried next run
     classifier_error: str | None = None
     source_errors: dict[str, str] = field(default_factory=dict)
 
@@ -308,6 +311,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     cities: Legistar | None = None,
     screen: LocalScreen | None = None,
     results: BallDontLie | None = None,
+    tagger: Tagger | None = None,
 ) -> IngestReport:
     report = IngestReport()
     fetch_all(store, sources, per_source, report)
@@ -324,4 +328,34 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
         docs = link_documents(store, documents, datetime.now(UTC))
         report.documents_linked, report.documents_not_found = docs.linked, docs.not_found
         report.documents_failed = docs.failed
+    if classifier is not None and tagger is not None:
+        tag_pending(store, tagger, datetime.now(UTC), report)
     return report
+
+
+TAG_WINDOW = timedelta(days=30)  # the balance report's window: older articles aren't counted
+TAG_LIMIT = 300  # per run; the rest wait for the next run
+
+
+def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestReport) -> None:
+    """Give hidden balance tags to articles the classifier judged (tagger.py)."""
+    pending = store.untagged(now - TAG_WINDOW, TAG_LIMIT)
+
+    def work(item: tuple[RawArticle, str, str | None]) -> tuple[str, tuple[Tags, str] | None]:
+        article, status, category = item
+        source = SOURCES_BY_ID[article.source_id]
+        return article.id, tagger.tag(article, source, section_of(status, category))
+
+    with ThreadPoolExecutor(max_workers=tagger.workers) as pool:
+        for future in [pool.submit(work, item) for item in pending]:
+            try:
+                article_id, result = future.result()
+            except TaggerUnavailable as e:
+                log.warning("tagger rate limited (%s); tagging the rest next run", e)
+                break
+            if result is None:
+                report.tag_failed += 1
+                continue
+            tags, model = result
+            store.save_tags(article_id, tags, model)
+            report.tagged += 1

@@ -1,7 +1,7 @@
 """Balance counts and silent-gap checks for the editor (Philosophy 2.1 and 2.3): `nonews balance`.
 
-The classifier tags each published Decisions and Good News story with the side of whoever
-decided (decided_by) and whose cause the outcome advances (advances). Over a rolling 30-day
+The tagger (tagger.py) tags each published Decisions and Good News story with the side of
+whoever decided (decided_by) and whose cause the outcome advances (advances). Over a rolling 30-day
 window, a split past 60/40 calls for a review of the sources first, then of ranking. Never by
 letting in stories that would otherwise be rejected. Below 20 tagged stories the split is only
 reported: small samples swing too much. Branches, levels of government and countries are
@@ -29,7 +29,7 @@ GAP_POINTS = 0.25  # a topic's reject rate this far above the overall rate
 class BalanceStore(Protocol):
     def balance_rows(self, since: datetime) -> list[dict[str, Any]]: ...
 
-    def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]]]: ...
+    def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]] | None]: ...
 
 
 @dataclass
@@ -69,12 +69,14 @@ class TopicGap:
 class Report:
     since: datetime
     stories: int
+    untagged: int  # of those, waiting for the tagger: not in the side counts yet
     decided_by: Split
     advances: Split
     bodies: Counter[str]
     levels: Counter[str]
     countries: Counter[str]
     overall_reject_rate: float | None
+    untagged_judged: int  # judged articles waiting for the tagger: not in the gap check yet
     gaps: list[TopicGap] = field(default_factory=list)
 
 
@@ -94,17 +96,21 @@ def report(store: BalanceStore, now: datetime, window: timedelta = WINDOW) -> Re
     for r in rows:
         countries.update({c.split("-")[0] for c in r["regions"]})
     decisions = [r for r in rows if r["category"] == "decisions"]
-    judged = store.topic_rows(since)
+    tagged = [r for r in rows if r["tagged"]]
+    topic_rows = store.topic_rows(since)
+    judged = [t for t in topic_rows if t is not None]
     overall = sum(not inc for inc, _ in judged) / len(judged) if judged else None
     return Report(
         since=since,
         stories=len(rows),
-        decided_by=Split(Counter(r["decided_by"] or "none" for r in rows)),
-        advances=Split(Counter(r["advances"] or "neither" for r in rows)),
-        bodies=Counter(r["body"] or "other" for r in decisions),
+        untagged=len(rows) - len(tagged),
+        decided_by=Split(Counter(r["decided_by"] for r in tagged)),
+        advances=Split(Counter(r["advances"] for r in tagged)),
+        bodies=Counter(r["body"] for r in decisions if r["tagged"]),
         levels=Counter(level(r["regions"]) for r in decisions),
         countries=countries,
         overall_reject_rate=overall,
+        untagged_judged=len(topic_rows) - len(judged),
         gaps=topic_gaps(judged, overall),
     )
 
@@ -145,8 +151,10 @@ def format_report(r: Report) -> str:
     def counts(c: Counter[str]) -> str:
         return ", ".join(f"{k} {v}" for k, v in c.most_common()) or "none"
 
+    waiting = f" ({r.untagged} not tagged yet, left out below)" if r.untagged else ""
     lines = [
-        f"Balance since {r.since:%Y-%m-%d}: {r.stories} published Decisions and Good News stories",
+        f"Balance since {r.since:%Y-%m-%d}: {r.stories} published Decisions and Good News "
+        f"stories{waiting}",
         split_line("Who decided", r.decided_by),
         split_line("Whose cause it advances", r.advances),
         "",
@@ -156,10 +164,11 @@ def format_report(r: Report) -> str:
         f"  countries: {counts(r.countries)}",
         "",
     ]
+    waiting = f"; {r.untagged_judged} not tagged yet, left out" if r.untagged_judged else ""
     if r.overall_reject_rate is None:
-        lines.append("Silent gaps: no classified articles in the window")
+        lines.append(f"Silent gaps: no tagged articles in the window{waiting}")
     else:
-        lines.append(f"Silent gaps (overall reject rate {r.overall_reject_rate:.0%})")
+        lines.append(f"Silent gaps (overall reject rate {r.overall_reject_rate:.0%}{waiting})")
         lines += [
             f"  {g.topic}: {g.reject_rate:.0%} rejected of {g.judged}, {g.included} published: "
             f"{g.reason}"

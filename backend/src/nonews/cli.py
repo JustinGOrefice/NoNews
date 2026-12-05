@@ -167,6 +167,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_matcher,
         make_results_fetcher,
         make_state_fetcher,
+        make_tagger,
     )
     from .costs import Meter
     from .pipeline import run_ingest
@@ -184,6 +185,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         cities=make_city_fetcher(),
         screen=make_local_screen(meter) if classify else None,
         results=make_results_fetcher(),
+        tagger=make_tagger(meter) if classify else None,
     )
     print(json.dumps(asdict(report), indent=2))
 

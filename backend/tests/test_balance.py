@@ -10,12 +10,13 @@ from fastapi.testclient import TestClient
 from nonews import cli
 from nonews.api import create_app
 from nonews.balance import Split, format_report, level, report, topic_gaps
-from nonews.classify import Verdict, _normalize, _verdict_schema
+from nonews.classify import Verdict
 from nonews.fetch import RawArticle
+from nonews.tagger import Tags
 from tests.conftest import NOW
 
 
-def verdict(category="decisions", include=True, **tags):
+def verdict(category="decisions", include=True, regions=("us",), topics=()):
     return Verdict(
         include=include,
         category=category if include else "none",
@@ -25,44 +26,29 @@ def verdict(category="decisions", include=True, **tags):
         why_it_matters="Why.",
         substance=4,
         sensationalism=1,
-        topics=tags.pop("topics", []),
+        topics=list(topics),
         leagues=[],
         teams=[],
-        regions=tags.pop("regions", ["us"]),
-        **tags,
+        regions=list(regions),
     )
 
 
-def save(store, aid, v, *, days_ago=1, source_id="npr-politics"):
+def save(store, aid, v, *, days_ago=1, tagged=True, **tags):
+    """Store an article, its verdict and (unless tagged=False) the tagger's tags."""
     published = NOW - timedelta(days=days_ago)
-    store.add_raw([RawArticle(aid, source_id, f"https://x.org/{aid}", aid, "", published)], NOW)
+    store.add_raw(
+        [RawArticle(aid, "npr-politics", f"https://x.org/{aid}", aid, "", published)], NOW
+    )
     store.save_verdict(aid, v, "test", "test-model")
+    if tagged:
+        store.save_tags(aid, Tags(**{**NO_SIDE, **tags}), "tag-model")
 
 
-def test_the_model_must_fill_every_field_and_sees_no_defaults():
-    schema = _verdict_schema()
-    assert set(schema["required"]) == set(schema["properties"])
-    for name in ("decided_by", "advances", "body"):
-        assert "default" not in schema["properties"][name]
-    assert schema["properties"]["advances"]["enum"] == ["left", "right", "neither"]
-
-
-@pytest.mark.parametrize(
-    ("category", "include", "expected"),
-    [
-        ("decisions", True, ("left", "right", "court")),
-        ("good_news", True, ("left", "right", "other")),  # bodies only for Decisions
-        ("sports", True, ("none", "neither", "other")),
-        ("decisions", False, ("none", "neither", "other")),  # rejected: nothing counted
-    ],
-)
-def test_tags_are_kept_only_where_they_are_counted(category, include, expected):
-    v = _normalize(verdict(category, include, decided_by="left", advances="right", body="court"))
-    assert (v.decided_by, v.advances, v.body) == expected
+NO_SIDE = {"topics": [], "decided_by": "none", "advances": "neither", "body": "other"}
 
 
 def test_tags_are_stored_but_never_public(store):
-    save(store, "d1", verdict(decided_by="right", advances="right", body="legislature"))
+    save(store, "d1", verdict(), decided_by="right", advances="right", body="legislature")
     [row] = store.balance_rows(NOW - timedelta(days=30))
     assert row == {
         "category": "decisions",
@@ -70,38 +56,53 @@ def test_tags_are_stored_but_never_public(store):
         "advances": "right",
         "body": "legislature",
         "regions": ["us"],
+        "tagged": True,
     }
     api = TestClient(create_app(store))
     for item in (
         api.get("/v1/feed/decisions").json()["items"][0],
         api.get("/v1/articles/d1").json(),
     ):
-        assert not {"decided_by", "advances", "body"} & set(item)
+        assert not {"decided_by", "advances", "body", "tag_topics", "tagged_by"} & set(item)
+
+
+def test_a_new_verdict_clears_the_tags(store):
+    save(store, "d1", verdict(), decided_by="left")
+    store.save_verdict("d1", verdict(), "test2", "test-model")
+    [row] = store.balance_rows(NOW - timedelta(days=30))
+    assert (row["tagged"], row["decided_by"]) == (False, None)
+    assert [a.id for a, _, _ in store.untagged(NOW - timedelta(days=30), 10)] == ["d1"]
 
 
 def test_report_counts_sides_and_spread(store):
     save(
         store,
         "a",
-        verdict(decided_by="left", advances="left", body="legislature", regions=["us-ca"]),
+        verdict(regions=["us-ca"]),
+        decided_by="left",
+        advances="left",
+        body="legislature",
     )
-    save(store, "b", verdict(decided_by="right", body="government", regions=["us"]))
-    save(store, "c", verdict(decided_by="none", body="court", regions=["gb"]))
-    save(store, "g", verdict("good_news", decided_by="none", advances="right", regions=["us"]))
-    save(store, "old", verdict(decided_by="left"), days_ago=40)  # outside the window
+    save(store, "b", verdict(), decided_by="right", body="government")
+    save(store, "c", verdict(regions=["gb"]), body="court")
+    save(store, "g", verdict("good_news"), advances="right")
+    save(store, "old", verdict(), days_ago=40, decided_by="left")  # outside the window
     save(store, "s", verdict("sports", regions=[]))  # not counted
+    save(store, "u", verdict(regions=["fr"]), tagged=False)  # waiting for the tagger
     r = report(store, NOW)
-    assert r.stories == 4
+    assert (r.stories, r.untagged) == (5, 1)
     assert r.decided_by.counts == Counter(left=1, right=1, none=2)
     assert r.advances.counts == Counter(left=1, right=1, neither=2)
     assert r.decided_by.left_share == 0.5
     assert r.bodies == Counter(legislature=1, government=1, court=1)  # Decisions only
-    assert r.levels == Counter({"state or province": 1, "national": 2})
-    assert r.countries == Counter(us=3, gb=1)
+    # Where a decision applies comes from the classifier, so untagged stories count there.
+    assert r.levels == Counter({"state or province": 1, "national": 3})
+    assert r.countries == Counter(us=3, gb=1, fr=1)
     text = format_report(r)
+    assert "5 published Decisions and Good News stories (1 not tagged yet" in text
     assert "Who decided: left 1, right 1 (50% left / 50% right); none 2" in text
     assert "reported only: fewer than 20" in text
-    assert "countries: us 3, gb 1" in text
+    assert "countries: us 3, gb 1, fr 1" in text
 
 
 @pytest.mark.parametrize(
@@ -152,30 +153,30 @@ def test_topic_gaps():
     assert gaps[1].reason.startswith("rejected")
 
 
-def test_silent_gaps_count_only_classifier_verdicts(store):
-    save(store, "i1", verdict(topics=["courts"]))
-    save(store, "r1", verdict(include=False, topics=["courts"]))
+def test_silent_gaps_use_the_taggers_topics_on_classifier_verdicts(store):
+    save(store, "i1", verdict(topics=["economy"]), topics=["courts"])  # the tagger's topics
+    save(store, "r1", verdict(include=False), topics=["courts"])
+    save(store, "r2", verdict(include=False), tagged=False)  # waiting: left out
     store.add_raw([RawArticle("p1", "npr-politics", "https://x.org/p1", "p1", "", NOW)], NOW)
-    store.reject_without_llm("p1", "trivial")  # free rules: no topics, left out
-    assert sorted(store.topic_rows(NOW - timedelta(days=30))) == [
-        (False, ["courts"]),
-        (True, ["courts"]),
-    ]
+    store.reject_without_llm("p1", "trivial")  # free rules: never judged, left out
+    rows = store.topic_rows(NOW - timedelta(days=30))
+    assert sorted(rows, key=str) == [(False, ["courts"]), (True, ["courts"]), None]
     text = format_report(report(store, NOW))
-    assert "Silent gaps (overall reject rate 50%)" in text
+    assert "Silent gaps (overall reject rate 50%; 1 not tagged yet, left out)" in text
     assert "  none" in text
 
 
 def test_empty_report(store):
     text = format_report(report(store, NOW))
     assert "no sided stories" in text
-    assert "Silent gaps: no classified articles in the window" in text
+    assert "Silent gaps: no tagged articles in the window" in text
 
 
 def test_balance_command(store, monkeypatch, capsys):
     now = datetime.now(UTC)
     store.add_raw([RawArticle("d1", "npr-politics", "https://x.org/d1", "d1", "", now)], now)
-    store.save_verdict("d1", verdict(decided_by="left"), "test", "m")
+    store.save_verdict("d1", verdict(), "test", "m")
+    store.save_tags("d1", Tags(**{**NO_SIDE, "decided_by": "left"}), "m")
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "balance", "--days", "7"])
     cli.main()
     out = capsys.readouterr().out
