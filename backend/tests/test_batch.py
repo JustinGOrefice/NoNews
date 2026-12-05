@@ -27,7 +27,7 @@ def test_one_batch_classifies_every_article(raw_articles, source):
     params = requests[0]["params"]
     assert "fallbacks" not in params  # batches reject it
     assert "betas" not in params
-    assert params["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert params["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert client.retrieves == 3
     assert client.requests == []  # no single calls
 

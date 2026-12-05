@@ -25,7 +25,7 @@ def test_request_shape(raw_articles, source):
     assert "cache_control" not in req  # a request-level breakpoint would follow the article
     [system] = req["system"]
     assert "editorial filter for NoNews" in system["text"]
-    assert system["cache_control"] == {"type": "ephemeral"}
+    assert system["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert "<!--" not in SYSTEM_PROMPT  # reviewer notes stay out of the prompt
 
 
@@ -79,7 +79,7 @@ def test_review_corrects_an_included_rewrite(raw_articles, source):
     assert len(client.requests) == 2
     [system] = client.requests[1]["system"]
     assert "Plain effect" in system["text"]
-    assert system["cache_control"] == {"type": "ephemeral"}
+    assert system["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert v.why_it_matters == "Water rates rise 4% for all residents."
     assert v.neutral_headline == "City council adopts 2027 water budget"  # empty field: unchanged
 
