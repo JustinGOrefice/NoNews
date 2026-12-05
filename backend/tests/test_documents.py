@@ -303,6 +303,34 @@ def test_court_rulings_search_courtlistener_with_the_token():
     assert [c.url for c in found] == ["https://www.courtlistener.com/opinion/1/doe-v-maine/"]
 
 
+def test_state_court_rulings_link_through_courtlistener(store):
+    add(store, "a1", "npr-politics", "Ohio Supreme Court strikes down abortion waiting period")
+    ruling = {
+        "caseName": "Preterm-Cleveland v. Yost",
+        "absolute_url": "/opinion/2/preterm-cleveland-v-yost/",
+        "dateFiled": "2026-12-01",
+        "court": "Ohio Supreme Court",
+    }
+    resolver = CourtListener(
+        "t",
+        httpx.Client(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"results": [ruling]}))
+        ),
+    )
+    claude = FakeClaude(
+        identify=ref(kind="state_court_ruling", queries=["abortion waiting period"])
+    )
+    assert link_documents(store, DocumentFinder([resolver], client=claude), NOW).linked == 1
+    assert "state_court_ruling" in claude.systems[0]  # the identify prompt offers the kind
+    page = TestClient(create_app(store)).get("/v1/articles/a1").json()
+    assert page["document"] == {
+        "kind": "state_court_ruling",
+        "title": "Preterm-Cleveland v. Yost",
+        "url": "https://www.courtlistener.com/opinion/2/preterm-cleveland-v-yost/",
+        "database": "CourtListener",
+    }
+
+
 def test_rate_limit_is_a_failure_to_retry(store):
     add(store, "a1", "npr-politics", "Supreme Court rules on vaccine exemptions")
     limited = CourtListener(
