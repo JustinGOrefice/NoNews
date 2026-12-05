@@ -1,6 +1,8 @@
 from dataclasses import replace
 from datetime import timedelta
 
+import anthropic
+import httpx
 import pytest
 
 from nonews import classify, pipeline
@@ -43,14 +45,6 @@ def test_errored_is_a_failure_and_canceled_stays_pending(raw_articles, source):
     client = FakeBatchClient(answers=[{a.id: ("errored",), b.id: ("canceled",)}])
     out = _classifier(client).classify_batch([(a, source), (b, source)])
     assert out == {a.id: None}
-
-
-def test_a_batch_that_runs_too_long_is_canceled(raw_articles, source, monkeypatch):
-    monkeypatch.setattr(classify, "BATCH_TIMEOUT_S", -1)
-    client = FakeBatchClient(polls=None)
-    out = _classifier(client).classify_batch([(raw_articles[0], source)])
-    assert out == {}
-    assert client.canceled == ["b0"]
 
 
 def test_included_stories_are_reviewed_in_a_second_batch(raw_articles, source):
@@ -230,3 +224,63 @@ def test_a_saved_batch_that_is_gone_is_sent_again_next_run(store, raw_articles):
     pipeline.classify_pending(store, _classifier(client), 50, report)
     assert report.included == 1
     assert len(client.batches) == 2
+
+
+def test_a_batch_that_runs_too_long_is_canceled_and_keeps_what_finished(
+    store, raw_articles, monkeypatch
+):
+    monkeypatch.setattr(classify, "BATCH_TIMEOUT_S", -1)
+    kept, later = _two_pending(store, raw_articles)
+    store.add_raw([later], NOW)
+    client = FakeBatchClient(answers=[{later.id: ("canceled",)}], polls=None, cancel_ends=True)
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client, meter=Meter(store)), 50, report)
+    assert client.canceled == ["b0"]
+    assert report.included == 1  # finished before the cancel: paid for, so used
+    assert store.get(kept.id)["headline"]
+    assert [a.id for a in store.pending(50)] == [later.id]  # didn't run: stays pending
+    with store._conn() as conn:
+        rows = conn.execute("SELECT task FROM api_usage").fetchall()
+    assert [r["task"] for r in rows] == ["classify"]  # the finished request is costed
+    assert store.saved_batches("classify") == []
+
+
+def test_a_cancellation_that_hangs_does_not_block_ingest(raw_articles, source, monkeypatch):
+    monkeypatch.setattr(classify, "BATCH_TIMEOUT_S", -1)
+    monkeypatch.setattr(classify, "CANCEL_POLLS", 3)
+    client = FakeBatchClient(polls=None)  # never ends, even canceled
+    out = _classifier(client).classify_batch([(raw_articles[0], source)])
+    assert out == {}
+    assert client.canceled == ["b0"]
+    assert client.retrieves == 1 + 4  # the first look, the cancel's poll, then 3 more
+
+
+def test_a_restart_while_canceling_collects_the_batch(store, raw_articles, monkeypatch):
+    monkeypatch.setattr(classify, "BATCH_TIMEOUT_S", -1)
+    _two_pending(store, raw_articles)
+    client = FakeBatchClient(polls=None, cancel_ends=True)
+    with pytest.raises(RestartedError):
+        pipeline.classify_pending(
+            store, _stopped_while_waiting(client), 50, pipeline.IngestReport()
+        )
+    assert [b.id for b in store.saved_batches("classify")] == ["b0"]  # still saved
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client), 50, report)
+    assert report.included == 1
+    assert len(client.batches) == 1  # not sent again
+    assert store.pending(50) == []
+
+
+def test_a_failed_cancel_still_reads_the_batch_once_it_ends(raw_articles, source, monkeypatch):
+    monkeypatch.setattr(classify, "BATCH_TIMEOUT_S", -1)
+    client = FakeBatchClient(polls=3)
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages/batches/b0/cancel")
+
+    def cancel(_):  # the batch was already ending
+        raise anthropic.APIStatusError(
+            "conflict", response=httpx.Response(409, request=request), body=None
+        )
+
+    client.messages.batches.cancel = cancel
+    out = _classifier(client).classify_batch([(raw_articles[0], source)])
+    assert out[raw_articles[0].id].include
