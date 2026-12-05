@@ -27,9 +27,13 @@ GAP_POINTS = 0.25  # a topic's reject rate this far above the overall rate
 
 
 class BalanceStore(Protocol):
-    def balance_rows(self, since: datetime) -> list[dict[str, Any]]: ...
+    """What the report needs from the store."""
 
-    def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]] | None]: ...
+    def balance_rows(self, since: datetime) -> list[dict[str, Any]]:
+        """Published Decisions and Good News since a date, with their hidden tags."""
+
+    def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]] | None]:
+        """(included, tagger topics) for judged articles since a date; None if not tagged yet."""
 
 
 @dataclass
