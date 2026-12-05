@@ -6,9 +6,11 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   citiesIn,
   COUNTRIES,
+  FORMAT_LABELS,
   type Interest,
   interestLabel,
   LEAGUE_LABELS,
+  setPrefer,
   setRegion,
   stateOf,
   toggleFollow,
@@ -71,6 +73,24 @@ export default function InterestsScreen() {
               label={`${interestLabel(x)} ×`}
               selected
               onPress={() => void toggleFollow(x)}
+            />
+          ))}
+        </Section>
+
+        <Section
+          title="Format"
+          note="Your preferred kind of story comes first within each part of a section. An AI model judges each story’s format from its headline and summary.">
+          <Chip
+            label="No preference"
+            selected={interests.prefer === null}
+            onPress={() => void setPrefer(null)}
+          />
+          {(Object.keys(FORMAT_LABELS) as (keyof typeof FORMAT_LABELS)[]).map((f) => (
+            <Chip
+              key={f}
+              label={FORMAT_LABELS[f]}
+              selected={interests.prefer === f}
+              onPress={() => void setPrefer(f)}
             />
           ))}
         </Section>

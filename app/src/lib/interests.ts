@@ -1,12 +1,13 @@
 /**
  * Personalization, kept on this device only. A reader follows topics, sports and teams, picks a
- * region, and can see less of a topic. That only reorders a section: nothing is ever hidden,
- * and the most significant Decisions stay at the top (wiki: Personalization).
+ * region, can see less of a topic, and can prefer quick updates or long reads. That only
+ * reorders a section: nothing is ever hidden, and the most significant Decisions stay at the top
+ * (wiki: Personalization).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import type { Article } from '@/lib/api';
+import type { Article, Format } from '@/lib/api';
 
 // Keep in step with backend/src/nonews/interests.py, the lists the classifier picks from.
 export const TOPIC_LABELS: Record<string, string> = {
@@ -132,12 +133,14 @@ export type Interests = {
   less: Interest[];
   /** A country code ("us") or a U.S. state ("us-oh"); null for none. */
   region: string | null;
+  /** Quick updates or long reads first within each group; null for no preference. */
+  prefer: Format | null;
   /** The reader closed the "make NoNews yours" card. */
   introDone: boolean;
 };
 
 const KEY = 'nonews.interests.v1';
-const EMPTY: Interests = { follow: [], less: [], region: null, introDone: false };
+const EMPTY: Interests = { follow: [], less: [], region: null, prefer: null, introDone: false };
 
 let current: Interests = EMPTY;
 let loaded = false;
@@ -180,7 +183,7 @@ export function useInterests(): Interests {
 }
 
 export function hasInterests(i: Interests): boolean {
-  return i.follow.length > 0 || i.less.length > 0 || i.region !== null;
+  return i.follow.length > 0 || i.less.length > 0 || i.region !== null || i.prefer !== null;
 }
 
 const without = (list: Interest[], x: Interest) => list.filter((y) => y !== x);
@@ -206,6 +209,15 @@ export function toggleLess(x: Interest): Promise<void> {
 export function setRegion(region: string | null): Promise<void> {
   return update({ region });
 }
+
+export function setPrefer(prefer: Format | null): Promise<void> {
+  return update({ prefer });
+}
+
+export const FORMAT_LABELS: Record<Format, string> = {
+  quick: 'Quick updates',
+  long: 'Long reads',
+};
 
 export function finishIntro(): Promise<void> {
   return update({ introDone: true });
@@ -302,6 +314,14 @@ export type Ranked = { article: Article; reason: string | null };
 /** How often a story from outside the reader's interests keeps a place among matched ones. */
 export const VARIETY_EVERY = 4;
 export const VARIETY_REASON = 'Outside your interests';
+export const LONG_READ_REASON = 'Because you prefer long reads';
+
+/** The preferred format first, keeping the order otherwise. Stories not tagged yet count as neither. */
+function preferred(group: Ranked[], prefer: Format | null): Ranked[] {
+  if (!prefer) return group;
+  const matches = (r: Ranked) => r.article.format === prefer;
+  return [...group.filter(matches), ...group.filter((r) => !matches(r))];
+}
 
 /**
  * Reorder a section's stories, keeping the server's order (newest first) within each group:
@@ -309,26 +329,35 @@ export const VARIETY_REASON = 'Outside your interests';
  * 2. stories matching something the reader follows, or their region;
  * 3. everything else;
  * 4. stories only about things the reader sees less of.
+ * Within groups 2 to 4, the reader's preferred format (quick updates or long reads) comes first.
  * Variety: while matched stories remain, every 4th place after group 1 goes to the newest story
  * from group 3, so following things can't push everything else out of sight. See-less stories
  * are never pulled up. Nothing is removed. `reason` says why a story is where it is.
  */
+/** Which group a story goes in (see `rank`), and why. */
+function placement(article: Article, i: Interests): { group: number; reason: string | null } {
+  const tags = storyInterests(article);
+  const followed = tags.find((t) => i.follow.includes(t));
+  const place = regionMatch(article, i.region);
+  let reason: string | null = null;
+  if (followed) reason = `Because you follow ${interestLabel(followed)}`;
+  else if (place) reason = `Because you’re in ${placeName(place)}`;
+  if (article.category === 'decisions' && article.substance >= 5) return { group: 0, reason };
+  if (reason) return { group: 1, reason };
+  const group = tags.length > 0 && tags.every((t) => i.less.includes(t)) ? 3 : 2;
+  // Most stories are quick, so only long reads say why they moved up.
+  const longRead = i.prefer === 'long' && article.format === 'long';
+  return { group, reason: longRead ? LONG_READ_REASON : null };
+}
+
 export function rank(items: Article[], i: Interests): Ranked[] {
   const groups: Ranked[][] = [[], [], [], []];
   for (const article of items) {
-    const tags = storyInterests(article);
-    const followed = tags.find((t) => i.follow.includes(t));
-    const place = regionMatch(article, i.region);
-    let reason: string | null = null;
-    if (followed) reason = `Because you follow ${interestLabel(followed)}`;
-    else if (place) reason = `Because you’re in ${placeName(place)}`;
-    let group = 2;
-    if (article.category === 'decisions' && article.substance >= 5) group = 0;
-    else if (reason) group = 1;
-    else if (tags.length > 0 && tags.every((t) => i.less.includes(t))) group = 3;
+    const { group, reason } = placement(article, i);
     groups[group].push({ article, reason });
   }
-  const [top, matched, rest, less] = groups;
+  const top = groups[0];
+  const [matched, rest, less] = groups.slice(1).map((g) => preferred(g, i.prefer));
   const middle: Ranked[] = [];
   let m = 0;
   let r = 0;

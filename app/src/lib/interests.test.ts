@@ -3,9 +3,18 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { article } from '../../test/article';
 import { fresh } from '../../test/fresh';
 import type { Interests } from './interests';
-import { citiesIn, interestLabel, rank, regionLabel, stateOf, storyInterests } from './interests';
+import {
+  citiesIn,
+  hasInterests,
+  interestLabel,
+  LONG_READ_REASON,
+  rank,
+  regionLabel,
+  stateOf,
+  storyInterests,
+} from './interests';
 
-const none: Interests = { follow: [], less: [], region: null, introDone: true };
+const none: Interests = { follow: [], less: [], region: null, prefer: null, introDone: true };
 const ids = (items: { article: { id: string } }[]) => items.map((r) => r.article.id);
 
 describe('rank', () => {
@@ -49,6 +58,74 @@ describe('rank', () => {
     ];
     const reader: Interests = { ...none, less: ['topic:health'] };
     expect(ids(rank(items, reader))).toEqual(['mixed', 'untagged', 'only']);
+  });
+
+  describe('format preference', () => {
+    const long = (id: string, extra = {}) => article(id, { format: 'long', ...extra });
+    const quick = (id: string, extra = {}) => article(id, { format: 'quick', ...extra });
+
+    it('puts long reads first within each group, and says why', () => {
+      const items = [
+        quick('q1'),
+        long('l1'),
+        article('untagged', { format: null }),
+        long('big', { substance: 5 }),
+        quick('qbig', { substance: 5 }),
+        long('l2'),
+      ];
+      const ranked = rank(items, { ...none, prefer: 'long' });
+      // The top Decisions keep the server's order; long reads lead the rest.
+      expect(ids(ranked)).toEqual(['big', 'qbig', 'l1', 'l2', 'q1', 'untagged']);
+      expect(ranked.map((r) => r.reason)).toEqual([
+        null,
+        null,
+        LONG_READ_REASON,
+        LONG_READ_REASON,
+        null,
+        null,
+      ]);
+    });
+
+    it('puts quick updates first without labelling them', () => {
+      const ranked = rank([long('l1'), quick('q1'), long('l2'), quick('q2')], {
+        ...none,
+        prefer: 'quick',
+      });
+      expect(ids(ranked)).toEqual(['q1', 'q2', 'l1', 'l2']);
+      expect(ranked.every((r) => r.reason === null)).toBe(true);
+    });
+
+    it('never moves a story out of its group', () => {
+      const items = [
+        long('plain-long'),
+        quick('followed', { topics: ['space'] }),
+        long('less-long', { topics: ['health'] }),
+      ];
+      const reader: Interests = {
+        ...none,
+        follow: ['topic:space'],
+        less: ['topic:health'],
+        prefer: 'long',
+      };
+      const ranked = rank(items, reader);
+      expect(ids(ranked)).toEqual(['followed', 'plain-long', 'less-long']);
+      expect(ranked[0].reason).toBe('Because you follow Space');
+      expect(ranked).toHaveLength(items.length);
+    });
+
+    it('keeps the follow reason on a top Decision', () => {
+      const ranked = rank([article('big', { substance: 5, topics: ['space'] })], {
+        ...none,
+        follow: ['topic:space'],
+        prefer: 'long',
+      });
+      expect(ranked[0].reason).toBe('Because you follow Space');
+    });
+
+    it('counts as an interest for the intro card', () => {
+      expect(hasInterests({ ...none, prefer: 'quick' })).toBe(true);
+      expect(hasInterests(none)).toBe(false);
+    });
   });
 
   describe('variety', () => {
@@ -237,6 +314,7 @@ describe('the interests store', () => {
       follow: ['topic:space'],
       less: [],
       region: 'gb',
+      prefer: null,
       introDone: false,
     });
     await act(() => mod.toggleFollow('topic:health'));
@@ -248,6 +326,12 @@ describe('the interests store', () => {
     await storage.setItem(KEY, '{not json');
     const { result } = await renderHook(() => mod.useInterests());
     await act(async () => {});
-    expect(result.current).toEqual({ follow: [], less: [], region: null, introDone: false });
+    expect(result.current).toEqual({
+      follow: [],
+      less: [],
+      region: null,
+      prefer: null,
+      introDone: false,
+    });
   });
 });

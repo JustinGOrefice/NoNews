@@ -27,6 +27,16 @@ export function WhyHere({ article }: { article: Article }) {
           'Sensationalism',
           `${article.sensationalism} of 5. The feed shows stories scoring ${FEED_BAR.maxSensationalism} or less.`,
         ],
+        ...(article.format
+          ? [
+              [
+                'Format',
+                article.format === 'long'
+                  ? 'Long read, as judged from its headline and summary'
+                  : 'Quick update, as judged from its headline and summary',
+              ] as [string, string],
+            ]
+          : []),
         ['Chosen by', article.classified_by ?? 'Unknown model'],
         ['Policy version', article.policy_version ?? 'Unknown'],
       ];

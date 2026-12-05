@@ -12,6 +12,7 @@ from nonews.costs import Meter
 from nonews.fetch import RawArticle
 from nonews.sources import SOURCES_BY_ID
 from nonews.tagger import (
+    FORMAT_PROMPT,
     TAG_PROMPT,
     Tagger,
     TaggerUnavailable,
@@ -127,8 +128,9 @@ def test_api_errors_give_nothing_but_rate_limits_stop_the_run():
 class FakeTagger:
     workers = 2
 
-    def __init__(self, fail=(), limited=()):
+    def __init__(self, fail=(), limited=(), no_format=()):
         self.fail, self.limited, self.seen = set(fail), set(limited), []
+        self.no_format, self.formatted = set(no_format), []
 
     def tag(self, article, source, section):
         self.seen.append((article.id, section))
@@ -137,6 +139,10 @@ class FakeTagger:
         if article.id in self.fail:
             return None
         return Tags(topics=["courts"], decided_by="right", advances="neither", body="court"), "m"
+
+    def format(self, article, source, section):
+        self.formatted.append((article.id, section))
+        return None if article.id in self.no_format else "long"
 
 
 def test_tag_pending_tags_only_judged_articles_in_the_window(store):
@@ -162,3 +168,63 @@ def test_tag_pending_stops_when_rate_limited(store):
     pipeline.tag_pending(store, FakeTagger(limited={"d1"}), NOW, report)
     assert report.tagged == 0
     assert len(store.untagged(NOW - timedelta(days=30), 10)) == 1
+
+
+def test_format_is_public_for_published_stories_only(store):
+    from fastapi.testclient import TestClient
+
+    from nonews.api import create_app
+
+    save(store, "d1", verdict(), story_format="long")
+    save(store, "r1", verdict(include=False), story_format="long")
+    save(store, "u1", verdict(), tagged=False)
+    api = TestClient(create_app(store))
+    items = {i["id"]: i for i in api.get("/v1/feed/decisions").json()["items"]}
+    assert items["d1"]["format"] == "long"
+    assert items["u1"]["format"] is None  # not tagged yet
+    assert api.get("/v1/articles/d1").json()["format"] == "long"
+    with store._conn() as conn:  # a rejected article never gets a format
+        assert conn.execute("SELECT format FROM articles WHERE id = 'r1'").fetchone()[0] is None
+
+
+def test_a_new_verdict_clears_the_format(store):
+    save(store, "d1", verdict(), story_format="long")
+    store.save_verdict("d1", verdict(), "test2", "test-model")
+    with store._conn() as conn:
+        assert conn.execute("SELECT format FROM articles WHERE id = 'd1'").fetchone()[0] is None
+
+
+@pytest.mark.parametrize(("answer", "expected"), [("long", "long"), ("quick", "quick")])
+def test_format_call_reads_the_answer(store, answer, expected):
+    client = FakeMessagesClient(json.dumps({"format": answer}))
+    tagger = Tagger(client, Meter(store), format_model="fmt")
+    assert tagger.format(ARTICLE, NPR, "deep_dives") == expected
+    request = client.requests[0]
+    assert request["model"] == "fmt"
+    assert request["system"] == FORMAT_PROMPT
+    assert list(request["output_config"]["format"]["schema"]["properties"]) == ["format"]
+
+
+def test_format_call_gives_nothing_on_a_bad_answer():
+    assert Tagger(FakeMessagesClient('{"format": "medium"}')).format(ARTICLE, NPR, "sports") is None
+
+
+def test_format_prompt_is_its_own():
+    assert "<!--" not in FORMAT_PROMPT
+    assert "decided_by" not in FORMAT_PROMPT
+    assert "format" not in TAG_PROMPT
+
+
+def test_only_published_stories_get_a_format_call_and_a_failed_one_is_retried(store):
+    save(store, "d1", verdict(), tagged=False)
+    save(store, "r1", verdict(include=False), tagged=False)
+    save(store, "n1", verdict("good_news"), tagged=False)
+    tagger = FakeTagger(no_format={"n1"})
+    report = pipeline.IngestReport()
+    pipeline.tag_pending(store, tagger, NOW, report)
+    assert sorted(tagger.formatted) == [("d1", "decisions"), ("n1", "good_news")]
+    assert (report.tagged, report.tag_failed) == (2, 1)
+    left = store.untagged(NOW - timedelta(days=30), 10)
+    assert [a.id for a, _, _ in left] == ["n1"]
+    with store._conn() as conn:
+        assert conn.execute("SELECT format FROM articles WHERE id = 'd1'").fetchone()[0] == "long"

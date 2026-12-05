@@ -33,7 +33,7 @@ def verdict(category="decisions", include=True, regions=("us",), topics=()):
     )
 
 
-def save(store, aid, v, *, days_ago=1, tagged=True, **tags):
+def save(store, aid, v, *, days_ago=1, tagged=True, story_format=None, **tags):  # noqa: PLR0913
     """Store an article, its verdict and (unless tagged=False) the tagger's tags."""
     published = NOW - timedelta(days=days_ago)
     store.add_raw(
@@ -41,7 +41,7 @@ def save(store, aid, v, *, days_ago=1, tagged=True, **tags):
     )
     store.save_verdict(aid, v, "test", "test-model")
     if tagged:
-        store.save_tags(aid, Tags(**{**NO_SIDE, **tags}), "tag-model")
+        store.save_tags(aid, Tags(**{**NO_SIDE, **tags}), "tag-model", story_format)
 
 
 NO_SIDE = {"topics": [], "decided_by": "none", "advances": "neither", "body": "other"}

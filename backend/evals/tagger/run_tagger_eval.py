@@ -34,20 +34,24 @@ from nonews.classify import Effort
 from nonews.fetch import RawArticle
 from nonews.sources import SOURCES_BY_ID
 from nonews.tagger import (
+    FORMAT_PROMPT,
     TAG_PROMPT,
+    FormatAnswer,
     Section,
     Tagger,
     Tags,
     build_tag_message,
+    format_schema,
     normalize,
     tag_schema,
 )
 
 HERE = Path(__file__).resolve().parent
 CASES = HERE.parent / "classifier" / "cases.jsonl"
-FLOW = HERE.parents[2] / ".claude" / "hillclimb" / "tagger"
+FLOW = Path(os.environ.get("NONEWS_EVAL_DIR", HERE.parents[2] / ".claude" / "hillclimb")) / "tagger"
 FIELDS = ("decided_by", "advances", "body")
 PROMPT_SHA = hashlib.sha256(TAG_PROMPT.encode()).hexdigest()[:12]
+FORMAT_SHA = hashlib.sha256(FORMAT_PROMPT.encode()).hexdigest()[:12]
 
 
 CALL_TIMEOUT_S = 300
@@ -106,14 +110,24 @@ class Subscription:
         return done.stdout
 
     def tag(self, article: RawArticle, section: Section) -> tuple[Tags, dict[str, Any]]:
+        parsed, usage = self._ask(TAG_PROMPT, tag_schema(), article, section)
+        return normalize(Tags.model_validate(parsed), section), usage
+
+    def format(self, article: RawArticle, section: Section) -> tuple[str, dict[str, Any]]:
+        parsed, usage = self._ask(FORMAT_PROMPT, format_schema(), article, section)
+        return FormatAnswer.model_validate(parsed).format, usage
+
+    def _ask(
+        self, system: str, schema: dict[str, Any], article: RawArticle, section: Section
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         source = SOURCES_BY_ID[article.source_id]
         cmd = [
             self.cli,
             "-p",
             "--model", self.model,
             "--effort", self.effort,
-            "--system-prompt", TAG_PROMPT,
-            "--json-schema", json.dumps(tag_schema()),
+            "--system-prompt", system,
+            "--json-schema", json.dumps(schema),
             "--output-format", "json",
             "--tools", "",
             "--setting-sources", "",
@@ -128,7 +142,7 @@ class Subscription:
         parsed = out.get("structured_output")
         if not isinstance(parsed, dict):
             raise RuntimeError("claude -p returned no structured output")
-        return normalize(Tags.model_validate(parsed), section), out.get("usage", {})
+        return parsed, out.get("usage", {})
 
 
 class Api:
@@ -138,19 +152,29 @@ class Api:
         self.client = anthropic.Anthropic()
         self.model, self.effort = model, effort
 
-    def tag(self, article: RawArticle, section: Section) -> tuple[Tags, dict[str, Any]]:
-        usage: dict[str, Any] = {}
-        tagger = Tagger(
+    def _tagger(self, usage: dict[str, Any]) -> Tagger:
+        return Tagger(
             self.client,
             UsageOf(usage),  # type: ignore[arg-type]
             side_model=self.model,
             topic_model=self.model,
+            format_model=self.model,
             effort=self.effort,
         )
-        result = tagger.tag(article, SOURCES_BY_ID[article.source_id], section)
+
+    def tag(self, article: RawArticle, section: Section) -> tuple[Tags, dict[str, Any]]:
+        usage: dict[str, Any] = {}
+        result = self._tagger(usage).tag(article, SOURCES_BY_ID[article.source_id], section)
         if result is None:
             raise RuntimeError("tagger returned nothing")
         return result[0], usage
+
+    def format(self, article: RawArticle, section: Section) -> tuple[str, dict[str, Any]]:
+        usage: dict[str, Any] = {}
+        result = self._tagger(usage).format(article, SOURCES_BY_ID[article.source_id], section)
+        if result is None:
+            raise RuntimeError("format call returned nothing")
+        return result, usage
 
 
 class UsageOf:
@@ -196,7 +220,7 @@ def classifier_topics(run: str) -> dict[str, list[str]]:
 
 def summarize(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]], against: str) -> str:
     lines = []
-    sided = [r for r in rows if "tags" in cases[r["id"]]["expected"]]
+    sided = [r for r in rows if "tags" in cases[r["id"]]["expected"] and "decided_by" in r["tags"]]
     if sided:
         right: Counter[str] = Counter()
         asked: Counter[str] = Counter()
@@ -225,6 +249,7 @@ def summarize(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]], agai
         if unstable:
             lines.append(f"  differs between reps: {', '.join(unstable)}")
         lines.append(pair_line(sided, cases))
+    lines += format_lines(rows, cases)
     if against:
         ref = classifier_topics(against)
         both = [r for r in rows if r["id"] in ref and r["rep"] == 0]
@@ -254,6 +279,38 @@ def summarize(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]], agai
     return "\n".join(lines)
 
 
+def format_lines(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]]) -> list[str]:
+    """Format (quick or long) on the published cases that have an `expected.format` label."""
+    labelled = [r for r in rows if "format" in cases[r["id"]]["expected"] and "format" in r["tags"]]
+    if not labelled:
+        return []
+    misses = [
+        r for r in labelled if r["tags"]["format"] not in cases[r["id"]]["expected"]["format"]
+    ]
+    long_ok = [
+        r
+        for r in labelled
+        if cases[r["id"]]["expected"]["format"] == ["long"] and r["tags"]["format"] == "long"
+    ]
+    long_n = sum(cases[r["id"]]["expected"]["format"] == ["long"] for r in labelled)
+    flips = defaultdict(set)
+    for r in labelled:
+        flips[r["id"]].add(r["tags"]["format"])
+    lines = [
+        f"Format: {len(labelled) - len(misses)}/{len(labelled)} "
+        f"({1 - len(misses) / len(labelled):.0%}); long reads found {len(long_ok)}/{long_n}"
+    ]
+    lines += [
+        f"  {r['id']} rep{r['rep']} format: {r['tags']['format']} "
+        f"(want {cases[r['id']]['expected']['format']})"
+        for r in misses
+    ]
+    unstable = sorted(i for i, v in flips.items() if len(v) > 1)
+    if unstable:
+        lines.append(f"  format differs between reps: {', '.join(unstable)}")
+    return lines
+
+
 def pair_line(sided: list[dict[str, Any]], cases: dict[str, dict[str, Any]]) -> str:
     """Mirrored pairs: a pair is wrong in a rep when either story has a tag outside its labels."""
     by_pair: dict[str, dict[int, bool]] = defaultdict(dict)
@@ -278,7 +335,17 @@ def main() -> None:
     ap.add_argument("--via", choices=("subscription", "api"), default="subscription")
     ap.add_argument("--reps", type=int, default=1)
     ap.add_argument("--effort", choices=("low", "medium", "high"), default="low")
-    ap.add_argument("--ids", default="", help="comma-separated case ids; default: the 61 sided")
+    ap.add_argument(
+        "--task",
+        choices=("tags", "format"),
+        default="tags",
+        help="tags: the balance tagging call; format: the format call, on published cases",
+    )
+    ap.add_argument(
+        "--ids",
+        default="",
+        help="comma-separated case ids; default: every case with tag or format labels",
+    )
     ap.add_argument(
         "--topics",
         default="",
@@ -293,14 +360,16 @@ def main() -> None:
     elif args.topics:
         ids = list(cases)
     else:
-        ids = [i for i, c in cases.items() if "tags" in c["expected"]]
+        label = "format" if args.task == "format" else "tags"
+        ids = [i for i, c in cases.items() if label in c["expected"]]
     out = FLOW / args.variant
     out.mkdir(parents=True, exist_ok=True)
     results = out / "results.jsonl"
     rows = (
         [json.loads(line) for line in results.read_text().splitlines()] if results.exists() else []
     )
-    stale = {r.get("prompt_sha", PROMPT_SHA) for r in rows} - {PROMPT_SHA}
+    sha = FORMAT_SHA if args.task == "format" else PROMPT_SHA
+    stale = {r.get("prompt_sha", sha) for r in rows} - {sha}
     if stale or any(r.get("effort", "low") != args.effort for r in rows):
         raise SystemExit(f"{args.variant} was run with another prompt or effort: use a new variant")
     done = {(r["id"], r["rep"]) for r in rows}
@@ -314,7 +383,12 @@ def main() -> None:
         case_id, rep = item
         case = cases[case_id]
         section = section_of(case)
-        tags, usage = client.tag(article_of(case), section)
+        if args.task == "format":
+            story_format, usage = client.format(article_of(case), section)
+            answer: dict[str, Any] = {"format": story_format}
+        else:
+            tags, usage = client.tag(article_of(case), section)
+            answer = tags.model_dump()
         return {
             "id": case_id,
             "rep": rep,
@@ -322,8 +396,9 @@ def main() -> None:
             "model": args.model,
             "via": args.via,
             "effort": args.effort,
-            "prompt_sha": PROMPT_SHA,
-            "tags": tags.model_dump(),
+            "task": args.task,
+            "prompt_sha": FORMAT_SHA if args.task == "format" else PROMPT_SHA,
+            "tags": answer,
             "usage": usage,
         }
 

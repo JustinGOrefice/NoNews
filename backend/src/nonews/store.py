@@ -137,7 +137,7 @@ BUSY_TIMEOUT_S = 30
 PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, category, headline, summary, "
     "why_it_matters, substance, sensationalism, topics, leagues, teams, regions, document, "
-    "policy_version, classified_by"
+    "format, policy_version, classified_by"
 )
 # Columns added after the first release, with their types, for databases created before them.
 ADDED_COLUMNS = {
@@ -157,6 +157,7 @@ ADDED_COLUMNS = {
     "body": "TEXT",
     "tag_topics": "TEXT",  # topics for the silent-gap check, on included and rejected alike
     "tagged_by": "TEXT",  # the tagger's model; NULL until tagged, reset when reclassified
+    "format": "TEXT",  # public, from the tagger: "quick" or "long"; NULL until tagged
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
@@ -403,7 +404,7 @@ class Store:
                 "leagues = ?, teams = ?, regions = ?, policy_version = ?, classified_by = ?, "
                 # A new verdict needs new tags.
                 "decided_by = NULL, advances = NULL, body = NULL, tag_topics = NULL, "
-                "tagged_by = NULL, attempts = attempts + 1 WHERE id = ?",
+                "format = NULL, tagged_by = NULL, attempts = attempts + 1 WHERE id = ?",
                 (
                     "included" if verdict.include else "rejected",
                     verdict.category,
@@ -964,16 +965,21 @@ class Store:
             for r in rows
         ]
 
-    def save_tags(self, article_id: str, tags: Tags, tagged_by: str) -> None:
+    def save_tags(
+        self, article_id: str, tags: Tags, tagged_by: str, story_format: str | None = None
+    ) -> None:
+        """Save the tagger's tags, and a published story's format (public)."""
         with self._conn() as conn:
             conn.execute(
                 "UPDATE articles SET decided_by = ?, advances = ?, body = ?, tag_topics = ?, "
-                "tagged_by = ? WHERE id = ?",
+                # Only published stories have a format; the app sorts by it.
+                "format = CASE WHEN status = 'included' THEN ? END, tagged_by = ? WHERE id = ?",
                 (
                     tags.decided_by,
                     tags.advances,
                     tags.body,
                     json.dumps(tags.topics),
+                    story_format,
                     tagged_by,
                     article_id,
                 ),
