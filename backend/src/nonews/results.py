@@ -17,13 +17,12 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any, cast
+from typing import Any
 
 import httpx
 
 from .classify import Verdict
 from .fetch import RawArticle, clean_text
-from .interests import League
 from .sources import RESULTS_LEAGUES, Source
 
 log = logging.getLogger(__name__)
@@ -201,18 +200,20 @@ def write_up(
         description=summary,
         published_at=when,
     )
-    verdict = Verdict(
-        include=True,
-        category="sports",
-        reject_reason="none",
-        neutral_headline=headline,
-        summary=summary,
-        why_it_matters=WHY,
-        substance=3,
-        sensationalism=1,
-        topics=[],
-        leagues=[cast("League", league)],
-        teams=[home, away],
-        regions=[],
+    verdict = Verdict.model_validate(
+        {
+            "include": True,
+            "category": "sports",
+            "reject_reason": "none",
+            "neutral_headline": headline,
+            "summary": summary,
+            "why_it_matters": WHY,
+            "substance": 3,
+            "sensationalism": 1,
+            "topics": [],
+            "leagues": [league],  # checked against the policy's league list
+            "teams": [home, away],
+            "regions": [],
+        }
     )
     return article, verdict
