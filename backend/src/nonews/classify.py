@@ -165,10 +165,17 @@ class SavedBatch:
 class BatchLedger(Protocol):
     """Where submitted batches are saved until their results are stored (the Store)."""
 
-    def save_batch(self, batch: SavedBatch) -> None: ...
-    def saved_batches(self, task: Task) -> list[SavedBatch]: ...
-    def mark_batch_collected(self, batch_id: str) -> None: ...
-    def clear_batches(self) -> None: ...
+    def save_batch(self, batch: SavedBatch) -> None:
+        """Save a batch as it is submitted."""
+
+    def saved_batches(self, task: Task) -> list[SavedBatch]:
+        """The task's saved batches, oldest first."""
+
+    def mark_batch_collected(self, batch_id: str) -> None:
+        """Note that a batch's results were read and their cost recorded."""
+
+    def clear_batches(self) -> None:
+        """Forget every saved batch: their verdicts are about to be stored."""
 
 
 @runtime_checkable
