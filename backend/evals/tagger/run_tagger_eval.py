@@ -135,15 +135,33 @@ class Api:
     """The production Tagger, billed to the API."""
 
     def __init__(self, model: str, effort: Effort) -> None:
-        self.tagger = Tagger(
-            anthropic.Anthropic(), side_model=model, topic_model=model, effort=effort
-        )
+        self.client = anthropic.Anthropic()
+        self.model, self.effort = model, effort
 
     def tag(self, article: RawArticle, section: Section) -> tuple[Tags, dict[str, Any]]:
-        result = self.tagger.tag(article, SOURCES_BY_ID[article.source_id], section)
+        usage: dict[str, Any] = {}
+        tagger = Tagger(
+            self.client,
+            UsageOf(usage),  # type: ignore[arg-type]
+            side_model=self.model,
+            topic_model=self.model,
+            effort=self.effort,
+        )
+        result = tagger.tag(article, SOURCES_BY_ID[article.source_id], section)
         if result is None:
             raise RuntimeError("tagger returned nothing")
-        return result[0], {}
+        return result[0], usage
+
+
+class UsageOf:
+    """Stands in for costs.Meter: keeps the call's token usage for the results file."""
+
+    def __init__(self, into: dict[str, Any]) -> None:
+        self.into = into
+
+    def record(self, task: str, model: str, message: Any, *, batch: bool = False) -> None:
+        u = message.usage
+        self.into.update(input_tokens=u.input_tokens, output_tokens=u.output_tokens)
 
 
 def _find_claude_cli() -> str:
