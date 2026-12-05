@@ -46,3 +46,7 @@ example
 
 # test coverage reports
 /coverage
+
+# end-to-end test output
+/test-results
+/playwright-report

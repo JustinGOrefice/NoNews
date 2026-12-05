@@ -34,6 +34,7 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
@@ -58,7 +59,8 @@
     "audit": "npm audit --omit=dev --audit-level=high",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
     "typegen": "./scripts/generate-types.sh",
-    "test": "jest --coverage"
+    "test": "jest --coverage",
+    "e2e": "playwright test"
   },
   "private": true,
   "jest": {
@@ -72,7 +74,8 @@
     },
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/.expo/"
+      "/.expo/",
+      "/e2e/"
     ],
     "collectCoverageFrom": [
       "src/lib/**/*.ts",

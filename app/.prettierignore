@@ -4,3 +4,5 @@ expo-env.d.ts
 package-lock.json
 assets/
 coverage/
+test-results/
+playwright-report/

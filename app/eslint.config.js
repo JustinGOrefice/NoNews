@@ -25,6 +25,13 @@ module.exports = defineConfig([
   // Must come last: turns off rules that conflict with Prettier formatting.
   prettierConfig,
   {
-    ignores: ['dist/*', '.expo/*', 'expo-env.d.ts', 'coverage/*'],
+    ignores: [
+      'dist/*',
+      '.expo/*',
+      'expo-env.d.ts',
+      'coverage/*',
+      'test-results/*',
+      'playwright-report/*',
+    ],
   },
 ]);
