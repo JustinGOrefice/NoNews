@@ -59,6 +59,12 @@ BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel; what didn't run waits for t
 # Polls to wait for a canceled batch to end (about 10 minutes), so its finished requests,
 # already paid for, are still read. A cancellation that hangs past this can't block ingest.
 CANCEL_POLLS = 20
+# The policies are cached for an hour, not the default 5 minutes. Ingest runs every 30 minutes,
+# so each run reads the cache the last one left instead of starting cold. That matters most in
+# batches: their requests run at once, so with a cold cache most of them pay to write the policy
+# (1.25x the input price, against 0.05x to read it) and none read it. The hour costs 2x on the
+# rare write.
+CACHE = {"type": "ephemeral", "ttl": "1h"}
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
@@ -234,9 +240,7 @@ class Classifier:
             # The policy is identical for every article, so the cache point goes at its end.
             # (A request-level cache_control would land after the article, which differs
             # every call: every request paid to write the cache, none read it.)
-            "system": [
-                {"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}
-            ],
+            "system": [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": CACHE}],
             "output_config": {
                 "effort": self.effort,
                 "format": {"type": "json_schema", "schema": _verdict_schema()},
@@ -252,9 +256,7 @@ class Classifier:
         return {
             "model": self.model,
             "max_tokens": 4000,
-            "system": [
-                {"type": "text", "text": REVIEW_PROMPT, "cache_control": {"type": "ephemeral"}}
-            ],
+            "system": [{"type": "text", "text": REVIEW_PROMPT, "cache_control": CACHE}],
             "output_config": {
                 "effort": self.effort,
                 "format": {"type": "json_schema", "schema": Review.model_json_schema()},
