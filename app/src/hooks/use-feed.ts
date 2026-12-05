@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type Article, type Category, fetchFeed } from '@/lib/api';
-import { rank, type Ranked, useInterests } from '@/lib/interests';
+import { type Article, type Category, fetchFeed, fetchResults } from '@/lib/api';
+import { type Interests, rank, type Ranked, useInterests } from '@/lib/interests';
 
 /** A section shows the last few days, then ends: "You're caught up" (Philosophy 2.4). */
 export const RECENT_DAYS = 3;
@@ -10,6 +10,8 @@ const EARLIER_PAGE = 20;
 
 type State = {
   recent: Article[];
+  /** Sports only: recent final scores in every results league, before keeping followed teams. */
+  results: Article[];
   earlier: Article[];
   /** Where the recent window starts; earlier pages load from before it. */
   since: string;
@@ -24,6 +26,7 @@ type State = {
 
 const initial: State = {
   recent: [],
+  results: [],
   earlier: [],
   since: '',
   hasEarlier: true,
@@ -34,11 +37,23 @@ const initial: State = {
   earlierFailed: false,
 };
 
+/** Followed teams' games, merged into a section's stories, newest first. */
+export function withTeamResults(recent: Article[], results: Article[], i: Interests): Article[] {
+  const teams = new Set(i.follow.filter((x) => x.startsWith('team:')).map((x) => x.slice(5)));
+  const games = results.filter((r) => (r.teams ?? []).some((t) => teams.has(t)));
+  if (games.length === 0) return recent;
+  return [...recent, ...games].sort((a, b) => b.published_at.localeCompare(a.published_at));
+}
+
+const followsTeams = (i: Interests) => i.follow.some((x) => x.startsWith('team:'));
+
 export function useFeed(category: Category) {
   const [state, setState] = useState<State>(initial);
   const inFlight = useRef<AbortController | null>(null);
   const interests = useInterests();
   const region = interests.region;
+  // Final scores go only to readers who follow a team, so only they ask for them.
+  const wantsResults = category === 'sports' && followsTeams(interests);
 
   const start = useCallback(() => {
     inFlight.current?.abort();
@@ -52,12 +67,17 @@ export function useFeed(category: Category) {
     const controller = start();
     const since = new Date(Date.now() - RECENT_DAYS * 24 * 3600 * 1000).toISOString();
     try {
-      const page = await fetchFeed(
-        category,
-        { since, limit: RECENT_LIMIT, region },
-        controller.signal
-      );
-      setState({ ...initial, recent: page.items, since, loading: false });
+      // Scores are extra: if they fail to load, the section still shows its stories.
+      const [page, results] = await Promise.all([
+        fetchFeed(category, { since, limit: RECENT_LIMIT, region }, controller.signal),
+        wantsResults
+          ? fetchResults(since, controller.signal).then(
+              (r) => r.items,
+              () => []
+            )
+          : Promise.resolve([]),
+      ]);
+      setState({ ...initial, recent: page.items, results, since, loading: false });
     } catch (e) {
       if (controller.signal.aborted) return;
       setState((s) => ({
@@ -67,9 +87,10 @@ export function useFeed(category: Category) {
         error: e instanceof Error ? e.message : 'Something went wrong',
       }));
     }
-  }, [category, region, start]);
+  }, [category, region, wantsResults, start]);
 
-  // Runs again when the reader changes region: local stories come and go.
+  // Runs again when the reader changes region (local stories come and go) or starts or stops
+  // following teams.
   useEffect(() => {
     load();
     return () => inFlight.current?.abort();
@@ -107,7 +128,10 @@ export function useFeed(category: Category) {
     }
   }, [category, region, state, start]);
 
-  const ranked: Ranked[] = useMemo(() => rank(state.recent, interests), [state.recent, interests]);
+  const ranked: Ranked[] = useMemo(
+    () => rank(withTeamResults(state.recent, state.results, interests), interests),
+    [state.recent, state.results, interests]
+  );
 
   return { ...state, ranked, refresh, showEarlier };
 }

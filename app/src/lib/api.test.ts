@@ -5,6 +5,8 @@ import {
   fetchSources,
   formatDate,
   fetchFeed,
+  fetchResults,
+  isResult,
   reportProblem,
   sendCheckin,
   sendSectionFeedback,
@@ -52,6 +54,31 @@ describe('fetchFeed', () => {
   it('fails on an error status', async () => {
     respond(503);
     await expect(fetchFeed('decisions', { limit: 1 })).rejects.toThrow('Request failed (503)');
+  });
+});
+
+describe('fetchResults', () => {
+  it('asks for every results league, never for teams', async () => {
+    const mock = respond(200, { items: [] });
+    await fetchResults('2026-12-01T00:00:00.000Z');
+    const u = url(mock);
+    expect(u.pathname).toBe('/v1/feed/sports/results');
+    expect(u.searchParams.getAll('leagues')).toEqual(['nba', 'nfl', 'mlb', 'wnba']);
+    expect(u.searchParams.get('since')).toBe('2026-12-01T00:00:00.000Z');
+    expect([...u.searchParams.keys()].sort()).toEqual([
+      'leagues',
+      'leagues',
+      'leagues',
+      'leagues',
+      'since',
+    ]);
+  });
+
+  it('tells final scores from stories', () => {
+    expect(isResult({ source: { id: 'results-nba', name: 'NBA results', kind: 'results' } })).toBe(
+      true
+    );
+    expect(isResult({ source: { id: 'espn', name: 'ESPN', kind: 'sports_media' } })).toBe(false);
   });
 });
 

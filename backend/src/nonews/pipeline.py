@@ -1,5 +1,6 @@
-"""Ingest pipeline: fetch feeds and state laws -> dedupe -> prefilter (and the local screen) ->
-classify -> store -> merge -> link primary documents."""
+"""Ingest pipeline: fetch feeds, state laws and final scores -> dedupe -> prefilter (and the
+local screen) -> classify -> store -> merge -> link primary documents. Final scores are stored
+written up, with no classifier call."""
 
 from __future__ import annotations
 
@@ -20,7 +21,8 @@ from .fetch import RawArticle, fetch_source
 from .local_screen import LocalScreen, routine_title
 from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
-from .sources import SOURCES, SOURCES_BY_ID, STATE_SOURCES, Source
+from .results import BallDontLie
+from .sources import RESULTS_SOURCES, SOURCES, SOURCES_BY_ID, STATE_SOURCES, Source
 from .states import TOO_MANY, OpenStates, daily_limit
 from .store import Store
 
@@ -37,6 +39,7 @@ POLICY_VERSION = hashlib.sha256(
 class IngestReport:
     fetched: int = 0
     new: int = 0
+    results: int = 0  # final scores stored (no classifier call)
     revised: int = 0  # stored articles whose source text changed
     prefiltered: int = 0
     screened_out: int = 0  # local laws the screen judged routine
@@ -108,6 +111,34 @@ def fetch_state_laws(
         store.mark_polled(key, now)
 
 
+# Final scores: each league at most this often, for yesterday and today (UTC), which covers
+# evening games in the Americas that end after midnight UTC. Four requests an hour in all.
+RESULTS_EVERY = timedelta(hours=1)
+
+
+def fetch_results(
+    store: Store, results: BallDontLie, report: IngestReport, now: datetime | None = None
+) -> None:
+    now = now or datetime.now(UTC)
+    days = [(now - timedelta(days=1)).date(), now.date()]
+    for source in RESULTS_SOURCES:
+        key = f"balldontlie:{source.id}"
+        last = store.last_polled(key)
+        if last is not None and now - last < RESULTS_EVERY:
+            continue
+        try:
+            games = results.finals(source, days)
+        except httpx.HTTPError as e:
+            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            log.warning("BALLDONTLIE failed for %s: %s", source.id, e)
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+                break  # over the rate limit: the other leagues wait for the next run
+            continue
+        report.fetched += len(games)
+        report.results += store.add_results(games, now, "balldontlie")
+        store.mark_polled(key, now)
+
+
 def classify_pending(
     store: Store,
     classifier: VerdictClassifier,
@@ -143,6 +174,9 @@ def _screen(
         source = SOURCES_BY_ID.get(article.source_id)
         if source is None:  # source removed from the allowlist
             store.reject_without_llm(article.id, "source_removed")
+            continue
+        if source.league:  # final scores are stored written up; never sent to Claude
+            store.reject_without_llm(article.id, "results_not_classified")
             continue
         reason = prefilter_reason(article.title)
         if source.scope and not reason:
@@ -228,11 +262,14 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     documents: DocumentFinder | None = None,
     states: OpenStates | None = None,
     screen: LocalScreen | None = None,
+    results: BallDontLie | None = None,
 ) -> IngestReport:
     report = IngestReport()
     fetch_all(store, sources, per_source, report)
     if states is not None:
         fetch_state_laws(store, states, report)
+    if results is not None:
+        fetch_results(store, results, report)
     if classifier is not None:
         classify_pending(store, classifier, classify_limit, report, screen)
         report.merged, report.merge_failed = group_stories(store, matcher)

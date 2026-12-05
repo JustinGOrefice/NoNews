@@ -11,6 +11,7 @@ from .documents import Congress, CourtListener, DocumentFinder, FederalRegister,
 from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
 from .ollama import OllamaClassifier
+from .results import BallDontLie
 from .states import OpenStates
 
 Backend = Literal["anthropic", "ollama"]
@@ -50,6 +51,12 @@ def make_state_fetcher() -> OpenStates | None:
     """Laws enacted by state legislatures, when OPENSTATES_API_KEY is set."""
     key = os.environ.get("OPENSTATES_API_KEY")
     return OpenStates(key) if key else None
+
+
+def make_results_fetcher() -> BallDontLie | None:
+    """Regular-season final scores for followers of the teams, when BALLDONTLIE_API_KEY is set."""
+    key = os.environ.get("BALLDONTLIE_API_KEY")
+    return BallDontLie(key) if key else None
 
 
 def make_local_screen(meter: Meter | None = None) -> LocalScreen | None:

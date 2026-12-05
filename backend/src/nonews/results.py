@@ -1,0 +1,219 @@
+"""Regular-season final scores from BALLDONTLIE, for readers who follow one of the teams.
+
+The editorial policy keeps feed recaps of regular-season games out of the Sports section for
+everyone; postseason games, records and milestones still come through the feeds. A fan's own
+team's games come from here instead: complete and factual, written from the score with no
+classifier call, and shown only to readers who follow one of the teams (/v1/feed/sports/results;
+the app filters to its teams on the device).
+
+The free tier covers these four leagues, at 5 requests a minute. Docs: https://docs.balldontlie.io/
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Any
+
+import httpx
+
+from .classify import Verdict
+from .fetch import RawArticle, clean_text
+from .sources import RESULTS_LEAGUES, Source
+
+log = logging.getLogger(__name__)
+
+API = "https://api.balldontlie.io"
+HOMEPAGE = "https://www.balldontlie.io/"
+HTTP_TIMEOUT_S = 30
+PER_PAGE = 100  # the most the API returns at once
+MAX_PAGES = 3  # per league per run; a full NBA or MLB slate over two days fits in one
+# 5 requests a minute on the free tier. A 429 waits once, then fails until the next run.
+REQUEST_GAP_S = 13.0
+RATE_LIMIT_WAIT_S = 60.0
+WHY = "A regular-season result for a team you follow."
+
+
+@dataclass(frozen=True)
+class LeagueApi:
+    """Where a league's games are, and how its fields are named."""
+
+    path: str
+    home: str
+    away: str
+    name: str  # the team's full name, e.g. "Boston Celtics"
+    home_score: tuple[str, ...]  # path to the score in the game object
+    away_score: tuple[str, ...]
+
+
+LEAGUES: dict[str, LeagueApi] = {
+    "nba": LeagueApi(
+        "/v1/games",
+        "home_team",
+        "visitor_team",
+        "full_name",
+        ("home_team_score",),
+        ("visitor_team_score",),
+    ),
+    "nfl": LeagueApi(
+        "/nfl/v1/games",
+        "home_team",
+        "visitor_team",
+        "full_name",
+        ("home_team_score",),
+        ("visitor_team_score",),
+    ),
+    "wnba": LeagueApi(
+        "/wnba/v1/games", "home_team", "visitor_team", "full_name", ("home_score",), ("away_score",)
+    ),
+    "mlb": LeagueApi(
+        "/mlb/v1/games",
+        "home_team",
+        "away_team",
+        "display_name",
+        ("home_team_data", "runs"),
+        ("away_team_data", "runs"),
+    ),
+}
+
+
+class BallDontLie:
+    def __init__(
+        self,
+        api_key: str,
+        http: httpx.Client | None = None,
+        gap_s: float = REQUEST_GAP_S,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        # The key goes in a header, never a URL. BALLDONTLIE takes it bare, with no "Bearer".
+        self.headers = {"Authorization": api_key}
+        self.gap_s, self.sleep = gap_s, sleep
+        self.last: float | None = None  # monotonic time of the last request
+
+    def _get(self, path: str, params: httpx.QueryParams) -> dict[str, Any]:
+        for attempt in range(2):
+            if self.last is not None:
+                self.sleep(max(0.0, self.last + self.gap_s - time.monotonic()))
+            self.last = time.monotonic()
+            resp = self.http.get(f"{API}{path}", headers=self.headers, params=params)
+            if resp.status_code != httpx.codes.TOO_MANY_REQUESTS or attempt:
+                break
+            log.info("BALLDONTLIE rate limit; waiting %ss", RATE_LIMIT_WAIT_S)
+            self.sleep(RATE_LIMIT_WAIT_S)
+        resp.raise_for_status()
+        body: dict[str, Any] = resp.json()
+        return body
+
+    def finals(self, source: Source, days: list[date]) -> list[tuple[RawArticle, Verdict]]:
+        """The league's regular-season games that finished on these days, written up.
+        Raises httpx.HTTPError when the service fails (a 429 included: retried next run)."""
+        league = source.league or ""
+        api = LEAGUES[league]
+        games: list[tuple[RawArticle, Verdict]] = []
+        cursor: Any = None
+        for _ in range(MAX_PAGES):
+            params: list[tuple[str, str | int | float | bool | None]] = [
+                ("dates[]", d.isoformat()) for d in days
+            ]
+            params.append(("per_page", PER_PAGE))
+            if cursor is not None:
+                params.append(("cursor", cursor))
+            body = self._get(api.path, httpx.QueryParams(params))
+            for game in body.get("data", []):
+                written = write_up(source, league, api, game)
+                if written:
+                    games.append(written)
+            cursor = (body.get("meta") or {}).get("next_cursor")
+            if cursor is None:
+                break
+        return games
+
+
+def is_final(game: dict[str, Any]) -> bool:
+    """Leagues report a finished game differently: "final", "Final", "STATUS_FINAL", "post"."""
+    state = str(game.get("status_state") or "").lower()
+    status = str(game.get("status") or "").lower()
+    return state in {"final", "post"} or status.startswith("final") or status == "status_final"
+
+
+def _dig(game: dict[str, Any], path: tuple[str, ...]) -> Any:
+    value: Any = game
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def _when(game: dict[str, Any]) -> datetime | None:
+    """The game's start, or its day at midnight UTC when only the date is given."""
+    raw = str(game.get("datetime") or game.get("date") or "")
+    try:
+        if len(raw) <= len("2026-12-04"):
+            day = date.fromisoformat(raw)
+            return datetime(day.year, day.month, day.day, tzinfo=UTC)
+        when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
+def write_up(
+    source: Source, league: str, api: LeagueApi, game: dict[str, Any]
+) -> tuple[RawArticle, Verdict] | None:
+    """A finished regular-season game as an article and its verdict, or None to skip it.
+    Postseason games are left to the feeds, which every reader sees."""
+    if game.get("postseason") or not is_final(game):
+        return None
+    home = clean_text(_dig(game, (api.home, api.name)), 80)
+    away = clean_text(_dig(game, (api.away, api.name)), 80)
+    home_score, away_score = _dig(game, api.home_score), _dig(game, api.away_score)
+    when = _when(game)
+    if not (home and away and isinstance(home_score, int) and isinstance(away_score, int)):
+        return None
+    if when is None or game.get("id") is None:
+        return None
+    label = RESULTS_LEAGUES[league]
+    day = f"{when:%B} {when.day}"
+    if home_score == away_score:
+        headline = f"{home} and {away} tie {home_score}-{away_score}"
+        summary = f"The {home} and the {away} tied {home_score}-{away_score} on {day}."
+    else:
+        won_home = home_score > away_score
+        winner, loser = (home, away) if won_home else (away, home)
+        high, low = max(home_score, away_score), min(home_score, away_score)
+        headline = f"{winner} beat {loser} {high}-{low}"
+        where = "at home" if won_home else "on the road"
+        summary = f"The {winner} beat the {loser} {high}-{low} {where} on {day}."
+    summary += f" {label} regular season, final score."
+    key = f"balldontlie/{league}/{game['id']}"
+    article = RawArticle(
+        id=hashlib.sha256(key.encode()).hexdigest()[:16],
+        source_id=source.id,
+        url=HOMEPAGE,
+        # The date and score make the title unique, so add_raw's headline check never
+        # mistakes two meetings of the same teams for one story.
+        title=f"{label} {when.date().isoformat()}: {away} {away_score} at {home} {home_score}",
+        description=summary,
+        published_at=when,
+    )
+    verdict = Verdict.model_validate(
+        {
+            "include": True,
+            "category": "sports",
+            "reject_reason": "none",
+            "neutral_headline": headline,
+            "summary": summary,
+            "why_it_matters": WHY,
+            "substance": 3,
+            "sensationalism": 1,
+            "topics": [],
+            "leagues": [league],  # checked against the policy's league list
+            "teams": [home, away],
+            "regions": [],
+        }
+    )
+    return article, verdict

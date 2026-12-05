@@ -6,14 +6,14 @@ import os
 import threading
 import time
 from collections import defaultdict, deque
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .sources import SOURCES, SOURCES_BY_ID
+from .sources import RESULTS_LEAGUES, SOURCES, SOURCES_BY_ID
 from .store import Store
 
 FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
@@ -97,7 +97,14 @@ class RateLimit:
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
     s = SOURCES_BY_ID.get(article["source_id"])
     article["source"] = (
-        {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage, "scope": s.scope}
+        {
+            "id": s.id,
+            "name": s.name,
+            "kind": s.kind,
+            "homepage": s.homepage,
+            "scope": s.scope,
+            "league": s.league,
+        }
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
     )
@@ -109,6 +116,33 @@ def with_source(article: dict[str, Any]) -> dict[str, Any]:
 def client_key(request: Request) -> str:
     """The rate limits' key: the client's address, held in memory only."""
     return request.client.host if request.client else "unknown"
+
+
+MAX_RESULTS = 200
+RESULTS_LOOKBACK_DAYS = 3  # when the app gives no `since`
+
+
+def add_results_routes(app: FastAPI, store: Store) -> None:
+    @app.get("/v1/feed/sports/results")
+    def results(
+        leagues: Annotated[
+            list[str],
+            Query(
+                max_length=len(RESULTS_LEAGUES) * 3,
+                description="Leagues, e.g. leagues=nba&leagues=mlb. Unknown ones are skipped.",
+            ),
+        ],
+        since: Annotated[
+            datetime | None, Query(description="ISO timestamp: only games from then on")
+        ] = None,
+        limit: int = Query(100, ge=1, le=MAX_RESULTS),
+    ) -> dict[str, Any]:
+        """Regular-season final scores, for readers who follow one of the teams. The app asks
+        for whole leagues and keeps its own teams' games, so the server never learns which
+        teams a reader follows."""
+        start = since or datetime.now(UTC) - timedelta(days=RESULTS_LOOKBACK_DAYS)
+        found = store.results(leagues, since=start.astimezone(UTC).isoformat(), limit=limit)
+        return {"items": [with_source(a) for a in found]}
 
 
 def add_feedback_routes(app: FastAPI, store: Store) -> None:
@@ -215,6 +249,7 @@ def create_app(store: Store | None = None) -> FastAPI:
         return {"ok": True}
 
     add_feedback_routes(app, store)
+    add_results_routes(app, store)
 
     @app.get("/v1/corrections")
     def corrections(limit: int = Query(50, ge=1, le=200)) -> list[dict[str, Any]]:

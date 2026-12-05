@@ -158,6 +158,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_document_finder,
         make_local_screen,
         make_matcher,
+        make_results_fetcher,
         make_state_fetcher,
     )
     from .costs import Meter
@@ -174,6 +175,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         documents=make_document_finder(meter) if classify else None,
         states=make_state_fetcher(),
         screen=make_local_screen(meter) if classify else None,
+        results=make_results_fetcher(),
     )
     print(json.dumps(asdict(report), indent=2))
 

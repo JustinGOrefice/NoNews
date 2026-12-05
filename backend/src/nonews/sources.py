@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 SourceKind = Literal[
-    "primary", "public_broadcaster", "science", "solutions_journalism", "sports_media"
+    "primary", "public_broadcaster", "science", "solutions_journalism", "sports_media", "results"
 ]
 
 
@@ -31,6 +31,9 @@ class Source:
     # Local sources only: the region whose readers see these stories ("us-oh"). National
     # sources (None) are shown to everyone.
     scope: str | None = None
+    # Results sources only: the league of these final scores. They go only to readers who
+    # follow one of the teams, through /v1/feed/sports/results, never the main feed.
+    league: str | None = None
 
 
 SOURCES: tuple[Source, ...] = (
@@ -191,4 +194,21 @@ STATE_SOURCES: tuple[Source, ...] = tuple(
     for code, name in US_STATES.items()
 )
 
-SOURCES_BY_ID: dict[str, Source] = {s.id: s for s in (*SOURCES, *STATE_SOURCES)}
+# Regular-season final scores from BALLDONTLIE (results.py), for followers of the teams.
+# These four leagues are on its free tier; others need a paid plan per league.
+RESULTS_LEAGUES = {"nba": "NBA", "nfl": "NFL", "mlb": "MLB", "wnba": "WNBA"}
+
+RESULTS_SOURCES: tuple[Source, ...] = tuple(
+    Source(
+        id=f"results-{league}",
+        name=f"{label} results",
+        feed_url="",  # fetched through the BALLDONTLIE API, not a feed
+        homepage="https://www.balldontlie.io/",
+        kind="results",
+        leaning_category="sports",
+        league=league,
+    )
+    for league, label in RESULTS_LEAGUES.items()
+)
+
+SOURCES_BY_ID: dict[str, Source] = {s.id: s for s in (*SOURCES, *STATE_SOURCES, *RESULTS_SOURCES)}

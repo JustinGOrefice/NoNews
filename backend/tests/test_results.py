@@ -1,0 +1,282 @@
+"""Regular-season final scores from BALLDONTLIE, for followers of the teams."""
+
+from datetime import UTC, date, datetime, timedelta
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from nonews import backends, pipeline
+from nonews.api import create_app
+from nonews.fetch import RawArticle
+from nonews.merge import group_stories
+from nonews.results import LEAGUES, BallDontLie, is_final, write_up
+from nonews.sources import RESULTS_SOURCES, SOURCES_BY_ID
+from tests.conftest import NOW
+from tests.test_merge import add
+
+NBA = SOURCES_BY_ID["results-nba"]
+DAYS = [date(2026, 12, 1), date(2026, 12, 2)]
+
+
+def team(name):
+    return {"full_name": name, "display_name": name}
+
+
+def nba_game(gid, home, away, home_score, away_score, **extra):
+    return {
+        "id": gid,
+        "date": "2026-12-01",
+        "datetime": "2026-12-02T00:30:00.000Z",
+        "status": "Final",
+        "postseason": False,
+        "home_team": team(home),
+        "visitor_team": team(away),
+        "home_team_score": home_score,
+        "visitor_team_score": away_score,
+        **extra,
+    }
+
+
+def balldontlie(pages):
+    """A client whose API answers with `pages` (one list of games per page)."""
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        page = len(requests) - 1
+        meta = {"next_cursor": page + 1} if page + 1 < len(pages) else {}
+        return httpx.Response(200, json={"data": pages[page], "meta": meta})
+
+    client = BallDontLie(
+        "secret", httpx.Client(transport=httpx.MockTransport(handler)), sleep=lambda s: None
+    )
+    return client, requests
+
+
+def test_final_regular_season_games_are_written_up():
+    client, requests = balldontlie(
+        [
+            [
+                nba_game(1, "Boston Celtics", "New York Knicks", 112, 104),
+                nba_game(2, "Utah Jazz", "Denver Nuggets", 99, 120),
+                nba_game(3, "Miami Heat", "Orlando Magic", 0, 0, status="7:30 pm ET"),
+                nba_game(4, "Phoenix Suns", "Dallas Mavericks", 101, 99, postseason=True),
+            ],
+            [nba_game(5, "Chicago Bulls", "Detroit Pistons", 90, 88)],
+        ]
+    )
+    games = client.finals(NBA, DAYS)
+    assert [v.neutral_headline for _, v in games] == [
+        "Boston Celtics beat New York Knicks 112-104",
+        "Denver Nuggets beat Utah Jazz 120-99",
+        "Chicago Bulls beat Detroit Pistons 90-88",
+    ]
+    article, verdict = games[0]
+    assert article.title == "NBA 2026-12-02: New York Knicks 104 at Boston Celtics 112"
+    assert article.published_at == datetime(2026, 12, 2, 0, 30, tzinfo=UTC)
+    assert verdict.summary == (
+        "The Boston Celtics beat the New York Knicks 112-104 at home on December 2. "
+        "NBA regular season, final score."
+    )
+    assert "on the road" in games[1][1].summary
+    assert (verdict.category, verdict.leagues, verdict.teams) == (
+        "sports",
+        ["nba"],
+        ["Boston Celtics", "New York Knicks"],
+    )
+    assert len({a.id for a, _ in games}) == 3
+    # The key goes in the header, bare; both days in one request; then the next page.
+    assert requests[0].headers["Authorization"] == "secret"
+    assert "secret" not in str(requests[0].url)
+    assert requests[0].url.path == "/v1/games"
+    assert requests[0].url.params.get_list("dates[]") == ["2026-12-01", "2026-12-02"]
+    assert "cursor" not in requests[0].url.params
+    assert requests[1].url.params["cursor"] == "1"
+
+
+def test_each_league_reads_its_own_fields():
+    mlb = {
+        "id": 9,
+        "date": "2026-07-04T23:05:00Z",
+        "status": "STATUS_FINAL",
+        "postseason": False,
+        "home_team": {"display_name": "Chicago Cubs"},
+        "away_team": {"display_name": "St. Louis Cardinals"},
+        "home_team_data": {"runs": 3},
+        "away_team_data": {"runs": 5},
+    }
+    _, verdict = write_up(SOURCES_BY_ID["results-mlb"], "mlb", LEAGUES["mlb"], mlb)
+    assert verdict.neutral_headline == "St. Louis Cardinals beat Chicago Cubs 5-3"
+    wnba = {
+        "id": 7,
+        "date": "2026-08-01",
+        "status_state": "final",
+        "home_team": team("Las Vegas Aces"),
+        "visitor_team": team("Seattle Storm"),
+        "home_score": 80,
+        "away_score": 80,
+    }
+    article, verdict = write_up(SOURCES_BY_ID["results-wnba"], "wnba", LEAGUES["wnba"], wnba)
+    assert verdict.neutral_headline == "Las Vegas Aces and Seattle Storm tie 80-80"
+    assert article.published_at == datetime(2026, 8, 1, tzinfo=UTC)  # date only: midnight UTC
+
+
+@pytest.mark.parametrize(
+    ("game", "final"),
+    [
+        ({"status": "Final"}, True),
+        ({"status": "Final/OT"}, True),
+        ({"status": "STATUS_FINAL"}, True),
+        ({"status_state": "post"}, True),
+        ({"status": "In Progress", "status_state": "in"}, False),
+        ({"status": "2026-12-02T00:30:00Z"}, False),
+    ],
+)
+def test_is_final(game, final):
+    assert is_final(game) is final
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"home_team": {}},  # no team name
+        {"home_team_score": None},
+        {"date": "soon", "datetime": None},
+        {"id": None},
+    ],
+)
+def test_incomplete_games_are_skipped(change):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104) | change
+    assert write_up(NBA, "nba", LEAGUES["nba"], game) is None
+
+
+def test_rate_limit_waits_once_then_fails():
+    answers = [429, 200, 429, 429]
+    waits = []
+
+    def handler(request):
+        status = answers.pop(0)
+        return httpx.Response(status, json={"data": [], "meta": {}} if status == 200 else {})
+
+    client = BallDontLie(
+        "k", httpx.Client(transport=httpx.MockTransport(handler)), gap_s=0, sleep=waits.append
+    )
+    assert client.finals(NBA, DAYS) == []
+    assert 60.0 in waits
+    with pytest.raises(httpx.HTTPStatusError):
+        client.finals(NBA, DAYS)
+
+
+def test_requests_are_spaced_out():
+    waits = []
+    client = BallDontLie(
+        "k",
+        httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={}))),
+        sleep=waits.append,
+    )
+    client.finals(NBA, DAYS)
+    client.finals(NBA, DAYS)
+    assert len(waits) == 1
+    assert 12 < waits[0] <= 13
+
+
+class FakeResults:
+    def __init__(self, fail_on=(), status=500):
+        self.fail_on, self.status, self.calls = set(fail_on), status, []
+
+    def finals(self, source, days):
+        self.calls.append((source.id, days))
+        if source.id in self.fail_on:
+            request = httpx.Request("GET", "https://api.balldontlie.io/v1/games")
+            response = httpx.Response(self.status, request=request)
+            raise httpx.HTTPStatusError("failed", request=request, response=response)
+        if source.id != "results-nba":
+            return []
+        game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104)
+        return [write_up(source, "nba", LEAGUES["nba"], game)]
+
+
+def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
+    results = FakeResults(fail_on={"results-nfl"})
+    report = pipeline.IngestReport()
+    pipeline.fetch_results(store, results, report, NOW)
+    assert (report.fetched, report.results) == (1, 1)
+    assert list(report.source_errors) == ["results-nfl"]
+    assert results.calls[0] == ("results-nba", [date(2026, 12, 1), date(2026, 12, 2)])
+    # Stored as published, its own story, with no classifier call.
+    assert store.pending(10) == []
+    assert store.ungrouped() == []
+    assert store.stats() == {"included": 1}
+
+    results.calls.clear()
+    pipeline.fetch_results(store, results, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    assert [c[0] for c in results.calls] == ["results-nfl"]  # only the failed league is due
+
+    limited = FakeResults(fail_on={"results-nba"}, status=429)
+    later = NOW + pipeline.RESULTS_EVERY
+    again = pipeline.IngestReport()
+    pipeline.fetch_results(store, limited, again, later)
+    assert [c[0] for c in limited.calls] == ["results-nba"]  # the limit stops the rest
+    pipeline.fetch_results(store, results, again, later + pipeline.RESULTS_EVERY)
+    assert again.results == 0  # a game already stored is not stored twice
+
+
+def test_results_reach_only_readers_who_ask_and_stay_out_of_everything_else(store):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, datetime=NOW.isoformat())
+    store.add_results([write_up(NBA, "nba", LEAGUES["nba"], game)], NOW, "balldontlie")
+    add(store, "s1", "espn", "Celtics clinch the title", category="sports", hours=1)
+    api = TestClient(create_app(store))
+
+    sports = api.get("/v1/feed/sports").json()["items"]
+    assert [i["id"] for i in sports] == ["s1"]  # never in the main feed
+
+    def results(**params):
+        return api.get("/v1/feed/sports/results", params=params)
+
+    since = (NOW - timedelta(days=1)).isoformat()
+    [item] = results(leagues=["nba", "mlb", "curling"], since=since).json()["items"]
+    assert item["headline"] == "Boston Celtics beat New York Knicks 112-104"
+    assert item["teams"] == ["Boston Celtics", "New York Knicks"]
+    assert item["classified_by"] == "balldontlie"
+    assert item["source"]["kind"] == "results"
+    assert item["source"]["league"] == "nba"
+    assert results(leagues=["mlb"], since=since).json()["items"] == []
+    assert results(leagues=["nba"], since=(NOW + timedelta(hours=1)).isoformat()).json() == {
+        "items": []
+    }
+    assert results().status_code == 422  # leagues are required
+    assert store.results(["curling"]) == []
+    assert api.get(f"/v1/articles/{item['id']}").json()["headline"] == item["headline"]
+
+    # Not counted as stories published, never a merge candidate.
+    assert store.report_rate(NOW - timedelta(days=1)) == (0, 1)
+    assert [
+        i.id for i in store.included_between(NOW - timedelta(days=1), NOW + timedelta(days=1))
+    ] == ["s1"]
+
+
+def test_a_pending_result_is_never_classified(store):
+    store.add_raw([RawArticle("r1", "results-nba", "https://x.org", "NBA game", "", NOW)], NOW)
+    report = pipeline.IngestReport()
+    assert pipeline._screen(store, store.pending(10), report, None) == []
+    assert store.stats() == {"rejected": 1}
+
+
+def test_results_never_join_a_story(store):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, datetime=NOW.isoformat())
+    store.add_results([write_up(NBA, "nba", LEAGUES["nba"], game)], NOW, "balldontlie")
+    add(store, "s1", "espn", "Boston Celtics beat New York Knicks 112-104", category="sports")
+    assert group_stories(store, None) == (0, 0)
+
+
+def test_results_sources_are_the_free_leagues():
+    assert [s.league for s in RESULTS_SOURCES] == ["nba", "nfl", "mlb", "wnba"]
+    assert set(LEAGUES) == {s.league for s in RESULTS_SOURCES}
+    assert all(s.scope is None and s.kind == "results" for s in RESULTS_SOURCES)
+
+
+def test_backends_build_the_results_fetcher_only_with_a_key(monkeypatch):
+    assert backends.make_results_fetcher() is None
+    monkeypatch.setenv("BALLDONTLIE_API_KEY", "k")
+    assert isinstance(backends.make_results_fetcher(), BallDontLie)

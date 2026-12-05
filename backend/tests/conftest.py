@@ -33,7 +33,12 @@ def _no_real_keys(monkeypatch):
     from nonews import cli
 
     monkeypatch.setattr(cli, "load_env_file", lambda *a, **k: None)
-    for key in ("OPENSTATES_API_KEY", "CONGRESS_API_KEY", "COURTLISTENER_TOKEN"):
+    for key in (
+        "OPENSTATES_API_KEY",
+        "CONGRESS_API_KEY",
+        "COURTLISTENER_TOKEN",
+        "BALLDONTLIE_API_KEY",
+    ):
         monkeypatch.delenv(key, raising=False)
 
 

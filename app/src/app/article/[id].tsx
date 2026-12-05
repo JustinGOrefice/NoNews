@@ -20,6 +20,7 @@ import {
   DOCUMENT_LABEL,
   fetchArticle,
   formatDate,
+  isResult,
   type StoryState,
 } from '@/lib/api';
 
@@ -175,28 +176,44 @@ export default function ArticleScreen() {
           </Pressable>
         )}
 
-        <Pressable
-          onPress={() => open(article.url)}
-          style={({ pressed }) => [
-            styles.button,
-            { backgroundColor: theme.text },
-            pressed && styles.pressed,
-          ]}>
-          <ThemedText type="smallBold" style={{ color: theme.background }}>
-            Read the original at {article.source.name}
-          </ThemedText>
-        </Pressable>
-
-        <ThemedText type="small" themeColor="textSecondary">
-          This summary was written by AI from the source’s own text and checked against NoNews’s
-          neutrality rules. Always read the original for the full story.
-        </ThemedText>
+        <ReadTheOriginal article={article} open={open} />
 
         {(article.state ?? 'published') === 'published' && <StoryFeedback article={article} />}
 
         <ReportProblem articleId={article.id} />
       </ScrollView>
     </ThemedView>
+  );
+}
+
+/** The link to the source and the note on how the summary was written. A final score has
+ * neither a page to link to nor an AI summary. */
+function ReadTheOriginal({ article, open }: { article: Article; open: (url: string) => void }) {
+  const theme = useTheme();
+  return isResult(article) ? (
+    <ThemedText type="small" themeColor="textSecondary">
+      A final score from BALLDONTLIE’s game data, shown because you follow one of the teams. No AI
+      chose it or wrote it.
+    </ThemedText>
+  ) : (
+    <>
+      <Pressable
+        onPress={() => open(article.url)}
+        style={({ pressed }) => [
+          styles.button,
+          { backgroundColor: theme.text },
+          pressed && styles.pressed,
+        ]}>
+        <ThemedText type="smallBold" style={{ color: theme.background }}>
+          Read the original at {article.source.name}
+        </ThemedText>
+      </Pressable>
+
+      <ThemedText type="small" themeColor="textSecondary">
+        This summary was written by AI from the source’s own text and checked against NoNews’s
+        neutrality rules. Always read the original for the full story.
+      </ThemedText>
+    </>
   );
 }
 
