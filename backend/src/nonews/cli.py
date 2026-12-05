@@ -102,6 +102,8 @@ def main() -> None:
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(levelname)s %(name)s: %(message)s",
     )
+    # httpx logs each request's URL at INFO; Legistar tokens travel in the URL.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     store = Store(args.db)
 
     if args.command == "ingest":
@@ -154,6 +156,7 @@ def _server(store: Store, args: argparse.Namespace) -> None:
 
 def _ingest(store: Store, args: argparse.Namespace) -> None:
     from .backends import (
+        make_city_fetcher,
         make_classifier,
         make_document_finder,
         make_local_screen,
@@ -174,6 +177,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         matcher=make_matcher(meter) if classify else None,
         documents=make_document_finder(meter) if classify else None,
         states=make_state_fetcher(),
+        cities=make_city_fetcher(),
         screen=make_local_screen(meter) if classify else None,
         results=make_results_fetcher(),
     )

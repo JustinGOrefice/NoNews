@@ -25,6 +25,8 @@ export type Source = {
   name: string;
   kind: SourceKind | 'unknown';
   homepage?: string;
+  /** Local sources only: the region whose readers see them ("us-oh", "us-wa-seattle"). */
+  scope?: string | null;
   /** Results sources only: the league of their final scores. */
   league?: string | null;
 };

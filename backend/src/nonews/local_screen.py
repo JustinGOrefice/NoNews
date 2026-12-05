@@ -1,9 +1,10 @@
 """A cheap screen for local laws before the editorial classifier.
 
 State legislatures enact tens of thousands of laws a year, and most are routine: naming a
-road, a commemoration, a technical fix. Free title rules drop the obvious ones; a Haiku check
-passes only laws that may change things for many people in the state to the Opus classifier.
-The screen errs toward passing: the classifier makes the real decision.
+road, a commemoration, a technical fix. City councils pass even more routine items: contracts,
+grants accepted, easements, settlements, honors. Free title rules drop the obvious ones; a Haiku
+check passes only decisions that may change things for many people in the state or city to the
+Opus classifier. The screen errs toward passing: the classifier makes the real decision.
 """
 
 from __future__ import annotations
@@ -17,6 +18,9 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .costs import Meter
 from .fetch import RawArticle
+from .sources import CITY_SOURCES
+
+CITY_SOURCE_IDS = frozenset(s.id for s in CITY_SOURCES)
 
 SCREEN_MODEL = "claude-haiku-5-5"
 
@@ -43,6 +47,31 @@ _ROUTINE = re.compile(
     re.IGNORECASE,
 )
 
+# City council items that never change things for many people, on top of _ROUTINE. Also
+# conservative: a contract award or a rezoning can matter, so those go to the Haiku check.
+_ROUTINE_CITY = re.compile(
+    "|".join(
+        (
+            r"\b(commend|recogniz|celebrat)\w*\b.{0,120}\b(anniversary|retirement|service|"
+            r"achievements?|contributions?|accomplishments?|cohort|champions?)\b",
+            r"\bexpressing (profound )?(sorrow|condolences?|sympathy)\b",
+            r"\b(approv\w+ (of )?the|meeting) minutes\b",
+            r"\baccept (and|&) expend\b",  # Boston: grants and donations taken in
+            r"\b(in-kind )?donations? (of|from)\b",
+            r"\baccept\w* (a |the )?grants?\b(?! program)",
+            r"\b(settlement of|relating to the claim|claim (of|by))\b",
+            r"\b(re)?appointments? (of|to)\b",
+            r"\b(liquor|alcohol) licen[cs]e\b",
+            r"\beasements?\b",
+            r"\b(final|tentative|parcel) (tract )?map\b",
+            r"\bthen and now\b",  # Columbus: paying for goods bought before approval
+            r"\b(amend(ment|atory|ed)|modification|mod)\b.{0,60}\b(contract|agreement)\b",
+            r"\b(contract|agreement)\b.{0,80}\b(amendment|modification|mod|renewal)\b",
+        )
+    ),
+    re.IGNORECASE,
+)
+
 SCREEN_PROMPT = """\
 You screen laws newly enacted by a U.S. state legislature for NoNews, a calm news app. Pass a
 law when it could change, for many people in that state, what they pay, what they may or must
@@ -53,8 +82,23 @@ or one small district. When unsure, pass it: a full editorial review follows.
 Answer only with JSON: {"significant": true} or {"significant": false}."""
 
 
-def routine_title(title: str) -> bool:
-    return _ROUTINE.search(title) is not None
+CITY_SCREEN_PROMPT = """\
+You screen decisions newly passed by a U.S. city council for NoNews, a calm news app. Pass a
+decision when it could change, for many people in that city, what they pay (taxes, fees, rates,
+fares), what they may or must do (new rules, bans, zoning changes across the city), their
+rights, safety, health, housing, schools, work, or public services (a budget, a new program, a
+service cut). Fail routine items: contracts and their amendments, grants or donations accepted,
+purchases, payments, settlements of one claim, easements, plats and maps, one property's
+zoning, appointments, honors and commemorations, and changes that touch only a few officials,
+one business, or one block. When unsure, pass it: a full editorial review follows.
+Answer only with JSON: {"significant": true} or {"significant": false}."""
+
+
+def routine_title(title: str, city: bool = False) -> bool:
+    """Whether the title alone marks the law as routine. City items get the extra city rules."""
+    if _ROUTINE.search(title):
+        return True
+    return city and _ROUTINE_CITY.search(title) is not None
 
 
 class Screened(BaseModel):
@@ -81,10 +125,11 @@ class HaikuScreen:
 
     def significant(self, article: RawArticle) -> bool:
         payload = {"title": article.title, "summary": article.description}
+        city = article.source_id in CITY_SOURCE_IDS
         message = self.client.messages.create(
             model=self.model,
             max_tokens=200,
-            system=SCREEN_PROMPT,
+            system=CITY_SCREEN_PROMPT if city else SCREEN_PROMPT,
             output_config={
                 "effort": "low",
                 "format": {"type": "json_schema", "schema": Screened.model_json_schema()},

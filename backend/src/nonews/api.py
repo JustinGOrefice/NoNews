@@ -217,8 +217,9 @@ def create_app(store: Store | None = None) -> FastAPI:
         region: Annotated[
             str | None,
             Query(
-                pattern=r"^[a-z]{2}(-[a-z]{2})?$",
-                description='The reader\'s region ("us-oh"): adds local stories from there',
+                pattern=r"^[a-z]{2}(-[a-z]{2}(-[a-z]{2,20})?)?$",
+                description='The reader\'s region ("us-oh", or a city: "us-wa-seattle"): adds '
+                "local stories from there",
             ),
         ] = None,
     ) -> dict[str, Any]:
