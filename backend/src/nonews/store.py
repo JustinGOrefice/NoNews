@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .classify import Verdict
+from .classify import SavedBatch, Verdict
 from .costs import Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
 from .fetch import RawArticle
@@ -117,6 +117,16 @@ CREATE INDEX IF NOT EXISTS idx_api_usage ON api_usage (at);
 CREATE TABLE IF NOT EXISTS polls (
     key  TEXT PRIMARY KEY,  -- e.g. openstates:oh-legislature
     at   TEXT NOT NULL
+);
+
+-- Message batches submitted and not yet stored, so an ingest restarted while it waits (a
+-- deploy) collects their results instead of paying for the same requests twice.
+CREATE TABLE IF NOT EXISTS batches (
+    id            TEXT PRIMARY KEY,  -- the Message Batches API's id
+    task          TEXT NOT NULL,     -- classify or review
+    custom_ids    TEXT NOT NULL,     -- JSON list of the article ids in it
+    submitted_at  TEXT NOT NULL,
+    collected     INTEGER NOT NULL DEFAULT 0  -- 1 once its results were read and costed
 );
 """
 
@@ -344,8 +354,11 @@ class Store:
     def pending(self, limit: int) -> list[RawArticle]:
         with self._conn() as conn:
             rows = conn.execute(
+                # Articles in a batch an earlier run submitted come first, so all the
+                # answers already paid for have their article when that batch is collected.
                 "SELECT * FROM articles WHERE status = 'pending' AND attempts < ? "
-                "ORDER BY published_at DESC LIMIT ?",
+                "ORDER BY id IN (SELECT j.value FROM batches, json_each(batches.custom_ids) j) "
+                "DESC, published_at DESC LIMIT ?",
                 (MAX_ATTEMPTS, limit),
             ).fetchall()
         return [
@@ -700,6 +713,46 @@ class Store:
                 "ON CONFLICT (key) DO UPDATE SET at = excluded.at",
                 (key, now.isoformat()),
             )
+
+    # --- batches waiting for results (classify.py) ---------------------------------------------
+
+    def save_batch(self, batch: SavedBatch) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO batches (id, task, custom_ids, submitted_at, collected) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    batch.id,
+                    batch.task,
+                    json.dumps(batch.custom_ids),
+                    batch.submitted_at.isoformat(),
+                    int(batch.collected),
+                ),
+            )
+
+    def saved_batches(self, task: str) -> list[SavedBatch]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM batches WHERE task = ? ORDER BY submitted_at", (task,)
+            ).fetchall()
+        return [
+            SavedBatch(
+                id=r["id"],
+                task=r["task"],
+                custom_ids=json.loads(r["custom_ids"]),
+                submitted_at=datetime.fromisoformat(r["submitted_at"]),
+                collected=bool(r["collected"]),
+            )
+            for r in rows
+        ]
+
+    def mark_batch_collected(self, batch_id: str) -> None:
+        with self._conn() as conn:
+            conn.execute("UPDATE batches SET collected = 1 WHERE id = ?", (batch_id,))
+
+    def clear_batches(self) -> None:
+        with self._conn() as conn:
+            conn.execute("DELETE FROM batches")
 
     # --- private cost tracking (costs.py) ------------------------------------------------------
 

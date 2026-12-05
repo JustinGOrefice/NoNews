@@ -3,7 +3,11 @@
 import json
 from types import SimpleNamespace
 
+import anthropic
+import httpx
 from anthropic.types import CacheCreation, Usage
+
+from nonews.classify import SYSTEM_PROMPT
 
 
 def verdict_json(**overrides):
@@ -83,16 +87,18 @@ def _message(text, stop_reason="end_turn"):
 
 
 class FakeBatchClient(FakeClient):
-    """Also serves client.messages.batches. Each batch answers every request with
-    `default` (a verdict for the first batch, a clean review after), unless `answers`
+    """Also serves client.messages.batches. Each batch answers every request with a
+    verdict (a clean review, for a review request), unless `answers`
     gives that batch an entry for the id: ("succeeded", stop_reason, text), ("errored",),
     or ("canceled",). The batch reports "in_progress" for `polls` retrieves, then "ended";
-    with polls=None it never ends."""
+    with polls=None it never ends. Batch ids in `gone` are not found, as with another
+    account's batch."""
 
-    def __init__(self, answers=(), polls=1, **kwargs):
+    def __init__(self, answers=(), polls=1, gone=(), **kwargs):
         super().__init__(**kwargs)
         self.answers = list(answers)
         self.polls = polls
+        self.gone = set(gone)
         self.batches = []  # the request lists submitted, in order
         self.retrieves = 0
         self.canceled = []
@@ -115,14 +121,22 @@ class FakeBatchClient(FakeClient):
         return self._status(len(self.batches) - 1)
 
     def _retrieve(self, batch_id):
+        if batch_id in self.gone:
+            request = httpx.Request(
+                "GET", f"https://api.anthropic.com/v1/messages/batches/{batch_id}"
+            )
+            raise anthropic.NotFoundError(
+                "not found", response=httpx.Response(404, request=request), body=None
+            )
         self.retrieves += 1
         return self._status(int(batch_id[1:]))
 
     def _results(self, batch_id):
         n = int(batch_id[1:])
         given = self.answers[n] if n < len(self.answers) else {}
-        default = verdict_json() if n == 0 else review_json()
         for req in self.batches[n]:
+            classifying = req["params"]["system"][0]["text"] == SYSTEM_PROMPT
+            default = verdict_json() if classifying else review_json()
             kind, *rest = given.get(req["custom_id"], ("succeeded", "end_turn", default))
             result = SimpleNamespace(type=kind)
             if kind == "succeeded":
