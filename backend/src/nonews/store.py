@@ -150,6 +150,10 @@ ADDED_COLUMNS = {
     "leagues": "TEXT",
     "teams": "TEXT",
     "regions": "TEXT",
+    # Hidden balance tags (Philosophy 2.1): counted by `nonews balance`, never public.
+    "decided_by": "TEXT",
+    "advances": "TEXT",
+    "body": "TEXT",
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
@@ -387,8 +391,8 @@ class Store:
             conn.execute(
                 "UPDATE articles SET status = ?, category = ?, reject_reason = ?, headline = ?, "
                 "summary = ?, why_it_matters = ?, substance = ?, sensationalism = ?, topics = ?, "
-                "leagues = ?, teams = ?, regions = ?, policy_version = ?, classified_by = ?, "
-                "attempts = attempts + 1 WHERE id = ?",
+                "leagues = ?, teams = ?, regions = ?, decided_by = ?, advances = ?, body = ?, "
+                "policy_version = ?, classified_by = ?, attempts = attempts + 1 WHERE id = ?",
                 (
                     "included" if verdict.include else "rejected",
                     verdict.category,
@@ -402,6 +406,9 @@ class Store:
                     json.dumps(verdict.leagues),
                     json.dumps(verdict.teams),
                     json.dumps(verdict.regions),
+                    verdict.decided_by,
+                    verdict.advances,
+                    verdict.body,
                     policy_version,
                     classified_by,
                     article_id,
@@ -921,6 +928,33 @@ class Store:
                     article_id,
                 ),
             )
+
+    # --- balance counts (balance.py) -------------------------------------------------------
+
+    def balance_rows(self, since: datetime) -> list[dict[str, Any]]:
+        """Published Decisions and Good News since a date, with their hidden balance tags."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT category, decided_by, advances, body, regions FROM articles "  # noqa: S608
+                "WHERE status = 'included' AND retracted_at IS NULL "
+                f"AND category IN ('decisions', 'good_news') AND {NOT_RESULTS} "
+                "AND published_at >= ?",
+                (since.isoformat(),),
+            ).fetchall()
+        return [{**dict(r), "regions": json.loads(r["regions"] or "[]")} for r in rows]
+
+    def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]]]:
+        """(included, topics) for every article the classifier judged since a date. Articles
+        rejected by the free rules before the classifier have no topics and are left out."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT status, topics FROM articles "  # noqa: S608
+                "WHERE status IN ('included', 'rejected') "
+                f"AND policy_version NOT IN ('prefilter', 'results') AND {NOT_RESULTS} "
+                "AND published_at >= ?",
+                (since.isoformat(),),
+            ).fetchall()
+        return [(r["status"] == "included", json.loads(r["topics"] or "[]")) for r in rows]
 
     def stats(self) -> dict[str, int]:
         with self._conn() as conn:

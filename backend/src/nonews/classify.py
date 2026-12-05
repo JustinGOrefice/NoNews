@@ -73,6 +73,15 @@ RejectReason = Literal[
 ]
 
 
+# Hidden tags for the balance counts (Philosophy 2.1): counted for the editor, never shown in a
+# story. Defaults keep code that builds verdicts by hand (team results, tests) valid; the schema
+# the model sees requires every field.
+Side = Literal["left", "right", "both", "none"]
+CauseSide = Literal["left", "right", "neither"]
+Body = Literal["government", "legislature", "court", "independent", "international", "other"]
+BALANCED_CATEGORIES = ("decisions", "good_news")
+
+
 class Verdict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -88,6 +97,9 @@ class Verdict(BaseModel):
     leagues: list[League]
     teams: list[str]
     regions: list[str]
+    decided_by: Side = "none"
+    advances: CauseSide = "neither"
+    body: Body = "other"
 
 
 # The policy lives in its own file so it can be reviewed and versioned apart from code.
@@ -122,7 +134,11 @@ class Review(BaseModel):
 
 
 def _verdict_schema() -> dict[str, Any]:
-    return Verdict.model_json_schema()
+    schema = Verdict.model_json_schema()
+    for prop in schema["properties"].values():
+        prop.pop("default", None)
+    schema["required"] = list(schema["properties"])  # the model fills in every field
+    return schema
 
 
 def build_user_message(article: RawArticle, source: Source) -> str:
@@ -481,6 +497,8 @@ def _normalize(v: Verdict) -> Verdict:
     sensationalism = min(5, max(1, v.sensationalism))
     include = v.include and v.category != "none" and v.reject_reason == "none"
     sports = include and v.category == "sports"
+    # Sides are counted only for included Decisions and Good News, and bodies only for Decisions.
+    balanced = include and v.category in BALANCED_CATEGORIES
     return v.model_copy(
         update={
             "substance": substance,
@@ -492,5 +510,8 @@ def _normalize(v: Verdict) -> Verdict:
             "leagues": list(dict.fromkeys(v.leagues))[:MAX_TAGS] if sports else [],
             "teams": clean_names(v.teams) if sports else [],
             "regions": clean_regions(v.regions),
+            "decided_by": v.decided_by if balanced else "none",
+            "advances": v.advances if balanced else "neither",
+            "body": v.body if include and v.category == "decisions" else "other",
         }
     )

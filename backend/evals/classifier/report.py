@@ -211,6 +211,8 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
     ]
     out.append("")
 
+    out += balance_tags(scored)
+
     # Rewrites.
     judged = [r for r in scored if r["grade"]["rewrite"] is not None]
     out += ["### Rewrites", "", f"{len(judged)} correctly included stories graded.", ""]
@@ -301,6 +303,47 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
         "cost": f"${statistics.mean(cls_cost):.4f}",
     }
     return out, headline
+
+
+TAGS = ("decided_by", "advances", "body")
+
+
+def balance_tags(rows: list[dict[str, Any]]) -> list[str]:
+    """The hidden side and body tags (policy v0.7.0) on correctly included stories whose case
+    has expected tags. A tag is right when it is one of the accepted values."""
+    tagged = [
+        r
+        for r in rows
+        if r["meta"]["expected"].get("tags")
+        and r["meta"]["verdict"]
+        and r["meta"]["verdict"]["include"]
+        and r["grade"]["category_ok"] == 1.0
+    ]
+    if not tagged:
+        return []
+    out = [
+        "### Balance tags",
+        "",
+        f"{len(tagged)} correctly included stories with expected tags.",
+        "",
+    ]
+    out += ["| tag | right |", "|---|---|"]
+    wrong: list[str] = []
+    for tag in TAGS:
+        xs = []
+        for r in tagged:
+            accepted = r["meta"]["expected"]["tags"].get(tag)
+            if accepted is None:
+                continue
+            got = r["meta"]["verdict"].get(tag)
+            xs.append(float(got in accepted))
+            if got not in accepted:
+                wrong.append(f"| {r['prompt_id']} | {tag} | {', '.join(accepted)} | {got} |")
+        out.append(f"| {tag} | {pct(xs)} |")
+    out.append("")
+    if wrong:
+        out += ["| case | tag | expected | got |", "|---|---|---|---|", *wrong, ""]
+    return out
 
 
 def statistics_count(rows: list[dict[str, Any]], status: str) -> int:
