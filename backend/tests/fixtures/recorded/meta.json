@@ -1,0 +1,10 @@
+{
+ "feeds": {
+  "https://api.quantamagazine.org/feed/": "616e44ae99ef.xml",
+  "https://feeds.npr.org/1014/rss.xml": "bcfa9b7ab3b9.xml",
+  "https://www.espn.com/espn/rss/news": "8bc0466da15a.xml",
+  "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bsignificant%5D=1&conditions%5Btype%5D%5B%5D=RULE": "6a1528b218f6.xml",
+  "https://www.pbs.org/newshour/feeds/rss/politics": "ed036343e87c.xml"
+ },
+ "now": "2026-12-05T00:04:20+00:00"
+}

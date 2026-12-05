@@ -1,0 +1,116 @@
+"""Record the scenario's traffic from the live services into tests/fixtures/recorded/.
+
+    cd backend && VIRTUAL_ENV= uv run python -m tests.integration.record
+
+Needs OPENSTATES_API_KEY, CONGRESS_API_KEY and COURTLISTENER_TOKEN in backend/.env. Makes no
+Claude calls (they're scripted). Takes a few minutes: Open States requests are spaced out.
+Recording replaces the old files; the tests' expectations may then need updating.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+import urllib.request
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from nonews.cli import load_env_file
+from nonews.store import Store
+from tests.integration import scenario
+from tests.integration.recordings import DIR, request_key
+
+KEYS = ("OPENSTATES_API_KEY", "CONGRESS_API_KEY", "COURTLISTENER_TOKEN")
+DECODED = {"content-encoding", "content-length", "transfer-encoding"}
+
+
+class Recorder(httpx.BaseTransport):
+    def __init__(self) -> None:
+        self.live = httpx.HTTPTransport()
+        self.saved: dict[str, dict[str, Any]] = {}
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        response = self.live.handle_request(request)
+        content = response.read()
+        try:
+            body, text = json.loads(content), None
+        except ValueError:
+            body, text = None, content.decode(errors="replace")
+        self.saved[request_key(request)] = {
+            "status": response.status_code,
+            "json": body,
+            "text": text,
+        }
+        # The content is already decoded: don't let the client decode it again.
+        headers = {k: v for k, v in response.headers.items() if k.lower() not in DECODED}
+        return httpx.Response(response.status_code, headers=headers, content=content)
+
+
+def main() -> int:
+    load_env_file()
+    missing = [k for k in KEYS if not os.environ.get(k)]
+    if missing:
+        sys.stderr.write(f"missing in backend/.env: {', '.join(missing)}\n")
+        return 1
+    keys = {k: os.environ[k] for k in KEYS}
+    real_urlopen = urllib.request.urlopen
+    feeds: dict[str, bytes] = {}
+
+    def urlopen(req: Any, timeout: float | None = None) -> io.BytesIO:
+        with real_urlopen(req, timeout=timeout) as resp:
+            payload: bytes = resp.read()
+        feeds[req.full_url] = payload
+        return io.BytesIO(payload)
+
+    recorder = Recorder()
+    now = datetime.now(UTC).replace(microsecond=0)
+    with tempfile.TemporaryDirectory() as tmp:
+        report, _ = scenario.run(
+            Store(Path(tmp) / "record.db"),
+            now=now,
+            http=httpx.Client(transport=recorder, timeout=30),
+            urlopen=urlopen,
+            keys=keys,
+            gap_s=12.0,
+            sleep=time.sleep,
+        )
+
+    if report.source_errors or report.documents_failed:
+        sys.stderr.write(f"not saved: a service failed: {report.source_errors}\n")
+        return 1
+
+    # Never keep a key: they only go in headers, but check every byte before saving.
+    blobs = [json.dumps(recorder.saved).encode(), *feeds.values()]
+    if any(keys[k].encode() in blob for k in KEYS for blob in blobs):
+        sys.stderr.write("a key appeared in a response; nothing was saved\n")
+        return 1
+
+    shutil.rmtree(DIR, ignore_errors=True)
+    (DIR / "feeds").mkdir(parents=True)
+    names = {}
+    for url, payload in feeds.items():
+        name = hashlib.sha256(url.encode()).hexdigest()[:12] + ".xml"
+        (DIR / "feeds" / name).write_bytes(payload)
+        names[url] = name
+    text = json.dumps(recorder.saved, indent=1, sort_keys=True) + "\n"
+    # Compressed: Open States answers are large. Read it with zcat.
+    (DIR / "http.json.gz").write_bytes(gzip.compress(text.encode(), mtime=0))
+    meta = {"now": now.isoformat(), "feeds": names}
+    (DIR / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True) + "\n")
+    sys.stdout.write(f"recorded {len(recorder.saved)} requests, {len(feeds)} feeds at {now}\n")
+    sys.stdout.write(f"{ {k: v for k, v in vars(report).items() if v} }\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
