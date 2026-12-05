@@ -257,7 +257,7 @@ def test_a_cancellation_that_hangs_does_not_block_ingest(raw_articles, source, m
 
 def test_a_restart_while_canceling_collects_the_batch(store, raw_articles, monkeypatch):
     monkeypatch.setattr(classify, "BATCH_TIMEOUT_S", -1)
-    _kept, _later = _two_pending(store, raw_articles)
+    _two_pending(store, raw_articles)
     client = FakeBatchClient(polls=None, cancel_ends=True)
     with pytest.raises(RestartedError):
         pipeline.classify_pending(
