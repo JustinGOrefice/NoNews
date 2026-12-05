@@ -189,6 +189,12 @@ def _within(region: str | None) -> set[str]:
     return {"-".join(parts[:n]) for n in range(1, len(parts) + 1)}
 
 
+def _scope_of(source_id: str) -> str | None:
+    """A local source's region ("us-oh", or a city: "us-wa-seattle"); None for a national one."""
+    source = SOURCES_BY_ID.get(source_id)
+    return source.scope if source else None
+
+
 def _scope_filter(region: str | None) -> tuple[str, list[str]]:
     """SQL limiting the feed to national stories, plus local ones for the reader's region: a
     city reader also gets their state's laws. Results are never part of it."""
@@ -987,10 +993,11 @@ class Store:
 
     def balance_rows(self, since: datetime) -> list[dict[str, Any]]:
         """Published Decisions and Good News since a date, with their hidden balance tags
-        (None until tagged)."""
+        (None until tagged) and the source's local scope (None for a national source)."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT category, decided_by, advances, body, regions, tagged_by FROM articles "  # noqa: S608
+                "SELECT source_id, category, decided_by, advances, body, regions, tagged_by "  # noqa: S608
+                "FROM articles "
                 "WHERE status = 'included' AND retracted_at IS NULL "
                 f"AND category IN ('decisions', 'good_news') AND {NOT_RESULTS} "
                 "AND published_at >= ?",
@@ -1003,6 +1010,7 @@ class Store:
                 "advances": r["advances"],
                 "body": r["body"],
                 "regions": json.loads(r["regions"] or "[]"),
+                "scope": _scope_of(r["source_id"]),
                 "tagged": r["tagged_by"] is not None,
             }
             for r in rows

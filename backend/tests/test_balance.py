@@ -33,12 +33,12 @@ def verdict(category="decisions", include=True, regions=("us",), topics=()):
     )
 
 
-def save(store, aid, v, *, days_ago=1, tagged=True, story_format=None, **tags):  # noqa: PLR0913
+def save(  # noqa: PLR0913
+    store, aid, v, *, days_ago=1, tagged=True, story_format=None, source="npr-politics", **tags
+):
     """Store an article, its verdict and (unless tagged=False) the tagger's tags."""
     published = NOW - timedelta(days=days_ago)
-    store.add_raw(
-        [RawArticle(aid, "npr-politics", f"https://x.org/{aid}", aid, "", published)], NOW
-    )
+    store.add_raw([RawArticle(aid, source, f"https://x.org/{aid}", aid, "", published)], NOW)
     store.save_verdict(aid, v, "test", "test-model")
     if tagged:
         store.save_tags(aid, Tags(**{**NO_SIDE, **tags}), "tag-model", story_format)
@@ -56,6 +56,7 @@ def test_tags_are_stored_but_never_public(store):
         "advances": "right",
         "body": "legislature",
         "regions": ["us"],
+        "scope": None,
         "tagged": True,
     }
     api = TestClient(create_app(store))
@@ -89,20 +90,49 @@ def test_report_counts_sides_and_spread(store):
     save(store, "old", verdict(), days_ago=40, decided_by="left")  # outside the window
     save(store, "s", verdict("sports", regions=[]))  # not counted
     save(store, "u", verdict(regions=["fr"]), tagged=False)  # waiting for the tagger
+    save(store, "n", verdict(), decided_by="left", advances="left", body="legislature")
     r = report(store, NOW)
-    assert (r.stories, r.untagged) == (5, 1)
+    assert (r.stories, r.untagged) == (6, 1)
+    # The state law ("a") is reported apart and left out of the reviewed split.
     assert r.decided_by.counts == Counter(left=1, right=1, none=2)
     assert r.advances.counts == Counter(left=1, right=1, neither=2)
     assert r.decided_by.left_share == 0.5
-    assert r.bodies == Counter(legislature=1, government=1, court=1)  # Decisions only
+    [(decided, advanced)] = r.local.values()
+    assert list(r.local) == ["state or province"]
+    assert (decided.counts, advanced.counts) == (Counter(left=1), Counter(left=1))
+    assert r.bodies == Counter(legislature=2, government=1, court=1)  # Decisions only
     # Where a decision applies comes from the classifier, so untagged stories count there.
-    assert r.levels == Counter({"state or province": 1, "national": 3})
-    assert r.countries == Counter(us=3, gb=1, fr=1)
+    assert r.levels == Counter({"state or province": 1, "national": 4})
+    assert r.countries == Counter(us=4, gb=1, fr=1)
     text = format_report(r)
-    assert "5 published Decisions and Good News stories (1 not tagged yet" in text
-    assert "Who decided: left 1, right 1 (50% left / 50% right); none 2" in text
+    assert "6 published Decisions and Good News stories (1 not tagged yet" in text
+    assert "  Who decided: left 1, right 1 (50% left / 50% right); none 2" in text
     assert "reported only: fewer than 20" in text
-    assert "countries: us 3, gb 1, fr 1" in text
+    assert "  state or province: who decided left 1, right 0 (100% left / 0% right)" in text
+    assert "countries: us 4, gb 1, fr 1" in text
+
+
+def test_local_councils_are_reported_but_never_reviewed(store):
+    """A city split past 60/40 is not a review: it follows which party runs the city (#91)."""
+    for i in range(25):
+        save(
+            store,
+            f"c{i}",
+            verdict(),  # the classifier says "us"; the source says it is a city council
+            source="seattle-council",
+            decided_by="left",
+            body="legislature",
+        )
+    save(store, "o", verdict(), source="oh-legislature", decided_by="right", body="legislature")
+    r = report(store, NOW)
+    assert r.decided_by.counts == Counter()
+    assert r.local["city"][0].counts == Counter(left=25)
+    assert r.local["state or province"][0].counts == Counter(right=1)
+    assert r.levels == Counter({"city": 25, "state or province": 1})
+    text = format_report(r)
+    assert "REVIEW" not in text
+    assert "Local stories (reported only" in text
+    assert "  city: who decided left 25, right 0 (100% left / 0% right); no others" in text
 
 
 @pytest.mark.parametrize(
@@ -132,6 +162,14 @@ def test_split_triggers_a_review_only_past_60_40_with_enough_stories(left, right
 )
 def test_level(regions, expected):
     assert level(regions) == expected
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [("us-wa-seattle", "city"), ("us-oh", "state or province"), (None, "national")],
+)
+def test_level_from_a_local_source(scope, expected):
+    assert level(["us"], scope) == expected
 
 
 def test_topic_gaps():
@@ -181,4 +219,4 @@ def test_balance_command(store, monkeypatch, capsys):
     cli.main()
     out = capsys.readouterr().out
     assert "1 published Decisions and Good News stories" in out
-    assert "Who decided: left 1, right 0 (100% left / 0% right)" in out
+    assert "  Who decided: left 1, right 0 (100% left / 0% right)" in out
