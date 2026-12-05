@@ -1,0 +1,109 @@
+import { expect, type Page, test } from '@playwright/test';
+
+import { CORRECTION_NOTE, STORIES } from './stories';
+
+// Readers get around by tapping, as the tests do: the web build serves only "/" directly.
+
+// The web stack keeps earlier screens in the page, hidden: look only at what's shown.
+const shown = (page: Page, text: string | RegExp) =>
+  page.getByText(text, { exact: true }).filter({ visible: true });
+const headline = shown;
+
+/** Open a tab from the tab bar. */
+const tab = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).click();
+
+/** Open a story from its card in a feed. */
+const open = (page: Page, text: string) => headline(page, text).click();
+
+/** Whether `first` appears above `second` on the page. */
+async function above(page: Page, first: string, second: string): Promise<boolean> {
+  const a = await headline(page, first).boundingBox();
+  const b = await headline(page, second).boundingBox();
+  return a !== null && b !== null && a.y < b.y;
+}
+
+test('a section shows the last three days, then ends', async ({ page }) => {
+  await page.goto('/');
+  await expect(headline(page, STORIES.farmBill.headline)).toBeVisible();
+  await expect(headline(page, STORIES.courtRuling.headline)).toBeVisible();
+  await expect(page.getByText('You’re caught up.')).toBeVisible();
+  await expect(headline(page, STORIES.waterBill.headline)).toBeHidden(); // five days old
+
+  await page.getByRole('button', { name: 'Show earlier stories' }).click();
+  await expect(headline(page, STORIES.waterBill.headline)).toBeVisible();
+  await expect(page.getByText('That’s everything in this section.')).toBeVisible();
+});
+
+test('following a topic puts its stories first, and says why', async ({ page }) => {
+  await page.goto('/');
+  await tab(page, 'Deep Dives');
+  await expect(headline(page, STORIES.marsRock.headline)).toBeVisible();
+  expect(await above(page, STORIES.sleepStudy.headline, STORIES.marsRock.headline)).toBe(true);
+
+  await open(page, STORIES.marsRock.headline);
+  await page.getByRole('button', { name: 'Space', exact: true }).click();
+  await page.getByRole('button', { name: 'Follow', exact: true }).click();
+  await expect(page.getByText('You follow Space: these stories come first.')).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByText('Because you follow Space')).toBeVisible();
+  expect(await above(page, STORIES.marsRock.headline, STORIES.sleepStudy.headline)).toBe(true);
+});
+
+test('a reader in a state sees the laws it enacts, and only they do', async ({ page }) => {
+  await page.goto('/');
+  await expect(headline(page, STORIES.farmBill.headline)).toBeVisible();
+  await expect(headline(page, STORIES.ohioLaw.headline)).toBeHidden();
+
+  await page.getByRole('link', { name: 'Choose interests' }).click();
+  await page.getByText('United States', { exact: true }).click();
+  await page.getByText('Ohio', { exact: true }).click();
+
+  await page.goBack();
+  await expect(headline(page, STORIES.ohioLaw.headline)).toBeVisible();
+  await expect(page.getByText('Because you’re in Ohio')).toBeVisible();
+});
+
+test('a reader can report a problem with a story', async ({ page }) => {
+  await page.goto('/');
+  await open(page, STORIES.farmBill.headline);
+  await page.getByText('Report a problem with this story').click();
+  await page.getByText('It takes a side').click();
+  await page.getByPlaceholder(/Details \(optional\)/).fill('Only one senator is quoted.');
+
+  const sent = page.waitForResponse((r) =>
+    r.url().endsWith(`/v1/articles/${STORIES.farmBill.id}/reports`)
+  );
+  await page.getByText('Send report').click();
+  expect((await sent).status()).toBe(201);
+  await expect(
+    page.getByText('Thanks. The NoNews editor reads every report, and corrections are published.')
+  ).toBeVisible();
+});
+
+test('corrections are shown on the story and listed publicly', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText(/· Corrected/)).toBeVisible();
+
+  await tab(page, 'About');
+  await page.getByText('See all corrections').click();
+  const entry = page.getByRole('link', { name: new RegExp(STORIES.courtRuling.headline) });
+  await expect(entry).toContainText(CORRECTION_NOTE);
+  await entry.click();
+  await expect(page).toHaveURL(new RegExp(`/article/${STORIES.courtRuling.id}$`));
+  await expect(shown(page, CORRECTION_NOTE)).toBeVisible();
+  await expect(
+    shown(page, 'The Supreme Court upheld the federal wetlands rule, 6-3.')
+  ).toBeVisible();
+});
+
+test('every tab can be reached on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  for (const name of ['Good News', 'Deep Dives', 'Sports', 'About', 'Decisions']) {
+    await tab(page, name);
+    await expect(page).toHaveURL(
+      name === 'Decisions' ? /\/$/ : new RegExp(`/${name.toLowerCase().replace(' ', '-')}$`)
+    );
+  }
+});
