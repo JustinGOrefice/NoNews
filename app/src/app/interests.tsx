@@ -30,8 +30,9 @@ export default function InterestsScreen() {
     <ThemedView style={styles.flex}>
       <ScrollView contentContainerStyle={styles.content}>
         <ThemedText type="small" themeColor="textSecondary">
-          Stories you follow come first in each section. Nothing is hidden, and the biggest
-          decisions always stay at the top. Your choices stay on this device.
+          Stories you follow come first in each section, with one from outside your interests every
+          few stories. Nothing is hidden, and the biggest decisions always stay at the top. Your
+          choices stay on this device.
         </ThemedText>
 
         <Section title="Topics">

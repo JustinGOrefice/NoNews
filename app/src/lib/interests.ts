@@ -299,16 +299,23 @@ function placeName(code: string): string {
 
 export type Ranked = { article: Article; reason: string | null };
 
+/** How often a story from outside the reader's interests keeps a place among matched ones. */
+export const VARIETY_EVERY = 4;
+export const VARIETY_REASON = 'Outside your interests';
+
 /**
  * Reorder a section's stories, keeping the server's order (newest first) within each group:
  * 1. the most significant Decisions (substance 5), for everyone;
  * 2. stories matching something the reader follows, or their region;
  * 3. everything else;
  * 4. stories only about things the reader sees less of.
- * Nothing is removed. `reason` says why a story moved up.
+ * Variety: while matched stories remain, every 4th place after group 1 goes to the newest story
+ * from group 3, so following things can't push everything else out of sight. See-less stories
+ * are never pulled up. Nothing is removed. `reason` says why a story is where it is.
  */
 export function rank(items: Article[], i: Interests): Ranked[] {
-  const scored = items.map((article, index) => {
+  const groups: Ranked[][] = [[], [], [], []];
+  for (const article of items) {
     const tags = storyInterests(article);
     const followed = tags.find((t) => i.follow.includes(t));
     const place = regionMatch(article, i.region);
@@ -319,8 +326,18 @@ export function rank(items: Article[], i: Interests): Ranked[] {
     if (article.category === 'decisions' && article.substance >= 5) group = 0;
     else if (reason) group = 1;
     else if (tags.length > 0 && tags.every((t) => i.less.includes(t))) group = 3;
-    return { article, reason, group, index };
-  });
-  scored.sort((a, b) => a.group - b.group || a.index - b.index);
-  return scored.map(({ article, reason }) => ({ article, reason }));
+    groups[group].push({ article, reason });
+  }
+  const [top, matched, rest, less] = groups;
+  const middle: Ranked[] = [];
+  let m = 0;
+  let r = 0;
+  while (m < matched.length) {
+    if ((middle.length + 1) % VARIETY_EVERY === 0 && r < rest.length) {
+      middle.push({ article: rest[r++].article, reason: VARIETY_REASON });
+    } else {
+      middle.push(matched[m++]);
+    }
+  }
+  return [...top, ...middle, ...rest.slice(r), ...less];
 }
