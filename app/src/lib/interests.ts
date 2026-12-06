@@ -262,6 +262,7 @@ export const US_CITIES: Record<string, string> = {
   'us-az-phoenix': 'Phoenix',
   'us-pa-pittsburgh': 'Pittsburgh',
   'us-va-richmond': 'Richmond',
+  'us-ca-sacramento': 'Sacramento',
   'us-ca-sanjose': 'San José',
   'us-wa-seattle': 'Seattle',
   'us-mn-stpaul': 'Saint Paul',
