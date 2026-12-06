@@ -86,5 +86,15 @@
         "lines": 80
       }
     }
+  },
+  "overrides": {
+    "glob": "^14.0.7",
+    "test-exclude": {
+      ".": "^7.0.2",
+      "minimatch": "^11.0.10"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.10"
+    }
   }
 }
