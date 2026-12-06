@@ -18,6 +18,7 @@ from nonews.fetch import RawArticle
 from nonews.houston import HoustonMinutes
 from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT, HaikuScreen, routine_title
 from nonews.mesa import MesaMinutes
+from nonews.sanjose import SanJoseMinutes
 from nonews.sources import CITIES, CITY_SOURCES, SOURCES_BY_ID, US_STATES
 from tests.conftest import NOW
 from tests.test_merge import FakeMessagesClient, add
@@ -402,7 +403,10 @@ def test_chicago_is_polled_under_its_own_key(store):
     nothing = httpx.MockTransport(lambda request: httpx.Response(200, text=""))
     houston = HoustonMinutes(httpx.Client(transport=nothing))  # never the live sites
     mesa = MesaMinutes(httpx.Client(transport=nothing))
-    pipeline.fetch_city_decisions(store, Councils(seattle, chicago, houston, mesa), report, NOW)
+    no_minutes = httpx.MockTransport(lambda request: httpx.Response(200, json=[]))
+    sanjose = SanJoseMinutes(httpx.Client(transport=no_minutes))
+    councils = Councils(seattle, chicago, houston=houston, mesa=mesa, sanjose=sanjose)
+    pipeline.fetch_city_decisions(store, councils, report, NOW)
     assert store.last_polled("elms:chicago-council") == NOW
     assert store.last_polled("legistar:seattle-council") == NOW
     assert report.new == 1
