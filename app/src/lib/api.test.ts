@@ -67,18 +67,24 @@ describe('fetchFeed', () => {
   });
 
   it('may use the device’s kept copy, unless asked for a fresh one', async () => {
+    // A fresh request has an address of its own: Expo's fetch on a phone ignores `cache`.
+    jest.spyOn(Date, 'now').mockReturnValue(1765055000000);
     const mock = respond(200, { items: [], next_cursor: null });
     const signal = new AbortController().signal;
     await fetchFeed('decisions', { limit: 1 }, { signal });
     await fetchFeed('decisions', { limit: 1 }, { signal, fresh: true });
     await fetchResults('2026-12-01T00:00:00.000Z', { fresh: true });
     await fetchArticle('a1');
+    const asked = mock.mock.calls.map(([u]) => new URL(u).searchParams.get('_'));
+    expect(asked).toEqual([null, '1765055000000', '1765055000000', null]);
+    expect(new URL(mock.mock.calls[1][0]).searchParams.get('limit')).toBe('1'); // the rest stays
     expect(mock.mock.calls.map(([, init]) => init)).toEqual([
       { signal },
-      { signal, cache: 'no-cache' },
-      { signal: undefined, cache: 'no-cache' },
+      { signal },
+      { signal: undefined },
       { signal: undefined },
     ]);
+    jest.restoreAllMocks();
   });
 });
 

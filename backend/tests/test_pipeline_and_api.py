@@ -76,6 +76,15 @@ def test_story_answers_may_be_reused_briefly_and_errors_not_at_all(store, raw_ar
         assert "cache-control" not in answer.headers, answer.request.url
 
 
+def test_the_apps_refresh_parameter_changes_nothing(store, raw_articles):
+    """A pull to refresh adds `_` with the time, so no cache on the phone has an answer (#109)."""
+    _ingest(store, raw_articles, FakeClient())
+    api = TestClient(create_app(store))
+    for path in ("/v1/feed/decisions?limit=5", "/v1/feed/sports/results?leagues=nba"):
+        plain, fresh = api.get(path), api.get(f"{path}&_=1765055000000")
+        assert (fresh.status_code, fresh.json()) == (200, plain.json()), path
+
+
 def test_low_substance_stories_are_hidden(store, raw_articles):
     from tests.fakes import verdict_json
 
