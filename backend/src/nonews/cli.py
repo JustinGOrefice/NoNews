@@ -113,13 +113,7 @@ def main() -> None:
     store = Store(args.db)
 
     if args.command == "ingest":
-        from .ops import ingest_lock
-
-        with ingest_lock(store.path) as acquired:
-            if acquired:
-                _ingest(store, args)
-            else:
-                print("another ingest is running for this database; skipped")
+        _ingest(store, args)
     elif args.command == "serve":
         import uvicorn
 
@@ -161,6 +155,8 @@ def _server(store: Store, args: argparse.Namespace) -> None:
 
 
 def _ingest(store: Store, args: argparse.Namespace) -> None:
+    """Fetch, then judge what's new, each part unless another ingest is doing it (the report's
+    `busy`). The worker runs a fetch-only ingest while a full one waits for a batch (#110)."""
     from .backends import (
         make_city_fetcher,
         make_classifier,
@@ -172,24 +168,39 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_tagger,
     )
     from .costs import Meter, daily_budget
-    from .pipeline import run_ingest
+    from .ops import ingest_lock
+    from .pipeline import IngestReport, fetch_new, judge_new
 
-    meter = Meter(store)
-    classify = not args.fetch_only
-    report = run_ingest(
-        store,
-        make_classifier(meter) if classify else None,
-        args.per_source,
-        args.classify_limit,
-        matcher=make_matcher(meter) if classify else None,
-        documents=make_document_finder(meter, store) if classify else None,
-        states=make_state_fetcher(),
-        cities=make_city_fetcher(),
-        screen=make_local_screen(meter) if classify else None,
-        results=make_results_fetcher(),
-        tagger=make_tagger(meter) if classify else None,
-        budget=daily_budget(),
-    )
+    report = IngestReport()
+    with ingest_lock(store.path, "fetch") as free:
+        if free:
+            fetch_new(
+                store,
+                report,
+                args.per_source,
+                states=make_state_fetcher(),
+                cities=make_city_fetcher(),
+                results=make_results_fetcher(),
+            )
+        else:
+            report.busy.append("fetch")
+    if not args.fetch_only:
+        with ingest_lock(store.path, "classify") as free:
+            if free:
+                meter = Meter(store)
+                judge_new(
+                    store,
+                    make_classifier(meter),
+                    report,
+                    args.classify_limit,
+                    matcher=make_matcher(meter),
+                    documents=make_document_finder(meter, store),
+                    screen=make_local_screen(meter),
+                    tagger=make_tagger(meter),
+                    budget=daily_budget(),
+                )
+            else:
+                report.busy.append("classify")
     print(json.dumps(asdict(report), indent=2))
 
 

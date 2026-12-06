@@ -284,3 +284,28 @@ def test_a_failed_cancel_still_reads_the_batch_once_it_ends(raw_articles, source
     client.messages.batches.cancel = cancel
     out = _classifier(client).classify_batch([(raw_articles[0], source)])
     assert out[raw_articles[0].id].include
+
+
+def test_a_revision_fetched_while_the_batch_is_awaited_isnt_judged_from_the_old_text(
+    store, raw_articles
+):
+    """#110: fetching carries on while a batch is awaited. A verdict for text the source has
+    since revised isn't stored; the article is classified from the new text next run."""
+    a, b = _two_pending(store, raw_articles)
+    store.add_raw([b], NOW)
+    classifier = _classifier(FakeBatchClient(polls=2))
+    revised = replace(a, title="Council adopts water budget after recount")
+
+    def fetch_meanwhile(_):
+        store.apply_source_updates([revised], NOW)
+
+    classifier.sleep = fetch_meanwhile
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, classifier, 50, report)
+    assert (report.included, report.revised_meanwhile) == (1, 1)  # b stored, a held back
+    assert [p.title for p in store.pending(50)] == [revised.title]
+
+    again = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(FakeBatchClient()), 50, again)
+    assert (again.included, again.revised_meanwhile) == (1, 0)
+    assert store.pending(50) == []
