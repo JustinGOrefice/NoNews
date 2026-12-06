@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from nonews import cli, pipeline
 from nonews.api import create_app
-from nonews.classify import Classifier
+from nonews.classify import Classifier, Verdict
 from nonews.fetch import RawArticle
 from tests.conftest import NOW
 from tests.fakes import FakeClient, verdict_json
@@ -83,11 +83,55 @@ def test_plain_revision_is_recorded_but_not_shown_as_a_correction(store):
 
 def test_story_rejected_after_a_revision_stays_readable(store):
     published(store)
+    store.save_verdict(
+        "a1",
+        Verdict(
+            include=True,
+            category="decisions",
+            reject_reason="none",
+            neutral_headline="Council adopts water budget",
+            summary="The council voted 7-2.",
+            why_it_matters="The budget affects residents.",
+            substance=4,
+            sensationalism=1,
+            topics=["government"],
+            leagues=["nba"],
+            teams=["Boston Celtics"],
+            regions=["us-oh"],
+        ),
+        "published-policy",
+        "published-model",
+    )
     store.apply_source_updates([revised(desc="Correction: the vote was postponed.")], LATER)
-    reclassify(store, include=False, category="none", reject_reason="insufficient_information")
+    reclassify(
+        store,
+        include=False,
+        category="none",
+        reject_reason="insufficient_information",
+        neutral_headline="Rejected rewrite headline",
+        substance=1,
+        sensationalism=5,
+        topics=["health"],
+        leagues=[],
+        teams=[],
+        regions=[],
+    )
     page = api(store).get("/v1/articles/a1").json()
     assert page["state"] == "removed"
     assert page["headline"] == "Council adopts water budget"  # what readers last saw
+    assert (page["substance"], page["sensationalism"]) == (4, 1)
+    assert (page["topics"], page["leagues"], page["teams"], page["regions"]) == (
+        ["government"],
+        ["nba"],
+        ["Boston Celtics"],
+        ["us-oh"],
+    )
+    assert (page["policy_version"], page["classified_by"]) == (
+        "published-policy",
+        "published-model",
+    )
+    [listing] = api(store).get("/v1/corrections").json()
+    assert listing["headline"] == "Council adopts water budget"
     assert api(store).get("/v1/feed/decisions").json()["items"] == []
 
 
