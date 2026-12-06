@@ -9,11 +9,47 @@ https://platform.claude.com/docs/en/about-claude/pricing
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
+import anthropic
+
 log = logging.getLogger(__name__)
+
+# Errors about the account rather than the request: a bad or revoked key (401), billing or a
+# linked organization's spend limit (402), a key without access (403), an organization on hold.
+# Every call fails the same way until someone fixes it, so they stop the run and leave articles
+# pending, never count as an article's failed attempt. (Spend caps answered with 429 are
+# RateLimitErrors, which already stop the run.)
+ACCOUNT_ERRORS: tuple[type[anthropic.APIStatusError], ...] = (
+    anthropic.AuthenticationError,
+    anthropic.PaymentRequiredError,
+    anthropic.PermissionDeniedError,
+    anthropic.OrganizationOnHoldError,
+)
+
+
+def account_problem(e: anthropic.APIStatusError) -> str:
+    """A log line for an account error, without the response body."""
+    return f"Claude API refused the account ({e.status_code} {type(e).__name__})"
+
+
+def daily_budget() -> float | None:
+    """NONEWS_DAILY_BUDGET: the most an ingest may have spent on Claude today (UTC), in US
+    dollars, before it stops making calls. Unset or empty: no cap."""
+    value = os.environ.get("NONEWS_DAILY_BUDGET", "").strip()
+    if not value:
+        return None
+    try:
+        budget = float(value)
+    except ValueError:
+        budget = -1.0
+    if not budget >= 0:  # also rejects nan
+        raise ValueError(f"NONEWS_DAILY_BUDGET must be a number of dollars >= 0, got {value!r}")
+    return budget
+
 
 Task = Literal["classify", "review", "match", "document", "screen", "tag", "format"]
 

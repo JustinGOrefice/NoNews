@@ -169,7 +169,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_state_fetcher,
         make_tagger,
     )
-    from .costs import Meter
+    from .costs import Meter, daily_budget
     from .pipeline import run_ingest
 
     meter = Meter(store)
@@ -186,6 +186,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         screen=make_local_screen(meter) if classify else None,
         results=make_results_fetcher(),
         tagger=make_tagger(meter) if classify else None,
+        budget=daily_budget(),
     )
     print(json.dumps(asdict(report), indent=2))
 
