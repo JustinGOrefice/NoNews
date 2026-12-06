@@ -925,6 +925,29 @@ class Store:
             ).fetchone()
         return float(row[0])
 
+    def spend_by_task(self, since: datetime) -> dict[str, float | None]:
+        """Dollars recorded for Claude calls since `since`, by task: None for a task none of
+        whose calls had a price."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT task, sum(cost_usd) AS cost FROM api_usage WHERE at >= ? GROUP BY task",
+                (since.astimezone(UTC).isoformat(),),
+            ).fetchall()
+        return {r["task"]: r["cost"] for r in rows}
+
+    def source_counts(self, since: datetime) -> list[dict[str, Any]]:
+        """Articles fetched since `since`, counted by source and status, and for those rejected
+        without the classifier ("prefilter"), by the rule that did it (`rule`; None for the
+        rest). Final scores are left out: they're never classified. For `nonews sources`."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT source_id, status, CASE WHEN policy_version = 'prefilter' "  # noqa: S608
+                "THEN reject_reason END AS rule, count(*) AS n FROM articles "
+                f"WHERE fetched_at >= ? AND {NOT_RESULTS} GROUP BY source_id, status, rule",
+                (since.astimezone(UTC).isoformat(),),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def monthly_costs(self, months: int, now: datetime) -> list[dict[str, Any]]:
         """Per month ("2026-12", newest first), task, model and batch or not: calls, tokens
         (uncached input, cache writes, cache reads, output) and dollars."""

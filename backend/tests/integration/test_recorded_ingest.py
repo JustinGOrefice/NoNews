@@ -5,12 +5,13 @@ The assertions are invariants, computed from the recording itself, so a new reco
 new expectations.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from nonews import yields
 from nonews.api import create_app
 from nonews.sources import SOURCES_BY_ID, US_STATES
 from nonews.store import Store
@@ -78,6 +79,20 @@ def test_every_article_was_decided(run):
     assert decided == report.new
     assert report.failed == 0
     assert report.classifier_error is None
+
+
+def test_the_sources_report_accounts_for_what_ingest_decided(run):
+    """`nonews sources` reads what the pipeline wrote (#115): every rule and verdict it counted."""
+    r = yields.report(run.store, run.now + timedelta(minutes=5))
+    every = r.totals()[-1][1]
+    assert every.fetched == run.report.new
+    assert every.prefiltered + every.title_rules == run.report.prefiltered
+    assert every.title_rules >= 1, "the recording has no law rejected by its title"
+    assert every.screened_out == run.report.screened_out >= 1
+    assert (every.classified, every.included) == (
+        run.report.included + run.report.rejected,
+        run.report.included,
+    )
 
 
 def test_state_laws_reach_only_readers_in_that_state(run):

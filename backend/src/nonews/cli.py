@@ -74,6 +74,10 @@ def build_parser() -> argparse.ArgumentParser:
         "balance", help="who decided and whose cause it advances, plus silent topics (private)"
     )
     balance.add_argument("--days", type=int, default=30)
+    sources = sub.add_parser(
+        "sources", help="what each source yields for its classifier cost, worst first (private)"
+    )
+    sources.add_argument("--days", type=int, default=30, help="articles fetched in the last N days")
 
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
@@ -244,6 +248,10 @@ def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
         from .balance import format_report, report
 
         print(format_report(report(store, now, timedelta(days=args.days))))
+    elif args.command == "sources":
+        from . import yields
+
+        print(yields.format_report(yields.report(store, now, timedelta(days=args.days))))
 
 
 def print_costs(rows: list[dict[str, Any]]) -> None:
