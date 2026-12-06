@@ -40,20 +40,31 @@ def review_json(problems=(), **fields):
     )
 
 
-class FakeClient:
-    """Answers each call with the next of `texts` (the last one repeats)."""
+def stopped_json(reason="trivial", include=False, category="none"):
+    """A classify answer cut off by the stop sequence for `reason`: the text the API returns
+    (it ends before the stop sequence) and the stop sequence."""
+    text = json.dumps({"include": include, "category": category}, separators=(",", ":"))
+    return text[:-1] + ',"reject_reason":', f'"{reason}"'
 
-    def __init__(self, text=None, stop_reason="end_turn", texts=None):
+
+class FakeClient:
+    """Answers each call with the next of `texts` (the last one repeats). With `stop_sequence`,
+    a call that asked for that stop sequence is stopped by it; one that didn't ends its turn."""
+
+    def __init__(self, text=None, stop_reason="end_turn", texts=None, stop_sequence=None):
         self.texts = list(texts) if texts else [text if text is not None else verdict_json()]
         self.stop_reason = stop_reason
+        self.stop_sequence = stop_sequence
         self.requests = []
         self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
 
     def _create(self, **kwargs):
         self.requests.append(kwargs)
         text = self.texts[min(len(self.requests), len(self.texts)) - 1]
+        stopped = self.stop_sequence in kwargs.get("stop_sequences", ())
         return SimpleNamespace(
-            stop_reason=self.stop_reason,
+            stop_reason="stop_sequence" if stopped else self.stop_reason,
+            stop_sequence=self.stop_sequence if stopped else None,
             content=[
                 SimpleNamespace(type="thinking", thinking=""),
                 SimpleNamespace(type="text", text=text),
@@ -77,9 +88,10 @@ def fake_usage(input_tokens=100, cache_write=0, cache_read=3800, output=200):
     )
 
 
-def _message(text, stop_reason="end_turn"):
+def _message(text, stop_reason="end_turn", stop_sequence=None):
     return SimpleNamespace(
         stop_reason=stop_reason,
+        stop_sequence=stop_sequence,
         content=[SimpleNamespace(type="text", text=text)],
         model="claude-opus-5-5",
         usage=fake_usage(),
@@ -89,8 +101,9 @@ def _message(text, stop_reason="end_turn"):
 class FakeBatchClient(FakeClient):
     """Also serves client.messages.batches. Each batch answers every request with a
     verdict (a clean review, for a review request), unless `answers`
-    gives that batch an entry for the id: ("succeeded", stop_reason, text), ("errored",),
-    or ("canceled",). The batch reports "in_progress" for `polls` retrieves, then "ended";
+    gives that batch an entry for the id: ("succeeded", stop_reason, text), the same with the
+    stop sequence that ended it, ("errored",), or ("canceled",). The batch reports
+    "in_progress" for `polls` retrieves, then "ended";
     with polls=None it never ends, unless `cancel_ends`: then it ends on the retrieve after a
     cancel. Batch ids in `gone` are not found, as with another account's batch."""
 
@@ -146,5 +159,5 @@ class FakeBatchClient(FakeClient):
             kind, *rest = given.get(req["custom_id"], ("succeeded", "end_turn", default))
             result = SimpleNamespace(type=kind)
             if kind == "succeeded":
-                result.message = _message(rest[1], rest[0])
+                result.message = _message(rest[1], rest[0], *rest[2:])
             yield SimpleNamespace(custom_id=req["custom_id"], result=result)

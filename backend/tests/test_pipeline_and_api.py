@@ -4,7 +4,7 @@ from nonews import pipeline
 from nonews.api import create_app
 from nonews.classify import Classifier
 from tests.conftest import NOW
-from tests.fakes import FakeClient
+from tests.fakes import FakeClient, stopped_json
 
 
 def _ingest(store, raw_articles, client):
@@ -21,6 +21,26 @@ def test_prefilter_skips_llm_and_verdicts_are_stored(store, raw_articles):
     assert report.included == 1
     assert len(client.requests) == 1  # the celebrity feud never reached Claude
     assert store.stats() == {"included": 1, "rejected": 1}
+
+
+def test_a_short_rejection_stores_the_decision_alone(store, raw_articles):
+    text, stop = stopped_json("trivial")
+    report = _ingest(store, raw_articles, FakeClient(text, stop_sequence=stop))
+    assert (report.rejected, report.included, report.failed) == (1, 0, 0)
+    with store._conn() as conn:
+        [row] = conn.execute(
+            "SELECT * FROM articles WHERE policy_version != 'prefilter'"
+        ).fetchall()
+    assert (row["status"], row["category"], row["reject_reason"]) == ("rejected", "none", "trivial")
+    assert (row["policy_version"], row["classified_by"]) == (
+        pipeline.POLICY_VERSION,
+        "claude-opus-5-5",
+    )
+    assert row["attempts"] == 1
+    assert (row["headline"], row["summary"], row["substance"], row["topics"]) == (None,) * 4
+    # It was judged by the classifier, so the balance tagger still counts it.
+    assert [a.id for a, _, _ in store.untagged(NOW.replace(year=2026, month=1), 50)] == [row["id"]]
+    assert store.pending(50) == []
 
 
 def test_duplicate_urls_and_titles_are_skipped(store, raw_articles):

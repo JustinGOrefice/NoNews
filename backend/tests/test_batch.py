@@ -6,10 +6,10 @@ import httpx
 import pytest
 
 from nonews import classify, pipeline
-from nonews.classify import Classifier
+from nonews.classify import REJECT_STOPS, Classifier, Rejection
 from nonews.costs import Meter
 from tests.conftest import NOW
-from tests.fakes import FakeBatchClient, review_json, verdict_json
+from tests.fakes import FakeBatchClient, review_json, stopped_json, verdict_json
 
 
 def _classifier(client, **kwargs):
@@ -62,6 +62,29 @@ def test_included_stories_are_reviewed_in_a_second_batch(raw_articles, source):
     assert "Plain effect" in client.batches[1][0]["params"]["system"][0]["text"]
     assert out[a.id].why_it_matters == "Water rates rise 4%."
     assert not out[b.id].include
+
+
+def test_a_batch_answer_ends_at_its_reject_reason(raw_articles, source):
+    a, b = raw_articles
+    text, stop = stopped_json("trivial")
+    client = FakeBatchClient(answers=[{b.id: ("succeeded", "stop_sequence", text, stop)}])
+    out = _classifier(client, review=True).classify_batch([(a, source), (b, source)])
+    assert client.batches[0][0]["params"]["stop_sequences"] == REJECT_STOPS
+    assert isinstance(out[b.id], Rejection)
+    assert out[b.id].reject_reason == "trivial"
+    assert [r["custom_id"] for r in client.batches[1]] == [a.id]  # only the included story
+    assert "stop_sequences" not in client.batches[1][0]["params"]  # the review runs whole
+    assert client.requests == []  # no single calls
+
+
+def test_a_batch_answer_stopped_outside_its_decision_is_asked_again_whole(raw_articles, source):
+    a = raw_articles[0]
+    cut = ("succeeded", "stop_sequence", verdict_json()[:120], '"trivial"')
+    client = FakeBatchClient(answers=[{a.id: cut}])
+    out = _classifier(client).classify_batch([(a, source)])
+    assert out[a.id].include
+    [single] = client.requests
+    assert "stop_sequences" not in single
 
 
 def test_pipeline_uses_the_batch_and_leaves_unprocessed_articles_pending(
