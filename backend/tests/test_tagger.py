@@ -98,6 +98,14 @@ def test_sides_and_topics_can_use_different_models(store, section, model):
     assert tags.decided_by == ("left" if section == "decisions" else "none")
 
 
+def test_tag_call_caches_the_policy_for_an_hour(store):
+    client = FakeMessagesClient(tags_json())
+    Tagger(client, Meter(store)).tag(ARTICLE, NPR, "rejected")
+    assert client.requests[0]["system"] == [
+        {"type": "text", "text": TAG_PROMPT, "cache_control": {"type": "ephemeral", "ttl": "1h"}}
+    ]
+
+
 @pytest.mark.parametrize(("text", "stop"), [("nope", "end_turn"), (tags_json(), "max_tokens")])
 def test_unusable_answers_give_nothing(text, stop):
     assert Tagger(FakeMessagesClient(text, stop)).tag(ARTICLE, NPR, "decisions") is None
