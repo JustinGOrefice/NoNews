@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import Literal, get_args
 
-from .cities import Legistar
+from .cities import Councils, Legistar
 from .classify import Classifier, VerdictClassifier
 from .costs import Meter
 from .documents import (
@@ -69,11 +69,17 @@ def make_state_fetcher() -> OpenStates | None:
     return OpenStates(key) if key else None
 
 
-def make_city_fetcher() -> Legistar:
+def make_city_fetcher() -> Councils:
     """City council decisions. Most cities need no key; New York and Philadelphia need their
     tokens (LEGISTAR_TOKEN_NYC, LEGISTAR_TOKEN_PHILA) and are skipped without them."""
-    return Legistar(
-        {c.slug: os.environ[c.key_env] for c in CITIES if c.key_env and os.environ.get(c.key_env)}
+    return Councils(
+        Legistar(
+            {
+                c.slug: os.environ[c.key_env]
+                for c in CITIES
+                if c.key_env and os.environ.get(c.key_env)
+            }
+        )
     )
 
 

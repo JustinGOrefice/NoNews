@@ -244,6 +244,7 @@ export function regionLabel(code: string): string {
 export const US_CITIES: Record<string, string> = {
   'us-md-baltimore': 'Baltimore',
   'us-ma-boston': 'Boston',
+  'us-il-chicago': 'Chicago',
   'us-oh-columbus': 'Columbus',
   'us-co-denver': 'Denver',
   'us-ca-fresno': 'Fresno',

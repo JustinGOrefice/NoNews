@@ -15,7 +15,7 @@ from pathlib import Path
 import anthropic
 import httpx
 
-from .cities import Legistar
+from .cities import Councils, city_of
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
 from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
@@ -125,20 +125,21 @@ def fetch_state_laws(
 # City councils: look back further than for states. Cities often record a vote days later,
 # when the minutes are approved. Items seen before are skipped when stored.
 CITY_LOOKBACK = timedelta(days=10)
-# Each city at most this often. Councils meet weekly at most; Legistar publishes no limits, so
-# stay polite: one request per city per run, about 76 a day in all.
+# Each city at most this often. Councils meet weekly at most; neither Legistar nor eLMS publishes
+# limits, so stay polite: one request per city per run (Chicago's can take two or three pages
+# after a meeting), about 80 a day in all.
 CITY_EVERY = timedelta(hours=6)
 
 
 def fetch_city_decisions(
-    store: Store, cities: Legistar, report: IngestReport, now: datetime | None = None
+    store: Store, cities: Councils, report: IngestReport, now: datetime | None = None
 ) -> None:
     now = now or datetime.now(UTC)
     since = (now - CITY_LOOKBACK).date()
     for source in CITY_SOURCES:
         if not cities.ready(source):
             continue  # a city that needs a token, without one
-        key = f"legistar:{source.id}"
+        key = f"{city_of(source).system}:{source.id}"
         last = store.last_polled(key)
         if last is not None and now - last < CITY_EVERY:
             continue
@@ -146,7 +147,7 @@ def fetch_city_decisions(
             articles = cities.passed(source, since, now.date())
         except httpx.HTTPError as e:
             report.source_errors[source.id] = f"{type(e).__name__}: {e}"
-            log.warning("Legistar failed for %s: %s", source.id, e)
+            log.warning("City council fetch failed for %s: %s", source.id, e)
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 break  # over a rate limit: the other cities wait for a later run
             continue
@@ -308,7 +309,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     matcher: Matcher | None = None,
     documents: DocumentFinder | None = None,
     states: OpenStates | None = None,
-    cities: Legistar | None = None,
+    cities: Councils | None = None,
     screen: LocalScreen | None = None,
     results: BallDontLie | None = None,
     tagger: Tagger | None = None,

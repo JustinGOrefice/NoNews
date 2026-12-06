@@ -1,4 +1,5 @@
-"""Local decisions from city councils: Legistar items, the city screen, and city feeds."""
+"""Local decisions from city councils: Legistar and eLMS items, the city screen, and city
+feeds."""
 
 import json
 import logging
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from nonews import backends, pipeline
 from nonews.api import create_app
-from nonews.cities import Legistar, LegistarError
+from nonews.cities import Councils, Elms, Legistar, LegistarError
 from nonews.fetch import RawArticle
 from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT, HaikuScreen, routine_title
 from nonews.sources import CITIES, CITY_SOURCES, SOURCES_BY_ID, US_STATES
@@ -21,6 +22,7 @@ from tests.test_merge import FakeMessagesClient, add
 
 SEATTLE = SOURCES_BY_ID["seattle-council"]
 NYC = SOURCES_BY_ID["nyc-council"]
+CHICAGO = SOURCES_BY_ID["chicago-council"]
 SINCE, TODAY = date(2026, 11, 25), date(2026, 12, 2)
 KEY = "s3cret"  # a city's API token
 
@@ -235,6 +237,8 @@ def test_city_sources_are_well_formed():
         assert city.state in US_STATES
         assert re.fullmatch(r"[a-z]{2,20}", city.slug)
         assert city.types
+        # Categories are an eLMS field; a Legistar city filters by its types alone.
+        assert bool(city.skip_categories) == (city.system == "elms")
     assert SEATTLE.scope == "us-wa-seattle"
     assert SEATTLE.homepage == "https://seattle.legistar.com"
 
@@ -253,3 +257,146 @@ def test_backends_pass_only_the_tokens_that_are_set(monkeypatch):
     assert cities.tokens == {"philadelphia": "p"}
     assert cities.ready(SOURCES_BY_ID["philadelphia-council"])
     assert not cities.ready(NYC)
+
+
+# --- Chicago: the City Clerk's eLMS -------------------------------------------------------------
+
+
+def elms_matter(n, kind="Ordinance", status="Passed as Substitute", final="2026-12-01", **extra):
+    """An eLMS item, shaped like the API's (October 2026 records)."""
+    return {
+        "matterId": f"ID-{n}",
+        "recordNumber": f"O2026-00{n}",
+        "status": "90-Final",
+        "subStatus": status,
+        "type": kind,
+        "title": f"Zoning Reclassification Map No. 2-J at {n} S Independence Blvd",
+        "matterCategory": "ZONING RECLASSIFICATIONS",
+        # The committee it was referred to, not who passed it: never relied on.
+        "controllingBody": "Committee on Zoning, Landmarks and Building Standards",
+        "finalActionDate": f"{final}T16:00:00+00:00" if final else None,
+        **extra,
+    }
+
+
+def elms(pages):
+    """An eLMS client whose API answers with `pages` in turn (each a list of items), or with an
+    error status when a page is an int."""
+    requests = []
+    count = sum(len(p) for p in pages if isinstance(p, list))
+
+    def handler(request):
+        page = pages[len(requests)]
+        requests.append(request)
+        if isinstance(page, int):
+            return httpx.Response(page, json={"statusCode": page})
+        return httpx.Response(200, json={"data": page, "meta": {"count": count}})
+
+    return Elms(httpx.Client(transport=httpx.MockTransport(handler))), requests
+
+
+def test_chicago_passed_decisions_become_articles():
+    client, requests = elms(
+        [
+            [
+                elms_matter(1),
+                elms_matter(
+                    2,
+                    kind="Resolution",
+                    status="Adopted",
+                    title="Call for hearing(s) on Amtrak Midwest Maintenance Facility site",
+                    matterCategory="COMMITTEE/PUBLIC HEARINGS",
+                ),
+                elms_matter(
+                    3,
+                    title="Disabled Parking Permit No. 138148",
+                    matterCategory="PARKING | Disabled",
+                ),  # routine category
+                elms_matter(
+                    4,
+                    title="Traffic sign(s)/signal(s) - establish and amend",
+                    matterCategory="Various - TRAFFIC | Signs/Signals",
+                ),
+                elms_matter(5, kind="Claim"),  # not a decision type
+                elms_matter(6, kind="Appointment", status="Approved"),
+                elms_matter(7, status="Failed to Pass"),
+                elms_matter(8, status="Vetoed"),
+                elms_matter(9, final="2026-11-20"),  # before the look-back
+                elms_matter(10, final="2030-01-01"),  # after today
+                elms_matter(11, final=None),
+                elms_matter(12, matterId=None),
+            ]
+        ]
+    )
+    articles = client.passed(CHICAGO, SINCE, TODAY)
+    assert [a.title for a in articles] == [
+        "Chicago O2026-001: Zoning Reclassification Map No. 2-J at 1 S Independence Blvd",
+        "Chicago O2026-002: Call for hearing(s) on Amtrak Midwest Maintenance Facility site",
+    ]
+    first = articles[0]
+    assert first.source_id == "chicago-council"
+    assert first.url == "https://chicityclerkelms.chicago.gov/Matter/?matterId=ID-1"
+    assert first.description == (
+        "Zoning Reclassification Map No. 2-J at 1 S Independence Blvd Passed 2026-12-01 "
+        "(Ordinance, Passed as Substitute; ZONING RECLASSIFICATIONS)."
+    )
+    assert first.published_at.date() == date(2026, 12, 1)
+    [request] = requests
+    assert request.url.host == "api.chicityclerkelms.chicago.gov"
+    assert request.url.path == "/matter"
+    assert request.url.params["filter"] == (
+        "finalActionDate ge 2026-11-25T00:00:00Z and finalActionDate le 2026-12-02T23:59:59Z"
+    )
+    assert request.url.params["skip"] == "0"
+
+
+def test_chicago_reads_every_page_up_to_a_limit(monkeypatch):
+    client, requests = elms([[elms_matter(n) for n in range(3)], [elms_matter(3)]])
+    monkeypatch.setattr("nonews.cities.ELMS_TOP", 3)
+    assert len(client.passed(CHICAGO, SINCE, TODAY)) == 4
+    assert [r.url.params["skip"] for r in requests] == ["0", "3"]
+
+    monkeypatch.setattr("nonews.cities.ELMS_MAX_PAGES", 1)
+    client, requests = elms([[elms_matter(n) for n in range(3)], [elms_matter(3)]])
+    assert len(client.passed(CHICAGO, SINCE, TODAY)) == 3  # the rest wait for the next poll
+    assert len(requests) == 1
+
+
+def test_chicago_failures_raise_http_errors(caplog):
+    client, _ = elms([503])
+    with pytest.raises(httpx.HTTPStatusError) as e:
+        client.passed(CHICAGO, SINCE, TODAY)
+    assert str(e.value) == "eLMS chicago answered 503"
+
+    def broken(request):
+        raise httpx.ConnectError("down")
+
+    offline = Elms(httpx.Client(transport=httpx.MockTransport(broken)))
+    with pytest.raises(httpx.TransportError, match="eLMS chicago: ConnectError"):
+        offline.passed(CHICAGO, SINCE, TODAY)
+
+    client, _ = elms([[elms_matter(1, kind="Claim")]])
+    with caplog.at_level(logging.INFO):
+        assert client.passed(CHICAGO, SINCE, TODAY) == []
+    assert "Claim/Passed as Substitute" in caplog.text
+
+
+def test_councils_ask_each_city_through_its_own_system():
+    chicago, elms_requests = elms([[elms_matter(1)]])
+    seattle, legistar_requests = legistar([matter(1)])
+    councils = Councils(seattle, chicago)
+    assert councils.ready(CHICAGO)  # eLMS needs no token
+    assert not councils.ready(NYC)
+    assert [a.source_id for a in councils.passed(CHICAGO, SINCE, TODAY)] == ["chicago-council"]
+    assert [a.source_id for a in councils.passed(SEATTLE, SINCE, TODAY)] == ["seattle-council"]
+    assert len(elms_requests) == len(legistar_requests) == 1
+
+
+def test_chicago_is_polled_under_its_own_key(store):
+    chicago, _ = elms([[elms_matter(1)]])
+    seattle, _ = legistar([])
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, Councils(seattle, chicago), report, NOW)
+    assert store.last_polled("elms:chicago-council") == NOW
+    assert store.last_polled("legistar:seattle-council") == NOW
+    assert report.new == 1
