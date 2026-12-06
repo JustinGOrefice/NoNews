@@ -9,6 +9,7 @@ Docs: https://docs.openstates.org/api-v3/
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -33,6 +34,7 @@ RATE_LIMIT_WAIT_S = 60.0
 TOO_MANY = httpx.codes.TOO_MANY_REQUESTS
 # Open States action classifications that mean the bill is now law.
 ENACTED = {"became-law", "executive-signature"}
+_API_URL = re.compile(r"/api/", re.IGNORECASE)
 
 
 def daily_limit(resp: httpx.Response) -> bool:
@@ -140,7 +142,11 @@ def _article(
         return None
     when, note, effective = enacted
     abstracts = [clean_text(a.get("abstract")) for a in bill.get("abstracts", [])]
-    official = [s.get("url") for s in bill.get("sources", []) if s.get("url")]
+    # The legislature's own page for readers: not one of its API addresses, which some states
+    # list first ("legislation.nysenate.gov/api/3/bills/...", "search-prod.lis.state.oh.us/api/").
+    official = [
+        url for s in bill.get("sources", []) if (url := s.get("url")) and not _API_URL.search(url)
+    ]
     # The state and bill number make the title unique: many bills share a generic title.
     title = clean_text(f"{US_STATES[code]} {bill.get('identifier', '')}: {bill.get('title', '')}")
     description = " ".join(

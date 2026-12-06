@@ -180,7 +180,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         args.per_source,
         args.classify_limit,
         matcher=make_matcher(meter) if classify else None,
-        documents=make_document_finder(meter) if classify else None,
+        documents=make_document_finder(meter, store) if classify else None,
         states=make_state_fetcher(),
         cities=make_city_fetcher(),
         screen=make_local_screen(meter) if classify else None,

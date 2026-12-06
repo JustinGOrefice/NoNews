@@ -113,6 +113,33 @@ class FakeStates:
         return [RawArticle("oh1", source.id, url, "Ohio HB 96: Caps insulin copays", "", NOW)]
 
 
+@pytest.mark.parametrize(
+    ("sources", "expected"),
+    [
+        (  # New York lists its API first, then the page readers can use
+            [
+                "https://legislation.nysenate.gov/api/3/bills/2025-2026/A10411?summary=&detail=",
+                "http://www.nysenate.gov/legislation/bills/2025/A10411",
+            ],
+            "http://www.nysenate.gov/legislation/bills/2025/A10411",
+        ),
+        (  # only API addresses: Open States' own page instead
+            ["https://search-prod.lis.state.oh.us/api/v2/general_assembly_136/legislation/hb96/"],
+            "https://openstates.org/oh/bills/136/HB96/",
+        ),
+    ],
+)
+def test_a_law_links_to_a_page_not_an_api(sources, expected):
+    def handler(request):
+        b = bill("HB 96", "Caps insulin copays", [signed("2026-12-02")])
+        b["sources"] = [{"url": u} for u in sources]
+        return httpx.Response(200, json={"results": [b], "pagination": {"max_page": 1}})
+
+    client = OpenStates("k", httpx.Client(transport=httpx.MockTransport(handler)), gap_s=0)
+    [law] = client.enacted(OHIO, date(2026, 11, 30), today=date(2026, 12, 4))
+    assert law.url == expected
+
+
 def test_fetch_skips_a_failing_state_and_stops_at_the_rate_limit(store):
     report = pipeline.IngestReport()
     pipeline.fetch_state_laws(store, FakeStates(fail_on={"ak-legislature"}), report, NOW)
