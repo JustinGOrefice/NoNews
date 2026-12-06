@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .classify import SavedBatch, Verdict
+from .classify import Rejection, SavedBatch, Verdict
 from .costs import Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef, StoredLaw
 from .fetch import RawArticle
@@ -403,6 +403,9 @@ class Store:
     def save_verdict(
         self, article_id: str, verdict: Verdict, policy_version: str, classified_by: str
     ) -> None:
+        if isinstance(verdict, Rejection):
+            self._save_rejection(article_id, verdict, policy_version, classified_by)
+            return
         with self._conn() as conn:
             conn.execute(
                 "UPDATE articles SET status = ?, category = ?, reject_reason = ?, headline = ?, "
@@ -428,6 +431,22 @@ class Store:
                     classified_by,
                     article_id,
                 ),
+            )
+
+    def _save_rejection(
+        self, article_id: str, rejection: Rejection, policy_version: str, classified_by: str
+    ) -> None:
+        """A rejection has only its decision (classify.Rejection). The rewrite, scores and tags
+        stay as they are: empty for a new article, and for a story rejected after a revision,
+        the ones readers last saw."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET status = 'rejected', category = 'none', reject_reason = ?, "
+                "policy_version = ?, classified_by = ?, "
+                # A new verdict needs new tags.
+                "decided_by = NULL, advances = NULL, body = NULL, tag_topics = NULL, "
+                "format = NULL, tagged_by = NULL, attempts = attempts + 1 WHERE id = ?",
+                (rejection.reject_reason, policy_version, classified_by, article_id),
             )
 
     def reject_without_llm(self, article_id: str, reason: str) -> None:

@@ -54,6 +54,10 @@ REVIEW = _flag("NONEWS_REVIEW", default=True)
 # Batches cost half as much; most finish in minutes, a few take up to an hour. Ingest isn't
 # time-critical. Set NONEWS_BATCH=0 for one call per article (results right away).
 BATCH = _flag("NONEWS_BATCH", default=True)
+# A rejected article's answer ends once its reject reason is written (REJECT_STOPS below): the
+# rewrite, scores and tags that would follow are stored and never shown. Set
+# NONEWS_SHORT_REJECTS=0 for whole answers.
+SHORT_REJECTS = _flag("NONEWS_SHORT_REJECTS", default=True)
 BATCH_POLL_S = 30
 BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel; what didn't run waits for the next run
 # Polls to wait for a canceled batch to end (about 10 minutes), so its finished requests,
@@ -97,6 +101,58 @@ class Verdict(BaseModel):
     leagues: list[League]
     teams: list[str]
     regions: list[str]
+
+
+class Rejection(Verdict):
+    """A rejected article's decision alone. Its answer was stopped once the reject reason was
+    written, so it has no rewrite, scores or tags: those fields are empty, and the scores 0."""
+
+
+# The answer's fields come in the Verdict's order, so the decision (include, category, reject
+# reason) is written first. Each of these ends the answer right after a reject reason. The model
+# isn't told about stop sequences, so everything up to there is what it would have written
+# anyway: the decision is the same, only the unread rest is never written. "none" isn't one of
+# them, so an included story's answer runs to its end.
+_REASON_OF_STOP: dict[str, RejectReason] = {
+    f'"{reason}"': reason for reason in get_args(RejectReason) if reason != "none"
+}
+REJECT_STOPS = list(_REASON_OF_STOP)
+# Batch answers that settle nothing and are asked again as a single call, with the `short` to
+# ask with: a refusal as before (single calls have fallbacks, batches don't), and an answer
+# stopped outside its decision without the stop sequences.
+_SINGLE_CALL: dict[str, bool | None] = {"refusal": None, "stop_sequence": False}
+# An answer stopped where the decision ends: nothing but the three fields, up to the reason.
+_DECISION = re.compile(
+    r'\s*\{\s*"include"\s*:\s*(?:true|false)\s*,\s*"category"\s*:\s*"[a-z_]*"\s*,'
+    r'\s*"reject_reason"\s*:\s*'
+)
+
+
+def _rejection_from(message: Any) -> Rejection | None:
+    """The decision of an answer that a stop sequence ended, or None if it ended anywhere but
+    right after the reject reason (a reason's word, quoted, in the thinking or the rewrite)."""
+    stop = getattr(message, "stop_sequence", None)
+    text = next((b.text for b in message.content if b.type == "text"), None)
+    if stop not in _REASON_OF_STOP or text is None:
+        return None
+    # The text ends before the stop sequence; allow for it being returned as well.
+    if not _DECISION.fullmatch(text.rstrip().removesuffix(stop)):
+        return None
+    # A reason always means rejected, whatever "include" says (as _normalize has it).
+    return Rejection(
+        include=False,
+        category="none",
+        reject_reason=_REASON_OF_STOP[stop],
+        neutral_headline="",
+        summary="",
+        why_it_matters="",
+        substance=0,
+        sensationalism=0,
+        topics=[],
+        leagues=[],
+        teams=[],
+        regions=[],
+    )
 
 
 # The policy lives in its own file so it can be reviewed and versioned apart from code.
@@ -221,6 +277,7 @@ class Classifier:
         batch: bool | None = None,
         *,
         meter: Meter | None = None,
+        short_rejects: bool | None = None,
     ) -> None:
         self.client = client or anthropic.Anthropic()
         self.meter = meter  # records each call's cost (costs.py); None in tests and the eval
@@ -229,11 +286,22 @@ class Classifier:
         self.effort: Effort = effort or EFFORT
         self.review = REVIEW if review is None else review
         self.batch = BATCH if batch is None else batch
+        self.short_rejects = SHORT_REJECTS if short_rejects is None else short_rejects
         self.sleep = time.sleep  # replaced in tests
 
     # --- requests and answers, shared by single calls and batches ---------------------------
 
-    def _classify_params(self, article: RawArticle, source: Source) -> dict[str, Any]:
+    def _classify_params(
+        self, article: RawArticle, source: Source, *, short: bool | None = None
+    ) -> dict[str, Any]:
+        """The classify request. `short` (default: the classifier's setting) lets a reject
+        reason end the answer."""
+        params = self._whole_answer_params(article, source)
+        if self.short_rejects if short is None else short:
+            params["stop_sequences"] = REJECT_STOPS
+        return params
+
+    def _whole_answer_params(self, article: RawArticle, source: Source) -> dict[str, Any]:
         return {
             "model": self.model,
             "max_tokens": 4000,
@@ -266,6 +334,11 @@ class Classifier:
 
     @staticmethod
     def _verdict_from(article: RawArticle, message: Any) -> Verdict | None:
+        if message.stop_reason == "stop_sequence":
+            rejection = _rejection_from(message)
+            if rejection is None:
+                log.info("classify for %s was stopped outside its decision", article.id)
+            return rejection
         if message.stop_reason != "end_turn":
             log.info("classify for %s stopped with %s", article.id, message.stop_reason)
             return None
@@ -300,15 +373,18 @@ class Classifier:
 
     # --- one article at a time ---------------------------------------------------------------
 
-    def classify(self, article: RawArticle, source: Source) -> Verdict | None:
-        """Return a Verdict, or None if Claude declined or the output was unusable."""
+    def classify(
+        self, article: RawArticle, source: Source, *, short: bool | None = None
+    ) -> Verdict | None:
+        """Return a Verdict, or None if Claude declined or the output was unusable. `short`
+        overrides the classifier's setting for this call (see _classify_params)."""
         try:
             response = self.client.beta.messages.create(
                 betas=["server-side-fallback-2026-07-01"],
                 # If a safety classifier declines (e.g. an article about a weapons
                 # program), the API retries on a fallback model in the same call.
                 fallbacks="default",
-                **self._classify_params(article, source),
+                **self._classify_params(article, source, short=short),
             )
         except anthropic.RateLimitError:
             raise  # Let the pipeline back off; the SDK has already retried.
@@ -320,6 +396,9 @@ class Classifier:
             return None
         self._record("classify", response)
         verdict = self._verdict_from(article, response)
+        if verdict is None and response.stop_reason == "stop_sequence":
+            # Stopped outside its decision: ask once more, for the whole answer.
+            return self.classify(article, source, short=False)
         if verdict is not None and self.review and verdict.include:
             verdict = self._reviewed(article, source, verdict)
         return verdict
@@ -353,11 +432,12 @@ class Classifier:
         Returns a verdict (or None for an unusable answer) per article id. Articles missing
         from the result were not processed (the batch timed out or failed) and stay pending.
         Batches can't use server-side fallbacks, so an article the model refuses is sent
-        again as a single call, which has them.
+        again as a single call, which has them. So is an answer stopped outside its decision,
+        for the whole answer (_SINGLE_CALL).
 
         Each verdict also goes to on_verdict the moment it is final: a rejection when the
-        classify batch is read, a refusal's when its single call returns, an included story's
-        when its review is applied. The caller stores it there.
+        classify batch is read, a single call's when it returns, an included story's when its
+        review is applied. The caller stores it there.
 
         With a ledger, each batch is saved as it is submitted and cleared only after the last
         verdict was handed over. An ingest stopped on the way (a deploy) finds the saved batches
@@ -376,18 +456,18 @@ class Classifier:
             "classify", {a.id: self._classify_params(a, s) for a, s in items}, ledger
         )
         to_review: dict[str, Verdict] = {}
-        refused = []
+        single: dict[str, bool | None] = {}  # sent again as a single call: its `short`
         for aid, message in answers.items():
-            if message is not None and message.stop_reason == "refusal":
-                refused.append(aid)
-                continue
             verdict = self._verdict_from(by_id[aid][0], message) if message is not None else None
-            if self.review and verdict is not None and verdict.include:
+            stop = getattr(message, "stop_reason", None)
+            if verdict is None and stop in _SINGLE_CALL:
+                single[aid] = _SINGLE_CALL[stop]
+            elif self.review and verdict is not None and verdict.include:
                 to_review[aid] = verdict
             else:
                 final(aid, verdict)
-        for aid in refused:
-            final(aid, self.classify(*by_id[aid]))  # includes the review
+        for aid, short in single.items():
+            final(aid, self.classify(*by_id[aid], short=short))  # includes the review
         reviews = self._run_batch(
             "review",
             {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()},
