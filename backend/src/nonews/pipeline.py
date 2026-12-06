@@ -65,6 +65,8 @@ class IngestReport:
     classifier_error: str | None = None
     spent_today: float | None = None  # dollars recorded for Claude calls today (UTC)
     over_budget: bool = False  # NONEWS_DAILY_BUDGET reached: Claude steps skipped, pending
+    revised_meanwhile: int = 0  # the source text changed while its answer was awaited: pending
+    busy: list[str] = field(default_factory=list)  # parts another ingest was running: skipped
     source_errors: dict[str, str] = field(default_factory=dict)
 
 
@@ -205,7 +207,13 @@ def classify_pending(
             store.mark_attempt_failed(article.id)
             report.failed += 1
             return
-        store.save_verdict(article.id, verdict, POLICY_VERSION, classifier.model)
+        if not store.save_verdict(
+            article.id, verdict, POLICY_VERSION, classifier.model, judged=article
+        ):
+            # A fetch took in a revision while a batch was awaited (#110): the answer is for
+            # text the source no longer stands by. The article stays pending for the next run.
+            report.revised_meanwhile += 1
+            return
         if verdict.include:
             report.included += 1
         else:
@@ -322,11 +330,40 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     tagger: Tagger | None = None,
     budget: float | None = None,
 ) -> IngestReport:
-    """Fetch every source, then judge, group, link and tag what's new. With a `budget` (US
-    dollars, costs.daily_budget), each step that calls Claude first checks today's recorded
-    spend, and once it has reached the budget the rest of the run makes no calls: articles
-    stay pending until the next UTC day. Fetching and final scores carry on."""
+    """Both parts of an ingest, one after the other: fetch every source (fetch_new), then
+    judge, group, link and tag what's new (judge_new). The command line runs the two parts
+    itself, each under its own lock, so fetching carries on while another run is judging."""
     report = IngestReport()
+    fetch_new(
+        store, report, per_source, sources=sources, states=states, cities=cities, results=results
+    )
+    if classifier is not None:
+        judge_new(
+            store,
+            classifier,
+            report,
+            classify_limit,
+            matcher=matcher,
+            documents=documents,
+            screen=screen,
+            tagger=tagger,
+            budget=budget,
+        )
+    return report
+
+
+def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
+    store: Store,
+    report: IngestReport,
+    per_source: int = 15,
+    *,
+    sources: tuple[Source, ...] = SOURCES,
+    states: OpenStates | None = None,
+    cities: Councils | None = None,
+    results: BallDontLie | None = None,
+) -> None:
+    """The fetching part: feeds, state laws, council decisions and final scores. No Claude
+    calls. Final scores are published here, already written up."""
     fetch_all(store, sources, per_source, report)
     if states is not None:
         fetch_state_laws(store, states, report)
@@ -335,8 +372,24 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     if results is not None:
         fetch_results(store, results, report)
 
-    if classifier is None:
-        return report
+
+def judge_new(  # noqa: PLR0913 - optional settings are keyword-only
+    store: Store,
+    classifier: VerdictClassifier,
+    report: IngestReport,
+    classify_limit: int = 200,
+    *,
+    matcher: Matcher | None = None,
+    documents: DocumentFinder | None = None,
+    screen: LocalScreen | None = None,
+    tagger: Tagger | None = None,
+    budget: float | None = None,
+) -> None:
+    """The part that calls Claude: classify what's pending, group it into stories, link
+    documents and tag. In batch mode this can wait hours for a batch. With a `budget` (US
+    dollars, costs.daily_budget), each step first checks today's recorded spend, and once it
+    has reached the budget the rest makes no calls: articles stay pending until the next UTC
+    day."""
     spend = DailySpend(store, budget, report)
     if spend.allows():
         classify_pending(store, classifier, classify_limit, report, screen)
@@ -350,7 +403,6 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
         tag_pending(store, tagger, datetime.now(UTC), report)
     report.spent_today = round(spend.today(), 4)
     log.info("Claude spend today: $%.2f", report.spent_today)
-    return report
 
 
 class DailySpend:

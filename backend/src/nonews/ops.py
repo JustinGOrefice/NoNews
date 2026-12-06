@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Literal, Protocol
 
 from .store import Store
 
@@ -20,12 +21,17 @@ log = logging.getLogger(__name__)
 BACKUP_GLOB = "nonews-*.db"
 
 
+Part = Literal["fetch", "classify"]
+
+
 @contextmanager
-def ingest_lock(db: str) -> Iterator[bool]:
-    """Hold the ingest lock for this database, if no other ingest holds it. Yields whether it
-    was acquired. An ingest can take hours (batches), and two at once would classify the same
-    articles twice. The lock goes away with the process, so a crash never leaves it stuck."""
-    with Path(f"{db}.ingest.lock").open("a") as f:
+def ingest_lock(db: str, part: Part) -> Iterator[bool]:
+    """Hold one part of the ingest for this database, if no other ingest holds it. Yields
+    whether it was acquired. The two parts lock apart: classifying can wait hours for a batch,
+    and fetching has to carry on meanwhile (#110). Two runs classifying at once would pay for
+    the same articles twice; two fetching at once would spend the sources' request limits
+    twice. A lock goes away with its process, so a crash never leaves it stuck."""
+    with Path(f"{db}.{part}.lock").open("a") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -51,17 +57,38 @@ def backup(store: Store, folder: Path, keep_days: int, now: datetime) -> Path:
     return dest
 
 
+def ingest_command(db: str, extra: list[str]) -> list[str]:
+    return [sys.executable, "-m", "nonews.cli", "--db", db, "ingest", *extra]
+
+
 def run_ingest_process(db: str, extra: list[str]) -> int:
     """Run `nonews ingest` as its own process, so a crash or a leak can't take the worker down."""
-    cmd = [sys.executable, "-m", "nonews.cli", "--db", db, "ingest", *extra]
-    return subprocess.run(cmd, check=False).returncode  # noqa: S603 - our own CLI, fixed args
+    return subprocess.run(ingest_command(db, extra), check=False).returncode  # noqa: S603 - our own CLI, fixed args
+
+
+class Running(Protocol):
+    """An ingest started and not waited for (a subprocess.Popen)."""
+
+    def poll(self) -> int | None:
+        """Its exit code, or None while it runs."""
+
+
+def start_ingest_process(db: str, extra: list[str]) -> Running:
+    """Start `nonews ingest` as its own process and return without waiting for it."""
+    return subprocess.Popen(ingest_command(db, extra))  # noqa: S603 - our own CLI, fixed args
+
+
+POLL_S = 5.0  # how often the worker looks whether the running ingest has ended
 
 
 class Worker:
-    """Runs ingest every `every` minutes and a backup once a day after `backup_hour` (UTC).
+    """Starts an ingest every `every` minutes and backs up once a day after `backup_hour` (UTC).
 
-    If an ingest runs longer than `every`, the next one starts as soon as it ends. Errors are
-    logged and the loop carries on: the next run picks up whatever was left pending.
+    An ingest that is still running when the next one is due is waiting for a batch, which
+    can take hours. The worker doesn't wait with it: each time one is due it runs a fetch-only
+    ingest instead, so feeds, laws, council decisions and final scores arrive on schedule
+    (#110). The next full ingest starts as soon as the long one ends. Errors are logged and the
+    loop carries on: the next run picks up whatever was left pending.
     """
 
     def __init__(  # noqa: PLR0913 - settings
@@ -75,11 +102,13 @@ class Worker:
         ingest_args: list[str],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], None] = time.sleep,
+        start: Callable[[str, list[str]], Running] = start_ingest_process,
         ingest: Callable[[str, list[str]], int] = run_ingest_process,
     ) -> None:
         self.store, self.every, self.backup_hour = store, every, backup_hour
         self.backup_dir, self.keep_days, self.ingest_args = backup_dir, keep_days, ingest_args
-        self.clock, self.sleep, self.ingest = clock, sleep, ingest
+        self.clock, self.sleep, self.start, self.ingest = clock, sleep, start, ingest
+        self.running: Running | None = None  # the full ingest, while it runs
         self.last_backup: date | None = self._latest_backup_day()
 
     def _latest_backup_day(self) -> date | None:
@@ -96,15 +125,20 @@ class Worker:
         return now.hour >= self.backup_hour and self.last_backup != now.date()
 
     def once(self) -> None:
-        """One round: an ingest, then a backup if one is due."""
+        """One round: a full ingest, or a fetch-only one while the last full ingest is still
+        running; then a backup if one is due."""
         started = self.clock()
+        overdue = self.running is not None
         try:
-            code = self.ingest(self.store.path, self.ingest_args)
+            if overdue:
+                code = self.ingest(self.store.path, [*self.ingest_args, "--fetch-only"])
+                if code != 0:
+                    log.warning("fetch-only ingest exited with %s", code)
+            else:
+                self.running = self.start(self.store.path, self.ingest_args)
         except Exception:
             log.exception("couldn't run ingest")
-        else:
-            if code != 0:
-                log.warning("ingest exited with %s", code)
+        ended = self._wait_for_ingest(started + self.every)
         now = self.clock()
         if self.backup_due(now):
             try:
@@ -114,9 +148,26 @@ class Worker:
             else:
                 self.last_backup = now.date()
                 log.info("backup written: %s", path)
+        if overdue and ended:
+            return  # a long ingest just ended: the next one is already due
         wait = (started + self.every - self.clock()).total_seconds()
         if wait > 0:
             self.sleep(wait)
+
+    def _wait_for_ingest(self, until: datetime) -> bool:
+        """Wait for the full ingest to end, at most until `until`. Returns whether it has."""
+        while self.running is not None:
+            code = self.running.poll()
+            if code is not None:
+                if code != 0:
+                    log.warning("ingest exited with %s", code)
+                self.running = None
+                break
+            left = (until - self.clock()).total_seconds()
+            if left <= 0:
+                return False
+            self.sleep(min(POLL_S, left))
+        return True
 
     def run(self, rounds: int | None = None) -> None:
         """Loop forever, or for `rounds` rounds (tests)."""

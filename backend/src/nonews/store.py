@@ -490,16 +490,28 @@ class Store:
         ]
 
     def save_verdict(
-        self, article_id: str, verdict: Verdict, policy_version: str, classified_by: str
-    ) -> None:
+        self,
+        article_id: str,
+        verdict: Verdict,
+        policy_version: str,
+        classified_by: str,
+        *,
+        judged: RawArticle | None = None,
+    ) -> bool:
+        """Store a verdict. With `judged`, the article as it was sent to the classifier, the
+        verdict is stored only if the source text is still that one: a fetch can take in a
+        revision while a batch is awaited. Returns whether it was stored."""
+        any_text = judged is None
+        text = (None, None) if judged is None else (judged.title, judged.description)
         with self._conn() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "UPDATE articles SET status = ?, category = ?, reject_reason = ?, headline = ?, "
                 "summary = ?, why_it_matters = ?, substance = ?, sensationalism = ?, topics = ?, "
                 "leagues = ?, teams = ?, regions = ?, policy_version = ?, classified_by = ?, "
                 # A new verdict needs new tags.
                 "decided_by = NULL, advances = NULL, body = NULL, tag_topics = NULL, "
-                "format = NULL, tagged_by = NULL, attempts = attempts + 1 WHERE id = ?",
+                "format = NULL, tagged_by = NULL, attempts = attempts + 1 WHERE id = ? "
+                "AND (? OR (original_title IS ? AND description IS ?))",
                 (
                     "included" if verdict.include else "rejected",
                     verdict.category,
@@ -516,8 +528,11 @@ class Store:
                     policy_version,
                     classified_by,
                     article_id,
+                    any_text,
+                    *text,
                 ),
             )
+            return cur.rowcount > 0
 
     def reject_without_llm(self, article_id: str, reason: str) -> None:
         with self._conn() as conn:
@@ -1048,7 +1063,11 @@ class Store:
 
     def set_story(self, article_id: str, story_id: str) -> None:
         with self._conn() as conn:
-            conn.execute("UPDATE articles SET story_id = ? WHERE id = ?", (story_id, article_id))
+            # Only while it is still published: a fetch may have sent it back for reclassifying.
+            conn.execute(
+                "UPDATE articles SET story_id = ? WHERE id = ? AND status = 'included'",
+                (story_id, article_id),
+            )
 
     # --- primary documents (documents.py) ----------------------------------------------------
 
