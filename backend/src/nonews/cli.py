@@ -66,8 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
         "metrics", help="weekly readers, returning readers, useful taps and report rate"
     )
     metrics.add_argument("--weeks", type=int, default=8)
-    costs = sub.add_parser("costs", help="what the Claude calls cost, by month (private)")
-    costs.add_argument("--months", type=int, default=3)
+    costs = sub.add_parser("costs", help="what the Claude calls cost, by month or day (private)")
+    period = costs.add_mutually_exclusive_group()
+    period.add_argument("--months", type=int, default=3)
+    period.add_argument("--days", type=int, help="by UTC day instead, for the last N days")
     balance = sub.add_parser(
         "balance", help="who decided and whose cause it advances, plus silent topics (private)"
     )
@@ -223,7 +225,10 @@ def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
     elif args.command == "metrics":
         print_metrics(store.weekly_metrics(now, args.weeks))
     elif args.command == "costs":
-        print_costs(store.monthly_costs(args.months, now))
+        if args.days:
+            print_costs(store.daily_costs(args.days, now))
+        else:
+            print_costs(store.monthly_costs(args.months, now))
     elif args.command == "balance":
         from .balance import format_report, report
 
@@ -231,27 +236,36 @@ def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
 
 
 def print_costs(rows: list[dict[str, Any]]) -> None:
-    """Private: what the Claude calls cost at list price, per month, task and model. The
-    Anthropic console is the bill; this splits it by what NoNews used the calls for."""
+    """Private: what the Claude calls cost at list price, per month or day, task, model and
+    batch or single call. The Anthropic console is the bill; this splits it by what NoNews used
+    the calls for, and shows how often the prompts came from the cache (#114)."""
     if not rows:
         print("No Claude calls recorded yet.")
         return
-    months: dict[str, list[dict[str, Any]]] = {}
+    periods: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
-        months.setdefault(r["month"], []).append(r)
-    for month, items in months.items():
+        periods.setdefault(r["period"], []).append(r)
+    for period, items in periods.items():
         total = sum(r["cost"] or 0 for r in items)
         classified = sum(r["calls"] for r in items if r["task"] == "classify")
-        print(f"{month}: ${total:,.2f}")
+        print(f"{period}: ${total:,.2f}")
         for r in items:
-            tokens = r["input"] + r["cache_write"] + r["cache_read"]
+            kind = "batch" if r["batch"] else "single"
+            cached = pct(r["cache_read"], r["cache_read"] + r["cache_write"])
             unpriced = f"  ({r['unpriced']} unpriced)" if r["unpriced"] else ""
             print(
-                f"    {r['task']:<9} {r['model']:<18} {r['calls']:>6} calls  "
-                f"{tokens:>11,} in  {r['output']:>9,} out  ${r['cost'] or 0:>8,.2f}{unpriced}"
+                f"    {r['task']:<9} {r['model']:<18} {kind:<6} {r['calls']:>6} calls  "
+                f"{r['input']:>10,} new  {r['cache_write']:>10,} written  "
+                f"{r['cache_read']:>11,} read {cached:>4} hit  {r['output']:>9,} out  "
+                f"${r['cost'] or 0:>8,.2f}{unpriced}"
             )
         if classified:
             print(f"    per article classified (all tasks): ${total / classified:.4f}")
+    print(
+        "Input tokens: new (not cached), written to the prompt cache (a miss: 2x the input "
+        "price for 1 hour, 1.25x for 5 minutes) and read from it (5-10% of the input price). "
+        "Hit: the share of cached tokens that were reads; well under 100% means cold runs (#114)."
+    )
 
 
 def pct(part: int, whole: int) -> str:
