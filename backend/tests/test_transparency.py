@@ -91,6 +91,33 @@ def test_story_rejected_after_a_revision_stays_readable(store):
     assert api(store).get("/v1/feed/decisions").json()["items"] == []
 
 
+@pytest.mark.parametrize("rejected_by", ["classifier", "free rules"])
+def test_removed_story_keeps_the_section_it_was_published_in(store, rejected_by):
+    """A rejected article's own category is "none", which is no section the app can show."""
+    published(store)
+    store.apply_source_updates([revised(desc="Correction: the vote was postponed.")], LATER)
+    assert api(store).get("/v1/articles/a1").json()["category"] == "decisions"  # updating
+    if rejected_by == "classifier":
+        reclassify(store, include=False, category="none", reject_reason="insufficient_information")
+    else:
+        store.reject_without_llm("a1", "trivial")
+    page = api(store).get("/v1/articles/a1").json()
+    assert (page["state"], page["category"]) == ("removed", "decisions")
+    assert page["corrections"][0]["before"]["category"] == "decisions"
+
+
+def test_removed_story_shows_the_last_section_readers_saw_it_in(store):
+    published(store)
+    store.apply_source_updates([revised(desc="The council voted 7-2 on Tuesday.")], LATER)
+    reclassify(store, category="good_news")
+    assert api(store).get("/v1/articles/a1").json()["category"] == "good_news"
+    again = revised(desc="Correction: the vote was postponed.")
+    store.apply_source_updates([again], LATER + timedelta(hours=1))
+    reclassify(store, include=False, category="none", reject_reason="insufficient_information")
+    page = api(store).get("/v1/articles/a1").json()
+    assert (page["state"], page["category"]) == ("removed", "good_news")
+
+
 def test_revised_rejected_article_is_not_reclassified(store, raw_articles):
     store.add_raw(raw_articles, NOW)
     reclassify(store, include=False, category="none", reject_reason="trivial")

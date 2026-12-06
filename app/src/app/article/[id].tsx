@@ -16,7 +16,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   type Article,
-  CATEGORY_INFO,
+  categoryInfo,
   DOCUMENT_LABEL,
   fetchArticle,
   formatDate,
@@ -98,14 +98,7 @@ export default function ArticleScreen() {
   return (
     <ThemedView style={styles.flex}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ThemedText type="smallBold" themeColor="textSecondary">
-          {CATEGORY_INFO[article.category].title.toUpperCase()}
-        </ThemedText>
-        {article.state && STATE_BANNER[article.state] && (
-          <ThemedView type="backgroundSelected" style={styles.callout}>
-            <ThemedText type="smallBold">{STATE_BANNER[article.state]}</ThemedText>
-          </ThemedView>
-        )}
+        <SectionAndState article={article} />
         <ThemedText style={styles.headline}>{article.headline}</ThemedText>
         <View style={styles.meta}>
           <SourceKindPill kind={article.source.kind} />
@@ -183,6 +176,27 @@ export default function ArticleScreen() {
         <ReportProblem articleId={article.id} />
       </ScrollView>
     </ThemedView>
+  );
+}
+
+/** The story's section, when the app has one for its category, and its state once it has left
+ * the feed. */
+function SectionAndState({ article }: { article: Article }) {
+  const section = categoryInfo(article.category);
+  const banner = article.state && STATE_BANNER[article.state];
+  return (
+    <>
+      {section && (
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          {section.title.toUpperCase()}
+        </ThemedText>
+      )}
+      {banner && (
+        <ThemedView type="backgroundSelected" style={styles.callout}>
+          <ThemedText type="smallBold">{banner}</ThemedText>
+        </ThemedView>
+      )}
+    </>
   );
 }
 

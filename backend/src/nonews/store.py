@@ -56,8 +56,9 @@ CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at 
 CREATE INDEX IF NOT EXISTS idx_title_lower ON articles (lower(original_title));
 
 -- Every change to a story NoNews published, so none is silent. "before" keeps the wording
--- readers saw. Kinds: source_correction, editor_correction and retraction are shown to readers;
--- source_update (the source revised its text without noting a correction) is kept for the record.
+-- readers saw and the section it was in. Kinds: source_correction, editor_correction and
+-- retraction are shown to readers; source_update (the source revised its text without noting a
+-- correction) is kept for the record.
 CREATE TABLE IF NOT EXISTS corrections (
     id          INTEGER PRIMARY KEY,
     article_id  TEXT NOT NULL,
@@ -168,6 +169,9 @@ ADDED_COLUMNS = {
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
 REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
+# What a correction record keeps of the story as readers saw it. The section too: a revised
+# story that is then rejected has the category "none", like any rejected article.
+BEFORE_COLUMNS = (*REWRITE_COLUMNS, "category")
 # Words a source adds when it corrects a story. Their arrival in a revised feed item is what
 # makes a revision a public correction.
 CORRECTION_MARK = re.compile(
@@ -581,7 +585,7 @@ class Store:
             found["state"] = "published"
         else:
             # Waiting to be reclassified, or no longer meets the policy after a revision:
-            # show the wording readers last saw.
+            # show the wording readers last saw, in the section they saw it in.
             found["state"] = "updating" if status == "pending" else "removed"
             found.update(history[-1]["before"])
         found["corrections"] = [h for h in history if h["kind"] in PUBLIC_KINDS]
@@ -913,8 +917,8 @@ class Store:
     def _record(
         conn: sqlite3.Connection, row: sqlite3.Row, now: datetime, kind: str, note: str
     ) -> None:
-        """Keep the wording readers saw (row) before a change."""
-        before = {c: row[c] for c in REWRITE_COLUMNS}
+        """Keep the wording readers saw (row), and its section, before a change."""
+        before = {c: row[c] for c in BEFORE_COLUMNS}
         conn.execute(
             "INSERT INTO corrections (article_id, at, kind, note, before) VALUES (?, ?, ?, ?, ?)",
             (row["id"], now.isoformat(), kind, note, json.dumps(before)),
