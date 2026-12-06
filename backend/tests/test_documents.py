@@ -18,11 +18,16 @@ from nonews.documents import (
     DocRef,
     DocumentFinder,
     FederalRegister,
+    StoredStateLaws,
+    bill_digits,
     congress_for,
     link_documents,
     parse_bill_number,
+    state_code,
 )
+from nonews.fetch import RawArticle
 from nonews.merge import group_stories
+from nonews.sources import US_STATES
 from tests.conftest import NOW
 from tests.test_merge import add
 
@@ -355,5 +360,125 @@ def test_keys_choose_the_databases(monkeypatch, tmp_path):
     assert os.environ["COURTLISTENER_TOKEN"] == "from-shell"  # noqa: S105 - the shell wins
     names = [r.name for r in make_document_finder().resolvers]
     assert names == ["the Federal Register", "Congress.gov", "CourtListener"]
+    names = [r.name for r in make_document_finder(store=object()).resolvers]
+    assert "the state legislature's records" in names  # state laws need only the store
     monkeypatch.setenv("NONEWS_BACKEND", "ollama")
     assert make_document_finder() is None
+
+
+# --- state laws: matched against the laws the state legislature sources stored (#83) ---------
+
+
+def law(store, aid, code, identifier, title, *, days_ago=3, abstract=""):  # noqa: PLR0913
+    """A law stored from a state legislature source, as states.py stores it."""
+    when = NOW - timedelta(days=days_ago)
+    article = RawArticle(
+        aid,
+        f"{code}-legislature",
+        f"https://legislature.example/{code}/{identifier.replace(' ', '').lower()}",
+        f"{US_STATES[code]} {identifier}: {title}",
+        f"{abstract} Became law {when.date()} (Signed by the governor).".strip(),
+        when,
+    )
+    store.add_raw([article], NOW)
+
+
+def state_ref(issuer="Ohio", number="", queries=(), name=""):
+    return json.dumps(
+        {
+            "kind": "state_law",
+            "name": name,
+            "number": number,
+            "issuer": issuer,
+            "search_queries": list(queries),
+        }
+    )
+
+
+def state_finder(store, claude):
+    return DocumentFinder([StoredStateLaws(store)], client=claude)
+
+
+def test_state_law_links_to_the_stored_law_by_its_number(store):
+    law(store, "l1", "oh", "HB 96", "Make operating appropriations")
+    law(store, "l2", "oh", "SB 96", "Designate Roy Rogers Day")  # same number, other chamber
+    law(store, "l3", "oh", "HB 13", "Regards firearm suppressors")
+    add(store, "a1", "npr-politics", "Ohio governor signs two-year budget, House Bill 96")
+    claude = FakeClaude(identify=state_ref(number="House Bill 96"), pick=1)
+    assert link_documents(store, state_finder(store, claude), NOW).linked == 1
+    assert "state_law" in claude.systems[0]  # the identify prompt offers the kind
+    doc = TestClient(create_app(store)).get("/v1/articles/a1").json()["document"]
+    assert doc["kind"] == "state_law"
+    assert doc["database"] == "the Ohio Legislature's records"
+    assert doc["url"] in {
+        "https://legislature.example/oh/hb96",
+        "https://legislature.example/oh/sb96",
+    }
+
+
+def test_state_law_search_finds_candidates_without_requests(store):
+    law(store, "l1", "oh", "HB 96", "Make operating appropriations", days_ago=2)
+    law(store, "l2", "oh", "SB 96", "Designate Roy Rogers Day", days_ago=5)
+    law(store, "l3", "oh", "HB 13", "Regards firearm suppressors", abstract="Removes mufflers")
+    law(store, "old", "oh", "HB 7", "Regards firearms", days_ago=400)  # before the lookback
+    law(store, "wv", "wv", "HB 13", "Regards firearm suppressors")
+    resolver = StoredStateLaws(store)
+
+    def titles(**kw):
+        return [
+            c.title
+            for c in resolver.search(DocRef.model_validate_json(state_ref(**kw)), NOW.date())
+        ]
+
+    # A number: every bill with it, most recent first, and nothing else.
+    assert titles(number="HB96") == [
+        "Ohio HB 96: Make operating appropriations",
+        "Ohio SB 96: Designate Roy Rogers Day",
+    ]
+    assert titles(number="House Bill 5") == []  # not stored (yet): no other bill instead
+    # No number: laws sharing words with the queries, best first.
+    assert titles(queries=["firearm suppressors", "mufflers"]) == [
+        "Ohio HB 13: Regards firearm suppressors"
+    ]
+    assert titles(issuer="West Virginia", queries=["firearm suppressors"]) == [
+        "West Virginia HB 13: Regards firearm suppressors"
+    ]
+    assert titles(issuer="", queries=["firearm suppressors"]) == []  # no state named
+    # The state's name and words like "bill" match every law: they don't count.
+    assert titles(queries=["Ohio bill", "Ohio state law"]) == []
+
+
+def test_state_law_stored_later_links_on_a_retry(store):
+    add(store, "a1", "npr-politics", "Massachusetts expands autism care standards")
+    claude = FakeClaude(identify=state_ref(issuer="Massachusetts", number="S 3312"), pick=1)
+    assert link_documents(store, state_finder(store, claude), NOW).not_found == 1
+    law(store, "l1", "ma", "S 3312", "An Act to enhance standards of care for autism", days_ago=0)
+    assert (
+        link_documents(store, state_finder(store, claude), NOW + timedelta(days=1, hours=1)).linked
+        == 1
+    )
+
+
+@pytest.mark.parametrize(
+    ("issuer", "name", "expected"),
+    [
+        ("West Virginia", "", "wv"),
+        ("Virginia General Assembly", "", "va"),
+        ("Governor", "Ohio budget bill", "oh"),
+        ("District of Columbia", "", "dc"),
+        ("Ontario", "", None),
+        ("New York City", "", None),  # a city, not the state
+        ("Kansas City Council", "", None),
+    ],
+)
+def test_state_code(issuer, name, expected):
+    ref_ = DocRef(kind="state_law", name=name, number="", issuer=issuer, search_queries=[])
+    assert state_code(ref_) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("House Bill 96", 96), ("HB0096", 96), ("S. 3312", 3312), ("the budget", None)],
+)
+def test_bill_digits(text, expected):
+    assert bill_digits(text) == expected

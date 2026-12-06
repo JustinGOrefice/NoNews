@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .costs import Meter
 from .merge import Item
+from .sources import SOURCES_BY_ID, US_STATES
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ DocKind = Literal[
     "us_bill",
     "federal_court_ruling",
     "state_court_ruling",
+    "state_law",
     "other",
     "none",
 ]
@@ -49,13 +51,18 @@ comes from, so readers can be linked to it.
 
 Kinds:
 - federal_rule: a final or proposed rule from a U.S. federal agency.
-- executive_order: a U.S. presidential executive order, memorandum or proclamation.
+- executive_order: a U.S. president's executive order, memorandum or proclamation (a
+  governor's is other).
 - us_bill: a bill or act of the U.S. Congress, whether pending, passed or signed into law.
 - federal_court_ruling: a decision of the U.S. Supreme Court or another federal court.
 - state_court_ruling: a decision of a U.S. state court, such as a state supreme court or
   court of appeals.
-- other: any other official document: state or local laws, other countries, international
-  bodies.
+- state_law: a bill passed by a U.S. state legislature, whether signed, vetoed or taking
+  effect. issuer is the state's full name ("Ohio"); number is the bill number as the article
+  gives it ("House Bill 96", "SB 5").
+- other: any other official document: a city or county council's ordinance (even in a city
+  named like its state), a governor's executive order, a state agency's rule, a ballot
+  measure, other countries, international bodies.
 - none: the article isn't about a decision recorded in a document, or doesn't say enough to
   tell which one.
 
@@ -63,7 +70,7 @@ Use only what the article says. Leave name and number empty unless the article g
 never guess a bill number, docket number or title.
 
 search_queries: 2 or 3 short searches (2 to 4 words each) for an official database, where
-every word must match. Use the formal words an agency, court or Congress would put in the
+every word must match. Use the formal words an agency, court or legislature would put in the
 document's title, not news words: "child nutrition programs" or "school meals" rather than
 "school lunch crackdown". Make each query a different guess. Empty for other and none."""
 
@@ -103,6 +110,7 @@ class Candidate:
     issuer: str
     doc_type: str
     status: str = ""  # e.g. a bill's latest action, to tell apart bills with vague titles
+    database: str = ""  # where readers are sent, when not the resolver's own name
 
 
 class Resolver(Protocol):
@@ -327,6 +335,98 @@ class CourtListener:
         return list(found.values())
 
 
+# --- state laws: the ones already stored from the state legislature sources -------------------
+
+# Longest names first, so "West Virginia" is found before "Virginia".
+_STATE_NAMES = sorted(((n, c) for c, n in US_STATES.items()), key=lambda nc: -len(nc[0]))
+_WORD = re.compile(r"[a-z]{4,}")
+# Words in searches for a law that say nothing about which law it is.
+_FILLER = "bill law act state legislature general assembly senate house revised code statute"
+
+
+@dataclass(frozen=True)
+class StoredLaw:
+    """A law stored from a state legislature source (states.py)."""
+
+    title: str  # "Ohio HB 96: Make operating appropriations"
+    url: str
+    published: str  # the day it became law
+    description: str
+
+
+class StateLawStore(Protocol):
+    def state_laws(self, code: str, since: date, until: date) -> list[StoredLaw]:
+        """Laws stored from one state's legislature source, by the day they became law."""
+
+
+def state_code(ref: DocRef) -> str | None:
+    """The postal code of the state the identify call named, if any."""
+    for text in (ref.issuer, ref.name):
+        for name, code in _STATE_NAMES:
+            # "New York City" and "Kansas City" are cities, not the state.
+            if re.search(rf"\b{name}\b(?!\s+city)", text, re.IGNORECASE):
+                return code
+    return None
+
+
+def bill_digits(text: str) -> int | None:
+    """96 from "House Bill 96", "HB96" or "H.B. 0096"; None when there's no number."""
+    m = re.search(r"\d+", text)
+    return int(m[0]) if m else None
+
+
+class StoredStateLaws:
+    """U.S. state laws already in NoNews from the state legislature sources (#63, #83). No
+    requests: every Open States request comes out of the state fetch's daily limit. A law not
+    stored yet is found on a later run, while the story is still retried."""
+
+    name = "the state legislature's records"
+    kinds = frozenset({"state_law"})
+    LOOKBACK = timedelta(days=365)  # a story may cover a law when it takes effect, months later
+    AHEAD = timedelta(days=7)
+    MAX_LAWS = 8
+
+    def __init__(self, store: StateLawStore) -> None:
+        self.store = store
+
+    def search(self, ref: DocRef, published: date) -> list[Candidate]:
+        code = state_code(ref)
+        if code is None:
+            return []
+        laws = self.store.state_laws(code, published - self.LOOKBACK, published + self.AHEAD)
+        laws.sort(key=lambda law: law.published, reverse=True)  # the most recent first
+        number = bill_digits(ref.number) if ref.number else None
+        if number is not None:
+            # Only bills with that number: a different bill on the same subject is never it.
+            # The title starts "Ohio HB 96:", and state names have no digits.
+            found = [law for law in laws if bill_digits(law.title.split(":", 1)[0]) == number]
+        else:
+            # Without the state's name, which every law of the state matches.
+            words = _words(" ".join([ref.name, *ref.search_queries])) - _words(
+                f"{US_STATES[code]} {_FILLER}"
+            )
+            scored = [(len(words & _words(f"{law.title} {law.description}")), law) for law in laws]
+            found = [law for n, law in sorted(scored, key=lambda nl: -nl[0]) if n]
+        legislature = SOURCES_BY_ID[f"{code}-legislature"].name
+        return [
+            Candidate(
+                title=law.title,
+                url=law.url,
+                published=law.published,
+                issuer=legislature,
+                doc_type="state law",
+                status=law.description[:300],
+                database=f"the {legislature}'s records",
+            )
+            for law in found[: self.MAX_LAWS]
+        ]
+
+
+def _words(text: str) -> set[str]:
+    """Words of four letters or more, lowercased, without a plural "s"."""
+    return {w.removesuffix("s") for w in _WORD.findall(text.lower())}
+
+
 class DocumentFinder:
     """Identifies a story's document with Claude and looks it up in the resolvers."""
 
@@ -450,7 +550,7 @@ def link_documents(store: DocumentStore, finder: DocumentFinder, now: datetime) 
                 "kind": job.ref.kind,
                 "title": match.title,
                 "url": match.url,
-                "database": resolver.name,
+                "database": match.database or resolver.name,
             }
         store.save_document(job.item.id, document, now)
         if document:

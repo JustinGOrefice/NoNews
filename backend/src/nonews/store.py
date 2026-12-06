@@ -13,7 +13,7 @@ from typing import Any
 
 from .classify import SavedBatch, Verdict
 from .costs import Usage
-from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef
+from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef, StoredLaw
 from .fetch import RawArticle
 from .merge import Item
 from .sources import SOURCES_BY_ID
@@ -920,6 +920,29 @@ class Store:
             ).fetchall()
         return [
             DocJob(_item(r), DocRef.model_validate_json(r["doc_ref"]) if r["doc_ref"] else None)
+            for r in rows
+        ]
+
+    def state_laws(self, code: str, since: date, until: date) -> list[StoredLaw]:
+        """Laws stored from one state's legislature source that became law between two days,
+        whatever the classifier made of them: a story about a law can still link to it."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT original_title, url, published_at, description FROM articles "
+                "WHERE source_id = ? AND published_at >= ? AND published_at < ?",
+                (
+                    f"{code}-legislature",
+                    since.isoformat(),
+                    (until + timedelta(days=1)).isoformat(),
+                ),
+            ).fetchall()
+        return [
+            StoredLaw(
+                title=r["original_title"],
+                url=r["url"],
+                published=r["published_at"][:10],
+                description=r["description"] or "",
+            )
             for r in rows
         ]
 

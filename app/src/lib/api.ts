@@ -42,7 +42,12 @@ export type OtherVersion = {
 };
 
 export type DocumentKind =
-  'federal_rule' | 'executive_order' | 'us_bill' | 'federal_court_ruling' | 'state_court_ruling';
+  | 'federal_rule'
+  | 'executive_order'
+  | 'us_bill'
+  | 'federal_court_ruling'
+  | 'state_court_ruling'
+  | 'state_law';
 
 /** The official document a Decisions story comes from (backend documents.py). */
 export type PrimaryDocument = {
@@ -59,6 +64,7 @@ export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   us_bill: 'Read the bill',
   federal_court_ruling: 'Read the ruling',
   state_court_ruling: 'Read the ruling',
+  state_law: 'Read the law',
 };
 
 /** A change to a story NoNews published. `before` is the wording readers saw until then. */

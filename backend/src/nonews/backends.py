@@ -8,7 +8,15 @@ from typing import Literal, get_args
 from .cities import Legistar
 from .classify import Classifier, VerdictClassifier
 from .costs import Meter
-from .documents import Congress, CourtListener, DocumentFinder, FederalRegister, Resolver
+from .documents import (
+    Congress,
+    CourtListener,
+    DocumentFinder,
+    FederalRegister,
+    Resolver,
+    StateLawStore,
+    StoredStateLaws,
+)
 from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
 from .ollama import OllamaClassifier
@@ -38,11 +46,16 @@ def make_matcher(meter: Meter | None = None) -> Matcher | None:
     return None
 
 
-def make_document_finder(meter: Meter | None = None) -> DocumentFinder | None:
-    """Primary-document links for Decisions stories (Claude backend only)."""
+def make_document_finder(
+    meter: Meter | None = None, store: StateLawStore | None = None
+) -> DocumentFinder | None:
+    """Primary-document links for Decisions stories (Claude backend only). With a store, state
+    laws link to the ones the state legislature sources already stored."""
     if os.environ.get("NONEWS_BACKEND", "anthropic") != "anthropic":
         return None
     resolvers: list[Resolver] = [FederalRegister()]
+    if store is not None:
+        resolvers.append(StoredStateLaws(store))
     if key := os.environ.get("CONGRESS_API_KEY"):
         resolvers.append(Congress(key))
     if token := os.environ.get("COURTLISTENER_TOKEN"):
