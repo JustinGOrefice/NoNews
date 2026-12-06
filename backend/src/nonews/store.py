@@ -889,17 +889,25 @@ class Store:
         return float(row[0])
 
     def monthly_costs(self, months: int, now: datetime) -> list[dict[str, Any]]:
-        """Per month (newest first), task and model: calls, tokens and dollars."""
-        first = _month_start(now, months - 1)
+        """Per month ("2026-12", newest first), task, model and batch or not: calls, tokens
+        (uncached input, cache writes, cache reads, output) and dollars."""
+        return self._costs(len("2026-12"), _month_start(now, months - 1))
+
+    def daily_costs(self, days: int, now: datetime) -> list[dict[str, Any]]:
+        """The same per UTC day ("2026-12-06"), for the last `days` days including today."""
+        first = now.astimezone(UTC).date() - timedelta(days=days - 1)
+        return self._costs(len("2026-12-06"), first.isoformat())
+
+    def _costs(self, period_chars: int, first: str) -> list[dict[str, Any]]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT substr(at, 1, 7) AS month, task, model, count(*) AS calls, "
+                "SELECT substr(at, 1, ?) AS period, task, model, batch, count(*) AS calls, "
                 "sum(input_tokens) AS input, sum(cache_write_tokens) AS cache_write, "
                 "sum(cache_read_tokens) AS cache_read, sum(output_tokens) AS output, "
                 "sum(cost_usd) AS cost, sum(cost_usd IS NULL) AS unpriced "
-                "FROM api_usage WHERE at >= ? GROUP BY month, task, model "
-                "ORDER BY month DESC, cost DESC",
-                (first,),
+                "FROM api_usage WHERE at >= ? GROUP BY period, task, model, batch "
+                "ORDER BY period DESC, cost DESC",
+                (period_chars, first),
             ).fetchall()
         return [dict(r) for r in rows]
 
