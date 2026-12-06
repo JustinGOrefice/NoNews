@@ -1,12 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
-import type { Article, FeedPage } from '@/lib/api';
+import type { Article, FeedPage, RequestOptions } from '@/lib/api';
 import type { Interests } from '@/lib/interests';
 
 import { article } from '../../test/article';
 import { fresh } from '../../test/fresh';
 
-const NOW = Date.parse('2026-12-04T12:00:00Z');
+// Not on the hour: the window starts three days ago, rounded down to the hour.
+const NOW = Date.parse('2026-12-04T12:34:56.789Z');
 const THREE_DAYS_AGO = '2026-12-01T12:00:00.000Z';
 
 type Window = { since?: string; before?: string; limit: number; region?: string | null };
@@ -15,11 +16,15 @@ function load(
   answer: (w: Window) => Promise<Article[]>,
   scores: () => Promise<Article[]> = async () => []
 ) {
-  const fetchFeed = jest.fn(async (_c: string, w: Window): Promise<FeedPage> => ({
-    items: await answer(w),
-    next_cursor: null,
+  const fetchFeed = jest.fn(
+    async (_c: string, w: Window, _o?: RequestOptions): Promise<FeedPage> => ({
+      items: await answer(w),
+      next_cursor: null,
+    })
+  );
+  const fetchResults = jest.fn(async (_since: string, _o?: RequestOptions) => ({
+    items: await scores(),
   }));
-  const fetchResults = jest.fn(async (_since: string) => ({ items: await scores() }));
   const { mod } = fresh(() => {
     jest.doMock('@/lib/api', () => ({
       cursorAfter: jest.requireActual<typeof import('@/lib/api')>('@/lib/api').cursorAfter,
@@ -112,6 +117,30 @@ describe('useFeed', () => {
     await act(() => result.current.showEarlier());
     expect(result.current.earlierFailed).toBe(false);
     expect(result.current.earlier).toHaveLength(2);
+  });
+
+  it('asks for the same window all hour, so a kept answer can be used again', async () => {
+    const { feed } = load(async () => []);
+    expect(feed.recentSince(Date.parse('2026-12-04T12:00:00Z'))).toBe(THREE_DAYS_AGO);
+    expect(feed.recentSince(Date.parse('2026-12-04T12:59:59.999Z'))).toBe(THREE_DAYS_AGO);
+    expect(feed.recentSince(Date.parse('2026-12-04T13:00:00Z'))).toBe('2026-12-01T13:00:00.000Z');
+  });
+
+  it('may use a kept answer when it opens, but a pull to refresh asks the server', async () => {
+    const { feed, interests, fetchFeed, fetchResults } = load(async () => []);
+    await act(() => interests.toggleFollow('team:Boston Celtics'));
+    const { result } = await renderHook(() => feed.useFeed('sports'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchFeed.mock.calls[0][2]).toMatchObject({ fresh: false });
+    expect(fetchResults.mock.calls[0][1]).toMatchObject({ fresh: false });
+
+    await act(async () => result.current.refresh());
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    expect(fetchFeed.mock.calls[1][2]).toMatchObject({ fresh: true });
+    expect(fetchResults.mock.calls[1][1]).toMatchObject({ fresh: true });
+
+    await act(() => result.current.showEarlier()); // a tap for older stories isn't a refresh
+    expect(fetchFeed.mock.calls[2][2]?.fresh).toBeFalsy();
   });
 
   it('shows an error, and a refresh clears it', async () => {

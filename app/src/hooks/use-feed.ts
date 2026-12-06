@@ -7,6 +7,16 @@ import { type Interests, rank, type Ranked, useInterests } from '@/lib/interests
 export const RECENT_DAYS = 3;
 const RECENT_LIMIT = 100;
 const EARLIER_PAGE = 20;
+const HOUR_MS = 3600 * 1000;
+
+/**
+ * Where the recent window starts: three days ago, rounded down to the hour. Every load in the
+ * same hour asks for the same URL, so an answer the device kept can be used again (#109).
+ */
+export function recentSince(now: number): string {
+  const start = now - RECENT_DAYS * 24 * HOUR_MS;
+  return new Date(Math.floor(start / HOUR_MS) * HOUR_MS).toISOString();
+}
 
 type State = {
   recent: Article[];
@@ -62,32 +72,39 @@ export function useFeed(category: Category) {
     return controller;
   }, []);
 
-  /** Load the recent window. The caller has already set `loading` or `refreshing`. */
-  const load = useCallback(async () => {
-    const controller = start();
-    const since = new Date(Date.now() - RECENT_DAYS * 24 * 3600 * 1000).toISOString();
-    try {
-      // Scores are extra: if they fail to load, the section still shows its stories.
-      const [page, results] = await Promise.all([
-        fetchFeed(category, { since, limit: RECENT_LIMIT, region }, controller.signal),
-        wantsResults
-          ? fetchResults(since, controller.signal).then(
-              (r) => r.items,
-              () => []
-            )
-          : Promise.resolve([]),
-      ]);
-      setState({ ...initial, recent: page.items, results, since, loading: false });
-    } catch (e) {
-      if (controller.signal.aborted) return;
-      setState((s) => ({
-        ...s,
-        loading: false,
-        refreshing: false,
-        error: e instanceof Error ? e.message : 'Something went wrong',
-      }));
-    }
-  }, [category, region, wantsResults, start]);
+  /**
+   * Load the recent window. The caller has already set `loading` or `refreshing`. `fresh` skips
+   * any copy the device kept, so a pull to refresh always asks the server.
+   */
+  const load = useCallback(
+    async (fresh = false) => {
+      const controller = start();
+      const since = recentSince(Date.now());
+      const options = { signal: controller.signal, fresh };
+      try {
+        // Scores are extra: if they fail to load, the section still shows its stories.
+        const [page, results] = await Promise.all([
+          fetchFeed(category, { since, limit: RECENT_LIMIT, region }, options),
+          wantsResults
+            ? fetchResults(since, options).then(
+                (r) => r.items,
+                () => []
+              )
+            : Promise.resolve([]),
+        ]);
+        setState({ ...initial, recent: page.items, results, since, loading: false });
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setState((s) => ({
+          ...s,
+          loading: false,
+          refreshing: false,
+          error: e instanceof Error ? e.message : 'Something went wrong',
+        }));
+      }
+    },
+    [category, region, wantsResults, start]
+  );
 
   // Runs again when the reader changes region (local stories come and go) or starts or stops
   // following teams.
@@ -98,7 +115,7 @@ export function useFeed(category: Category) {
 
   const refresh = useCallback(() => {
     setState((s) => ({ ...s, error: null, refreshing: true }));
-    load();
+    load(true);
   }, [load]);
 
   /** One more page of older stories, on the reader's tap. Never loads by itself. */
@@ -113,7 +130,7 @@ export function useFeed(category: Category) {
       const page = await fetchFeed(
         category,
         { before, limit: EARLIER_PAGE, region },
-        controller.signal
+        { signal: controller.signal }
       );
       setState((s) => ({
         ...s,

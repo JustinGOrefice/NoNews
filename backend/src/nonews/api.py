@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -23,6 +23,10 @@ NotForMe = Literal["see_less", "too_minor", "not_interesting"]
 SectionAmount = Literal["too_few", "about_right", "too_many"]
 FEEDBACK_PER_HOUR = 60
 CHECKINS_PER_HOUR = 30  # one per device a week; leaves room for shared networks
+# How long a reader's device or browser may reuse a story or feed answer. Feeds change at most
+# once per ingest, but a correction or retraction should reach readers within a minute or two.
+FRESH_FOR_S = 60
+SOURCES_FRESH_FOR_S = 24 * 3600  # the source list only changes with a release
 
 
 class ProblemReport(BaseModel):
@@ -118,12 +122,22 @@ def client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def cache_for(seconds: int) -> Any:
+    """A route dependency: successful answers may be reused for `seconds` by anyone. They're
+    the same for every reader (the region is in the URL). Errors carry no such header."""
+
+    def allow_reuse(response: Response) -> None:
+        response.headers["Cache-Control"] = f"public, max-age={seconds}"
+
+    return Depends(allow_reuse)
+
+
 MAX_RESULTS = 200
 RESULTS_LOOKBACK_DAYS = 3  # when the app gives no `since`
 
 
 def add_results_routes(app: FastAPI, store: Store) -> None:
-    @app.get("/v1/feed/sports/results")
+    @app.get("/v1/feed/sports/results", dependencies=[cache_for(FRESH_FOR_S)])
     def results(
         leagues: Annotated[
             list[str],
@@ -206,7 +220,7 @@ def create_app(store: Store | None = None) -> FastAPI:
     def health() -> dict[str, Any]:
         return {"ok": True, "articles": store.stats()}
 
-    @app.get("/v1/feed/{category}")
+    @app.get("/v1/feed/{category}", dependencies=[cache_for(FRESH_FOR_S)])
     def feed(
         category: FeedCategory,
         limit: int = Query(30, ge=1, le=100),
@@ -237,7 +251,7 @@ def create_app(store: Store | None = None) -> FastAPI:
         next_cursor = cursor_after(items[-1]) if len(items) == limit else None
         return {"items": items, "next_cursor": next_cursor}
 
-    @app.get("/v1/articles/{article_id}")
+    @app.get("/v1/articles/{article_id}", dependencies=[cache_for(FRESH_FOR_S)])
     def article(article_id: str) -> dict[str, Any]:
         found = store.get(article_id)
         if not found:
@@ -257,12 +271,12 @@ def create_app(store: Store | None = None) -> FastAPI:
     add_feedback_routes(app, store)
     add_results_routes(app, store)
 
-    @app.get("/v1/corrections")
+    @app.get("/v1/corrections", dependencies=[cache_for(FRESH_FOR_S)])
     def corrections(limit: int = Query(50, ge=1, le=200)) -> list[dict[str, Any]]:
         """Every public correction and retraction, newest first."""
         return [with_source(c) for c in store.corrections(limit)]
 
-    @app.get("/v1/sources")
+    @app.get("/v1/sources", dependencies=[cache_for(SOURCES_FRESH_FOR_S)])
     def sources() -> list[dict[str, Any]]:
         return [
             {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage} for s in SOURCES

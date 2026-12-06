@@ -65,6 +65,21 @@ describe('fetchFeed', () => {
     respond(503);
     await expect(fetchFeed('decisions', { limit: 1 })).rejects.toThrow('Request failed (503)');
   });
+
+  it('may use the device’s kept copy, unless asked for a fresh one', async () => {
+    const mock = respond(200, { items: [], next_cursor: null });
+    const signal = new AbortController().signal;
+    await fetchFeed('decisions', { limit: 1 }, { signal });
+    await fetchFeed('decisions', { limit: 1 }, { signal, fresh: true });
+    await fetchResults('2026-12-01T00:00:00.000Z', { fresh: true });
+    await fetchArticle('a1');
+    expect(mock.mock.calls.map(([, init]) => init)).toEqual([
+      { signal },
+      { signal, cache: 'no-cache' },
+      { signal: undefined, cache: 'no-cache' },
+      { signal: undefined },
+    ]);
+  });
 });
 
 describe('fetchResults', () => {
