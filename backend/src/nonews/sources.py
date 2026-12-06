@@ -219,16 +219,15 @@ class City:
     # A city without its token is skipped.
     key_env: str | None = None
     # Where the city's records come from: Legistar, Chicago's own eLMS (the City Clerk's
-    # system since 2023), Houston's minutes (the City Secretary's PDFs), or Mesa's minutes (the
-    # City Clerk's PDFs).
-    system: Literal["legistar", "elms", "houston", "mesa"] = "legistar"
+    # system since 2023), or minutes: Houston's (the City Secretary's PDFs), Mesa's (the City
+    # Clerk's PDFs) and San José's (the City Clerk's PDFs, attached in Legistar).
+    system: Literal["legistar", "elms", "houston", "mesa", "sanjose"] = "legistar"
     # eLMS only: categories of routine items to leave out, matched at the start of the item's
     # category. Chicago's types are broad ("Ordinance" covers a disabled parking permit and a
     # citywide rule), so its routine bulk is left out by category instead.
     skip_categories: tuple[str, ...] = ()
     # How far back each poll looks, and how often the city is asked, when they differ from
-    # every city's (pipeline.CITY_LOOKBACK, CITY_EVERY). Houston's and Mesa's minutes come
-    # weeks late.
+    # every city's (pipeline.CITY_LOOKBACK, CITY_EVERY). Minutes come weeks late.
     lookback: timedelta | None = None
     every: timedelta | None = None
 
@@ -266,11 +265,12 @@ CHICAGO_ROUTINE = (
     "HISTORICAL LANDMARKS | Permit Fee Waivers",
 )
 
-# Large cities whose records say what passed. Not here: cities that publish only agendas on
-# Legistar (Sacramento, San José; #103, #104), and Los Angeles, which has no usable source yet
-# (#100). The lists of types were checked against each city's November 2026 records (New
-# York's, Chicago's, Houston's and Mesa's in December); Philadelphia's are unchecked until its
-# token arrives (#81).
+# Large cities whose records say what passed. Mesa's and San José's Legistar have agendas only,
+# so their decisions come from minutes (#102, #104). Not here: Sacramento, whose Legistar has
+# agendas only (#103), and Los Angeles, which has no usable source yet (#100). The lists of
+# types were checked against each city's November 2026 records (New York's, Chicago's,
+# Houston's, Mesa's and San José's in December); Philadelphia's are unchecked until its token
+# arrives (#81).
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
          _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
@@ -316,6 +316,9 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution")),
     City("richmond", "Richmond", "va", "Richmond City Council", "richmondva",
          _types("Ordinance", "Resolution")),
+    City("sanjose", "San José", "ca", "San José City Council", "sanjose",
+         _types("Ordinance", "Resolution"), system="sanjose", lookback=timedelta(days=45),
+         every=timedelta(days=1)),
     City("seattle", "Seattle", "wa", "Seattle City Council", "seattle",
          _types("Ordinance (Ord)", "Resolution (Res)")),
     City("stpaul", "Saint Paul", "mn", "Saint Paul City Council", "stpaul",
