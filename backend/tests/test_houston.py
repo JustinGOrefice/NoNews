@@ -26,8 +26,8 @@ def make_pdf(pages: list[list[str]]) -> bytes:
     def literal(line: str) -> str:
         return line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
-    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 "
-               "/BaseFont /Helvetica >>"]  # fmt: skip
+    font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "", font]  # the page list (2) comes last
     kids = []
     for lines in pages:
         stream = (
