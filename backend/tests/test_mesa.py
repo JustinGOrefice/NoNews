@@ -308,7 +308,7 @@ def test_mesa_failures(caplog):
 
 def test_councils_send_mesa_to_its_minutes():
     client, requests = mesa({INDEX: f'<a href="{AUG31}">', AUG31: make_pdf(MINUTES)})
-    councils = Councils(Legistar(), mesa=client)
+    councils = Councils(Legistar(), minutes={"mesa": client})
     assert councils.ready(MESA)  # no token needed
     assert len(councils.passed(MESA, date(2026, 8, 20), date(2026, 9, 10))) == 5
     assert requests == [INDEX, AUG31]

@@ -13,11 +13,12 @@ from fastapi.testclient import TestClient
 
 from nonews import backends, pipeline
 from nonews.api import create_app
-from nonews.cities import Councils, Elms, Legistar, LegistarError
+from nonews.cities import MINUTES, Councils, Elms, Legistar, LegistarError
 from nonews.fetch import RawArticle
 from nonews.houston import HoustonMinutes
 from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT, HaikuScreen, routine_title
 from nonews.mesa import MesaMinutes
+from nonews.sacramento import SacramentoMinutes
 from nonews.sanjose import SanJoseMinutes
 from nonews.sources import CITIES, CITY_SOURCES, SOURCES_BY_ID, US_STATES
 from tests.conftest import NOW
@@ -243,6 +244,8 @@ def test_city_sources_are_well_formed():
         assert city.types
         # Categories are an eLMS field; a Legistar city filters by its types alone.
         assert bool(city.skip_categories) == (city.system == "elms")
+        # A city read from minutes needs its client, or Councils would ask Legistar instead.
+        assert city.system in {"legistar", "elms", *MINUTES}
     assert SEATTLE.scope == "us-wa-seattle"
     assert SEATTLE.homepage == "https://seattle.legistar.com"
 
@@ -405,7 +408,9 @@ def test_chicago_is_polled_under_its_own_key(store):
     mesa = MesaMinutes(httpx.Client(transport=nothing))
     no_minutes = httpx.MockTransport(lambda request: httpx.Response(200, json=[]))
     sanjose = SanJoseMinutes(httpx.Client(transport=no_minutes))
-    councils = Councils(seattle, chicago, houston=houston, mesa=mesa, sanjose=sanjose)
+    sacramento = SacramentoMinutes(httpx.Client(transport=no_minutes))
+    minutes = {"houston": houston, "mesa": mesa, "sacramento": sacramento, "sanjose": sanjose}
+    councils = Councils(seattle, chicago, minutes)
     pipeline.fetch_city_decisions(store, councils, report, NOW)
     assert store.last_polled("elms:chicago-council") == NOW
     assert store.last_polled("legistar:seattle-council") == NOW

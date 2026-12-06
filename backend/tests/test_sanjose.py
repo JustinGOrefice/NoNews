@@ -351,7 +351,7 @@ def test_sanjose_failures(caplog):
 
 def test_councils_send_sanjose_to_its_minutes():
     client, requests = sanjose({**LEGISTAR, NOV10: make_pdf(REVISED)})
-    councils = Councils(Legistar(), sanjose=client)
+    councils = Councils(Legistar(), minutes={"sanjose": client})
     assert councils.ready(SANJOSE)  # no token needed
     assert len(councils.passed(SANJOSE, date(2026, 11, 1), date(2026, 12, 2))) == 2
     assert all(r.url.host in {"webapi.legistar.com", "legistar.granicus.com"} for r in requests)

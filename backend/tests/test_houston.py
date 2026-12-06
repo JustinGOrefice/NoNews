@@ -209,7 +209,7 @@ def test_houston_failures(caplog):
 
 def test_councils_send_houston_to_its_minutes():
     client, requests = houston({INDEX: f'<a href="{NEW}">minutes</a>', NEW: make_pdf(MINUTES)})
-    councils = Councils(Legistar(), houston=client)
+    councils = Councils(Legistar(), minutes={"houston": client})
     assert councils.ready(HOUSTON)  # no token needed
     assert len(councils.passed(HOUSTON, date(2026, 11, 1), date(2026, 12, 2))) == 5
     assert requests == [INDEX, NEW]

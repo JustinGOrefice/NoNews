@@ -1,7 +1,7 @@
 """Decisions by U.S. city councils, from the Legistar Web API (Granicus), for Chicago from
 the City Clerk's eLMS, for Houston from the City Secretary's minutes (houston.py), for Mesa
-from the City Clerk's minutes (mesa.py), and for San José from the minutes attached in its
-Legistar (sanjose.py).
+from the City Clerk's minutes (mesa.py), for Sacramento from the council's minutes in Legistar
+(sacramento.py), and for San José from the minutes attached in its Legistar (sanjose.py).
 
 Each city council is its own local source ("Seattle City Council"), scoped to that city's
 readers (sources.CITY_SOURCES). An item becomes an article when the council passed it: it has a
@@ -14,15 +14,16 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
 from .fetch import RawArticle, article_id, clean_text
 from .houston import HoustonMinutes
 from .mesa import MesaMinutes
+from .sacramento import SacramentoMinutes
 from .sanjose import SanJoseMinutes
 from .sources import CITIES_BY_SLUG, City, Source
 
@@ -246,6 +247,21 @@ def _elms_article(
     )
 
 
+class CityFetcher(Protocol):
+    def passed(
+        self, source: Source, since: date, today: date | None = None
+    ) -> list[RawArticle]: ...
+
+
+# The cities read from their minutes, by City.system, with the client that reads each.
+MINUTES: dict[str, Callable[[], CityFetcher]] = {
+    "houston": HoustonMinutes,
+    "mesa": MesaMinutes,
+    "sacramento": SacramentoMinutes,
+    "sanjose": SanJoseMinutes,
+}
+
+
 class Councils:
     """Every covered city council, each asked through its own system."""
 
@@ -253,15 +269,13 @@ class Councils:
         self,
         legistar: Legistar,
         elms: Elms | None = None,
-        houston: HoustonMinutes | None = None,
-        mesa: MesaMinutes | None = None,
-        sanjose: SanJoseMinutes | None = None,
+        minutes: Mapping[str, CityFetcher] | None = None,
     ) -> None:
         self.legistar = legistar
         self.elms = elms or Elms()
-        self.houston = houston or HoustonMinutes()
-        self.mesa = mesa or MesaMinutes()
-        self.sanjose = sanjose or SanJoseMinutes()
+        # A live client for each minutes city not given (tests pass offline ones).
+        given = minutes or {}
+        self.minutes = {system: given.get(system) or make() for system, make in MINUTES.items()}
 
     @property
     def tokens(self) -> dict[str, str]:
@@ -273,14 +287,9 @@ class Councils:
         return city_of(source).system != "legistar" or self.legistar.ready(source)
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
-        match city_of(source).system:
-            case "elms":
-                return self.elms.passed(source, since, today)
-            case "houston":
-                return self.houston.passed(source, since, today)
-            case "mesa":
-                return self.mesa.passed(source, since, today)
-            case "sanjose":
-                return self.sanjose.passed(source, since, today)
-            case _:
-                return self.legistar.passed(source, since, today)
+        system = city_of(source).system
+        if system == "elms":
+            return self.elms.passed(source, since, today)
+        if system in self.minutes:
+            return self.minutes[system].passed(source, since, today)
+        return self.legistar.passed(source, since, today)

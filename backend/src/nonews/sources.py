@@ -220,8 +220,8 @@ class City:
     key_env: str | None = None
     # Where the city's records come from: Legistar, Chicago's own eLMS (the City Clerk's
     # system since 2023), or minutes: Houston's (the City Secretary's PDFs), Mesa's (the City
-    # Clerk's PDFs) and San José's (the City Clerk's PDFs, attached in Legistar).
-    system: Literal["legistar", "elms", "houston", "mesa", "sanjose"] = "legistar"
+    # Clerk's PDFs), and Sacramento's and San José's (PDFs attached in their Legistar).
+    system: Literal["legistar", "elms", "houston", "mesa", "sacramento", "sanjose"] = "legistar"
     # eLMS only: categories of routine items to leave out, matched at the start of the item's
     # category. Chicago's types are broad ("Ordinance" covers a disabled parking permit and a
     # citywide rule), so its routine bulk is left out by category instead.
@@ -265,12 +265,11 @@ CHICAGO_ROUTINE = (
     "HISTORICAL LANDMARKS | Permit Fee Waivers",
 )
 
-# Large cities whose records say what passed. Mesa's and San José's Legistar have agendas only,
-# so their decisions come from minutes (#102, #104). Not here: Sacramento, whose Legistar has
-# agendas only (#103), and Los Angeles, which has no usable source yet (#100). The lists of
-# types were checked against each city's November 2026 records (New York's, Chicago's,
-# Houston's, Mesa's and San José's in December); Philadelphia's are unchecked until its token
-# arrives (#81).
+# Large cities whose records say what passed. Mesa's, Sacramento's and San José's Legistar have
+# agendas only, so their decisions come from minutes (#102, #103, #104). Not here: Los Angeles,
+# which has no usable source yet (#100). The lists of types were checked against each city's
+# November 2026 records (New York's, Chicago's, Houston's, Mesa's, Sacramento's and San José's
+# in December); Philadelphia's are unchecked until its token arrives (#81).
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
          _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
@@ -316,6 +315,9 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution")),
     City("richmond", "Richmond", "va", "Richmond City Council", "richmondva",
          _types("Ordinance", "Resolution")),
+    City("sacramento", "Sacramento", "ca", "Sacramento City Council", "sacramento",
+         _types("Ordinance", "Resolution"), system="sacramento", lookback=timedelta(days=90),
+         every=timedelta(days=1)),
     City("sanjose", "San José", "ca", "San José City Council", "sanjose",
          _types("Ordinance", "Resolution"), system="sanjose", lookback=timedelta(days=45),
          every=timedelta(days=1)),
