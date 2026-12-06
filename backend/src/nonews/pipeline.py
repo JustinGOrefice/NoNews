@@ -63,6 +63,8 @@ class IngestReport:
     tagged: int = 0  # articles given hidden balance tags (tagger.py)
     tag_failed: int = 0  # retried next run
     classifier_error: str | None = None
+    spent_today: float | None = None  # dollars recorded for Claude calls today (UTC)
+    over_budget: bool = False  # NONEWS_DAILY_BUDGET reached: Claude steps skipped, pending
     source_errors: dict[str, str] = field(default_factory=dict)
 
 
@@ -318,7 +320,12 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     screen: LocalScreen | None = None,
     results: BallDontLie | None = None,
     tagger: Tagger | None = None,
+    budget: float | None = None,
 ) -> IngestReport:
+    """Fetch every source, then judge, group, link and tag what's new. With a `budget` (US
+    dollars, costs.daily_budget), each step that calls Claude first checks today's recorded
+    spend, and once it has reached the budget the rest of the run makes no calls: articles
+    stay pending until the next UTC day. Fetching and final scores carry on."""
     report = IngestReport()
     fetch_all(store, sources, per_source, report)
     if states is not None:
@@ -327,16 +334,42 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
         fetch_city_decisions(store, cities, report)
     if results is not None:
         fetch_results(store, results, report)
-    if classifier is not None:
+
+    if classifier is None:
+        return report
+    spend = DailySpend(store, budget, report)
+    if spend.allows():
         classify_pending(store, classifier, classify_limit, report, screen)
-        report.merged, report.merge_failed = group_stories(store, matcher)
-    if classifier is not None and documents is not None:
+        if spend.allows():
+            report.merged, report.merge_failed = group_stories(store, matcher)
+    if documents is not None and spend.allows():
         docs = link_documents(store, documents, datetime.now(UTC))
         report.documents_linked, report.documents_not_found = docs.linked, docs.not_found
         report.documents_failed = docs.failed
-    if classifier is not None and tagger is not None:
+    if tagger is not None and spend.allows():
         tag_pending(store, tagger, datetime.now(UTC), report)
+    report.spent_today = round(spend.today(), 4)
+    log.info("Claude spend today: $%.2f", report.spent_today)
     return report
+
+
+class DailySpend:
+    """Today's recorded Claude spend (UTC day) against the daily budget, if there is one."""
+
+    def __init__(self, store: Store, budget: float | None, report: IngestReport) -> None:
+        self.store, self.budget, self.report = store, budget, report
+
+    def today(self) -> float:
+        midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        return self.store.spent_since(midnight)
+
+    def allows(self) -> bool:
+        """False once today's spend has reached the budget; then for the rest of the run."""
+        budget = self.budget
+        if not self.report.over_budget and budget is not None and self.today() >= budget:
+            log.warning("Claude spend today reached the $%.2f budget; the rest waits", budget)
+            self.report.over_budget = True
+        return not self.report.over_budget
 
 
 TAG_WINDOW = timedelta(days=30)  # the balance report's window: older articles aren't counted

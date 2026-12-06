@@ -812,6 +812,15 @@ class Store:
                 ),
             )
 
+    def spent_since(self, since: datetime) -> float:
+        """Dollars recorded for Claude calls since `since` (calls with no price count as 0)."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT coalesce(sum(cost_usd), 0) FROM api_usage WHERE at >= ?",
+                (since.astimezone(UTC).isoformat(),),
+            ).fetchone()
+        return float(row[0])
+
     def monthly_costs(self, months: int, now: datetime) -> list[dict[str, Any]]:
         """Per month (newest first), task and model: calls, tokens and dollars."""
         first = _month_start(now, months - 1)

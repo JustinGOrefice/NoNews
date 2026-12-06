@@ -21,7 +21,7 @@ from typing import Any, Literal, Protocol, cast, get_args, runtime_checkable
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import Meter, Task
+from .costs import ACCOUNT_ERRORS, Meter, Task, account_problem
 from .fetch import RawArticle
 from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
 from .sources import Source
@@ -312,6 +312,8 @@ class Classifier:
             )
         except anthropic.RateLimitError:
             raise  # Let the pipeline back off; the SDK has already retried.
+        except ACCOUNT_ERRORS as e:
+            raise ClassifierUnavailable(account_problem(e)) from None
         except anthropic.APIStatusError as e:
             log.warning("classify failed for %s: %s %s", article.id, e.status_code, e.message)
             return None
@@ -325,11 +327,14 @@ class Classifier:
         return verdict
 
     def _reviewed(self, article: RawArticle, source: Source, verdict: Verdict) -> Verdict:
-        """Run the slant reviewer on an included rewrite. Any failure keeps the rewrite as is."""
+        """Run the slant reviewer on an included rewrite. A failure keeps the rewrite as is,
+        except an account error, which leaves the article pending (ClassifierUnavailable)."""
         try:
             response = self.client.beta.messages.create(
                 **self._review_params(article, source, verdict)
             )
+        except ACCOUNT_ERRORS as e:
+            raise ClassifierUnavailable(account_problem(e)) from None
         except anthropic.APIError as e:
             log.warning("review failed for %s: %s", article.id, e)
             return verdict
@@ -364,6 +369,17 @@ class Classifier:
         on its next run and collects them for the articles still pending, rather than paying
         for the same requests again.
         """
+        try:
+            return self._classify_batch(items, ledger, on_verdict)
+        except ACCOUNT_ERRORS as e:  # submitting, polling or reading a batch
+            raise ClassifierUnavailable(account_problem(e)) from None
+
+    def _classify_batch(
+        self,
+        items: list[tuple[RawArticle, Source]],
+        ledger: BatchLedger | None,
+        on_verdict: OnVerdict | None,
+    ) -> dict[str, Verdict | None]:
         out: dict[str, Verdict | None] = {}
 
         def final(aid: str, verdict: Verdict | None) -> None:
@@ -442,6 +458,8 @@ class Classifier:
             )
         except anthropic.RateLimitError:
             raise
+        except ACCOUNT_ERRORS:
+            raise  # classify_batch stops the run
         except anthropic.APIError as e:
             log.warning("batch create failed: %s", e)
             return None

@@ -30,7 +30,7 @@ import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .classify import Effort
-from .costs import Meter
+from .costs import ACCOUNT_ERRORS, Meter, account_problem
 from .fetch import RawArticle
 from .interests import Topic
 from .sources import Source
@@ -177,6 +177,8 @@ class Tagger:
             )
         except anthropic.RateLimitError as e:
             raise TaggerUnavailable(str(e)) from e
+        except ACCOUNT_ERRORS as e:
+            raise TaggerUnavailable(account_problem(e)) from None
         except anthropic.APIError as e:
             log.warning("%s failed for %s: %s", task, article.id, e)
             return None
