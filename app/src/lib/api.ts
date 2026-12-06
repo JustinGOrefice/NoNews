@@ -178,8 +178,17 @@ export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
   unknown: 'Source',
 };
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { signal });
+/**
+ * `fresh` skips any copy the device's HTTP cache kept: the API lets it reuse a feed or story for
+ * a minute (backend api.py FRESH_FOR_S). On a phone, fetch adds a `_` query parameter for this.
+ */
+export type RequestOptions = { signal?: AbortSignal; fresh?: boolean };
+
+async function getJson<T>(
+  path: string,
+  { signal, fresh = false }: RequestOptions = {}
+): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, fresh ? { signal, cache: 'no-cache' } : { signal });
   if (!res.ok) {
     throw new Error(`Request failed (${res.status})`);
   }
@@ -202,14 +211,14 @@ export function cursorAfter(story: Pick<Article, 'published_at' | 'id'>): string
 export function fetchFeed(
   category: Category,
   window: { since?: string; before?: string; limit: number; region?: string | null },
-  signal?: AbortSignal
+  options?: RequestOptions
 ): Promise<FeedPage> {
   const params = new URLSearchParams({ limit: String(window.limit) });
   if (window.since) params.set('since', window.since);
   if (window.before) params.set('before', window.before);
   // Adds local decisions (a state's laws) for readers there.
   if (window.region) params.set('region', window.region);
-  return getJson<FeedPage>(`/v1/feed/${category}?${params}`, signal);
+  return getJson<FeedPage>(`/v1/feed/${category}?${params}`, options);
 }
 
 /** Leagues with regular-season final scores (backend results.py). */
@@ -219,10 +228,13 @@ export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba'] as const;
  * Regular-season final scores since `since`, in every results league. The app keeps only the
  * games of teams the reader follows, so the server never learns which teams those are.
  */
-export function fetchResults(since: string, signal?: AbortSignal): Promise<{ items: Article[] }> {
+export function fetchResults(
+  since: string,
+  options?: RequestOptions
+): Promise<{ items: Article[] }> {
   const params = new URLSearchParams({ since });
   for (const league of RESULTS_LEAGUES) params.append('leagues', league);
-  return getJson<{ items: Article[] }>(`/v1/feed/sports/results?${params}`, signal);
+  return getJson<{ items: Article[] }>(`/v1/feed/sports/results?${params}`, options);
 }
 
 /** A final score from the scores service: no AI chose it or wrote it. */
@@ -231,7 +243,7 @@ export function isResult(article: Pick<Article, 'source'>): boolean {
 }
 
 export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {
-  return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, signal);
+  return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, { signal });
 }
 
 export type ReportReason =
@@ -309,11 +321,11 @@ export async function sendCheckin(returning: boolean): Promise<void> {
 }
 
 export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListing[]> {
-  return getJson<CorrectionListing[]>('/v1/corrections', signal);
+  return getJson<CorrectionListing[]>('/v1/corrections', { signal });
 }
 
 export function fetchSources(signal?: AbortSignal): Promise<Source[]> {
-  return getJson<Source[]>('/v1/sources', signal);
+  return getJson<Source[]>('/v1/sources', { signal });
 }
 
 export function formatDate(iso: string): string {

@@ -52,6 +52,30 @@ def test_api_serves_feed_with_source_info(store, raw_articles):
     assert api.get("/v1/articles/nope").status_code == 404
 
 
+def test_story_answers_may_be_reused_briefly_and_errors_not_at_all(store, raw_articles):
+    _ingest(store, raw_articles, FakeClient())
+    api = TestClient(create_app(store))
+    story = api.get("/v1/feed/decisions").json()["items"][0]["id"]
+    brief, long = "public, max-age=60", "public, max-age=86400"
+    for path, policy in [
+        ("/v1/feed/decisions", brief),
+        ("/v1/feed/decisions?since=2026-12-01T12:00:00Z&region=us-oh", brief),
+        ("/v1/feed/sports/results?leagues=nba", brief),
+        (f"/v1/articles/{story}", brief),
+        ("/v1/corrections", brief),
+        ("/v1/sources", long),  # changes only with a release
+    ]:
+        answer = api.get(path)
+        assert (answer.status_code, answer.headers.get("cache-control")) == (200, policy), path
+    for answer in [
+        api.get("/v1/articles/nope"),  # 404: the story may appear on the next ingest
+        api.get("/v1/feed/celebrity"),  # 422
+        api.get("/health"),  # uptime checks must reach the server
+        api.post(f"/v1/articles/{story}/reports", json={"reason": "other"}),
+    ]:
+        assert "cache-control" not in answer.headers, answer.request.url
+
+
 def test_low_substance_stories_are_hidden(store, raw_articles):
     from tests.fakes import verdict_json
 
