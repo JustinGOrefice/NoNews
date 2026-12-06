@@ -8,6 +8,7 @@
     "scheme": "nonews",
     "userInterfaceStyle": "automatic",
     "android": {
+      "package": "com.justingorefice.nonews",
       "adaptiveIcon": {
         "backgroundColor": "#F4F1EA",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
