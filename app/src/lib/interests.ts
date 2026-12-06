@@ -144,6 +144,8 @@ const EMPTY: Interests = { follow: [], less: [], region: null, prefer: null, int
 
 let current: Interests = EMPTY;
 let loaded = false;
+/** Set once the stored interests are read: until then, `current` is empty, not the reader's. */
+let ready = false;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -155,10 +157,12 @@ async function load() {
   loaded = true;
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    current = raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Interests>) } : EMPTY;
+    current = { ...EMPTY, ...(raw ? (JSON.parse(raw) as Partial<Interests>) : {}) };
   } catch {
-    current = EMPTY;
+    current = { ...EMPTY };
   }
+  // Always a new object, so screens re-render and see `ready`.
+  ready = true;
   emit();
 }
 
@@ -180,6 +184,14 @@ export function useInterests(): Interests {
     () => current,
     () => current
   );
+}
+
+/**
+ * Whether the stored interests have been read. Before that, `useInterests` gives empty ones, so
+ * whatever depends on the reader's interests waits for this (#139).
+ */
+export function interestsReady(): boolean {
+  return ready;
 }
 
 export function hasInterests(i: Interests): boolean {
