@@ -45,6 +45,19 @@ HEADLINE_CHARS = 200
 MIN_NAME_CHARS = 15  # shorter names are codes ("CB 121276"), not descriptions
 
 
+def _body[T: (list[Any], dict[str, Any])](resp: httpx.Response, shape: type[T], name: str) -> T:
+    """The response's JSON, if it has the expected shape. Raises httpx.DecodingError (an
+    httpx.HTTPError, so the pipeline logs the city and goes on) for anything else, such as a
+    maintenance page answered with 200."""
+    try:
+        body = resp.json()
+    except ValueError:
+        raise httpx.DecodingError(f"{name} answered no JSON") from None
+    if not isinstance(body, shape):
+        raise httpx.DecodingError(f"{name} answered JSON of the wrong shape")
+    return body
+
+
 class LegistarError(httpx.HTTPStatusError):
     """A failed request, with a message that never includes the URL: some cities' URLs carry
     an API token."""
@@ -88,7 +101,7 @@ class Legistar:
                 request=resp.request,
                 response=resp,
             )
-        matters = resp.json()
+        matters = _body(resp, list, f"Legistar {city.client}")
         articles = [a for m in matters if (a := _article(source, city, m, since, today))]
         if matters and not articles:
             # Usually routine; if it persists, the city may have renamed its types.
@@ -205,7 +218,7 @@ class Elms:
                     request=resp.request,
                     response=resp,
                 )
-            body = resp.json()
+            body = _body(resp, dict, f"eLMS {city.slug}")
             matters += body.get("data") or []
             if len(matters) >= int((body.get("meta") or {}).get("count") or 0):
                 break

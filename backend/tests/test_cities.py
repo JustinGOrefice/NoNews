@@ -138,6 +138,40 @@ def test_errors_never_carry_the_token(store, caplog):
     assert KEY not in json.dumps(report.source_errors) + caplog.text
 
 
+def answering(response):
+    """An httpx client whose every request gets `response` (status, body)."""
+    status, body = response
+    kind = "json" if not isinstance(body, str) else "text"
+    return httpx.Client(
+        transport=httpx.MockTransport(lambda r: httpx.Response(status, **{kind: body}))
+    )
+
+
+MAINTENANCE = (200, "<html><body>Down for maintenance</body></html>")
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [(MAINTENANCE, "no JSON"), ((200, {"Message": "busy"}), "JSON of the wrong shape")],
+)
+def test_legistar_bodies_that_arent_a_list_raise_http_errors(response, reason):
+    client = Legistar({"nyc": KEY}, answering(response))
+    with pytest.raises(httpx.DecodingError) as e:
+        client.passed(NYC, SINCE, TODAY)
+    assert str(e.value) == f"Legistar nyc answered {reason}"  # never the URL or its token
+
+
+def test_a_city_that_answers_no_json_doesnt_stop_the_others(store):
+    sick = Legistar(None, answering(MAINTENANCE))
+    report = pipeline.IngestReport()
+    healthy = {system: FakeCities() for system in MINUTES}
+    councils = Councils(sick, Elms(answering(MAINTENANCE)), healthy)
+    pipeline.fetch_city_decisions(store, councils, report, NOW)
+    legistar_cities = {f"{c.slug}-council" for c in CITIES if c.system in {"legistar", "elms"}}
+    assert set(report.source_errors) == legistar_cities & set(OPEN)
+    assert report.new == len(MINUTES)  # the minutes cities after them still ran
+
+
 class FakeCities:
     def __init__(self, fail_on=(), status=500):
         self.fail_on, self.status, self.calls = set(fail_on), status, []
@@ -381,6 +415,10 @@ def test_chicago_failures_raise_http_errors(caplog):
     offline = Elms(httpx.Client(transport=httpx.MockTransport(broken)))
     with pytest.raises(httpx.TransportError, match="eLMS chicago: ConnectError"):
         offline.passed(CHICAGO, SINCE, TODAY)
+
+    for response, reason in [(MAINTENANCE, "no JSON"), ((200, []), "JSON of the wrong shape")]:
+        with pytest.raises(httpx.DecodingError, match=f"^eLMS chicago answered {reason}$"):
+            Elms(answering(response)).passed(CHICAGO, SINCE, TODAY)
 
     client, _ = elms([[elms_matter(1, kind="Claim")]])
     with caplog.at_level(logging.INFO):
