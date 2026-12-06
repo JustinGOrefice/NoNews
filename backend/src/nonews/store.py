@@ -130,7 +130,8 @@ CREATE TABLE IF NOT EXISTS batches (
     task          TEXT NOT NULL,     -- classify or review
     custom_ids    TEXT NOT NULL,     -- JSON list of the article ids in it
     submitted_at  TEXT NOT NULL,
-    collected     INTEGER NOT NULL DEFAULT 0  -- 1 once its results were read and costed
+    collected     INTEGER NOT NULL DEFAULT 0,  -- 1 once its results were read and costed
+    sent          TEXT  -- JSON: article id -> fingerprint of the request (classify.sent_digest)
 );
 """
 
@@ -322,6 +323,8 @@ class Store:
             for name, kind in ADDED_COLUMNS.items():
                 if name not in columns:
                     conn.execute(f"ALTER TABLE articles ADD COLUMN {name} {kind}")
+            if "sent" not in {r["name"] for r in conn.execute("PRAGMA table_info(batches)")}:
+                conn.execute("ALTER TABLE batches ADD COLUMN sent TEXT")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_story ON articles (story_id)")
             # Replaced by idx_title_lower: it indexed titles as written, which no query uses.
             conn.execute("DROP INDEX IF EXISTS idx_title")
@@ -847,14 +850,15 @@ class Store:
     def save_batch(self, batch: SavedBatch) -> None:
         with self._conn() as conn:
             conn.execute(
-                "INSERT INTO batches (id, task, custom_ids, submitted_at, collected) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO batches (id, task, custom_ids, submitted_at, collected, sent) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     batch.id,
                     batch.task,
                     json.dumps(batch.custom_ids),
                     batch.submitted_at.isoformat(),
                     int(batch.collected),
+                    json.dumps(batch.sent),
                 ),
             )
 
@@ -870,6 +874,7 @@ class Store:
                 custom_ids=json.loads(r["custom_ids"]),
                 submitted_at=datetime.fromisoformat(r["submitted_at"]),
                 collected=bool(r["collected"]),
+                sent=json.loads(r["sent"] or "{}"),
             )
             for r in rows
         ]
