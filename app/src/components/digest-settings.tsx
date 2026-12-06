@@ -24,7 +24,12 @@ export function DigestSettings() {
     setDenied(false);
     setError(false);
     const done = next ? setDigest(next).then((ok) => setDenied(!ok)) : turnOffDigest();
-    done.catch(() => setError(true));
+    done.catch((e: unknown) => {
+      // The message says only that it failed: while developing, show why in the Expo terminal.
+      // Expo Go on Android fails here for a reason of its own (#138).
+      if (__DEV__) console.warn('Daily digest:', e);
+      setError(true);
+    });
   };
 
   return (
