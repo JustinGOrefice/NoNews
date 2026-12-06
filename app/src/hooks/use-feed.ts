@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Article, type Category, cursorAfter, fetchFeed, fetchResults } from '@/lib/api';
-import { type Interests, rank, type Ranked, useInterests } from '@/lib/interests';
+import { type Interests, interestsReady, rank, type Ranked, useInterests } from '@/lib/interests';
 
 /** A section shows the last few days, then ends: "You're caught up" (Philosophy 2.4). */
 export const RECENT_DAYS = 3;
@@ -61,6 +61,7 @@ export function useFeed(category: Category) {
   const [state, setState] = useState<State>(initial);
   const inFlight = useRef<AbortController | null>(null);
   const interests = useInterests();
+  const ready = interestsReady();
   const region = interests.region;
   // Final scores go only to readers who follow a team, so only they ask for them.
   const wantsResults = category === 'sports' && followsTeams(interests);
@@ -106,12 +107,14 @@ export function useFeed(category: Category) {
     [category, region, wantsResults, start]
   );
 
-  // Runs again when the reader changes region (local stories come and go) or starts or stops
-  // following teams.
+  // Waits for the reader's stored interests: loading before them would ask for no region, then
+  // again for theirs (#139). Runs again when the reader changes region (local stories come and
+  // go) or starts or stops following teams.
   useEffect(() => {
+    if (!ready) return;
     load();
     return () => inFlight.current?.abort();
-  }, [load]);
+  }, [load, ready]);
 
   const refresh = useCallback(() => {
     setState((s) => ({ ...s, error: null, refreshing: true }));

@@ -27,7 +27,7 @@ import {
   sendSectionFeedback,
 } from '@/lib/api';
 import { feedbackReady, rememberSection, shouldAskSection, useFeedback } from '@/lib/feedback';
-import { finishIntro, hasInterests, useInterests } from '@/lib/interests';
+import { finishIntro, hasInterests, interestsReady, useInterests } from '@/lib/interests';
 
 type Row =
   | { kind: 'story'; article: Article; reason: string | null }
@@ -45,7 +45,7 @@ export function FeedScreen({ category }: { category: Category }) {
       <ThemedText type="small" themeColor="textSecondary">
         {info.blurb}
       </ThemedText>
-      {!interests.introDone && !hasInterests(interests) && <IntroCard />}
+      {interestsReady() && !interests.introDone && !hasInterests(interests) && <IntroCard />}
     </View>
   );
 

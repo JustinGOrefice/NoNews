@@ -25,7 +25,7 @@ function load(
   const fetchResults = jest.fn(async (_since: string, _o?: RequestOptions) => ({
     items: await scores(),
   }));
-  const { mod } = fresh(() => {
+  const { mod, storage } = fresh(() => {
     jest.doMock('@/lib/api', () => ({
       cursorAfter: jest.requireActual<typeof import('@/lib/api')>('@/lib/api').cursorAfter,
       fetchFeed,
@@ -36,7 +36,7 @@ function load(
       interests: require('@/lib/interests') as typeof import('@/lib/interests'),
     };
   });
-  return { ...mod, fetchFeed, fetchResults };
+  return { ...mod, storage, fetchFeed, fetchResults };
 }
 
 const RESULTS = { id: 'results-nba', name: 'NBA results', kind: 'results' as const };
@@ -178,6 +178,19 @@ describe('useFeed', () => {
       ['oh1', 'Because you’re in Ohio'],
       ['n1', null],
     ]);
+  });
+
+  it('waits for the reader’s stored interests, so it asks once, for their feed', async () => {
+    const { feed, storage, fetchFeed, fetchResults } = load(async () => []);
+    await storage.setItem(
+      'nonews.interests.v1',
+      JSON.stringify({ region: 'us-pa', follow: ['team:Boston Celtics'] })
+    );
+    const { result } = await renderHook(() => feed.useFeed('sports'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    // Not first for everyone with no scores, then again for Pennsylvania with them (#139).
+    expect(fetchFeed.mock.calls.map(([, w]) => w.region)).toEqual(['us-pa']);
+    expect(fetchResults).toHaveBeenCalledTimes(1);
   });
 
   it('adds followed teams’ final scores to Sports, and asks only once a team is followed', async () => {

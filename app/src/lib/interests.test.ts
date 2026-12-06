@@ -308,8 +308,10 @@ describe('the interests store', () => {
   it('reads what this device stored, for every screen using it', async () => {
     const { mod, storage } = load();
     await storage.setItem(KEY, JSON.stringify({ follow: ['topic:space'], region: 'gb' }));
+    expect(mod.interestsReady()).toBe(false); // nothing depends on them before they're read
     const { result } = await renderHook(() => mod.useInterests());
     await waitFor(() => expect(result.current.region).toBe('gb'));
+    expect(mod.interestsReady()).toBe(true);
     expect(result.current).toEqual({
       follow: ['topic:space'],
       less: [],
@@ -321,11 +323,20 @@ describe('the interests store', () => {
     expect(result.current.follow).toEqual(['topic:space', 'topic:health']);
   });
 
+  it('tells screens it is ready when nothing is stored, though nothing changed', async () => {
+    const { mod } = load();
+    const { result } = await renderHook(() => {
+      mod.useInterests();
+      return mod.interestsReady();
+    });
+    await waitFor(() => expect(result.current).toBe(true));
+  });
+
   it('starts empty when the stored value is unreadable', async () => {
     const { mod, storage } = load();
     await storage.setItem(KEY, '{not json');
     const { result } = await renderHook(() => mod.useInterests());
-    await act(async () => {});
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
     expect(result.current).toEqual({
       follow: [],
       less: [],
