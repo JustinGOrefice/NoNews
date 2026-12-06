@@ -309,3 +309,88 @@ def test_a_revision_fetched_while_the_batch_is_awaited_isnt_judged_from_the_old_
     pipeline.classify_pending(store, _classifier(FakeBatchClient()), 50, again)
     assert (again.included, again.revised_meanwhile) == (1, 0)
     assert store.pending(50) == []
+
+
+def _revised_after_a_restart(store, raw_articles, client, **kwargs):
+    """A batch goes out, the worker stops, and a fetch takes in a revision of the article."""
+    kept, _ = _two_pending(store, raw_articles)
+    with pytest.raises(RestartedError):
+        pipeline.classify_pending(
+            store, _stopped_while_waiting(client, **kwargs), 50, pipeline.IngestReport()
+        )
+    revised = replace(kept, title="Council adopts water budget after recount")
+    assert store.apply_source_updates([revised], NOW) == 1
+    return revised
+
+
+def test_a_saved_answer_isnt_used_for_an_article_revised_since(store, raw_articles):
+    client = FakeBatchClient(polls=2)
+    revised = _revised_after_a_restart(store, raw_articles, client)
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client), 50, report)
+    # Asked again, from the new text; the old batch is still read once, for its cost.
+    assert [[r["custom_id"] for r in b] for b in client.batches] == [[revised.id], [revised.id]]
+    assert revised.title in client.batches[1][0]["params"]["messages"][0]["content"]
+    assert (report.included, report.revised_meanwhile) == (1, 0)
+    assert store.pending(50) == []
+    assert store.saved_batches("classify") == []
+
+
+def test_a_revised_article_is_reviewed_again_too(store, raw_articles):
+    """Stopped while its review was awaited: neither saved answer is for the new text."""
+    kept, _ = _two_pending(store, raw_articles)
+    client = FakeBatchClient(polls=2)
+    first = _classifier(client, review=True)
+
+    def stop_in_review(_):
+        if len(client.batches) == 2:  # the review batch is out
+            raise RestartedError
+
+    first.sleep = stop_in_review
+    with pytest.raises(RestartedError):
+        pipeline.classify_pending(store, first, 50, pipeline.IngestReport())
+    revised = replace(kept, title="Council adopts water budget after recount")
+    store.apply_source_updates([revised], NOW)
+
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client, review=True), 50, report)
+    assert len(client.batches) == 4  # classify and review, both asked again
+    for batch in client.batches[2:]:
+        assert revised.title in batch[0]["params"]["messages"][0]["content"]
+    assert report.included == 1
+    assert store.saved_batches("classify") == store.saved_batches("review") == []
+
+
+def test_a_batch_saved_before_fingerprints_is_used_as_it_is(store, raw_articles):
+    client = FakeBatchClient(polls=2)
+    _two_pending(store, raw_articles)
+    with pytest.raises(RestartedError):
+        pipeline.classify_pending(
+            store, _stopped_while_waiting(client), 50, pipeline.IngestReport()
+        )
+    with store._conn() as conn:
+        conn.execute("UPDATE batches SET sent = NULL")
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client), 50, report)
+    assert len(client.batches) == 1
+    assert report.included == 1
+
+
+def test_a_database_from_before_fingerprints_gains_the_column(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    from nonews.store import Store
+
+    path = tmp_path / "old.db"
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute(
+            "CREATE TABLE batches (id TEXT PRIMARY KEY, task TEXT NOT NULL, custom_ids TEXT "
+            "NOT NULL, submitted_at TEXT NOT NULL, collected INTEGER NOT NULL DEFAULT 0)"
+        )
+        conn.execute(
+            "INSERT INTO batches VALUES ('b0', 'classify', '[\"a\"]', ?, 0)", (NOW.isoformat(),)
+        )
+        conn.commit()
+    [saved] = Store(path).saved_batches("classify")
+    assert (saved.custom_ids, saved.sent) == (["a"], {})
