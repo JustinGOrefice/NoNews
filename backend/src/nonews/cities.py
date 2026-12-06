@@ -1,5 +1,5 @@
-"""Decisions by U.S. city councils, from the Legistar Web API (Granicus), or for Chicago from
-the City Clerk's eLMS.
+"""Decisions by U.S. city councils, from the Legistar Web API (Granicus), for Chicago from
+the City Clerk's eLMS, and for Houston from the City Secretary's minutes (houston.py).
 
 Each city council is its own local source ("Seattle City Council"), scoped to that city's
 readers (sources.CITY_SOURCES). An item becomes an article when the council passed it: it has a
@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 
 from .fetch import RawArticle, article_id, clean_text
+from .houston import HoustonMinutes
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
@@ -244,20 +245,30 @@ def _elms_article(
 class Councils:
     """Every covered city council, each asked through its own system."""
 
-    def __init__(self, legistar: Legistar, elms: Elms | None = None) -> None:
+    def __init__(
+        self,
+        legistar: Legistar,
+        elms: Elms | None = None,
+        houston: HoustonMinutes | None = None,
+    ) -> None:
         self.legistar = legistar
         self.elms = elms or Elms()
+        self.houston = houston or HoustonMinutes()
 
     @property
     def tokens(self) -> dict[str, str]:
         return self.legistar.tokens
 
     def ready(self, source: Source) -> bool:
-        """Whether the source's city can be asked: eLMS always; Legistar when it needs no
-        token or its token is set."""
-        return city_of(source).system == "elms" or self.legistar.ready(source)
+        """Whether the source's city can be asked: eLMS and Houston always; Legistar when it
+        needs no token or its token is set."""
+        return city_of(source).system != "legistar" or self.legistar.ready(source)
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
-        if city_of(source).system == "elms":
-            return self.elms.passed(source, since, today)
-        return self.legistar.passed(source, since, today)
+        match city_of(source).system:
+            case "elms":
+                return self.elms.passed(source, since, today)
+            case "houston":
+                return self.houston.passed(source, since, today)
+            case _:
+                return self.legistar.passed(source, since, today)
