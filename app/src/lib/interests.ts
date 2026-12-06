@@ -252,6 +252,7 @@ export const US_CITIES: Record<string, string> = {
   'us-mo-kansascity': 'Kansas City',
   'us-ky-louisville': 'Louisville',
   'us-wi-madison': 'Madison',
+  'us-az-mesa': 'Mesa',
   'us-wi-milwaukee': 'Milwaukee',
   'us-tn-nashville': 'Nashville',
   'us-nj-newark': 'Newark',

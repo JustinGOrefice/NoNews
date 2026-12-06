@@ -1,5 +1,6 @@
 """Decisions by U.S. city councils, from the Legistar Web API (Granicus), for Chicago from
-the City Clerk's eLMS, and for Houston from the City Secretary's minutes (houston.py).
+the City Clerk's eLMS, for Houston from the City Secretary's minutes (houston.py), and for Mesa
+from the City Clerk's minutes (mesa.py).
 
 Each city council is its own local source ("Seattle City Council"), scoped to that city's
 readers (sources.CITY_SOURCES). An item becomes an article when the council passed it: it has a
@@ -20,6 +21,7 @@ import httpx
 
 from .fetch import RawArticle, article_id, clean_text
 from .houston import HoustonMinutes
+from .mesa import MesaMinutes
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
@@ -250,17 +252,19 @@ class Councils:
         legistar: Legistar,
         elms: Elms | None = None,
         houston: HoustonMinutes | None = None,
+        mesa: MesaMinutes | None = None,
     ) -> None:
         self.legistar = legistar
         self.elms = elms or Elms()
         self.houston = houston or HoustonMinutes()
+        self.mesa = mesa or MesaMinutes()
 
     @property
     def tokens(self) -> dict[str, str]:
         return self.legistar.tokens
 
     def ready(self, source: Source) -> bool:
-        """Whether the source's city can be asked: eLMS and Houston always; Legistar when it
+        """Whether the source's city can be asked: eLMS, Houston and Mesa always; Legistar when it
         needs no token or its token is set."""
         return city_of(source).system != "legistar" or self.legistar.ready(source)
 
@@ -270,5 +274,7 @@ class Councils:
                 return self.elms.passed(source, since, today)
             case "houston":
                 return self.houston.passed(source, since, today)
+            case "mesa":
+                return self.mesa.passed(source, since, today)
             case _:
                 return self.legistar.passed(source, since, today)
