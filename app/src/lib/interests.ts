@@ -248,6 +248,7 @@ export const US_CITIES: Record<string, string> = {
   'us-oh-columbus': 'Columbus',
   'us-co-denver': 'Denver',
   'us-ca-fresno': 'Fresno',
+  'us-tx-houston': 'Houston',
   'us-mo-kansascity': 'Kansas City',
   'us-ky-louisville': 'Louisville',
   'us-wi-madison': 'Madison',

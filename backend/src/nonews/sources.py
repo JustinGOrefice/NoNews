@@ -12,6 +12,7 @@ whether they are reading a primary document or someone's reporting about it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Literal
 
 SourceKind = Literal[
@@ -217,13 +218,17 @@ class City:
     # The environment variable with the city's API token, for the few cities that require one.
     # A city without its token is skipped.
     key_env: str | None = None
-    # Where the city's records come from: Legistar, or Chicago's own eLMS (the City Clerk's
-    # system since 2023).
-    system: Literal["legistar", "elms"] = "legistar"
+    # Where the city's records come from: Legistar, Chicago's own eLMS (the City Clerk's
+    # system since 2023), or Houston's minutes (the City Secretary's PDFs).
+    system: Literal["legistar", "elms", "houston"] = "legistar"
     # eLMS only: categories of routine items to leave out, matched at the start of the item's
     # category. Chicago's types are broad ("Ordinance" covers a disabled parking permit and a
     # citywide rule), so its routine bulk is left out by category instead.
     skip_categories: tuple[str, ...] = ()
+    # How far back each poll looks, and how often the city is asked, when they differ from
+    # every city's (pipeline.CITY_LOOKBACK, CITY_EVERY). Houston's minutes come weeks late.
+    lookback: timedelta | None = None
+    every: timedelta | None = None
 
     @property
     def scope(self) -> str:
@@ -260,10 +265,10 @@ CHICAGO_ROUTINE = (
 )
 
 # Large cities whose records say what passed. Not here: cities that publish only agendas on
-# Legistar (Mesa, Sacramento, San José), and Los Angeles and Houston, which have no usable
-# source yet (issue #76). The lists of types were checked against each city's November 2026
-# records (New York's and Chicago's in December); Philadelphia's are unchecked until its token
-# arrives (#81).
+# Legistar (Mesa, Sacramento, San José; #102-#104), and Los Angeles, which has no usable
+# source yet (#100). The lists of types were checked against each city's November 2026
+# records (New York's, Chicago's and Houston's in December); Philadelphia's are unchecked until
+# its token arrives (#81).
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
          _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
@@ -277,6 +282,9 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution")),
     City("denver", "Denver", "co", "Denver City Council", "denver", _types("Bill", "Resolution")),
     City("fresno", "Fresno", "ca", "Fresno City Council", "fresno", _types("Action Item")),
+    City("houston", "Houston", "tx", "Houston City Council", "houston",
+         _types("Ordinance", "Resolution"), site="https://www.houstontx.gov/citysec",
+         system="houston", lookback=timedelta(days=45), every=timedelta(days=1)),
     City("kansascity", "Kansas City", "mo", "Kansas City Council", "kansascity",
          _types("Ordinance", "Resolution")),
     City("louisville", "Louisville", "ky", "Louisville Metro Council", "louisville",
@@ -314,7 +322,7 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
     Source(
         id=f"{c.slug}-council",
         name=c.council,
-        feed_url="",  # fetched through the Legistar Web API or eLMS, not a feed
+        feed_url="",  # fetched through the Legistar Web API, eLMS or minutes, not a feed
         homepage=c.homepage,
         kind="primary",
         leaning_category="decisions",

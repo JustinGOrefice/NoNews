@@ -127,7 +127,8 @@ def fetch_state_laws(
 CITY_LOOKBACK = timedelta(days=10)
 # Each city at most this often. Councils meet weekly at most; neither Legistar nor eLMS publishes
 # limits, so stay polite: one request per city per run (Chicago's can take two or three pages
-# after a meeting), about 80 a day in all.
+# after a meeting), about 80 a day in all. Houston is asked once a day: the archive page, then
+# each minutes file from the last 45 days, about seven requests.
 CITY_EVERY = timedelta(hours=6)
 
 
@@ -135,14 +136,15 @@ def fetch_city_decisions(
     store: Store, cities: Councils, report: IngestReport, now: datetime | None = None
 ) -> None:
     now = now or datetime.now(UTC)
-    since = (now - CITY_LOOKBACK).date()
     for source in CITY_SOURCES:
         if not cities.ready(source):
             continue  # a city that needs a token, without one
-        key = f"{city_of(source).system}:{source.id}"
+        city = city_of(source)
+        key = f"{city.system}:{source.id}"
         last = store.last_polled(key)
-        if last is not None and now - last < CITY_EVERY:
+        if last is not None and now - last < (city.every or CITY_EVERY):
             continue
+        since = (now - (city.lookback or CITY_LOOKBACK)).date()
         try:
             articles = cities.passed(source, since, now.date())
         except httpx.HTTPError as e:

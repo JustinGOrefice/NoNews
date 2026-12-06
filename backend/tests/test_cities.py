@@ -15,6 +15,7 @@ from nonews import backends, pipeline
 from nonews.api import create_app
 from nonews.cities import Councils, Elms, Legistar, LegistarError
 from nonews.fetch import RawArticle
+from nonews.houston import HoustonMinutes
 from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT, HaikuScreen, routine_title
 from nonews.sources import CITIES, CITY_SOURCES, SOURCES_BY_ID, US_STATES
 from tests.conftest import NOW
@@ -166,7 +167,8 @@ def test_each_city_is_asked_at_most_every_six_hours(store):
     assert again.calls == ["boston-council"]  # failed, so not marked as asked
     later = FakeCities()
     pipeline.fetch_city_decisions(store, later, pipeline.IngestReport(), NOW + timedelta(hours=6))
-    assert later.calls == [c for c in OPEN if c != "boston-council"]
+    daily = {f"{c.slug}-council" for c in CITIES if c.every}  # Houston: once a day
+    assert later.calls == [c for c in OPEN if c != "boston-council" and c not in daily]
 
 
 def test_a_rate_limit_stops_the_other_cities(store):
@@ -396,7 +398,9 @@ def test_chicago_is_polled_under_its_own_key(store):
     chicago, _ = elms([[elms_matter(1)]])
     seattle, _ = legistar([])
     report = pipeline.IngestReport()
-    pipeline.fetch_city_decisions(store, Councils(seattle, chicago), report, NOW)
+    nothing = httpx.MockTransport(lambda request: httpx.Response(200, text=""))
+    houston = HoustonMinutes(httpx.Client(transport=nothing))  # never the live site
+    pipeline.fetch_city_decisions(store, Councils(seattle, chicago, houston), report, NOW)
     assert store.last_polled("elms:chicago-council") == NOW
     assert store.last_polled("legistar:seattle-council") == NOW
     assert report.new == 1
