@@ -180,15 +180,24 @@ export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
 
 /**
  * `fresh` skips any copy the device's HTTP cache kept: the API lets it reuse a feed or story for
- * a minute (backend api.py FRESH_FOR_S). On a phone, fetch adds a `_` query parameter for this.
+ * a minute (backend api.py FRESH_FOR_S).
  */
 export type RequestOptions = { signal?: AbortSignal; fresh?: boolean };
+
+/**
+ * The address with a `_` parameter set to the time, which no cache has an answer for. fetch's
+ * `cache` option can't do this on a phone: Expo's fetch ignores it. The API ignores `_`.
+ */
+function uncached(url: string): string {
+  return `${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`;
+}
 
 async function getJson<T>(
   path: string,
   { signal, fresh = false }: RequestOptions = {}
 ): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, fresh ? { signal, cache: 'no-cache' } : { signal });
+  const url = `${API_URL}${path}`;
+  const res = await fetch(fresh ? uncached(url) : url, { signal });
   if (!res.ok) {
     throw new Error(`Request failed (${res.status})`);
   }
