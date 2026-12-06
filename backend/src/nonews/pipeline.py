@@ -127,8 +127,9 @@ def fetch_state_laws(
 CITY_LOOKBACK = timedelta(days=10)
 # Each city at most this often. Councils meet weekly at most; neither Legistar nor eLMS publishes
 # limits, so stay polite: one request per city per run (Chicago's can take two or three pages
-# after a meeting), about 80 a day in all. Houston is asked once a day: the archive page, then
-# each minutes file from the last 45 days, about seven requests.
+# after a meeting), about 80 a day in all. Houston and Mesa are asked once a day: the archive
+# page, then each minutes file from the last 45 days, about seven requests for Houston and four
+# for Mesa.
 CITY_EVERY = timedelta(hours=6)
 
 

@@ -219,14 +219,16 @@ class City:
     # A city without its token is skipped.
     key_env: str | None = None
     # Where the city's records come from: Legistar, Chicago's own eLMS (the City Clerk's
-    # system since 2023), or Houston's minutes (the City Secretary's PDFs).
-    system: Literal["legistar", "elms", "houston"] = "legistar"
+    # system since 2023), Houston's minutes (the City Secretary's PDFs), or Mesa's minutes (the
+    # City Clerk's PDFs).
+    system: Literal["legistar", "elms", "houston", "mesa"] = "legistar"
     # eLMS only: categories of routine items to leave out, matched at the start of the item's
     # category. Chicago's types are broad ("Ordinance" covers a disabled parking permit and a
     # citywide rule), so its routine bulk is left out by category instead.
     skip_categories: tuple[str, ...] = ()
     # How far back each poll looks, and how often the city is asked, when they differ from
-    # every city's (pipeline.CITY_LOOKBACK, CITY_EVERY). Houston's minutes come weeks late.
+    # every city's (pipeline.CITY_LOOKBACK, CITY_EVERY). Houston's and Mesa's minutes come
+    # weeks late.
     lookback: timedelta | None = None
     every: timedelta | None = None
 
@@ -265,10 +267,10 @@ CHICAGO_ROUTINE = (
 )
 
 # Large cities whose records say what passed. Not here: cities that publish only agendas on
-# Legistar (Mesa, Sacramento, San José; #102-#104), and Los Angeles, which has no usable
-# source yet (#100). The lists of types were checked against each city's November 2026
-# records (New York's, Chicago's and Houston's in December); Philadelphia's are unchecked until
-# its token arrives (#81).
+# Legistar (Sacramento, San José; #103, #104), and Los Angeles, which has no usable source yet
+# (#100). The lists of types were checked against each city's November 2026 records (New
+# York's, Chicago's, Houston's and Mesa's in December); Philadelphia's are unchecked until its
+# token arrives (#81).
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
          _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
@@ -291,6 +293,9 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution")),
     City("madison", "Madison", "wi", "Madison Common Council", "madison",
          _types("Ordinance", "Resolution")),
+    City("mesa", "Mesa", "az", "Mesa City Council", "mesa", _types("Ordinance", "Resolution"),
+         site="https://apps.mesaaz.gov/meetingarchive", system="mesa",
+         lookback=timedelta(days=45), every=timedelta(days=1)),
     City("milwaukee", "Milwaukee", "wi", "Milwaukee Common Council", "milwaukee",
          _types("Ordinance", "Charter Ordinance", "Resolution", "Resolution-Immediate Adoption",
                 "Budget")),
