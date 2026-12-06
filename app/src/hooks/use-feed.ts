@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type Article, type Category, fetchFeed, fetchResults } from '@/lib/api';
+import { type Article, type Category, cursorAfter, fetchFeed, fetchResults } from '@/lib/api';
 import { type Interests, rank, type Ranked, useInterests } from '@/lib/interests';
 
 /** A section shows the last few days, then ends: "You're caught up" (Philosophy 2.4). */
@@ -105,8 +105,8 @@ export function useFeed(category: Category) {
   const showEarlier = useCallback(async () => {
     if (state.loadingEarlier || state.loading || state.refreshing || !state.hasEarlier) return;
     const oldest = state.earlier.at(-1) ?? state.recent.at(-1);
-    // The oldest recent story, or the window's start when nothing is recent.
-    const before = oldest?.published_at ?? state.since;
+    // After the oldest story shown, or before the window's start when nothing is recent.
+    const before = oldest ? cursorAfter(oldest) : state.since;
     const controller = start();
     setState((s) => ({ ...s, loadingEarlier: true, earlierFailed: false }));
     try {

@@ -7,6 +7,7 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -51,7 +52,8 @@ CREATE TABLE IF NOT EXISTS articles (
     retracted_at    TEXT   -- set by the editor; the story leaves the feed, its page stays
 );
 CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at DESC);
-CREATE INDEX IF NOT EXISTS idx_title ON articles (original_title);
+-- For the duplicate check (DUPLICATE), which compares titles in lower case.
+CREATE INDEX IF NOT EXISTS idx_title_lower ON articles (lower(original_title));
 
 -- Every change to a story NoNews published, so none is silent. "before" keeps the wording
 -- readers saw. Kinds: source_correction, editor_correction and retraction are shown to readers;
@@ -132,6 +134,10 @@ CREATE TABLE IF NOT EXISTS batches (
 """
 
 MAX_ATTEMPTS = 3
+# An article we have: the same URL, or a headline already seen (syndication). Both halves
+# must be served by an index (the primary key, idx_title_lower), or every fetched article
+# scans the whole table.
+DUPLICATE = "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)"
 BUSY_TIMEOUT_S = 30
 
 PUBLIC_COLUMNS = (
@@ -212,12 +218,82 @@ VISIBLE = "status = 'included' AND retracted_at IS NULL AND substance >= ? AND s
 # Each story's lead: a primary source first, then the most substantive version, then the
 # earliest. Articles not yet grouped are their own story.
 _PRIMARY = ", ".join("?" * len(PRIMARY_SOURCE_IDS))
-STORIES = f"""
+
+
+def _ranked(source: str) -> str:
+    """SQL for the visible articles of `source` (the table, or a CTE of some of its rows), each
+    with its story and its rank among the story's versions there."""
+    return f"""
     SELECT *, coalesce(story_id, id) AS story, row_number() OVER (
         PARTITION BY coalesce(story_id, id)
         ORDER BY source_id IN ({_PRIMARY}) DESC, substance DESC, published_at, id
     ) AS rank
-    FROM articles WHERE {VISIBLE}"""  # noqa: S608 - placeholders and constants only
+    FROM {source} WHERE {VISIBLE}"""  # noqa: S608 - placeholders and constants only
+
+
+STORIES = _ranked("articles")
+# Ranking is the costly part, so a request ranks only the stories it needs (_their) unless it
+# would take more than this many candidate versions to fill a page.
+MAX_REACH = 8000
+CURSOR_SEP = "|"
+
+
+def _their(stories: list[str]) -> tuple[str, list[str]]:
+    """A CTE, `their`, of every article of the given stories, and its values. Spelled so the
+    story index and the primary key do the looking up: coalesce(story_id, id) IN (...) reads
+    the whole table, and so does anything the planner may serve from the status index, which
+    is why the CTE is materialized as written (and why the + keeps the story index off the
+    NULL test: most articles have no story)."""
+    marks = ", ".join("?" * len(stories))
+    sql = (
+        f"WITH their AS MATERIALIZED (SELECT * FROM articles WHERE story_id IN ({marks}) "  # noqa: S608
+        f"UNION ALL SELECT * FROM articles WHERE id IN ({marks}) AND +story_id IS NULL) "
+    )
+    return sql, [*stories, *stories]
+
+
+@dataclass(frozen=True)
+class _Page:
+    """One feed request as SQL conditions and their values: `near` picks the versions that
+    could be a lead on the page (visible, in the section, for this reader, in the time
+    window), `lead` the ranked articles that are one."""
+
+    category: str
+    bar: tuple[int, int]  # min_substance, max_sensationalism
+    near: str
+    near_params: list[Any]
+    lead: str
+    lead_params: list[Any]
+
+
+def _page(
+    category: str, bar: tuple[int, int], region: str | None, since: str | None, before: str | None
+) -> _Page:
+    scope, scope_params = _scope_filter(region)
+    near, near_params = f"{VISIBLE} AND category = ? AND {scope}", [*bar, category, *scope_params]
+    lead, lead_params = f"rank = 1 AND {scope}", [*scope_params]
+    if since:
+        near, lead = f"{near} AND published_at >= ?", f"{lead} AND published_at >= ?"
+        near_params.append(since)
+        lead_params.append(since)
+    when, _, last_id = (before or "").partition(CURSOR_SEP)
+    if when:
+        near += " AND published_at <= ?"
+        near_params.append(when)
+    if last_id:  # a cursor: the stories after that one
+        lead += " AND (published_at < ? OR (published_at = ? AND id < ?))"
+        lead_params += [when, when, last_id]
+    elif when:  # a bare time: the stories published before it
+        lead += " AND published_at < ?"
+        lead_params.append(when)
+    return _Page(category, bar, near, near_params, lead, lead_params)
+
+
+def cursor_after(item: dict[str, Any]) -> str:
+    """The feed cursor for the stories after `item`: its publication time and its id. Stories
+    often share a time (a day's laws are all stamped midnight), so the time alone would skip
+    the rest of them."""
+    return f"{item['published_at']}{CURSOR_SEP}{item['id']}"
 
 
 class Store:
@@ -233,6 +309,8 @@ class Store:
                 if name not in columns:
                     conn.execute(f"ALTER TABLE articles ADD COLUMN {name} {kind}")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_story ON articles (story_id)")
+            # Replaced by idx_title_lower: it indexed titles as written, which no query uses.
+            conn.execute("DROP INDEX IF EXISTS idx_title")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -293,10 +371,7 @@ class Store:
         added = 0
         with self._conn() as conn:
             for a in articles:
-                dup = conn.execute(
-                    "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)",
-                    (a.id, a.title),
-                ).fetchone()
+                dup = conn.execute(DUPLICATE, (a.id, a.title)).fetchone()
                 if dup:
                     continue
                 conn.execute(
@@ -457,25 +532,13 @@ class Store:
         min_substance: int = 3,
         max_sensationalism: int = 2,
     ) -> list[dict[str, Any]]:
-        """One item per story: its lead version, with the others under "also". `before` and
-        `since` bound the publication time: before is exclusive, since inclusive. Local stories
-        appear only for readers in their `region`."""
-        # Only constant SQL is interpolated; all values are bound parameters.
-        sql = f"SELECT {PUBLIC_COLUMNS}, story FROM ({STORIES} AND category = ?) WHERE rank = 1"  # noqa: S608
-        params: list[Any] = [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, category]
-        scope_sql, scope_params = _scope_filter(region)
-        sql += f" AND {scope_sql}"
-        params += scope_params
-        if before:
-            sql += " AND published_at < ?"
-            params.append(before)
-        if since:
-            sql += " AND published_at >= ?"
-            params.append(since)
-        sql += " ORDER BY published_at DESC LIMIT ?"
-        params.append(limit)
+        """One item per story: its lead version, with the others under "also", newest first.
+        `since` (inclusive) and `before` bound the lead's publication time. `before` is a cursor
+        from cursor_after: the stories after that one. A bare time also works: the stories
+        published before it. Local stories appear only for readers in their `region`."""
+        page = _page(category, (min_substance, max_sensationalism), region, since, before)
         with self._conn() as conn:
-            leads = [dict(r) for r in conn.execute(sql, params).fetchall()]
+            leads = self._leads(conn, page, limit)
             stories = [a["story"] for a in leads]
             also = self._versions(conn, stories, min_substance, max_sensationalism, min_rank=2)
             corrected = {
@@ -869,6 +932,51 @@ class Store:
         return [{**dict(r), "before": json.loads(r["before"])} for r in rows]
 
     @staticmethod
+    def _leads(conn: sqlite3.Connection, page: _Page, limit: int) -> list[dict[str, Any]]:
+        """A page of story leads, newest first.
+
+        A lead is one of its story's versions, so the newest leads are among the stories of the
+        newest versions. Take the `reach` newest versions that could be a lead, rank only their
+        stories (all of each story's versions, so the lead is the one a full ranking picks),
+        and keep the leads. If the versions were cut off at some time, only the leads newer
+        than that are sure to be all there; when they don't fill the page, reach further."""
+        order = "ORDER BY published_at DESC, id DESC LIMIT ?"
+        reach = limit * 2
+        while reach <= MAX_REACH:
+            newest = conn.execute(
+                "SELECT published_at, coalesce(story_id, id) FROM articles "  # noqa: S608
+                f"WHERE {page.near} ORDER BY published_at DESC LIMIT ?",
+                [*page.near_params, reach + 1],
+            ).fetchall()
+            above = newest[-1][0] if len(newest) > reach else None  # cut off at this time
+            stories = sorted({story for at, story in newest if above is None or at > above})
+            their, their_params = _their(stories)
+            complete = " AND published_at > ?" if above else ""
+            leads = conn.execute(
+                f"{their}SELECT {PUBLIC_COLUMNS}, story "  # noqa: S608 - constants only
+                f"FROM ({_ranked('their')} AND category = ?) WHERE {page.lead}{complete} {order}",
+                [
+                    *their_params,
+                    *PRIMARY_SOURCE_IDS,
+                    *page.bar,
+                    page.category,
+                    *page.lead_params,
+                    *([above] if above else []),
+                    limit,
+                ],
+            ).fetchall()
+            if above is None or len(leads) == limit:
+                return [dict(r) for r in leads]
+            reach *= 4
+        # Too many versions for too few leads: rank the whole section, as before.
+        rows = conn.execute(
+            f"SELECT {PUBLIC_COLUMNS}, story FROM ({STORIES} AND category = ?) "  # noqa: S608
+            f"WHERE {page.lead} {order}",
+            [*PRIMARY_SOURCE_IDS, *page.bar, page.category, *page.lead_params, limit],
+        )
+        return [dict(r) for r in rows]
+
+    @staticmethod
     def _versions(
         conn: sqlite3.Connection,
         stories: list[str],
@@ -879,11 +987,11 @@ class Store:
         """The visible versions of the given stories, oldest first; min_rank=2 skips leads."""
         if not stories:
             return []
-        marks = ", ".join("?" * len(stories))
+        their, their_params = _their(stories)
         rows = conn.execute(
-            f"SELECT id, source_id, url, published_at, headline, document, story FROM ({STORIES}) "  # noqa: S608
-            f"WHERE story IN ({marks}) AND rank >= ? ORDER BY published_at",
-            [*PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, *stories, min_rank],
+            f"{their}SELECT id, source_id, url, published_at, headline, document, story "  # noqa: S608
+            f"FROM ({_ranked('their')}) WHERE rank >= ? ORDER BY published_at, id",
+            [*their_params, *PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, min_rank],
         )
         return [dict(r) for r in rows]
 
