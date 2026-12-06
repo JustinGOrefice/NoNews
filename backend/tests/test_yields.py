@@ -1,0 +1,185 @@
+"""`nonews sources`: what each source yields for its classifier cost (#115)."""
+
+import itertools
+import sys
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from nonews import cli, yields
+from nonews.classify import Verdict
+from nonews.costs import Usage
+from nonews.fetch import RawArticle
+from nonews.store import MAX_ATTEMPTS
+from nonews.yields import report
+from tests.conftest import NOW
+from tests.fakes import verdict_json
+
+_ids = itertools.count()
+
+
+def put(store, source_id, outcome, *, n=1, fetched=NOW, why="opinion"):  # noqa: PLR0913 - keyword-only
+    """Store n articles from a source as ingest would, each ending as `outcome`: included,
+    rejected (for `why`), pending, failed, or the reject reason of a rule that ran first."""
+    for _ in range(n):
+        i = next(_ids)
+        a = RawArticle(
+            id=f"a{i}",
+            source_id=source_id,
+            url=f"https://example.org/{i}",
+            title=f"Article {i}",
+            description="",
+            published_at=fetched,
+        )
+        store.add_raw([a], fetched)
+        if outcome in ("included", "rejected"):
+            included = outcome == "included"
+            verdict = verdict_json(include=included, reject_reason="none" if included else why)
+            store.save_verdict(a.id, Verdict.model_validate_json(verdict), "v1", "claude-opus-5-5")
+        elif outcome == "failed":
+            for _ in range(MAX_ATTEMPTS):
+                store.mark_attempt_failed(a.id)
+        elif outcome != "pending":
+            store.reject_without_llm(a.id, outcome)
+
+
+def spend(store, task, dollars, when=NOW):
+    store.add_usage(task, "claude-opus-5-5", Usage(input=1), dollars, when)
+
+
+@pytest.fixture
+def archive(store):
+    # ESPN: one story in 25 verdicts, some rejected for the reasons the prefilter also gives.
+    put(store, "espn", "included")
+    put(store, "espn", "rejected", n=20)
+    put(store, "espn", "rejected", n=4, why="drama_conflict")
+    put(store, "espn", "drama_conflict", n=5)  # the prefilter: no call
+    put(store, "espn", "included", fetched=NOW - timedelta(days=40))  # before the window
+    put(store, "npr-politics", "included", n=5)
+    put(store, "npr-politics", "rejected", n=5)
+    put(store, "npr-politics", "celebrity", n=2)
+    put(store, "npr-politics", "pending")
+    put(store, "npr-politics", "failed")
+    put(store, "oh-legislature", "routine_law", n=3)
+    put(store, "oh-legislature", "screened_out", n=4)
+    put(store, "oh-legislature", "included", n=2)
+    put(store, "oh-legislature", "rejected", n=2)
+    put(store, "columbus-council", "routine_law", n=2)
+    put(store, "columbus-council", "rejected", n=2)
+    put(store, "old-feed", "source_removed")  # no longer on the allowlist
+    store.add_results(
+        [
+            (
+                RawArticle("g1", "results-nba", "https://example.org/g1", "Game", "", NOW),
+                Verdict.model_validate_json(verdict_json(category="sports")),
+            )
+        ],
+        NOW,
+        "balldontlie",
+    )
+    # 41 verdicts at $0.003 and 8 reviews at $0.004, in the window; the rest outside it.
+    spend(store, "classify", 0.123)
+    spend(store, "review", 0.032)
+    spend(store, "classify", 10.0, when=NOW - timedelta(days=40))
+    spend(store, "tag", 1.0)  # Haiku tasks aren't the classifier's cost
+    return store
+
+
+def test_each_source_is_counted_from_fetch_to_story(archive):
+    r = report(archive, NOW + timedelta(hours=1))
+    rows = {s.source_id: s for s in r.sources}
+    assert "results-nba" not in rows  # final scores are never classified
+    espn = rows["espn"]
+    # The classifier's own drama_conflict rejections are verdicts, not the prefilter's.
+    assert (espn.fetched, espn.prefiltered, espn.classified, espn.included) == (30, 5, 25, 1)
+    npr = rows["npr-politics"]  # pending and failed are fetched, nothing more
+    assert (npr.fetched, npr.prefiltered, npr.classified, npr.included) == (14, 2, 10, 5)
+    oh = rows["oh-legislature"]
+    assert (oh.fetched, oh.title_rules, oh.screened_out, oh.classified, oh.included) == (
+        11,
+        3,
+        4,
+        4,
+        2,
+    )
+    assert (rows["old-feed"].fetched, rows["old-feed"].classified) == (1, 0)
+
+
+def test_costs_share_out_the_windows_real_spend(archive):
+    r = report(archive, NOW + timedelta(hours=1))
+    assert r.classify_each == pytest.approx(0.003)
+    assert r.review_each == pytest.approx(0.004)
+    rows = {s.source_id: s for s in r.sources}
+    assert rows["espn"].cost == pytest.approx(25 * 0.003 + 0.004)
+    assert rows["espn"].per_story == pytest.approx(0.079)
+    assert rows["npr-politics"].per_story == pytest.approx(0.01)
+    assert rows["columbus-council"].per_story is None  # nothing published
+    assert rows["old-feed"].cost == 0
+    # Shared out, the costs add up to what the classify and review calls cost.
+    assert sum(s.cost for s in r.sources) == pytest.approx(0.155)
+
+
+def test_worst_first_and_low_sources_marked(archive):
+    r = report(archive, NOW + timedelta(hours=1))
+    # Include rate up, the same as cost per story down; equals by verdicts; nothing judged last.
+    order = [s.source_id for s in r.sources]
+    assert order == ["columbus-council", "espn", "npr-politics", "oh-legislature", "old-feed"]
+    assert [s.source_id for s in r.sources if s.low] == ["espn"]  # columbus: too few verdicts
+
+
+def row(out, label):
+    """The columns of the report's row for `label`: fetched, prefilter, titles, screen,
+    classified, included, rate, cost, per story, and the mark if any."""
+    line = next(line for line in out.splitlines() if line.startswith(f"{label} "))
+    return line[len(label) :].split()
+
+
+def test_the_report_reads_as_a_table_with_group_totals(archive):
+    out = yields.format_report(report(archive, NOW + timedelta(hours=1)))
+    assert out.splitlines()[0] == (
+        "Sources since 2026-11-02 (articles fetched in the last 30 days), "
+        "highest cost per published story first"
+    )
+    # National sources have no title rules or screen: "-".
+    assert row(out, "espn") == ["30", "5", "-", "-", "25", "1", "4.0%", "$0.08", "$0.0790", "*"]
+    oh = ["11", "0", "3", "4", "4", "2", "50.0%", "$0.02", "$0.0100"]
+    assert row(out, "oh-legislature") == oh
+    assert row(out, "columbus-council") == ["4", "0", "2", "0", "2", "0", "0.0%", "$0.01", "-"]
+    assert sum(line.endswith(" *") for line in out.splitlines()) == 1  # totals are never marked
+    assert row(out, "all national") == ["45", "7", "-", "-", "35", "6", "17.1%", "$0.13", "$0.0215"]
+    assert row(out, "all state legislatures")[:7] == ["11", "0", "3", "4", "4", "2", "50.0%"]
+    assert row(out, "all city councils")[:7] == ["4", "0", "2", "0", "2", "0", "0.0%"]
+    everything = row(out, "all sources")
+    assert everything[:7] == ["60", "7", "5", "4", "41", "8", "19.5%"]
+    assert everything[8] == "$0.0194"  # $0.155 over 8 stories
+    assert "Nothing fetched: 13 national (bbc-sport, bbc-world, " in out
+    assert "; 50 state legislatures; 23 city councils." in out
+    assert "$0.0030 per classified article and $0.0040 per included story" in out
+    assert "* 1 under 5% on at least 20 verdicts." in out
+
+
+def test_without_recorded_calls_there_is_no_cost_but_the_same_order(store):
+    put(store, "espn", "rejected", n=3)
+    put(store, "npr-politics", "included")
+    r = report(store, NOW + timedelta(hours=1))
+    assert [s.source_id for s in r.sources] == ["espn", "npr-politics"]
+    assert all(s.cost is None for s in r.sources)
+    out = yields.format_report(r)
+    assert row(out, "npr-politics") == ["1", "0", "-", "-", "1", "1", "100.0%", "-", "-"]
+    assert "no classify calls recorded in the window" in out
+
+
+def test_nothing_fetched(store):
+    assert yields.format_report(report(store, NOW)) == "No articles fetched in the last 30 days."
+
+
+def test_the_command(store, monkeypatch, capsys):
+    now = datetime.now(UTC)
+    put(store, "espn", "rejected", fetched=now - timedelta(days=2))
+    put(store, "npr-politics", "included", fetched=now - timedelta(days=10))
+    monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "sources", "--days", "7"])
+    cli.main()
+    out = capsys.readouterr().out
+    assert "articles fetched in the last 7 days" in out
+    assert "\nespn " in out
+    assert "\nnpr-politics " not in out  # fetched before the window

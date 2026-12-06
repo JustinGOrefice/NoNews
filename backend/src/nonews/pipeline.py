@@ -19,7 +19,13 @@ from .cities import Councils, city_of
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
 from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
-from .local_screen import CITY_SOURCE_IDS, LocalScreen, routine_title
+from .local_screen import (
+    CITY_SOURCE_IDS,
+    ROUTINE_TITLE,
+    SCREENED_OUT,
+    LocalScreen,
+    routine_title,
+)
 from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
 from .results import BallDontLie
@@ -243,7 +249,7 @@ def _screen(
             reason = _local_reason(article, screen)
         if reason:
             store.reject_without_llm(article.id, reason)
-            if reason == "screened_out":
+            if reason == SCREENED_OUT:
                 report.screened_out += 1
             else:
                 report.prefiltered += 1
@@ -256,11 +262,11 @@ def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None
     """Local laws: free title rules, then the screen. A screen failure lets the law through to
     the classifier, which decides anyway."""
     if routine_title(article.title, city=article.source_id in CITY_SOURCE_IDS):
-        return "routine_law"
+        return ROUTINE_TITLE
     if screen is None:
         return None
     try:
-        return None if screen.significant(article) else "screened_out"
+        return None if screen.significant(article) else SCREENED_OUT
     except (ValueError, anthropic.APIError) as e:
         log.warning("local screen failed for %s: %s", article.id, e)
         return None

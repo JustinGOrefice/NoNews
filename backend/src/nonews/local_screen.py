@@ -23,6 +23,9 @@ from .sources import CITY_SOURCES
 CITY_SOURCE_IDS = frozenset(s.id for s in CITY_SOURCES)
 
 SCREEN_MODEL = "claude-haiku-5-5"
+# The reject reasons stored for a local law the classifier never saw (`nonews sources` counts
+# them): routine by its title alone, or judged routine by the screen.
+ROUTINE_TITLE, SCREENED_OUT = "routine_law", "screened_out"
 
 # Titles of laws that never change things for many people. Conservative: a law that only
 # might be routine goes to the Haiku check instead.
