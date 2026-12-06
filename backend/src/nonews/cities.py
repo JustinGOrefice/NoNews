@@ -248,9 +248,8 @@ def _elms_article(
 
 
 class CityFetcher(Protocol):
-    def passed(
-        self, source: Source, since: date, today: date | None = None
-    ) -> list[RawArticle]: ...
+    def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
+        """Decisions the source's council passed between `since` and today."""
 
 
 # The cities read from their minutes, by City.system, with the client that reads each.
