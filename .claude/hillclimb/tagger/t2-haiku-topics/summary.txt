@@ -1,0 +1,4 @@
+Sides: decided_by 61/61 (100%), advances 61/61 (100%), body 46/46 (100%)
+  no misses
+Topics against .claude/hillclimb/classifier/v90-v064full: first topic among the classifier's 97/98, any overlap 98/98
+  rejected cases' topics: government 28, public-safety 13, economy 12, world 10, work 8, technology 8, culture 7, security 7, rights 7, health 5, elections 5, transportation 4, science 4, environment 3, space 3, food 3, community 2, energy 2, courts 2, immigration 2, consumers 2, education 2, housing 2

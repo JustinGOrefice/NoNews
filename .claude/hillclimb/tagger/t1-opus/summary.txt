@@ -1,0 +1,5 @@
+Sides: decided_by 180/183 (98%), advances 183/183 (100%), body 138/138 (100%)
+  s009 rep0 decided_by: right (want ['none', 'left'])
+  s009 rep1 decided_by: right (want ['none', 'left'])
+  s009 rep2 decided_by: right (want ['none', 'left'])
+  differs between reps: s040, s041

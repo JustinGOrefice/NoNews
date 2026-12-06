@@ -21,6 +21,13 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=500]
+        exclude: &eval-results ^\.claude/hillclimb/.*/results\.jsonl$
+      # A full classifier eval run's results (195 cases with the judge's notes) run to about
+      # 700 KB and can't be trimmed: compare.py needs the case text each row carries.
+      - id: check-added-large-files
+        name: check for added large files (eval results, 1 MB)
+        args: [--maxkb=1000]
+        files: *eval-results
       - id: detect-private-key
 
   # Secret scanning: blocks commits containing API keys, tokens, or passwords.
