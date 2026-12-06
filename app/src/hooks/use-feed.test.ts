@@ -21,7 +21,11 @@ function load(
   }));
   const fetchResults = jest.fn(async (_since: string) => ({ items: await scores() }));
   const { mod } = fresh(() => {
-    jest.doMock('@/lib/api', () => ({ fetchFeed, fetchResults }));
+    jest.doMock('@/lib/api', () => ({
+      cursorAfter: jest.requireActual<typeof import('@/lib/api')>('@/lib/api').cursorAfter,
+      fetchFeed,
+      fetchResults,
+    }));
     return {
       feed: require('./use-feed') as typeof import('./use-feed'),
       interests: require('@/lib/interests') as typeof import('@/lib/interests'),
@@ -69,14 +73,14 @@ describe('useFeed', () => {
     await act(() => result.current.showEarlier());
     expect(fetchFeed).toHaveBeenLastCalledWith(
       'good_news',
-      { before: '2026-12-02T10:00:00Z', limit: 20, region: null },
+      { before: '2026-12-02T10:00:00Z|r1', limit: 20, region: null }, // its time and its id
       expect.anything()
     );
     expect(result.current.earlier).toHaveLength(20);
     expect(result.current.hasEarlier).toBe(true);
 
     await act(() => result.current.showEarlier());
-    expect(fetchFeed.mock.calls[2][1].before).toBe('2026-11-30T04:00:00Z'); // the oldest so far
+    expect(fetchFeed.mock.calls[2][1].before).toBe('2026-11-30T04:00:00Z|p19'); // the oldest so far
     expect(result.current.earlier).toHaveLength(23);
     expect(result.current.hasEarlier).toBe(false); // a short page: nothing older
 

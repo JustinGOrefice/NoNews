@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .sources import RESULTS_LEAGUES, SOURCES, SOURCES_BY_ID
-from .store import Store
+from .store import Store, cursor_after
 
 FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
 ReportReason = Literal["factual_error", "slanted", "does_not_belong", "broken_link", "other"]
@@ -210,7 +210,12 @@ def create_app(store: Store | None = None) -> FastAPI:
     def feed(
         category: FeedCategory,
         limit: int = Query(30, ge=1, le=100),
-        before: str | None = Query(None, description="ISO timestamp cursor for pagination"),
+        before: str | None = Query(
+            None,
+            max_length=100,
+            description="For the next page: the next_cursor of the page before. An ISO "
+            "timestamp also works: the stories published before it.",
+        ),
         since: Annotated[
             datetime | None, Query(description="ISO timestamp: only stories from then on")
         ] = None,
@@ -229,7 +234,7 @@ def create_app(store: Store | None = None) -> FastAPI:
             with_source(a)
             for a in store.feed(category, limit=limit, before=before, since=start, region=region)
         ]
-        next_cursor = items[-1]["published_at"] if len(items) == limit else None
+        next_cursor = cursor_after(items[-1]) if len(items) == limit else None
         return {"items": items, "next_cursor": next_cursor}
 
     @app.get("/v1/articles/{article_id}")

@@ -1,5 +1,6 @@
 import {
   API_URL,
+  cursorAfter,
   fetchArticle,
   fetchCorrections,
   fetchSources,
@@ -49,6 +50,14 @@ describe('fetchFeed', () => {
       limit: '20',
       before: '2026-11-28T00:00:00Z',
     });
+  });
+
+  it('pages with a story’s time and id, so stories sharing a time aren’t skipped', async () => {
+    const mock = respond(200, { items: [], next_cursor: null });
+    const before = cursorAfter({ published_at: '2026-12-01T00:00:00+00:00', id: 'ab12' });
+    expect(before).toBe('2026-12-01T00:00:00+00:00|ab12');
+    await fetchFeed('decisions', { before, limit: 20 });
+    expect(url(mock).searchParams.get('before')).toBe(before); // survives the query string
   });
 
   it('fails on an error status', async () => {

@@ -175,8 +175,17 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 /**
- * A section's stories, newest first: those since `since`, or a page of those before `before`.
- * With `region`, local stories from there are included.
+ * The feed cursor for the stories after `story`: its time and its id (backend
+ * store.cursor_after). Stories often share a time (a day's laws are all stamped midnight), so
+ * the time alone would skip the rest of them.
+ */
+export function cursorAfter(story: Pick<Article, 'published_at' | 'id'>): string {
+  return `${story.published_at}|${story.id}`;
+}
+
+/**
+ * A section's stories, newest first: those since `since`, or a page of those before `before`
+ * (a cursor from `cursorAfter`, or a time). With `region`, local stories from there are included.
  */
 export function fetchFeed(
   category: Category,
