@@ -1,0 +1,8 @@
+Format: 294/300 (98%); long reads found 19/24
+  r141 rep0 format: quick (want ['long'])
+  r141 rep1 format: quick (want ['long'])
+  r157 rep1 format: quick (want ['long'])
+  r040 rep2 format: long (want ['quick'])
+  r141 rep2 format: quick (want ['long'])
+  r157 rep2 format: quick (want ['long'])
+  format differs between reps: r040, r157

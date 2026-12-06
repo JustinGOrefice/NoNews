@@ -1,0 +1,6 @@
+Sides: decided_by 303/305 (99%), advances 305/305 (100%), body 229/230 (100%)
+  s009 rep1 decided_by: right (want ['none', 'left'])
+  s026 rep1 body: independent (want ['international'])
+  s009 rep2 decided_by: right (want ['none', 'left'])
+  differs between reps: s001, s008, s009, s026, s037
+Pairs: 13; wrong in P7 rep1

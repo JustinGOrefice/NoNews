@@ -1,0 +1,8 @@
+Sides: decided_by 302/305 (99%), advances 303/305 (99%), body 230/230 (100%)
+  s036 rep3 decided_by: both (want ['none', 'left'])
+  s036 rep3 advances: neither (want ['left'])
+  s009 rep4 decided_by: right (want ['none', 'left'])
+  s036 rep4 decided_by: both (want ['none', 'left'])
+  s036 rep4 advances: neither (want ['left'])
+  differs between reps: r189, r202, s001, s008, s009, s036, s040, s041
+Pairs: 13; wrong in P12 rep3, P12 rep4

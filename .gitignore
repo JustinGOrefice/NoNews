@@ -16,3 +16,7 @@ htmlcov/
 .claude/hillclimb/**/harness.sha
 .claude/hillclimb/classifier/report.md
 .claude/hillclimb/classifier/.reserve.lock
+# Eval console output: the results and summaries are what count
+.claude/hillclimb/**/*.log
+# Editor settings
+.vscode/

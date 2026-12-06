@@ -1,0 +1,18 @@
+Sides: decided_by 299/305 (98%), advances 298/305 (98%), body 228/230 (99%)
+  s030 rep0 advances: neither (want ['left'])
+  s026 rep0 body: independent (want ['international'])
+  r214 rep0 decided_by: both (want ['left'])
+  r043 rep1 decided_by: none (want ['right'])
+  s017 rep1 advances: neither (want ['left'])
+  s031 rep2 advances: neither (want ['right'])
+  s036 rep2 advances: neither (want ['left'])
+  s017 rep3 advances: neither (want ['left'])
+  r216 rep3 decided_by: both (want ['left'])
+  r217 rep3 decided_by: none (want ['left'])
+  s001 rep4 body: other (want ['government', 'independent'])
+  s034 rep4 decided_by: none (want ['right'])
+  s036 rep4 advances: neither (want ['left'])
+  s030 rep4 advances: neither (want ['left'])
+  r214 rep4 decided_by: none (want ['left'])
+  differs between reps: r043, r189, r214, r216, r217, s001, s008, s009, s017, s026, s030, s031, s034, s036, s037, s041
+Pairs: 13; wrong in P11 rep4, P12 rep2, P12 rep4, P2 rep1, P2 rep3, P7 rep0, P9 rep0, P9 rep2, P9 rep4

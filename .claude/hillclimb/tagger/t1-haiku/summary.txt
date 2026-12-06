@@ -1,0 +1,7 @@
+Sides: decided_by 304/305 (100%), advances 303/305 (99%), body 229/230 (100%)
+  s038 rep1 decided_by: none (want ['right'])
+  s038 rep1 advances: neither (want ['right'])
+  s038 rep1 body: independent (want ['government'])
+  s015 rep4 advances: neither (want ['left'])
+  differs between reps: r185, r186, s008, s009, s015, s038
+Pairs: 13; wrong in P1 rep4, P13 rep1

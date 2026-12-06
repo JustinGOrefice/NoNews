@@ -1,0 +1,4 @@
+Sides: decided_by 305/305 (100%), advances 305/305 (100%), body 230/230 (100%)
+  no misses
+  differs between reps: s001, s008, s009, s037
+Pairs: 13; wrong in none

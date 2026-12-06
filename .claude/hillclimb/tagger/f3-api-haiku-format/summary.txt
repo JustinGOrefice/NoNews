@@ -1,0 +1,1 @@
+Format: 12/12 (100%); long reads found 8/8

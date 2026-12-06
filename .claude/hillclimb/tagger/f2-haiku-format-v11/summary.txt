@@ -1,0 +1,4 @@
+Format: 298/300 (99%); long reads found 24/24
+  r059 rep0 format: long (want ['quick'])
+  r059 rep1 format: long (want ['quick'])
+  format differs between reps: r059, r212

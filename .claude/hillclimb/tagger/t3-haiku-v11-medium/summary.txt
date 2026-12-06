@@ -1,0 +1,4 @@
+Sides: decided_by 305/305 (100%), advances 304/305 (100%), body 230/230 (100%)
+  s008 rep1 advances: left (want ['neither'])
+  differs between reps: r189, r202, r217, s001, s008, s009, s037
+Pairs: 13; wrong in none
