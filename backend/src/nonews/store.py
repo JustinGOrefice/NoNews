@@ -169,9 +169,19 @@ ADDED_COLUMNS = {
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
 REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
-# What a correction record keeps of the story as readers saw it. The section too: a revised
-# story that is then rejected has the category "none", like any rejected article.
-BEFORE_COLUMNS = (*REWRITE_COLUMNS, "category")
+# What a correction record keeps of the story as readers saw it. A revised story that is then
+# rejected has the rejecting verdict's fields on its row, so keep the published verdict too.
+BEFORE_COLUMNS = (
+    *REWRITE_COLUMNS,
+    "category",
+    "substance",
+    "sensationalism",
+    *TAG_COLUMNS,
+    "document",
+    "format",
+    "policy_version",
+    "classified_by",
+)
 # Words a source adds when it corrects a story. Their arrival in a revised feed item is what
 # makes a revision a public correction.
 CORRECTION_MARK = re.compile(
@@ -602,7 +612,14 @@ class Store:
                 "ORDER BY c.at DESC, c.id DESC LIMIT ?",
                 (*PUBLIC_KINDS, limit),
             ).fetchall()
-        return [{**dict(r), "before": json.loads(r["before"])} for r in rows]
+        result = []
+        for row in rows:
+            item = dict(row)
+            before = json.loads(item["before"])
+            item["headline"] = before.get("headline") or item["headline"]
+            item["before"] = before
+            result.append(item)
+        return result
 
     def correct(self, article_id: str, note: str, fields: dict[str, str], now: datetime) -> None:
         """The editor's correction of NoNews's own rewrite. The old wording stays public."""
@@ -927,6 +944,9 @@ class Store:
     ) -> None:
         """Keep the wording readers saw (row), and its section, before a change."""
         before = {c: row[c] for c in BEFORE_COLUMNS}
+        for column in TAG_COLUMNS:
+            before[column] = json.loads(before[column] or "[]")
+        before["document"] = json.loads(before["document"]) if before["document"] else None
         conn.execute(
             "INSERT INTO corrections (article_id, at, kind, note, before) VALUES (?, ?, ?, ?, ?)",
             (row["id"], now.isoformat(), kind, note, json.dumps(before)),
