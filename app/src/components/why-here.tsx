@@ -5,20 +5,20 @@ import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { type Article, CATEGORY_INFO, FEED_BAR, isResult, POLICY_LINKS } from '@/lib/api';
+import { type Article, categoryInfo, FEED_BAR, isResult, POLICY_LINKS } from '@/lib/api';
 
 /** "Why is this here?": how NoNews chose this story, so readers can check it (Philosophy 2.5). */
 export function WhyHere({ article }: { article: Article }) {
   const [open, setOpen] = useState(false);
-  const section = CATEGORY_INFO[article.category];
+  const section = categoryInfo(article.category);
+  const sectionRow: [string, string][] = section
+    ? [['Section', `${section.title}: ${section.blurb}`]]
+    : [];
   const result = isResult(article);
   const rows: [string, string][] = result
-    ? [
-        ['Section', `${section.title}: ${section.blurb}`],
-        ['Score from', 'BALLDONTLIE game data'],
-      ]
+    ? [...sectionRow, ['Score from', 'BALLDONTLIE game data']]
     : [
-        ['Section', `${section.title}: ${section.blurb}`],
+        ...sectionRow,
         [
           'Substance',
           `${article.substance} of 5. The feed shows stories scoring ${FEED_BAR.minSubstance} or more.`,

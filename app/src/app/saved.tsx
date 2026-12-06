@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { CATEGORY_INFO, formatDate } from '@/lib/api';
+import { categoryInfo, formatDate } from '@/lib/api';
 import { useSaved } from '@/lib/saved';
 
 /** Stories saved on this device, newest first. */
@@ -26,7 +26,9 @@ export default function SavedScreen() {
             <Pressable style={({ pressed }) => pressed && styles.pressed}>
               <ThemedView type="backgroundElement" style={styles.card}>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {CATEGORY_INFO[s.category].title} · {s.source.name} · {formatDate(s.published_at)}
+                  {[categoryInfo(s.category)?.title, s.source.name, formatDate(s.published_at)]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </ThemedText>
                 <ThemedText type="smallBold">{s.headline}</ThemedText>
                 <ThemedText type="small" numberOfLines={2}>

@@ -1,5 +1,6 @@
 import {
   API_URL,
+  categoryInfo,
   fetchArticle,
   fetchCorrections,
   fetchSources,
@@ -149,5 +150,18 @@ describe('listings', () => {
 
   it('formats dates for readers', () => {
     expect(formatDate('2026-12-04T12:00:00Z')).toMatch(/Dec 4, 2026|4 Dec 2026/);
+  });
+});
+
+describe('categoryInfo', () => {
+  it('finds a story’s section', () => {
+    expect(categoryInfo('good_news')?.title).toBe('Good News');
+  });
+
+  it('has none for a category the app doesn’t show', () => {
+    // "none" is a rejected article's category; "toString" is on every object.
+    for (const unknown of ['none', 'local_news', 'toString', '']) {
+      expect(categoryInfo(unknown)).toBeUndefined();
+    }
   });
 });

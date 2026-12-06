@@ -96,7 +96,12 @@ export type Article = {
   source: Source;
   url: string;
   published_at: string;
-  category: Category;
+  /**
+   * The section it was published in: a Category, except on a story page the API has no section
+   * for ("none": a story removed before the API kept its section) or that this build doesn't
+   * know yet. Look it up with categoryInfo.
+   */
+  category: string;
   headline: string;
   summary: string;
   why_it_matters: string;
@@ -137,7 +142,9 @@ export const EDITOR_EMAIL = process.env.EXPO_PUBLIC_EDITOR_EMAIL || null;
 
 export type FeedPage = { items: Article[]; next_cursor: string | null };
 
-export const CATEGORY_INFO: Record<Category, { title: string; blurb: string }> = {
+export type SectionInfo = { title: string; blurb: string };
+
+export const CATEGORY_INFO: Record<Category, SectionInfo> = {
   decisions: {
     title: 'Decisions',
     blurb: 'Laws, rulings, and policies that were actually decided, explained without spin.',
@@ -155,6 +162,11 @@ export const CATEGORY_INFO: Record<Category, { title: string; blurb: string }> =
     blurb: 'Results, records, and real achievements. No rumors, hot takes, or drama.',
   },
 };
+
+/** A story's section, or undefined when this build has none for its category. */
+export function categoryInfo(category: string): SectionInfo | undefined {
+  return Object.hasOwn(CATEGORY_INFO, category) ? CATEGORY_INFO[category as Category] : undefined;
+}
 
 export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
   primary: 'Primary source',
