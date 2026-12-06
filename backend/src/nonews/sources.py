@@ -195,7 +195,8 @@ STATE_SOURCES: tuple[Source, ...] = tuple(
 )
 
 
-# --- Local: decisions by U.S. city councils, from the Legistar Web API (cities.py) ---
+# --- Local: decisions by U.S. city councils, from the Legistar Web API or a city's own
+# system (cities.py) ---
 @dataclass(frozen=True)
 class City:
     slug: str  # the last part of the region code: "us-wa-seattle"
@@ -203,8 +204,8 @@ class City:
     state: str  # postal code, a key of US_STATES
     council: str  # the source name readers see
     client: str  # Legistar's name for the city: webapi.legistar.com/v1/<client>
-    # Legistar item types that are council decisions, exactly as the city names them. Each city
-    # names its own ("Ordinance (Ord)", "City Resolution", "Bill"); minutes, appointments,
+    # Item types that are council decisions, exactly as the city names them. Each city names
+    # its own ("Ordinance (Ord)", "City Resolution", "Bill"); minutes, appointments,
     # proclamations, reports and appeals are left out.
     types: frozenset[str]
     site: str = ""  # the public Legistar site, when it isn't <client>.legistar.com
@@ -216,6 +217,13 @@ class City:
     # The environment variable with the city's API token, for the few cities that require one.
     # A city without its token is skipped.
     key_env: str | None = None
+    # Where the city's records come from: Legistar, or Chicago's own eLMS (the City Clerk's
+    # system since 2023).
+    system: Literal["legistar", "elms"] = "legistar"
+    # eLMS only: categories of routine items to leave out, matched at the start of the item's
+    # category. Chicago's types are broad ("Ordinance" covers a disabled parking permit and a
+    # citywide rule), so its routine bulk is left out by category instead.
+    skip_categories: tuple[str, ...] = ()
 
     @property
     def scope(self) -> str:
@@ -230,16 +238,41 @@ def _types(*names: str) -> frozenset[str]:
     return frozenset(names)
 
 
-# Large cities whose Legistar records say what passed. Not here: cities that publish only
-# agendas there (Mesa, Sacramento, San José), and cities on other systems (Chicago, Los Angeles,
-# Houston; issue #76). The lists of types were checked against each city's November 2026
-# records (New York's in December); Philadelphia's are unchecked until its token arrives (#81).
+# Chicago's routine items, by eLMS category: about 85% of what its council passes (4,976 of
+# 5,877 decisions in 2026 to December 5), none of which changes things for many residents.
+# Everything else (zoning, code amendments, property sales, agreements, settlements, budgets)
+# goes to the screen like any city's items.
+CHICAGO_ROUTINE = (
+    "PARKING",  # disabled and residential permit parking, meters, loading zones: one block each
+    "Various - PARKING",
+    "TRAFFIC",  # one stop sign or one-way street
+    "Various - TRAFFIC",
+    "SIGNS/SIGNBOARDS",  # permits for one business's sign
+    "COMMENDATIONS & DECLARATIONS",
+    "TRIBUTES",
+    "STREETS | Honorary Designations",
+    "ALLEY | Ingress/Egress",  # one business's driveway
+    "CLAIMS",
+    "JOURNAL CORRECTIONS",
+    "CITY COUNCIL | REGULAR MEETINGS",  # setting the next meeting's time
+    "PROPERTY | Plats",
+    "HISTORICAL LANDMARKS | Permit Fee Waivers",
+)
+
+# Large cities whose records say what passed. Not here: cities that publish only agendas on
+# Legistar (Mesa, Sacramento, San José), and Los Angeles and Houston, which have no usable
+# source yet (issue #76). The lists of types were checked against each city's November 2026
+# records (New York's and Chicago's in December); Philadelphia's are unchecked until its token
+# arrives (#81).
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
          _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
     City("boston", "Boston", "ma", "Boston City Council", "boston",
          _types("Mayor Order", "Council Order", "Council Home Rule Petition",
                 "Council Legislative Resolution")),
+    City("chicago", "Chicago", "il", "Chicago City Council", "chicago",
+         _types("Ordinance", "Resolution", "Order"), site="https://chicityclerkelms.chicago.gov",
+         system="elms", skip_categories=CHICAGO_ROUTINE),
     City("columbus", "Columbus", "oh", "Columbus City Council", "columbus",
          _types("Ordinance", "Resolution")),
     City("denver", "Denver", "co", "Denver City Council", "denver", _types("Bill", "Resolution")),
@@ -281,7 +314,7 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
     Source(
         id=f"{c.slug}-council",
         name=c.council,
-        feed_url="",  # fetched through the Legistar Web API, not a feed
+        feed_url="",  # fetched through the Legistar Web API or eLMS, not a feed
         homepage=c.homepage,
         kind="primary",
         leaning_category="decisions",

@@ -1,9 +1,10 @@
-"""Decisions by U.S. city councils, from the Legistar Web API (Granicus).
+"""Decisions by U.S. city councils, from the Legistar Web API (Granicus), or for Chicago from
+the City Clerk's eLMS.
 
 Each city council is its own local source ("Seattle City Council"), scoped to that city's
 readers (sources.CITY_SOURCES). An item becomes an article when the council passed it: it has a
 passed date, its type is one of the city's decision types, and its status isn't a failure or a
-filing. Docs: https://webapi.legistar.com/Help
+filing. Docs: https://webapi.legistar.com/Help and https://api.chicityclerkelms.chicago.gov
 """
 
 from __future__ import annotations
@@ -54,14 +55,14 @@ class Legistar:
 
     def ready(self, source: Source) -> bool:
         """Whether the source's city can be asked: it needs no token, or its token is set."""
-        city = _city(source)
+        city = city_of(source)
         return city.key_env is None or bool(self.tokens.get(city.slug))
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions the source's council passed between `since` and today. Raises
         httpx.HTTPError when the service fails."""
         today = today or datetime.now(UTC).date()
-        city = _city(source)
+        city = city_of(source)
         params: dict[str, str | int] = {
             "$filter": f"MatterPassedDate ge datetime'{since.isoformat()}'"
             f" and MatterPassedDate le datetime'{today.isoformat()}'",
@@ -92,7 +93,8 @@ class Legistar:
         return articles
 
 
-def _city(source: Source) -> City:
+def city_of(source: Source) -> City:
+    """The city behind a city council source."""
     return CITIES_BY_SLUG[source.id.removesuffix("-council")]
 
 
@@ -144,3 +146,118 @@ def _article(
         description=description,
         published_at=datetime(when.year, when.month, when.day, tzinfo=UTC),
     )
+
+
+ELMS_API = "https://api.chicityclerkelms.chicago.gov"
+ELMS_TOP = 500  # eLMS's largest page
+# A regular Chicago council meeting finalizes 600 to 1,300 items, and a look-back can span two
+# meetings. Past this many pages, the rest wait for the next poll's look-back.
+ELMS_MAX_PAGES = 8
+# Sub-statuses of a final item that mean the council passed it. Anything else (Failed to Pass,
+# Placed on File, Vetoed, Tabled, Void, Withdrawn) didn't.
+ELMS_PASSED = frozenset(
+    {
+        "Passed",
+        "Passed as Substitute",
+        "Adopted",
+        "Adopted as Substitute",
+        "Signed",
+        "Published in Special Pamphlet",
+    }
+)
+
+
+class Elms:
+    """Chicago's Electronic Legislative Management System, which replaced Legistar in 2023. Its
+    public API needs no key. Each item's controlling body names the committee it was referred
+    to, not who passed it; the final action date and sub-status are the council's."""
+
+    def __init__(self, http: httpx.Client | None = None) -> None:
+        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+
+    def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
+        """Decisions the source's council passed between `since` and today. Raises
+        httpx.HTTPError when the service fails."""
+        today = today or datetime.now(UTC).date()
+        city = city_of(source)
+        matters: list[dict[str, Any]] = []
+        for page in range(ELMS_MAX_PAGES):
+            params: dict[str, str | int] = {
+                "filter": f"finalActionDate ge {since.isoformat()}T00:00:00Z"
+                f" and finalActionDate le {today.isoformat()}T23:59:59Z",
+                "sort": "finalActionDate desc",
+                "top": ELMS_TOP,
+                "skip": page * ELMS_TOP,
+            }
+            try:
+                resp = self.http.get(f"{ELMS_API}/matter", params=params)
+            except httpx.HTTPError as e:
+                raise httpx.TransportError(f"eLMS {city.slug}: {type(e).__name__}") from None
+            if resp.is_error:
+                raise httpx.HTTPStatusError(
+                    f"eLMS {city.slug} answered {resp.status_code}",
+                    request=resp.request,
+                    response=resp,
+                )
+            body = resp.json()
+            matters += body.get("data") or []
+            if len(matters) >= int((body.get("meta") or {}).get("count") or 0):
+                break
+        else:
+            log.warning("%s: more than %d final items; the rest wait", city.slug, len(matters))
+        articles = [a for m in matters if (a := _elms_article(source, city, m, since, today))]
+        if matters and not articles:
+            seen = Counter(f"{m.get('type')}/{m.get('subStatus')}" for m in matters)
+            log.info("%s: none of %d final items count: %s", city.slug, len(matters), seen)
+        return articles
+
+
+def _elms_article(
+    source: Source, city: City, matter: dict[str, Any], since: date, today: date
+) -> RawArticle | None:
+    kind = str(matter.get("type") or "").strip()
+    status = str(matter.get("subStatus") or "").strip()
+    category = clean_text(matter.get("matterCategory"), 120)
+    try:
+        when = date.fromisoformat(str(matter.get("finalActionDate") or "")[:10])
+    except ValueError:
+        return None
+    if kind not in city.types or status not in ELMS_PASSED or not matter.get("matterId"):
+        return None
+    if category.startswith(city.skip_categories) or not since <= when <= today:
+        return None
+    page = f"{city.homepage}/Matter/?matterId={matter['matterId']}"
+    record = clean_text(matter.get("recordNumber"), 40)
+    full = clean_text(matter.get("title"), DESCRIPTION_CHARS)
+    title = clean_text(f"{city.name} {record}: {clean_text(full, HEADLINE_CHARS)}")
+    filed = f"; {category}" if category else ""
+    return RawArticle(
+        id=article_id(page),
+        source_id=source.id,
+        url=page,
+        title=title[:300],
+        description=f"{full} Passed {when.isoformat()} ({kind}, {status}{filed}).",
+        published_at=datetime(when.year, when.month, when.day, tzinfo=UTC),
+    )
+
+
+class Councils:
+    """Every covered city council, each asked through its own system."""
+
+    def __init__(self, legistar: Legistar, elms: Elms | None = None) -> None:
+        self.legistar = legistar
+        self.elms = elms or Elms()
+
+    @property
+    def tokens(self) -> dict[str, str]:
+        return self.legistar.tokens
+
+    def ready(self, source: Source) -> bool:
+        """Whether the source's city can be asked: eLMS always; Legistar when it needs no
+        token or its token is set."""
+        return city_of(source).system == "elms" or self.legistar.ready(source)
+
+    def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
+        if city_of(source).system == "elms":
+            return self.elms.passed(source, since, today)
+        return self.legistar.passed(source, since, today)
