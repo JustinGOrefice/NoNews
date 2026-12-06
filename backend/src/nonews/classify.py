@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol, cast, get_args, runtime_checkable
 
 import anthropic
+from anthropic.types import CacheControlEphemeralParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .costs import ACCOUNT_ERRORS, Meter, Task, account_problem
@@ -64,7 +65,7 @@ CANCEL_POLLS = 20
 # batches: their requests run at once, so with a cold cache most of them pay to write the policy
 # (1.25x the input price, against 0.05x to read it) and none read it. The hour costs 2x on the
 # rare write.
-CACHE = {"type": "ephemeral", "ttl": "1h"}
+CACHE: CacheControlEphemeralParam = {"type": "ephemeral", "ttl": "1h"}
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[

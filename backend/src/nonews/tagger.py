@@ -27,9 +27,10 @@ from pathlib import Path
 from typing import Any, Literal, cast, get_args
 
 import anthropic
+from anthropic.types import TextBlockParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .classify import Effort
+from .classify import CACHE, Effort
 from .costs import ACCOUNT_ERRORS, Meter, account_problem
 from .fetch import RawArticle
 from .interests import Topic
@@ -62,6 +63,11 @@ def _prompt(name: str) -> str:
 
 TAG_PROMPT = _prompt("tagging_policy.md")
 FORMAT_PROMPT = _prompt("format_policy.md")
+# The tagging policy (about 1,250 tokens) goes with every judged article, so it is cached for an
+# hour, as the classifier's policies are (classify.CACHE): each run reads what the last one left.
+# The format policy is sent plain. At about 390 tokens it is under Haiku 5.5's minimum for
+# caching (512), and a marker on it would be ignored without an error.
+TAG_SYSTEM: list[TextBlockParam] = [{"type": "text", "text": TAG_PROMPT, "cache_control": CACHE}]
 
 
 class Tags(BaseModel):
@@ -160,8 +166,10 @@ class Tagger:
     ) -> tuple[M, str] | None:
         """One structured call: the parsed answer and the model that gave it."""
         article, source, section = item
+        model: str
+        system: str | list[TextBlockParam]
         if task == "tag":
-            model, system = self.model_for(section), TAG_PROMPT
+            model, system = self.model_for(section), TAG_SYSTEM
         else:
             model, system = self.format_model, FORMAT_PROMPT
         try:
