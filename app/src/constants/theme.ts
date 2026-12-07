@@ -61,5 +61,10 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80, web: 90 }) ?? 0;
+/**
+ * Space under a tab's scrolling content for the tab bar. 0 on iOS: a tab's list sets
+ * `contentInsetAdjustmentBehavior="automatic"`, so iOS adds the tab bar's height, and the home
+ * indicator's, itself.
+ */
+export const BottomTabInset = Platform.select({ ios: 0, android: 80, web: 90 }) ?? 0;
 export const MaxContentWidth = 800;

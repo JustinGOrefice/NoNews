@@ -83,6 +83,8 @@ export function FeedScreen({ category }: { category: Category }) {
     <ThemedView style={styles.flex}>
       <SafeAreaView edges={['top']} style={styles.flex}>
         <FlatList
+          // automatic: iOS keeps the end clear of the tab bar (see BottomTabInset).
+          contentInsetAdjustmentBehavior="automatic"
           data={rows}
           keyExtractor={(row) => (row.kind === 'story' ? row.article.id : row.kind)}
           renderItem={({ item }) =>
