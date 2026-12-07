@@ -1,15 +1,26 @@
 /**
  * On the interests screen, a reader can tell what is picked and that it is saved (#137).
  */
+import { AccessibilityInfo } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { fresh } from './fresh';
+
+import InterestsScreen from '@/app/interests';
 
 jest.mock('expo-router', () => ({
   router: { canGoBack: () => true, back: jest.fn(), replace: jest.fn() },
 }));
 
 afterEach(() => jest.restoreAllMocks());
+
+// The first render compiles React Native's components, which takes seconds on a cold CI runner
+// and once timed out the first test. Pay for it here, with its own time limit. The tests use
+// fresh copies of the screen and its store (openScreen).
+beforeAll(async () => {
+  const { unmount } = await render(<InterestsScreen />);
+  await unmount();
+}, 30_000);
 
 const KEY = 'nonews.interests.v1';
 
@@ -74,4 +85,21 @@ it('reports the latest tap, not an earlier write that fails after it', async () 
   await act(async () => fail(new Error('disk full')));
   expect(screen.getByText('✓ Saved on this device')).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Space' })).toBeChecked();
+});
+
+it('tells screen readers each time a tap is saved, or not', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  // React Native's Jest setup already mocks it, so it holds earlier tests' calls.
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  announce.mockClear();
+  const storage = await openScreen();
+  await fireEvent.press(screen.getByText('Space'));
+  await fireEvent.press(screen.getByText('Science'));
+  await waitFor(() => expect(announce).toHaveBeenCalledTimes(2));
+  expect(announce).toHaveBeenNthCalledWith(2, '✓ Saved on this device');
+  jest.spyOn(storage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+  await fireEvent.press(screen.getByText('Health'));
+  await waitFor(() =>
+    expect(announce).toHaveBeenLastCalledWith('Couldn’t save your last change. Please try again.')
+  );
 });

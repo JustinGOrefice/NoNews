@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { router } from 'expo-router';
@@ -44,15 +44,20 @@ export default function InterestsScreen() {
   // Only the latest tap sets the status: it saves everything, earlier taps included, so an
   // earlier write that settles later says nothing about what is stored now.
   const latest = useRef(0);
+  const settle = (tap: number, next: SaveStatus) => {
+    if (tap !== latest.current) return;
+    setStatus(next);
+    // Spoken after every tap, on iOS too: a live region is Android-only and speaks only when
+    // its text changes, so a second "Saved" would say nothing.
+    AccessibilityInfo.announceForAccessibility(STATUS_TEXT[next]);
+  };
   const save = (change: Promise<void>) => {
     const tap = ++latest.current;
     change.then(
-      () => {
-        if (tap === latest.current) setStatus('saved');
-      },
+      () => settle(tap, 'saved'),
       (e: unknown) => {
         if (__DEV__) console.warn('Interests:', e);
-        if (tap === latest.current) setStatus('failed');
+        settle(tap, 'failed');
       }
     );
   };
@@ -222,9 +227,7 @@ function SaveBar({ status, summary }: { status: SaveStatus; summary: string }) {
     <ThemedView type="backgroundElement" style={[styles.bar, { borderTopColor: theme.border }]}>
       <SafeAreaView edges={['bottom']} style={styles.barRow}>
         <View style={styles.flex}>
-          <ThemedText type="smallBold" accessibilityLiveRegion="polite">
-            {STATUS_TEXT[status]}
-          </ThemedText>
+          <ThemedText type="smallBold">{STATUS_TEXT[status]}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
             {summary}
           </ThemedText>
