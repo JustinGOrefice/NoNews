@@ -1,16 +1,13 @@
-import os
 from pathlib import Path
 
 import pytest
 
-from tests.conftest import RAM_DIR
+from tests.conftest import RAM_TMP
 
 
 def test_tmp_path_is_on_the_ram_disk(request: pytest.FixtureRequest, tmp_path: Path) -> None:
     """Guards the conftest hook: if pytest starts reading --basetemp before it runs, the test
     databases quietly go back to disk and slow syncs slow the suite again (#111)."""
-    if not os.access(RAM_DIR, os.W_OK):
-        pytest.skip("no RAM disk here")
-    if any(a.startswith("--basetemp") for a in request.config.invocation_params.args):
-        pytest.skip("--basetemp given on the command line")
-    assert tmp_path.is_relative_to(RAM_DIR)
+    if RAM_TMP not in request.config.stash:
+        pytest.skip("no RAM disk here, or --basetemp given")
+    assert tmp_path.is_relative_to(request.config.stash[RAM_TMP])

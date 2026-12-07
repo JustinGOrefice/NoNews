@@ -14,6 +14,7 @@ from nonews.store import Store
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 RAM_DIR = Path("/dev/shm")  # noqa: S108 - a parent for mkdtemp, which makes a private folder
+RAM_TMP = pytest.StashKey[Path]()
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -25,6 +26,7 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     temp = tempfile.mkdtemp(prefix="nonews-pytest-", dir=RAM_DIR)
     config.option.basetemp = temp
+    config.stash[RAM_TMP] = Path(temp)
     config.add_cleanup(lambda: shutil.rmtree(temp, ignore_errors=True))
 
 
