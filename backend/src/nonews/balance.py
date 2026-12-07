@@ -133,10 +133,11 @@ def level(regions: list[str], scope: str | None = None) -> str:
 def report(store: BalanceStore, now: datetime, window: timedelta = WINDOW) -> Report:
     since = now - window
     rows = store.balance_rows(since)
-    countries: Counter[str] = Counter()
-    for r in rows:
-        countries.update({c.split("-")[0] for c in r["regions"]})
     decisions = [r for r in rows if r["category"] == "decisions"]
+    # Where decisions were made, like bodies and levels: Good News isn't a decision.
+    countries: Counter[str] = Counter()
+    for r in decisions:
+        countries.update({c.split("-")[0] for c in r["regions"]})
     tagged = [r for r in rows if r["tagged"]]
     by_level = {
         lvl: [r for r in tagged if level(r["regions"], r["scope"]) == lvl] for lvl in LOCAL_LEVELS

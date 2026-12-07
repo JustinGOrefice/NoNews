@@ -103,13 +103,13 @@ def test_report_counts_sides_and_spread(store):
     assert r.bodies == Counter(legislature=2, government=1, court=1)  # Decisions only
     # Where a decision applies comes from the classifier, so untagged stories count there.
     assert r.levels == Counter({"state or province": 1, "national": 4})
-    assert r.countries == Counter(us=4, gb=1, fr=1)
+    assert r.countries == Counter(us=3, gb=1, fr=1)  # decisions only: not "g"
     text = format_report(r)
     assert "6 published Decisions and Good News stories (1 not tagged yet" in text
     assert "  Who decided: left 1, right 1 (50% left / 50% right); none 2" in text
     assert "reported only: fewer than 20" in text
     assert "  state or province: who decided left 1, right 0 (100% left / 0% right)" in text
-    assert "countries: us 4, gb 1, fr 1" in text
+    assert "countries: us 3, gb 1, fr 1" in text
 
 
 def test_local_councils_are_reported_but_never_reviewed(store):
@@ -240,6 +240,7 @@ def balanced_store(store):
     save(store, "x1", verdict(include=False), topics=["public-safety"])
     save(store, "x2", verdict(include=False), topics=["public-safety", "economy"])
     save(store, "x3", verdict(), topics=["economy"])
+    save(store, "g", verdict("good_news", regions=["fr"]))
 
 
 def test_public_counts_are_totals_and_rules_only(store):
@@ -247,9 +248,9 @@ def test_public_counts_are_totals_and_rules_only(store):
     p = public(report(store, NOW))
     assert p["window_days"] == 30
     assert p["rules"] == {"min_sided": 20, "max_share": 0.6}
-    assert (p["stories"], p["untagged"]) == (22, 0)
+    assert (p["stories"], p["untagged"]) == (23, 0)
     decided = p["national"]["decided_by"]
-    assert decided["counts"] == {"left": 13, "none": 1, "right": 7}
+    assert decided["counts"] == {"left": 13, "none": 2, "right": 7}
     assert (decided["sided"], decided["state"]) == (20, "review")  # 65% left
     assert decided["left_share"] == pytest.approx(0.65)
     advances = p["national"]["advances"]
@@ -258,12 +259,14 @@ def test_public_counts_are_totals_and_rules_only(store):
     [city] = p["local"]
     assert city["level"] == "city"
     assert city["decided_by"]["counts"] == {"left": 1}
+    # The spread counts decisions only: the Good News story in France is in none of it.
     assert p["spread"]["countries"] == {"us": 15, "gb": 7}
     assert p["spread"]["levels"] == {"national": 21, "city": 1}
+    assert sum(p["spread"]["countries"].values()) == sum(p["spread"]["levels"].values())
     # Every topic, by name, with what the rate is out of; the gap flags stay with the editor.
     assert p["topics"] == {
-        "overall_reject_rate": pytest.approx(2 / 24),
-        "judged": 24,
+        "overall_reject_rate": pytest.approx(2 / 25),
+        "judged": 25,
         "items": [
             {"topic": "economy", "judged": 2, "published": 1},
             {"topic": "public-safety", "judged": 2, "published": 0},
