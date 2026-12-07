@@ -20,7 +20,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from .fetch import RawArticle, article_id, clean_text
+from .fetch import RawArticle, article_id, clean_text, http_client
 from .houston import HoustonMinutes
 from .mesa import MesaMinutes
 from .sacramento import SacramentoMinutes
@@ -67,7 +67,7 @@ class Legistar:
     def __init__(
         self, tokens: Mapping[str, str] | None = None, http: httpx.Client | None = None
     ) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
         # Token per city slug. Legistar takes a token only in the URL, so the URL must never be
         # logged or kept: errors carry no URL, and the CLI quiets httpx's request log.
         self.tokens = dict(tokens or {})
@@ -192,7 +192,7 @@ class Elms:
     to, not who passed it; the final action date and sub-status are the council's."""
 
     def __init__(self, http: httpx.Client | None = None) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions the source's council passed between `since` and today. Raises

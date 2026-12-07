@@ -77,6 +77,16 @@ class IngestReport:
     source_errors: dict[str, str] = field(default_factory=dict)
 
 
+def failed(store: Store, report: IngestReport, source_id: str, e: Exception, now: datetime) -> None:
+    """A source's fetch failed: in this run's report, and kept until it next works. A rate
+    limit is in the report only: NoNews used up its own quota, and the source isn't broken."""
+    error = f"{type(e).__name__}: {e}"
+    report.source_errors[source_id] = error
+    if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+        return
+    store.fetch_failed(source_id, error, now)
+
+
 def fetch_all(
     store: Store, sources: tuple[Source, ...], per_source: int, report: IngestReport
 ) -> None:
@@ -87,12 +97,13 @@ def fetch_all(
             try:
                 articles = future.result()[:per_source]
             except Exception as e:  # noqa: BLE001 - one broken feed must not stop the others
-                report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+                failed(store, report, source.id, e, now)
                 log.warning("fetch failed for %s: %s", source.id, e)
                 continue
             report.fetched += len(articles)
             report.revised += store.apply_source_updates(articles, now)
             report.new += store.add_raw(articles, now)
+            store.fetch_ok(source.id, now)
 
 
 # State laws: look back a few days, so a missed run or a late-recorded signature still counts.
@@ -121,7 +132,7 @@ def fetch_state_laws(
         try:
             articles = states.enacted(source, since)
         except httpx.HTTPError as e:
-            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            failed(store, report, source.id, e, now)
             log.warning("Open States failed for %s: %s", source.id, e)
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 if daily_limit(e.response):
@@ -130,6 +141,7 @@ def fetch_state_laws(
             continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
+        store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
 
 
@@ -162,13 +174,14 @@ def fetch_city_decisions(
         try:
             articles = cities.passed(source, since, now.date())
         except httpx.HTTPError as e:
-            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            failed(store, report, source.id, e, now)
             log.warning("City council fetch failed for %s: %s", source.id, e)
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 break  # over a rate limit: the other cities wait for a later run
             continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
+        store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
 
 
@@ -190,13 +203,14 @@ def fetch_results(
         try:
             games = results.finals(source, days)
         except httpx.HTTPError as e:
-            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            failed(store, report, source.id, e, now)
             log.warning("BALLDONTLIE failed for %s: %s", source.id, e)
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 break  # over the rate limit: the other leagues wait for the next run
             continue
         report.fetched += len(games)
         report.results += store.add_results(games, now, "balldontlie")
+        store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
 
 

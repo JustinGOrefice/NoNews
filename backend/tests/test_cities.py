@@ -136,6 +136,9 @@ def test_errors_never_carry_the_token(store, caplog):
         pipeline.fetch_city_decisions(store, offline, report, NOW)
     assert "nyc-council" in report.source_errors
     assert KEY not in json.dumps(report.source_errors) + caplog.text
+    failing = store.failing_sources()  # kept until a city next works: never with the token
+    assert "nyc-council" in {f["source_id"] for f in failing}
+    assert KEY not in json.dumps([f["last_error"] for f in failing])
 
 
 def answering(response):
@@ -210,8 +213,11 @@ def test_each_city_is_asked_at_most_every_six_hours(store):
 
 def test_a_rate_limit_stops_the_other_cities(store):
     cities = FakeCities(fail_on={"boston-council"}, status=429)
-    pipeline.fetch_city_decisions(store, cities, pipeline.IngestReport(), NOW)
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, cities, report, NOW)
     assert cities.calls == ["baltimore-council", "boston-council"]
+    assert list(report.source_errors) == ["boston-council"]
+    assert store.failing_sources() == []  # a rate limit isn't the city failing
 
 
 @pytest.mark.parametrize(

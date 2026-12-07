@@ -31,6 +31,11 @@ def test_one_broken_feed_does_not_stop_the_others(store, raw_articles, monkeypat
     assert report.new == 2
     assert report.included == 1
     assert report.source_errors == {"quanta": "TimeoutError: feed timed out"}
+    [failing] = store.failing_sources()  # for `nonews sources`, until it next works
+    assert (failing["source_id"], failing["last_error"]) == (
+        "quanta",
+        "TimeoutError: feed timed out",
+    )
 
 
 def test_fetch_only_skips_classification(store, raw_articles, monkeypatch):

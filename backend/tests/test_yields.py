@@ -183,3 +183,90 @@ def test_the_command(store, monkeypatch, capsys):
     assert "articles fetched in the last 7 days" in out
     assert "\nespn " in out
     assert "\nnpr-politics " not in out  # fetched before the window
+
+
+def test_a_failing_source_keeps_the_day_it_started_failing(store):
+    day = timedelta(days=1)
+    store.fetch_ok("npr-politics", NOW - 3 * day)
+    store.fetch_failed("npr-politics", "HTTPError: HTTP Error 403: Forbidden", NOW - 2 * day)
+    store.fetch_failed("npr-politics", "URLError: timed out", NOW - day)
+    assert store.failing_sources() == [
+        {
+            "source_id": "npr-politics",
+            "last_ok": NOW - 3 * day,
+            "failing_since": NOW - 2 * day,  # the first failure
+            "last_failed": NOW - day,  # and the latest
+            "last_error": "URLError: timed out",
+        }
+    ]
+    store.fetch_ok("npr-politics", NOW)
+    assert store.failing_sources() == []
+    store.fetch_failed("npr-politics", "x" * 1000, NOW)
+    assert len(store.failing_sources()[0]["last_error"]) == 500
+
+
+def test_failing_sources_are_listed_and_two_weeks_marked(store):
+    store.fetch_failed(
+        "good-news-network", "HTTPError: HTTP Error 403: Forbidden", NOW - timedelta(days=2)
+    )
+    store.fetch_ok("nyc-council", NOW - timedelta(days=20))
+    for days_ago in (15, 1):  # still asked, and still failing
+        store.fetch_failed(
+            "nyc-council",
+            "LegistarError: Legistar nyc answered 500",
+            NOW - timedelta(days=days_ago),
+        )
+    store.fetch_failed(
+        "espn", "FeedError: HTTP 202", NOW - timedelta(days=30)
+    )  # retired: not fetched
+    r = report(store, NOW)
+    assert [(f.source_id, f.broken) for f in r.failing] == [
+        ("nyc-council", True),
+        ("good-news-network", False),
+    ]
+    assert yields.format_report(r).splitlines() == [
+        "No articles fetched in the last 30 days.",
+        "",
+        "Failing now (2), longest first:",
+        (
+            "  nyc-council        since 2026-11-17, last worked 2026-11-12: "
+            "LegistarError: Legistar nyc answered 500 !"
+        ),
+        (
+            "  good-news-network  since 2026-11-30, no success recorded: "
+            "HTTPError: HTTP Error 403: Forbidden"
+        ),
+        (
+            "! 1 failing for 14 days or more. The source criteria (wiki: Editorial Policy Review) "
+            "drop a feed broken this long with no fix in sight."
+        ),
+    ]
+
+
+def test_a_source_no_longer_asked_is_not_failing_now(store):
+    # Seattle failed 20 days ago, then its token was removed: NoNews stopped asking.
+    store.fetch_ok("seattle-council", NOW - timedelta(days=25))
+    store.fetch_failed("seattle-council", "LegistarError: answered 401", NOW - timedelta(days=20))
+    store.fetch_failed("quanta", "TimeoutError: feed timed out", NOW - timedelta(days=1))
+    r = report(store, NOW)
+    assert [f.source_id for f in r.failing] == ["quanta"]
+    assert [(f.source_id, f.broken) for f in r.unasked] == [("seattle-council", False)]
+    assert yields.format_report(r).splitlines()[-2:] == [
+        "",
+        (
+            "Not asked since failing (1): seattle-council (last tried 2026-11-12). NoNews "
+            "stopped asking: a token or API key may no longer be set."
+        ),
+    ]
+
+
+def test_failing_sources_follow_the_table(archive):
+    archive.fetch_failed("quanta", "TimeoutError: feed timed out", NOW)
+    lines = yields.format_report(report(archive, NOW)).splitlines()
+    at = lines.index("Failing now (1), longest first:")
+    assert (
+        lines[at + 1]
+        == "  quanta  since 2026-12-02, no success recorded: TimeoutError: feed timed out"
+    )
+    assert lines[at + 2] == ""  # then the notes
+    assert lines[at + 3].startswith("Prefilter:")

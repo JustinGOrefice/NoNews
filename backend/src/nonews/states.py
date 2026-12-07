@@ -17,7 +17,7 @@ from typing import Any
 
 import httpx
 
-from .fetch import RawArticle, article_id, clean_text
+from .fetch import RawArticle, article_id, clean_text, http_client
 from .sources import US_STATES, Source
 
 log = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ class OpenStates:
         gap_s: float = REQUEST_GAP_S,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
         self.headers = {"X-API-KEY": api_key}  # a header, so the key never lands in a URL
         self.gap_s, self.sleep = gap_s, sleep
         self.last: float | None = None  # monotonic time of the last request

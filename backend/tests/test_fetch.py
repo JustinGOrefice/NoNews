@@ -77,3 +77,23 @@ def test_a_feed_is_read(monkeypatch, source, raw_articles):
 
     _answer(monkeypatch, 200, (FIXTURES / "sample_feed.xml").read_bytes())
     assert fetch_source(source, NOW) == raw_articles
+
+
+def test_every_api_client_names_nonews():
+    from nonews import cities, documents, houston, mesa, results, sacramento, sanjose, states
+    from nonews.fetch import USER_AGENT
+
+    clients = [
+        cities.Legistar(),
+        cities.Elms(),
+        documents.FederalRegister(),
+        documents.Congress("k"),
+        documents.CourtListener("t"),
+        houston.HoustonMinutes(),
+        mesa.MesaMinutes(),
+        results.BallDontLie("k"),
+        sacramento.SacramentoMinutes(),
+        sanjose.SanJoseMinutes(),
+        states.OpenStates("k"),
+    ]
+    assert {c.http.headers["user-agent"] for c in clients} == {USER_AGENT}
