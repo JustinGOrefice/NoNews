@@ -1,3 +1,6 @@
+import os
+import shutil
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -10,6 +13,19 @@ from nonews.store import Store
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
+RAM_DIR = Path("/dev/shm")  # noqa: S108 - a parent for mkdtemp, which makes a private folder
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
+    """Put test databases on a RAM disk where there is one. Every store call commits, and each
+    commit waits for a disk sync; on a slow disk that turns seconds into minutes (#111). Runs
+    before pytest reads --basetemp, and leaves one given on the command line alone."""
+    if config.option.basetemp or not os.access(RAM_DIR, os.W_OK):
+        return
+    temp = tempfile.mkdtemp(prefix="nonews-pytest-", dir=RAM_DIR)
+    config.option.basetemp = temp
+    config.add_cleanup(lambda: shutil.rmtree(temp, ignore_errors=True))
 
 
 @pytest.fixture
