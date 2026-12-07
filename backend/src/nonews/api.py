@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import balance
-from .sources import RESULTS_LEAGUES, SOURCES, SOURCES_BY_ID
+from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
 from .store import Store, cursor_after
 
 FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
@@ -101,7 +101,7 @@ class RateLimit:
 
 
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
-    s = SOURCES_BY_ID.get(article["source_id"])
+    s = ALL_SOURCES_BY_ID.get(article["source_id"])  # a retired source keeps its name
     article["source"] = (
         {
             "id": s.id,

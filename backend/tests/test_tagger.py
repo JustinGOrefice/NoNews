@@ -170,6 +170,26 @@ def test_tag_pending_tags_only_judged_articles_in_the_window(store):
     assert [a.id for a, _, _ in left] == ["f1"]  # retried next run
 
 
+def test_tag_pending_tags_a_retired_source_and_skips_an_unknown_one(store):
+    save(store, "e1", verdict(), tagged=False, source="espn")  # retired (#75)
+    save(store, "x1", verdict(), tagged=False, source="gone-feed")  # not listed at all
+    tagger = FakeTagger()
+    report = pipeline.IngestReport()
+    pipeline.tag_pending(store, tagger, NOW, report)
+    assert tagger.seen == [("e1", "decisions")]
+    assert (report.tagged, report.tag_failed) == (1, 0)
+
+
+def test_a_published_story_from_a_retired_source_keeps_its_name(store):
+    from fastapi.testclient import TestClient
+
+    from nonews.api import create_app
+
+    save(store, "e1", verdict(), source="espn")
+    source = TestClient(create_app(store)).get("/v1/articles/e1").json()["source"]
+    assert (source["name"], source["kind"]) == ("ESPN", "sports_media")
+
+
 def test_tag_pending_stops_when_rate_limited(store):
     save(store, "d1", verdict(), tagged=False)
     report = pipeline.IngestReport()

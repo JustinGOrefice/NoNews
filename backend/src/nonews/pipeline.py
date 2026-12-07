@@ -30,6 +30,7 @@ from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
 from .results import BallDontLie
 from .sources import (
+    ALL_SOURCES_BY_ID,
     CITY_SOURCES,
     RESULTS_SOURCES,
     SOURCES,
@@ -440,11 +441,17 @@ Tagged = tuple[Tags, str, Format | None]  # tags, the model that gave them, the 
 def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestReport) -> None:
     """Give articles the classifier judged their hidden balance tags, and published stories
     their format (tagger.py). If either call fails, the article is tried again next run."""
-    pending = store.untagged(now - TAG_WINDOW, TAG_LIMIT)
+    # A retired source's judged articles are still counted, so they're tagged too. One that
+    # isn't listed at all is skipped: the tagger needs to name the outlet.
+    pending = [
+        item
+        for item in store.untagged(now - TAG_WINDOW, TAG_LIMIT)
+        if item[0].source_id in ALL_SOURCES_BY_ID
+    ]
 
     def work(item: tuple[RawArticle, str, str | None]) -> tuple[str, Tagged | None]:
         article, status, category = item
-        source = SOURCES_BY_ID[article.source_id]
+        source = ALL_SOURCES_BY_ID[article.source_id]
         section = section_of(status, category)
         tagged = tagger.tag(article, source, section)
         if tagged is None:
