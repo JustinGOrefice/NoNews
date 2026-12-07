@@ -10,8 +10,10 @@ import gzip
 import io
 import json
 from dataclasses import dataclass, field
+from email.message import Message
 from pathlib import Path
 from typing import Any
+from urllib.response import addinfourl
 
 import httpx
 
@@ -67,8 +69,9 @@ class Recordings:
 
         return httpx.MockTransport(handle)
 
-    def urlopen(self, req: Any, timeout: float | None = None) -> io.BytesIO:
+    def urlopen(self, req: Any, timeout: float | None = None) -> addinfourl:
         url = req.full_url if hasattr(req, "full_url") else str(req)
         if url not in self.feeds:
             raise AssertionError(f"no recorded feed for {url}")
-        return io.BytesIO((DIR / "feeds" / self.feeds[url]).read_bytes())
+        payload = (DIR / "feeds" / self.feeds[url]).read_bytes()
+        return addinfourl(io.BytesIO(payload), Message(), url, 200)  # only 200s are recorded

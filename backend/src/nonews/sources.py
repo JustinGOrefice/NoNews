@@ -156,6 +156,15 @@ SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="sports",
     ),
+)
+
+# No longer fetched. Kept only so the classifier eval cases taken from their feeds still name
+# the outlet they came from, and stories already published from them still name it
+# (ALL_SOURCES_BY_ID). Articles of theirs not yet judged are rejected as source_removed, like
+# those of any source taken off the allowlist.
+RETIRED_SOURCES: tuple[Source, ...] = (
+    # Removed 2026-12-07 (#75): its feed answers servers with a bot check instead of the feed,
+    # and most of what it carried was punditry, rumor and betting.
     Source(
         id="espn",
         name="ESPN",
@@ -361,3 +370,7 @@ RESULTS_SOURCES: tuple[Source, ...] = tuple(
 SOURCES_BY_ID: dict[str, Source] = {
     s.id: s for s in (*SOURCES, *STATE_SOURCES, *CITY_SOURCES, *RESULTS_SOURCES)
 }
+
+# Every source on the list or retired from it: for articles already stored, and eval cases,
+# that came from one. Fetching and classifying use SOURCES_BY_ID.
+ALL_SOURCES_BY_ID: dict[str, Source] = {**SOURCES_BY_ID, **{s.id: s for s in RETIRED_SOURCES}}

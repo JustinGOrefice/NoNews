@@ -30,7 +30,13 @@ from nonews.sources import SOURCES, SOURCES_BY_ID, STATE_SOURCES
 from nonews.store import Store
 from tests.fakes import fake_usage
 
-FEEDS = ("federal-register-significant", "npr-politics", "pbs-newshour-politics", "quanta", "espn")
+FEEDS = (
+    "federal-register-significant",
+    "npr-politics",
+    "pbs-newshour-politics",
+    "quanta",
+    "npr-sports",
+)
 STATES = ("ny", "oh", "ma")
 PER_SOURCE = 6
 STATE_LOOKBACK = timedelta(days=14)

@@ -105,4 +105,4 @@ def test_sports_sources_are_registered():
     from nonews.sources import SOURCES
 
     sports = [s for s in SOURCES if s.leaning_category == "sports"]
-    assert {s.id for s in sports} == {"bbc-sport", "npr-sports", "espn"}
+    assert {s.id for s in sports} == {"bbc-sport", "npr-sports"}
