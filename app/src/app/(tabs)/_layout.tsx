@@ -3,6 +3,9 @@ import { useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 
+// On Android the `md` icons below are drawn by the expo-symbols package. Nothing imports it: Expo
+// Router loads it if it's installed, and the tabs throw without it. So it stays in package.json,
+// with expo-font, which it needs.
 export default function TabLayout() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
