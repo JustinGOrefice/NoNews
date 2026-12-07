@@ -97,7 +97,8 @@ export function FeedScreen({ category }: { category: Category }) {
 /** With no stories to show: a spinner while the section loads, or why it couldn't. */
 function FeedStatus({ feed }: { feed: ReturnType<typeof useFeed> }) {
   const theme = useTheme();
-  if (feed.loading) return <ActivityIndicator style={styles.status} color={theme.textSecondary} />;
+  // Loading, or trying again after an error: the error shows only while there is one.
+  if (!feed.error) return <ActivityIndicator style={styles.status} color={theme.textSecondary} />;
   return (
     <View style={styles.status}>
       <ThemedText type="smallBold">Couldn’t reach the NoNews server.</ThemedText>

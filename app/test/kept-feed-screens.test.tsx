@@ -3,7 +3,7 @@
  * old it is. A story page draws the feed's copy at once, then the story itself (#108).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import ArticleScreen from '@/app/article/[id]';
 import { FeedScreen } from '@/components/feed-screen';
@@ -48,6 +48,18 @@ describe('a section with a kept feed', () => {
     expect(screen.getByText('Couldn’t reach the NoNews server.')).toBeTruthy();
     expect(screen.getByText('Try again')).toBeTruthy();
     expect(screen.queryByText('Check your connection and try again.')).toBeNull();
+  });
+});
+
+describe('a section with nothing kept', () => {
+  it('shows the error, then a spinner rather than the error while trying again', async () => {
+    offline();
+    await render(<FeedScreen category="deep_dives" />);
+    expect(await screen.findByText('Check your connection and try again.')).toBeTruthy();
+    globalThis.fetch = jest.fn(() => new Promise(() => {})) as unknown as typeof fetch; // pending
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(screen.queryByText('Check your connection and try again.')).toBeNull();
+    expect(screen.queryByText('Couldn’t reach the NoNews server.')).toBeNull();
   });
 });
 
