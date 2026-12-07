@@ -213,8 +213,11 @@ def test_each_city_is_asked_at_most_every_six_hours(store):
 
 def test_a_rate_limit_stops_the_other_cities(store):
     cities = FakeCities(fail_on={"boston-council"}, status=429)
-    pipeline.fetch_city_decisions(store, cities, pipeline.IngestReport(), NOW)
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, cities, report, NOW)
     assert cities.calls == ["baltimore-council", "boston-council"]
+    assert list(report.source_errors) == ["boston-council"]
+    assert store.failing_sources() == []  # a rate limit isn't the city failing
 
 
 @pytest.mark.parametrize(

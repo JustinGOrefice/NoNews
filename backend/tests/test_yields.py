@@ -224,12 +224,18 @@ def test_failing_sources_are_listed_and_two_weeks_marked(store):
         "No articles fetched in the last 30 days.",
         "",
         "Failing now (2), longest first:",
-        "  nyc-council        since 2026-11-17, last worked 2026-11-12: "
-        "LegistarError: Legistar nyc answered 500 !",
-        "  good-news-network  since 2026-11-30, no success recorded: "
-        "HTTPError: HTTP Error 403: Forbidden",
-        "! 1 failing for 14 days or more. The source criteria (wiki: Editorial Policy Review) drop "
-        "a feed broken this long with no fix in sight.",
+        (
+            "  nyc-council        since 2026-11-17, last worked 2026-11-12: "
+            "LegistarError: Legistar nyc answered 500 !"
+        ),
+        (
+            "  good-news-network  since 2026-11-30, no success recorded: "
+            "HTTPError: HTTP Error 403: Forbidden"
+        ),
+        (
+            "! 1 failing for 14 days or more. The source criteria (wiki: Editorial Policy Review) "
+            "drop a feed broken this long with no fix in sight."
+        ),
     ]
 
 

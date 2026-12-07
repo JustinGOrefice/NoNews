@@ -78,9 +78,12 @@ class IngestReport:
 
 
 def failed(store: Store, report: IngestReport, source_id: str, e: Exception, now: datetime) -> None:
-    """A source's fetch failed: in this run's report, and kept until it next works."""
+    """A source's fetch failed: in this run's report, and kept until it next works. A rate
+    limit is in the report only: NoNews used up its own quota, and the source isn't broken."""
     error = f"{type(e).__name__}: {e}"
     report.source_errors[source_id] = error
+    if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+        return
     store.fetch_failed(source_id, error, now)
 
 
