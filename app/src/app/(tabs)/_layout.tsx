@@ -8,7 +8,12 @@ export default function TabLayout() {
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
   return (
+    // disableTransparentOnScrollEdge: on iOS 18 and earlier the tab bar turns transparent when it
+    // thinks the screen is scrolled to its end, and it can't tell with our screens' lists (inside
+    // a SafeAreaView, and FlatList), so it stayed transparent and text showed through it. iOS 26
+    // draws its own tab bar and ignores this.
     <NativeTabs
+      disableTransparentOnScrollEdge
       backgroundColor={colors.background}
       indicatorColor={colors.backgroundElement}
       labelStyle={{ selected: { color: colors.text } }}>
