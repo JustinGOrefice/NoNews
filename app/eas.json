@@ -2,6 +2,7 @@
   "build": {
     "base": {
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.nonews.dev",
         "EXPO_PUBLIC_EDITOR_EMAIL": "editor@nonews.dev"
       }
     },

@@ -3,6 +3,7 @@
  *
  * Set EXPO_PUBLIC_API_URL in app/.env to your computer's LAN address when testing
  * on a phone, e.g. EXPO_PUBLIC_API_URL=http://192.168.1.20:8000
+ * EAS builds take it from eas.json: the live server, https://api.nonews.dev.
  */
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000').replace(
