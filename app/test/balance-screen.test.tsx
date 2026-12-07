@@ -1,0 +1,84 @@
+/**
+ * The Balance page (#90): it says so plainly while the counts aren't published, and once they
+ * are, shows the national split with what it means, local splits apart, and topics.
+ */
+import { render, screen } from '@testing-library/react-native';
+
+import BalanceScreen from '@/app/balance';
+import type { BalanceReport } from '@/lib/api';
+
+function serve(status: number, body: unknown = {}) {
+  globalThis.fetch = jest.fn(async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  })) as unknown as typeof fetch;
+}
+
+const REPORT: BalanceReport = {
+  since: '2026-11-07T12:00:00+00:00',
+  window_days: 30,
+  rules: { min_sided: 20, max_share: 0.6 },
+  stories: 22,
+  untagged: 1,
+  national: {
+    decided_by: {
+      counts: { left: 13, none: 1, right: 7 },
+      sided: 20,
+      left_share: 0.65,
+      state: 'review',
+    },
+    advances: {
+      counts: { left: 13, neither: 8 },
+      sided: 13,
+      left_share: 1,
+      state: 'reported_only',
+    },
+  },
+  local: [
+    {
+      level: 'city',
+      decided_by: { counts: { left: 1 }, sided: 1, left_share: 1, state: 'reported_only' },
+      advances: { counts: { neither: 1 }, sided: 0, left_share: null, state: 'reported_only' },
+    },
+  ],
+  spread: {
+    bodies: { legislature: 14, government: 7 },
+    levels: { national: 21, city: 1 },
+    countries: { us: 15, gb: 7 },
+  },
+  topics: {
+    overall_reject_rate: 0.25,
+    judged: 24,
+    items: [{ topic: 'economy', judged: 2, published: 1 }],
+  },
+};
+
+it('says the counts aren’t published while the server has none', async () => {
+  serve(404);
+  await render(<BalanceScreen />);
+  expect(await screen.findByText('The balance counts aren’t published yet.')).toBeTruthy();
+});
+
+it('shows the national split with what it means, local splits apart, and topics', async () => {
+  serve(200, REPORT);
+  await render(<BalanceScreen />);
+  expect(
+    await screen.findByText('Who decided: Left 13 · Right 7 (65% left) · 1 with no side')
+  ).toBeTruthy();
+  expect(screen.getByText('Past 60/40: the editor is reviewing NoNews’s sources.')).toBeTruthy();
+  expect(
+    screen.getByText('Fewer than 20 stories with a side: shown, but too few to act on.')
+  ).toBeTruthy();
+  expect(screen.getByText('State and city decisions')).toBeTruthy();
+  expect(screen.getByText('Who decided: Left 1 · Right 0 (100% left)')).toBeTruthy();
+  expect(screen.getByText('By country: United States 15 · United Kingdom 7')).toBeTruthy();
+  expect(screen.getByText('Economy & business: 2 judged, 1 published, 50% rejected')).toBeTruthy();
+  expect(screen.getByText(/Still waiting to be counted: 1./)).toBeTruthy();
+});
+
+it('says when it couldn’t load', async () => {
+  serve(500);
+  await render(<BalanceScreen />);
+  expect(await screen.findByText('Couldn’t load the balance counts.')).toBeTruthy();
+});

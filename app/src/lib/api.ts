@@ -84,6 +84,38 @@ export type CorrectionListing = Correction & {
 };
 
 /**
+ * Left against right for one side tag (backend balance.public). reported_only: fewer stories
+ * with a side than rules.min_sided. review: one side's share is past rules.max_share.
+ */
+export type BalanceSplit = {
+  counts: Record<string, number>;
+  sided: number;
+  left_share: number | null;
+  state: 'reported_only' | 'review' | 'within';
+};
+
+/** The 30-day balance counts and each topic's reject rate (Philosophy 2.1 and 2.3). */
+export type BalanceReport = {
+  since: string;
+  window_days: number;
+  rules: { min_sided: number; max_share: number };
+  stories: number;
+  untagged: number;
+  national: { decided_by: BalanceSplit; advances: BalanceSplit };
+  local: { level: string; decided_by: BalanceSplit; advances: BalanceSplit }[];
+  spread: {
+    bodies: Record<string, number>;
+    levels: Record<string, number>;
+    countries: Record<string, number>;
+  };
+  topics: {
+    overall_reject_rate: number | null;
+    judged: number;
+    items: { topic: string; judged: number; published: number }[];
+  };
+};
+
+/**
  * published: in the feed. retracted: withdrawn by the editor. updating: the source revised it
  * and it's being reclassified. removed: after a revision it no longer meets the policy.
  */
@@ -343,6 +375,16 @@ export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListin
 
 export function fetchSources(signal?: AbortSignal): Promise<Source[]> {
   return getJson<Source[]>('/v1/sources', { signal });
+}
+
+/** The balance counts, or null while the editor hasn't published them yet (the server's 404). */
+export async function fetchBalance(signal?: AbortSignal): Promise<BalanceReport | null> {
+  try {
+    return await getJson<BalanceReport>('/v1/balance', { signal });
+  } catch (e) {
+    if (e instanceof NotFoundError) return null;
+    throw e;
+  }
 }
 
 export function formatDate(iso: string): string {
