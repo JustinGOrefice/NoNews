@@ -44,8 +44,8 @@ Docs: https://docs.expo.dev/eas/index.md
 
 These are in `package.json` though no file in `src/` imports them. They are not unused:
 
-- `expo-symbols`: draws the native tabs' `md` icons on Android (`src/app/(tabs)/_layout.tsx`). Expo Router loads it if it's installed, and the tabs throw without it. `expo-font` is its required peer.
-- `expo-system-ui`: applies `userInterfaceStyle` from `app.json` on Android. Without it, `npx expo prebuild` warns "Install expo-system-ui in your project to enable this feature."
+- `expo-symbols`: draws the native tabs' `md` icons on Android (`src/app/(tabs)/_layout.tsx`). Expo Router loads it if it's installed, and the tabs throw without it. `expo-font` is its required peer. Docs: https://docs.expo.dev/router/installation.md
+- `expo-system-ui`: applies `userInterfaceStyle` from `app.json` on Android. Without it, `npx expo prebuild` warns "Install expo-system-ui in your project to enable this feature." Docs: https://docs.expo.dev/develop/user-interface/color-themes.md
 - `expo-constants`, `expo-linking`, `react-native-screens`: required peers of `expo-router`.
 - `react-native-gesture-handler`, `react-native-reanimated`, `react-native-worklets`: `expo-router` depends on `react-native-drawer-layout`, which requires the first two, and `react-native-reanimated` requires the third. npm installs them whether or not they are listed, and the native builds link them either way. Listing them keeps them on the versions the Expo SDK expects.
 
