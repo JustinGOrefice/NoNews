@@ -143,6 +143,15 @@ const KEY = 'nonews.interests.v1';
 const EMPTY: Interests = { follow: [], less: [], region: null, prefer: null, introDone: false };
 
 let current: Interests = EMPTY;
+/**
+ * What is on the device: what `load` read, or the newest write that finished. A change that
+ * can't be saved goes back to this, never to an earlier change that may not be saved either.
+ */
+let stored: Interests = EMPTY;
+/** Writes are numbered as they start: the newest one stored, and the one `current` shows. */
+let writes = 0;
+let storedWrite = 0;
+let shownWrite = 0;
 let loaded = false;
 /** Set once the stored interests are read: until then, `current` is empty, not the reader's. */
 let ready = false;
@@ -161,25 +170,39 @@ async function load() {
   } catch {
     current = { ...EMPTY };
   }
+  stored = current;
   // Always a new object, so screens re-render and see `ready`.
   ready = true;
   emit();
 }
 
 function update(change: Partial<Interests>): Promise<void> {
-  const before = current;
   const next = { ...current, ...change };
+  const write = ++writes;
   current = next;
+  shownWrite = write;
   emit();
-  return AsyncStorage.setItem(KEY, JSON.stringify(next)).catch((e: unknown) => {
-    // Not saved: show what is stored again, so tapping again retries the change instead of
-    // undoing it (#137). A later change saves everything, this one included, so leave that.
-    if (current === next) {
-      current = before;
-      emit();
+  return AsyncStorage.setItem(KEY, JSON.stringify(next)).then(
+    () => {
+      if (write < storedWrite) return;
+      stored = next;
+      storedWrite = write;
+      // The screen went back to an older state after a later change failed: this is newer.
+      if (shownWrite < write) show(next, write);
+    },
+    (e: unknown) => {
+      // Not saved: show what is stored, so tapping again retries the change instead of undoing
+      // it (#137). A later change saves everything, this one included, so leave that.
+      if (shownWrite === write) show(stored, storedWrite);
+      throw e;
     }
-    throw e;
-  });
+  );
+}
+
+function show(state: Interests, write: number) {
+  current = state;
+  shownWrite = write;
+  emit();
 }
 
 function subscribe(listener: () => void) {

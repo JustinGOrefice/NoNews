@@ -375,6 +375,56 @@ describe('the interests store', () => {
     });
   });
 
+  it('goes back to what is stored, not to an earlier change that failed too', async () => {
+    const { mod, storage } = load();
+    await storage.clear();
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    await act(() => mod.setRegion('gb')); // stored
+    const fails: ((e: Error) => void)[] = [];
+    const hang = () => new Promise<void>((_, reject) => fails.push(reject));
+    jest.spyOn(storage, 'setItem').mockReturnValueOnce(hang()).mockReturnValueOnce(hang());
+    let a!: Promise<void>, b!: Promise<void>;
+    await act(() => {
+      a = mod.toggleFollow('topic:space');
+      b = mod.toggleFollow('topic:health');
+    });
+    await act(async () => {
+      fails[0](new Error('disk full'));
+      await expect(a).rejects.toThrow();
+      fails[1](new Error('disk full'));
+      await expect(b).rejects.toThrow();
+    });
+    expect(result.current).toMatchObject({ follow: [], region: 'gb' });
+  });
+
+  it('shows an earlier change that saved after a later one failed', async () => {
+    const { mod, storage } = load();
+    await storage.clear();
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    let finish!: () => void;
+    const setItem = storage.setItem.bind(storage);
+    jest
+      .spyOn(storage, 'setItem')
+      .mockImplementationOnce(
+        (k, v) => new Promise<void>((done) => (finish = () => void setItem(k, v).then(done)))
+      )
+      .mockRejectedValueOnce(new Error('disk full'));
+    let a!: Promise<void>;
+    await act(() => {
+      a = mod.toggleFollow('topic:space');
+    });
+    await act(() => expect(mod.toggleFollow('topic:health')).rejects.toThrow());
+    expect(result.current.follow).toEqual([]); // nothing stored yet
+    await act(async () => {
+      finish();
+      await a;
+    });
+    expect(result.current.follow).toEqual(['topic:space']);
+    expect(JSON.parse((await storage.getItem(KEY))!).follow).toEqual(['topic:space']);
+  });
+
   it('reads what this device stored, for every screen using it', async () => {
     const { mod, storage } = load();
     await storage.setItem(KEY, JSON.stringify({ follow: ['topic:space'], region: 'gb' }));
