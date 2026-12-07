@@ -333,6 +333,48 @@ describe('the interests store', () => {
     });
   });
 
+  it('undoes a change it could not save, so tapping again retries it', async () => {
+    const { mod, storage } = load();
+    await storage.clear(); // earlier tests' interests are still stored
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    await act(() => mod.toggleFollow('topic:space'));
+    jest.spyOn(storage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+    await act(() => expect(mod.toggleFollow('topic:health')).rejects.toThrow('disk full'));
+    expect(result.current.follow).toEqual(['topic:space']);
+    await act(() => mod.toggleFollow('topic:health')); // the retry follows it, not unfollows
+    expect(result.current.follow).toEqual(['topic:space', 'topic:health']);
+    expect(JSON.parse((await storage.getItem(KEY))!).follow).toEqual([
+      'topic:space',
+      'topic:health',
+    ]);
+  });
+
+  it('keeps a failed change that a later, saved change already includes', async () => {
+    const { mod, storage } = load();
+    await storage.clear(); // earlier tests' interests are still stored
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    let fail!: (e: Error) => void;
+    jest
+      .spyOn(storage, 'setItem')
+      .mockReturnValueOnce(new Promise<void>((_, reject) => (fail = reject)));
+    let first!: Promise<void>;
+    await act(() => {
+      first = mod.toggleFollow('topic:space');
+    });
+    await act(() => mod.setRegion('gb')); // saves the follow too
+    await act(async () => {
+      fail(new Error('disk full'));
+      await expect(first).rejects.toThrow('disk full');
+    });
+    expect(result.current).toMatchObject({ follow: ['topic:space'], region: 'gb' });
+    expect(JSON.parse((await storage.getItem(KEY))!)).toMatchObject({
+      follow: ['topic:space'],
+      region: 'gb',
+    });
+  });
+
   it('reads what this device stored, for every screen using it', async () => {
     const { mod, storage } = load();
     await storage.setItem(KEY, JSON.stringify({ follow: ['topic:space'], region: 'gb' }));

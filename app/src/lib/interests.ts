@@ -167,9 +167,19 @@ async function load() {
 }
 
 function update(change: Partial<Interests>): Promise<void> {
-  current = { ...current, ...change };
+  const before = current;
+  const next = { ...current, ...change };
+  current = next;
   emit();
-  return AsyncStorage.setItem(KEY, JSON.stringify(current));
+  return AsyncStorage.setItem(KEY, JSON.stringify(next)).catch((e: unknown) => {
+    // Not saved: show what is stored again, so tapping again retries the change instead of
+    // undoing it (#137). A later change saves everything, this one included, so leave that.
+    if (current === next) {
+      current = before;
+      emit();
+    }
+    throw e;
+  });
 }
 
 function subscribe(listener: () => void) {

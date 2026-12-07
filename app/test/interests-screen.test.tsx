@@ -43,4 +43,6 @@ it('says when a change could not be saved', async () => {
   await fireEvent.press(screen.getByText('Science'));
   expect(await screen.findByText('Couldn’t save your last change. Please try again.')).toBeTruthy();
   expect(warn).toHaveBeenCalledWith('Interests:', expect.any(Error));
+  // Not shown as picked, so tapping it again retries instead of undoing it.
+  expect(screen.getByRole('checkbox', { name: 'Science' })).not.toBeChecked();
 });
