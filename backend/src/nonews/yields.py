@@ -16,7 +16,11 @@ rate rises, so the worst sources, listed first, are those with the lowest includ
 
 The source criteria (wiki: Editorial Policy Review) look again at a source whose include rate stays
 under about 5% for a month: those are marked. Final scores aren't listed: they're never
-classified. Private, like `nonews costs`: never published.
+classified.
+
+Sources whose latest fetch failed are listed apart, with the date they started failing and the
+error: the criteria also drop a feed broken for two weeks with no fix in sight, marked here.
+Private, like `nonews costs`: never published.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ from .sources import SOURCES_BY_ID, Source
 WINDOW = timedelta(days=30)
 LOW_RATE = 0.05  # the source criteria's "about 5%"
 MIN_CLASSIFIED = 20  # fewer verdicts than this: too few to mark a source
+BROKEN_FOR = timedelta(days=14)  # the source criteria's "broken for two weeks"
 GROUPS = ("national", "state", "city")
 GROUP_TITLES = {"national": "national", "state": "state legislatures", "city": "city councils"}
 
@@ -46,6 +51,10 @@ class YieldStore(Protocol):
 
     def spend_by_task(self, since: datetime) -> dict[str, float | None]:
         """Dollars recorded for Claude calls since a date, by task (None if all unpriced)."""
+
+    def failing_sources(self) -> list[dict[str, Any]]:
+        """Sources whose latest fetch failed: source_id, last_ok (or None), failing_since and
+        last_error, longest failing first."""
 
 
 def group(source_id: str) -> str:
@@ -95,6 +104,15 @@ class SourceYield:
 
 
 @dataclass
+class Failing:
+    source_id: str
+    since: datetime  # the first failure after it last worked
+    last_ok: datetime | None  # None: it hasn't worked since this was first recorded
+    error: str  # the latest
+    broken: bool  # failing for BROKEN_FOR or longer
+
+
+@dataclass
 class Report:
     since: datetime
     days: int
@@ -102,6 +120,7 @@ class Report:
     classify_each: float | None  # average classify cost per classified article
     review_each: float | None  # average review cost per included story
     idle: dict[str, list[str]] = field(default_factory=dict)  # by group: nothing fetched
+    failing: list[Failing] = field(default_factory=list)  # longest failing first
 
     def totals(self) -> list[tuple[str, SourceYield]]:
         """One row per group that fetched anything, then all sources together."""
@@ -140,7 +159,18 @@ def report(store: YieldStore, now: datetime, window: timedelta = WINDOW) -> Repo
         if sid not in sources and not src.league:
             idle.setdefault(group(sid), []).append(sid)
     ranked = sorted(sources.values(), key=_worst_first)
-    return Report(since, window.days, ranked, classify_each, review_each, idle)
+    failing = [
+        Failing(
+            f["source_id"],
+            f["failing_since"],
+            f["last_ok"],
+            f["last_error"],
+            now - f["failing_since"] >= BROKEN_FOR,
+        )
+        for f in store.failing_sources()
+        if f["source_id"] in SOURCES_BY_ID  # a retired source isn't fetched any more
+    ]
+    return Report(since, window.days, ranked, classify_each, review_each, idle, failing)
 
 
 def _averages(
@@ -166,7 +196,7 @@ def _worst_first(s: SourceYield) -> tuple[int, float, int, str]:
 
 def format_report(r: Report) -> str:
     if not r.sources:
-        return f"No articles fetched in the last {r.days} days."
+        return "\n".join([f"No articles fetched in the last {r.days} days.", *_failing(r)])
     totals = [("all sources" if g == "all" else f"all {GROUP_TITLES[g]}", t) for g, t in r.totals()]
     width = max(*(len(label) for label, _ in totals), *(len(s.source_id) for s in r.sources))
     head = (
@@ -186,8 +216,28 @@ def format_report(r: Report) -> str:
     ]
     if r.idle:
         lines += ["", f"Nothing fetched: {_idle(r.idle)}."]
-    lines += ["", *_notes(r)]
+    lines += [*_failing(r), "", *_notes(r)]
     return "\n".join(lines)
+
+
+def _failing(r: Report) -> list[str]:
+    """Sources failing now, longest first; those broken for two weeks or more marked !."""
+    if not r.failing:
+        return []
+    width = max(len(f.source_id) for f in r.failing)
+    lines = ["", f"Failing now ({len(r.failing)}), longest first:"]
+    for f in r.failing:
+        worked = f"last worked {f.last_ok:%Y-%m-%d}" if f.last_ok else "no success recorded"
+        mark = " !" if f.broken else ""
+        head = f"  {f.source_id:<{width}}  since {f.since:%Y-%m-%d}, {worked}"
+        lines.append(f"{head}: {f.error}{mark}")
+    broken = sum(f.broken for f in r.failing)
+    if broken:
+        lines.append(
+            f"! {broken} failing for {BROKEN_FOR.days} days or more. The source criteria (wiki: "
+            "Editorial Policy Review) drop a feed broken this long with no fix in sight."
+        )
+    return lines
 
 
 def _idle(idle: dict[str, list[str]]) -> str:

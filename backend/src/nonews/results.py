@@ -22,7 +22,7 @@ from typing import Any
 import httpx
 
 from .classify import Verdict
-from .fetch import RawArticle, clean_text
+from .fetch import RawArticle, clean_text, http_client
 from .sources import RESULTS_LEAGUES, Source
 
 log = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ class BallDontLie:
         gap_s: float = REQUEST_GAP_S,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
         # The key goes in a header, never a URL. BALLDONTLIE takes it bare, with no "Bearer".
         self.headers = {"Authorization": api_key}
         self.gap_s, self.sleep = gap_s, sleep

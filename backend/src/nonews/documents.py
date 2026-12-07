@@ -22,6 +22,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .costs import Meter
+from .fetch import http_client
 from .merge import Item
 from .sources import SOURCES_BY_ID, US_STATES
 
@@ -132,7 +133,7 @@ class FederalRegister:
     FIELDS = ("title", "html_url", "publication_date", "agencies", "type")
 
     def __init__(self, http: httpx.Client | None = None) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
 
     def search(self, ref: DocRef, published: date) -> list[Candidate]:
         found: dict[str, Candidate] = {}
@@ -230,7 +231,7 @@ class Congress:
     MAX_BILLS = 8
 
     def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
         self.headers = {"X-Api-Key": api_key}  # a header keeps the key out of logged URLs
 
     def search(self, ref: DocRef, published: date) -> list[Candidate]:
@@ -302,7 +303,7 @@ class CourtListener:
     URL = "https://www.courtlistener.com/api/rest/v4/search/"
 
     def __init__(self, token: str, http: httpx.Client | None = None) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
         self.headers = {"Authorization": f"Token {token}"}
 
     def search(self, ref: DocRef, published: date) -> list[Candidate]:

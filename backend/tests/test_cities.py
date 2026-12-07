@@ -136,6 +136,9 @@ def test_errors_never_carry_the_token(store, caplog):
         pipeline.fetch_city_decisions(store, offline, report, NOW)
     assert "nyc-council" in report.source_errors
     assert KEY not in json.dumps(report.source_errors) + caplog.text
+    failing = store.failing_sources()  # kept until a city next works: never with the token
+    assert "nyc-council" in {f["source_id"] for f in failing}
+    assert KEY not in json.dumps([f["last_error"] for f in failing])
 
 
 def answering(response):

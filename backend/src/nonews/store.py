@@ -123,6 +123,16 @@ CREATE TABLE IF NOT EXISTS polls (
     at   TEXT NOT NULL
 );
 
+-- How each source's last fetch went, so a broken one shows in `nonews sources`: the source
+-- criteria drop a feed broken for two weeks (wiki: Editorial Policy Review). Only the
+-- latest error is kept.
+CREATE TABLE IF NOT EXISTS source_health (
+    source_id      TEXT PRIMARY KEY,
+    last_ok        TEXT,  -- when it last answered, with or without anything new
+    failing_since  TEXT,  -- the first failure after last_ok; NULL while it works
+    last_error     TEXT   -- the latest failure; NULL while it works
+);
+
 -- Message batches submitted and not yet stored, so an ingest restarted while it waits (a
 -- deploy) collects their results instead of paying for the same requests twice.
 CREATE TABLE IF NOT EXISTS batches (
@@ -141,6 +151,7 @@ MAX_ATTEMPTS = 3
 # scans the whole table.
 DUPLICATE = "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)"
 BUSY_TIMEOUT_S = 30
+ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
 
 PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, category, headline, summary, "
@@ -844,6 +855,43 @@ class Store:
                 "ON CONFLICT (key) DO UPDATE SET at = excluded.at",
                 (key, now.isoformat()),
             )
+
+    def fetch_ok(self, source_id: str, now: datetime) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO source_health (source_id, last_ok) VALUES (?, ?) "
+                "ON CONFLICT (source_id) DO UPDATE SET last_ok = excluded.last_ok, "
+                "failing_since = NULL, last_error = NULL",
+                (source_id, now.isoformat()),
+            )
+
+    def fetch_failed(self, source_id: str, error: str, now: datetime) -> None:
+        """Keeps the date it started failing; the error is the latest one."""
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO source_health (source_id, failing_since, last_error) "
+                "VALUES (?, ?, ?) ON CONFLICT (source_id) DO UPDATE SET "
+                "failing_since = coalesce(failing_since, excluded.failing_since), "
+                "last_error = excluded.last_error",
+                (source_id, now.isoformat(), error[:ERROR_CHARS]),
+            )
+
+    def failing_sources(self) -> list[dict[str, Any]]:
+        """Sources whose latest fetch failed, longest failing first."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT source_id, last_ok, failing_since, last_error FROM source_health "
+                "WHERE failing_since IS NOT NULL ORDER BY failing_since, source_id"
+            ).fetchall()
+        return [
+            {
+                "source_id": r["source_id"],
+                "last_ok": datetime.fromisoformat(r["last_ok"]) if r["last_ok"] else None,
+                "failing_since": datetime.fromisoformat(r["failing_since"]),
+                "last_error": r["last_error"],
+            }
+            for r in rows
+        ]
 
     # --- batches waiting for results (classify.py) ---------------------------------------------
 
