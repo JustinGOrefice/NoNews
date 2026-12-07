@@ -55,13 +55,18 @@ export function stateNote(s: BalanceSplit, rules: BalanceReport['rules']): strin
   return `Within ${ruleLabel(rules.max_share)}.`;
 }
 
-/** "Health: 12 judged, 4 published, 67% rejected", one line per topic, in the server's order. */
+/**
+ * "Health: 12 judged, 4 published, 67% rejected", one line per topic, alphabetical by the name
+ * readers see ("Jobs & work" for `work`), so the order can't be read as a ranking.
+ */
 export function topicLines(topics: BalanceReport['topics']): string[] {
-  return topics.items.map((t) => {
-    const name = TOPIC_LABELS[t.topic] ?? t.topic;
-    const rejected = percent(1 - t.published / t.judged);
-    return `${name}: ${t.judged} judged, ${t.published} published, ${rejected} rejected`;
-  });
+  return topics.items
+    .map((t) => ({ ...t, name: TOPIC_LABELS[t.topic] ?? t.topic }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => {
+      const rejected = percent(1 - t.published / t.judged);
+      return `${t.name}: ${t.judged} judged, ${t.published} published, ${rejected} rejected`;
+    });
 }
 
 /** "Courts 4 · Legislatures and councils 2", most first, as the server sends them. */

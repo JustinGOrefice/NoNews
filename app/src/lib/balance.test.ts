@@ -51,9 +51,25 @@ describe('topics and spread', () => {
     };
     expect(topicLines(topics)).toEqual([
       'Economy & business: 4 judged, 3 published, 25% rejected',
-      'Public safety: 3 judged, 0 published, 100% rejected',
       'made-up: 1 judged, 1 published, 0% rejected',
+      'Public safety: 3 judged, 0 published, 100% rejected',
     ]);
+  });
+
+  it('lists topics alphabetically by the name readers see, not the server’s slug', () => {
+    // The server sends slugs in order; "work" is "Jobs & work", which comes before "World".
+    const items = ['rights', 'security', 'work', 'world'].map((topic) => ({
+      topic,
+      judged: 1,
+      published: 1,
+    }));
+    const names = topicLines({ overall_reject_rate: 0, judged: 4, items }).map(
+      (line) => line.split(':')[0]
+    );
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(names.indexOf('Jobs & work')).toBeLessThan(
+      names.findIndex((n) => n.startsWith('World'))
+    );
   });
 
   it('labels bodies, levels and countries, keeping the server’s order', () => {
