@@ -7,6 +7,7 @@ import {
   citiesIn,
   hasInterests,
   interestLabel,
+  interestsSummary,
   LONG_READ_REASON,
   rank,
   regionLabel,
@@ -273,6 +274,33 @@ describe('labels', () => {
   });
 });
 
+describe('interestsSummary', () => {
+  it('says when nothing is picked', () => {
+    expect(interestsSummary(none)).toBe('Nothing picked yet.');
+  });
+
+  it('names what the reader picked, in the order the screen shows it', () => {
+    const reader: Interests = {
+      ...none,
+      follow: ['topic:space', 'league:nba'],
+      region: 'us-oh-columbus',
+      prefer: 'long',
+      less: ['topic:health'],
+    };
+    expect(interestsSummary(reader)).toBe(
+      'Following Space, NBA · Region: Columbus · Long reads first · Seeing less of Health'
+    );
+  });
+
+  it('names the first few interests and counts the rest', () => {
+    const reader: Interests = {
+      ...none,
+      follow: ['topic:space', 'topic:science', 'topic:health', 'league:nba', 'league:nfl'],
+    };
+    expect(interestsSummary(reader)).toBe('Following Space, Science, Health and 2 more');
+  });
+});
+
 describe('the interests store', () => {
   const KEY = 'nonews.interests.v1';
   const load = () => fresh(() => require('./interests') as typeof import('./interests'));
@@ -303,6 +331,133 @@ describe('the interests store', () => {
       region: 'us-oh',
       introDone: true,
     });
+  });
+
+  it('undoes a change it could not save, so tapping again retries it', async () => {
+    const { mod, storage } = load();
+    await storage.clear(); // earlier tests' interests are still stored
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    await act(() => mod.toggleFollow('topic:space'));
+    jest.spyOn(storage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+    await act(() => expect(mod.toggleFollow('topic:health')).rejects.toThrow('disk full'));
+    expect(result.current.follow).toEqual(['topic:space']);
+    await act(() => mod.toggleFollow('topic:health')); // the retry follows it, not unfollows
+    expect(result.current.follow).toEqual(['topic:space', 'topic:health']);
+    expect(JSON.parse((await storage.getItem(KEY))!).follow).toEqual([
+      'topic:space',
+      'topic:health',
+    ]);
+  });
+
+  it('keeps a failed change that a later, saved change already includes', async () => {
+    const { mod, storage } = load();
+    await storage.clear(); // earlier tests' interests are still stored
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    let fail!: (e: Error) => void;
+    jest
+      .spyOn(storage, 'setItem')
+      .mockReturnValueOnce(new Promise<void>((_, reject) => (fail = reject)));
+    let first!: Promise<void>;
+    await act(() => {
+      first = mod.toggleFollow('topic:space');
+    });
+    await act(() => mod.setRegion('gb')); // saves the follow too
+    await act(async () => {
+      fail(new Error('disk full'));
+      await expect(first).rejects.toThrow('disk full');
+    });
+    expect(result.current).toMatchObject({ follow: ['topic:space'], region: 'gb' });
+    expect(JSON.parse((await storage.getItem(KEY))!)).toMatchObject({
+      follow: ['topic:space'],
+      region: 'gb',
+    });
+  });
+
+  it('goes back to what is stored, not to an earlier change that failed too', async () => {
+    const { mod, storage } = load();
+    await storage.clear();
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    await act(() => mod.setRegion('gb')); // stored
+    const fails: ((e: Error) => void)[] = [];
+    const hang = () => new Promise<void>((_, reject) => fails.push(reject));
+    jest.spyOn(storage, 'setItem').mockReturnValueOnce(hang()).mockReturnValueOnce(hang());
+    let a!: Promise<void>, b!: Promise<void>;
+    await act(() => {
+      a = mod.toggleFollow('topic:space');
+      b = mod.toggleFollow('topic:health');
+    });
+    await act(async () => {
+      fails[0](new Error('disk full'));
+      await expect(a).rejects.toThrow();
+      fails[1](new Error('disk full'));
+      await expect(b).rejects.toThrow();
+    });
+    expect(result.current).toMatchObject({ follow: [], region: 'gb' });
+  });
+
+  it('keeps showing an earlier change that is still saving when a later one fails', async () => {
+    const { mod, storage } = load();
+    await storage.clear();
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    let finish!: () => void;
+    // The storage mock's own setItem: spying on it adds to its queue, which this must not use.
+    const setItem = (storage.setItem as jest.Mock).getMockImplementation()!;
+    jest
+      .spyOn(storage, 'setItem')
+      .mockImplementationOnce(
+        (k, v) => new Promise<void>((done) => (finish = () => void setItem(k, v).then(done)))
+      )
+      .mockRejectedValueOnce(new Error('disk full'));
+    let a!: Promise<void>;
+    await act(() => {
+      a = mod.toggleFollow('topic:space');
+    });
+    await act(() => expect(mod.toggleFollow('topic:health')).rejects.toThrow());
+    expect(result.current.follow).toEqual(['topic:space']); // still saving, so still shown
+    await act(async () => {
+      finish();
+      await a;
+    });
+    expect(result.current.follow).toEqual(['topic:space']);
+    expect(JSON.parse((await storage.getItem(KEY))!).follow).toEqual(['topic:space']);
+  });
+
+  it('keeps a change still saving when a later one fails, so the next tap keeps it', async () => {
+    const { mod, storage } = load();
+    await storage.clear();
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    let finish!: () => void;
+    // The storage mock's own setItem: spying on it adds to its queue, which this must not use.
+    const setItem = (storage.setItem as jest.Mock).getMockImplementation()!;
+    jest
+      .spyOn(storage, 'setItem')
+      // Written at once, as AsyncStorage keeps writes in order; only the answer comes late.
+      .mockImplementationOnce((k, v) => {
+        const written = setItem(k, v);
+        return new Promise<void>((done) => (finish = () => void written.then(done)));
+      })
+      .mockRejectedValueOnce(new Error('disk full'));
+    let a!: Promise<void>;
+    await act(() => {
+      a = mod.toggleFollow('topic:space'); // slow
+    });
+    await act(() => expect(mod.toggleFollow('topic:science')).rejects.toThrow());
+    expect(result.current.follow).toEqual(['topic:space']); // still saving: kept
+    await act(() => mod.toggleFollow('topic:health'));
+    await act(async () => {
+      finish();
+      await a;
+    });
+    expect(result.current.follow).toEqual(['topic:space', 'topic:health']);
+    expect(JSON.parse((await storage.getItem(KEY))!).follow).toEqual([
+      'topic:space',
+      'topic:health',
+    ]);
   });
 
   it('reads what this device stored, for every screen using it', async () => {
