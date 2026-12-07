@@ -11,7 +11,8 @@ import { StoryTags } from '@/components/story-tags';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
-import { isSaved, toggleSaved, useSaved } from '@/lib/saved';
+import { feedCopy } from '@/lib/kept-feeds';
+import { isSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -21,6 +22,7 @@ import {
   fetchArticle,
   formatDate,
   isResult,
+  NotFoundError,
   type StoryState,
 } from '@/lib/api';
 
@@ -35,8 +37,12 @@ const STATE_BANNER: Partial<Record<StoryState, string>> = {
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
-  const [article, setArticle] = useState<Article | null>(null);
+  // The feed's copy, drawn at once, until the story itself arrives with its state and any
+  // corrections: a story retracted since still gets its banner (#108).
+  const [article, setArticle] = useState<Article | null>(() => feedCopy(id) ?? null);
   const [error, setError] = useState<string | null>(null);
+  /** The server has no public story by this id any more: pulled since it was in the feed. */
+  const [gone, setGone] = useState(false);
   const saved = useSaved();
 
   useEffect(() => {
@@ -44,39 +50,19 @@ export default function ArticleScreen() {
     fetchArticle(id, controller.signal)
       .then(setArticle)
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Error');
+        if (controller.signal.aborted) return;
+        if (e instanceof NotFoundError) {
+          // The feed's copy goes: the story isn't in NoNews any more.
+          setArticle(null);
+          setGone(true);
+        }
+        setError(e instanceof Error ? e.message : 'Error');
       });
     return () => controller.abort();
   }, [id]);
 
-  if (error) {
-    const copy = saved.find((s) => s.id === id);
-    if (!copy) {
-      return (
-        <ThemedView style={styles.center}>
-          <ThemedText type="small">Couldn’t load this story ({error}).</ThemedText>
-        </ThemedView>
-      );
-    }
-    return (
-      <ThemedView style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="small" themeColor="textSecondary">
-            Showing your saved copy from {formatDate(copy.saved_at)}; the latest version couldn’t be
-            loaded.
-          </ThemedText>
-          <ThemedText style={styles.headline}>{copy.headline}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {copy.source.name} · {formatDate(copy.published_at)}
-          </ThemedText>
-          <ThemedText style={styles.body}>{copy.summary}</ThemedText>
-          <ThemedView type="backgroundElement" style={styles.callout}>
-            <ThemedText type="smallBold">Why it matters</ThemedText>
-            <ThemedText type="small">{copy.why_it_matters}</ThemedText>
-          </ThemedView>
-        </ScrollView>
-      </ThemedView>
-    );
+  if (error && !article) {
+    return <Unavailable copy={saved.find((s) => s.id === id)} error={error} gone={gone} />;
   }
   if (!article) {
     return (
@@ -98,6 +84,11 @@ export default function ArticleScreen() {
   return (
     <ThemedView style={styles.flex}>
       <ScrollView contentContainerStyle={styles.content}>
+        {error && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Showing the copy from your feed; the latest version couldn’t be loaded.
+          </ThemedText>
+        )}
         <SectionAndState article={article} />
         <ThemedText style={styles.headline}>{article.headline}</ThemedText>
         <View style={styles.meta}>
@@ -174,6 +165,49 @@ export default function ArticleScreen() {
         {(article.state ?? 'published') === 'published' && <StoryFeedback article={article} />}
 
         <ReportProblem articleId={article.id} />
+      </ScrollView>
+    </ThemedView>
+  );
+}
+
+/**
+ * The story couldn't be shown from the server or a feed: the reader's saved copy if they have
+ * one, kept readable even after the story leaves NoNews, or else why there's nothing.
+ */
+function Unavailable({
+  copy,
+  error,
+  gone,
+}: {
+  copy: SavedStory | undefined;
+  error: string;
+  gone: boolean;
+}) {
+  if (!copy) {
+    return (
+      <ThemedView style={styles.center}>
+        <ThemedText type="small">
+          {gone ? 'This story is no longer in NoNews.' : `Couldn’t load this story (${error}).`}
+        </ThemedText>
+      </ThemedView>
+    );
+  }
+  return (
+    <ThemedView style={styles.flex}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <ThemedText type="small" themeColor="textSecondary">
+          Showing your saved copy from {formatDate(copy.saved_at)}; the latest version couldn’t be
+          loaded.
+        </ThemedText>
+        <ThemedText style={styles.headline}>{copy.headline}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {copy.source.name} · {formatDate(copy.published_at)}
+        </ThemedText>
+        <ThemedText style={styles.body}>{copy.summary}</ThemedText>
+        <ThemedView type="backgroundElement" style={styles.callout}>
+          <ThemedText type="smallBold">Why it matters</ThemedText>
+          <ThemedText type="small">{copy.why_it_matters}</ThemedText>
+        </ThemedView>
       </ScrollView>
     </ThemedView>
   );

@@ -9,6 +9,7 @@ import {
   fetchFeed,
   fetchResults,
   isResult,
+  NotFoundError,
   reportProblem,
   sendCheckin,
   sendSectionFeedback,
@@ -64,6 +65,13 @@ describe('fetchFeed', () => {
   it('fails on an error status', async () => {
     respond(503);
     await expect(fetchFeed('decisions', { limit: 1 })).rejects.toThrow('Request failed (503)');
+    respond(503);
+    await expect(fetchFeed('decisions', { limit: 1 })).rejects.not.toBeInstanceOf(NotFoundError);
+  });
+
+  it('says when the server has no such thing, apart from other failures', async () => {
+    respond(404);
+    await expect(fetchArticle('gone')).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('may use the device’s kept copy, unless asked for a fresh one', async () => {

@@ -78,6 +78,25 @@ test('a reader in a city also sees what its council passes', async ({ page }) =>
   await expect(headline(page, STORIES.ohioLaw.headline)).toBeVisible(); // the state's laws too
 });
 
+test('a section seen before still shows its stories offline, and says how old', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(headline(page, STORIES.farmBill.headline)).toBeVisible();
+
+  // The server can't be reached. Routing also turns off the browser's HTTP cache.
+  await page.route('**/v1/**', (route) => route.abort());
+  await page.reload();
+  await expect(headline(page, STORIES.farmBill.headline)).toBeVisible();
+  await expect(page.getByText('These stories are from less than a minute ago.')).toBeVisible();
+
+  await open(page, STORIES.farmBill.headline);
+  await expect(
+    shown(page, 'Showing the copy from your feed; the latest version couldn’t be loaded.')
+  ).toBeVisible();
+  await expect(shown(page, STORIES.farmBill.headline)).toBeVisible();
+});
+
 test('a reader can report a problem with a story', async ({ page }) => {
   await page.goto('/');
   await open(page, STORIES.farmBill.headline);
