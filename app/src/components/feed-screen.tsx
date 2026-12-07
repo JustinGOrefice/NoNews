@@ -57,8 +57,14 @@ export function FeedScreen({ category }: { category: Category }) {
       <View style={styles.status}>
         <ThemedText type="smallBold">Couldn’t reach the NoNews server.</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          Tried {API_URL}. Check that the backend is running and EXPO_PUBLIC_API_URL is set.
+          Check your connection and try again.
         </ThemedText>
+        {/* For whoever is running the app while developing it, never for readers. */}
+        {__DEV__ && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Tried {API_URL}. Check that the backend is running and EXPO_PUBLIC_API_URL is set.
+          </ThemedText>
+        )}
         <Pressable onPress={feed.refresh} style={styles.retry}>
           <ThemedText type="linkPrimary">Try again</ThemedText>
         </Pressable>
@@ -269,6 +275,8 @@ const styles = StyleSheet.create({
   },
   introActions: {
     flexDirection: 'row',
+    // Centered: a link's line is taller than plain text's, so "Not now" sat higher.
+    alignItems: 'center',
     gap: Spacing.four,
     marginTop: Spacing.one,
   },
