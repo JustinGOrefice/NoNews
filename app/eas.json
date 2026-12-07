@@ -1,16 +1,25 @@
 {
   "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_EDITOR_EMAIL": "editor@nonews.dev"
+      }
+    },
     "preview": {
+      "extends": "base",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       }
     },
     "simulator": {
+      "extends": "base",
       "ios": {
         "simulator": true
       }
     },
-    "production": {}
+    "production": {
+      "extends": "base"
+    }
   }
 }
