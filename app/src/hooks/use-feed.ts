@@ -168,8 +168,15 @@ export function useFeed(category: Category) {
   }, [load]);
 
   /** One more page of older stories, on the reader's tap. Never loads by itself. */
+  /**
+   * A kept feed is shown and the server hasn't answered yet. Older pages wait: loading one would
+   * cancel that request and leave the kept stories up as if they were current.
+   */
+  const checking = state.stale && state.error === null;
+
   const showEarlier = useCallback(async () => {
-    if (state.loadingEarlier || state.loading || state.refreshing || !state.hasEarlier) return;
+    const busy = state.loadingEarlier || state.loading || state.refreshing || checking;
+    if (busy || !state.hasEarlier) return;
     const oldest = state.earlier.at(-1) ?? state.recent.at(-1);
     // After the oldest story shown, or before the window's start when nothing is recent.
     const before = oldest ? cursorAfter(oldest) : state.since;
@@ -193,12 +200,12 @@ export function useFeed(category: Category) {
         setState((s) => ({ ...s, loadingEarlier: false, earlierFailed: true }));
       }
     }
-  }, [category, region, state, start]);
+  }, [category, region, state, checking, start]);
 
   const ranked: Ranked[] = useMemo(
     () => rank(withTeamResults(state.recent, state.results, interests), interests),
     [state.recent, state.results, interests]
   );
 
-  return { ...state, ranked, refresh, showEarlier };
+  return { ...state, checking, ranked, refresh, showEarlier };
 }

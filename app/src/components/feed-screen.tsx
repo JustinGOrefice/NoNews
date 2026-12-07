@@ -140,6 +140,8 @@ function earlierLabel(feed: ReturnType<typeof useFeed>): string {
 /** Below the end of the feed: older stories, one page per tap. */
 function EarlierFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
   const theme = useTheme();
+  // Older stories wait for the server's answer to replace the kept feed (#108).
+  if (feed.checking) return null;
   if (feed.loadingEarlier) {
     return <ActivityIndicator style={styles.footer} color={theme.textSecondary} />;
   }

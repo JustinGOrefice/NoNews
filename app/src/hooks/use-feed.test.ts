@@ -293,6 +293,26 @@ describe('useFeed with a kept feed (#108)', () => {
     expect(await keptIds('decisions')).toEqual(['n1', 'k1']); // kept for next time
   });
 
+  it('waits for the server’s answer before loading older stories', async () => {
+    const answer = later();
+    const { feed, fetchFeed } = load((w) =>
+      w.before ? Promise.resolve(page('p', 2)) : answer.promise
+    );
+    await keep('decisions', { recent: [article('k1'), article('retracted')] });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(ids(result.current)).toEqual(['k1', 'retracted']));
+    expect(result.current.checking).toBe(true);
+    await act(() => result.current.showEarlier()); // must not cancel the request for the newest
+    expect(fetchFeed).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer.resolve([article('k1')]));
+    await waitFor(() => expect(result.current.stale).toBe(false));
+    expect(ids(result.current)).toEqual(['k1']);
+    expect(result.current.checking).toBe(false);
+    await act(() => result.current.showEarlier()); // now it can
+    expect(result.current.earlier).toHaveLength(2);
+  });
+
   it('keeps showing the kept stories offline, and says the refresh failed', async () => {
     const { feed } = load(async () => {
       throw new Error('Network request failed');
