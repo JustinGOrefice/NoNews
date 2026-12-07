@@ -22,6 +22,7 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.response import addinfourl
 
 import httpx
 
@@ -66,11 +67,12 @@ def main() -> int:
     real_urlopen = urllib.request.urlopen
     feeds: dict[str, bytes] = {}
 
-    def urlopen(req: Any, timeout: float | None = None) -> io.BytesIO:
+    def urlopen(req: Any, timeout: float | None = None) -> addinfourl:
         with real_urlopen(req, timeout=timeout) as resp:
             payload: bytes = resp.read()
-        feeds[req.full_url] = payload
-        return io.BytesIO(payload)
+        if resp.status == 200:  # anything else is a source error, and nothing is saved
+            feeds[req.full_url] = payload
+        return addinfourl(io.BytesIO(payload), resp.headers, req.full_url, resp.status)
 
     recorder = Recorder()
     now = datetime.now(UTC).replace(microsecond=0)

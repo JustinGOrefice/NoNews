@@ -51,7 +51,7 @@ from nonews.classify import Classifier, ClassifierUnavailable, Verdict
 from nonews.fetch import RawArticle
 from nonews.ollama import DEFAULT_BASE_URL, OllamaClassifier
 from nonews.pipeline import POLICY_VERSION
-from nonews.sources import SOURCES_BY_ID  # national and local (state) sources
+from nonews.sources import ALL_SOURCES_BY_ID as SOURCES_BY_ID  # retired sources too
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
