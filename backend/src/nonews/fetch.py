@@ -20,7 +20,7 @@ from .sources import Source
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "NoNewsBot/0.1 (+https://github.com/; RSS reader)"
+USER_AGENT = "NoNewsBot/0.1 (+https://github.com/JustinGOrefice/NoNews; RSS reader)"
 FETCH_TIMEOUT_S = 20
 _TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)")
 _TAG_RE = re.compile(r"<[^>]+>")
