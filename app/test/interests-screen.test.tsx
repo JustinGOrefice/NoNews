@@ -2,7 +2,7 @@
  * On the interests screen, a reader can tell what is picked and that it is saved (#137).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import InterestsScreen from '@/app/interests';
 
@@ -45,4 +45,19 @@ it('says when a change could not be saved', async () => {
   expect(warn).toHaveBeenCalledWith('Interests:', expect.any(Error));
   // Not shown as picked, so tapping it again retries instead of undoing it.
   expect(screen.getByRole('checkbox', { name: 'Science' })).not.toBeChecked();
+});
+
+it('reports the latest tap, not an earlier write that fails after it', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  let fail!: (e: Error) => void;
+  jest
+    .spyOn(AsyncStorage, 'setItem')
+    .mockReturnValueOnce(new Promise<void>((_, reject) => (fail = reject)));
+  await render(<InterestsScreen />);
+  await fireEvent.press(screen.getByText('Health')); // its write hangs
+  await fireEvent.press(screen.getByText('Ireland')); // saves Health too
+  expect(await screen.findByText('✓ Saved on this device')).toBeTruthy();
+  await act(async () => fail(new Error('disk full')));
+  expect(screen.getByText('✓ Saved on this device')).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Health' })).toBeChecked();
 });

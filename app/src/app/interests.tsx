@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -41,12 +41,18 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 export default function InterestsScreen() {
   const interests = useInterests();
   const [status, setStatus] = useState<SaveStatus>('idle');
+  // Only the latest tap sets the status: it saves everything, earlier taps included, so an
+  // earlier write that settles later says nothing about what is stored now.
+  const latest = useRef(0);
   const save = (change: Promise<void>) => {
+    const tap = ++latest.current;
     change.then(
-      () => setStatus('saved'),
+      () => {
+        if (tap === latest.current) setStatus('saved');
+      },
       (e: unknown) => {
         if (__DEV__) console.warn('Interests:', e);
-        setStatus('failed');
+        if (tap === latest.current) setStatus('failed');
       }
     );
   };
