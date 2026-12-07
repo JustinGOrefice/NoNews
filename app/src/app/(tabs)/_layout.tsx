@@ -16,7 +16,9 @@ export default function TabLayout() {
       disableTransparentOnScrollEdge
       backgroundColor={colors.background}
       indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.text } }}>
+      labelStyle={{ selected: { color: colors.text } }}
+      // The selected tab's icon, which is otherwise the system's blue; it matches its label.
+      tintColor={colors.text}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Decisions</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
