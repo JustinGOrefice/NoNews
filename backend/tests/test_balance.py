@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from nonews import cli
 from nonews.api import create_app
-from nonews.balance import Split, format_report, level, report, topic_gaps
+from nonews.balance import Split, format_report, level, public, report, topic_gaps, topic_rates
 from nonews.classify import Verdict
 from nonews.fetch import RawArticle
 from nonews.tagger import Tags
@@ -148,6 +148,7 @@ def test_local_councils_are_reported_but_never_reviewed(store):
 def test_split_triggers_a_review_only_past_60_40_with_enough_stories(left, right, status):
     s = Split(Counter(left=left, right=right, none=30))
     assert s.status.startswith(status)
+    assert s.state == {"within 60/40": "within", "REVIEW": "review"}.get(status, "reported_only")
 
 
 @pytest.mark.parametrize(
@@ -220,3 +221,69 @@ def test_balance_command(store, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "1 published Decisions and Good News stories" in out
     assert "  Who decided: left 1, right 0 (100% left / 0% right)" in out
+
+
+def test_topic_rates_list_every_topic_by_name():
+    judged = [(True, ["schools", "health"]), (False, ["health"]), (False, ["health", "health"])]
+    rates = topic_rates(judged)
+    assert [(t.topic, t.judged, t.included) for t in rates] == [("health", 3, 1), ("schools", 1, 1)]
+    assert rates[0].reject_rate == pytest.approx(2 / 3)
+
+
+def balanced_store(store):
+    """Enough national stories with a side for a verdict, one city story, and topics."""
+    for i in range(13):
+        save(store, f"l{i}", verdict(), decided_by="left", advances="left", body="legislature")
+    for i in range(7):
+        save(store, f"r{i}", verdict(regions=["gb"]), decided_by="right", body="government")
+    save(store, "c", verdict(), source="seattle-council", decided_by="left", body="legislature")
+    save(store, "x1", verdict(include=False), topics=["public-safety"])
+    save(store, "x2", verdict(include=False), topics=["public-safety", "economy"])
+    save(store, "x3", verdict(), topics=["economy"])
+
+
+def test_public_counts_are_totals_and_rules_only(store):
+    balanced_store(store)
+    p = public(report(store, NOW))
+    assert p["window_days"] == 30
+    assert p["rules"] == {"min_sided": 20, "max_share": 0.6}
+    assert (p["stories"], p["untagged"]) == (22, 0)
+    decided = p["national"]["decided_by"]
+    assert decided["counts"] == {"left": 13, "none": 1, "right": 7}
+    assert (decided["sided"], decided["state"]) == (20, "review")  # 65% left
+    assert decided["left_share"] == pytest.approx(0.65)
+    advances = p["national"]["advances"]
+    assert (advances["sided"], advances["state"]) == (13, "reported_only")
+    # The city story is reported apart, never in the national split (#91).
+    [city] = p["local"]
+    assert city["level"] == "city"
+    assert city["decided_by"]["counts"] == {"left": 1}
+    assert p["spread"]["countries"] == {"us": 15, "gb": 7}
+    assert p["spread"]["levels"] == {"national": 21, "city": 1}
+    # Every topic, by name, with what the rate is out of; the gap flags stay with the editor.
+    assert p["topics"] == {
+        "overall_reject_rate": pytest.approx(2 / 24),
+        "judged": 24,
+        "items": [
+            {"topic": "economy", "judged": 2, "published": 1},
+            {"topic": "public-safety", "judged": 2, "published": 0},
+        ],
+    }
+    assert "gaps" not in str(p)
+    assert not {"l0", "r0", "c", "x1"} & set(str(p).replace("'", " ").split())
+
+
+def test_balance_route_is_off_until_the_editor_turns_it_on(store, monkeypatch):
+    balanced_store(store)
+    monkeypatch.delenv("NONEWS_PUBLISH_BALANCE", raising=False)
+    off = TestClient(create_app(store)).get("/v1/balance")
+    assert off.status_code == 404
+    assert "cache-control" not in off.headers  # nothing keeps the "not yet" once it's on
+
+    monkeypatch.setenv("NONEWS_PUBLISH_BALANCE", "1")
+    on = TestClient(create_app(store)).get("/v1/balance")
+    assert on.status_code == 200
+    assert on.headers["cache-control"] == "public, max-age=3600"
+    assert on.json()["national"]["decided_by"]["state"] == "review"
+    forced_off = TestClient(create_app(store, publish_balance=False))
+    assert forced_off.get("/v1/balance").status_code == 404

@@ -15,7 +15,9 @@ run by one party, so it is not a choice NoNews makes (issue #91).
 A topic may have a silent gap when its reject rate is 25 points or more above the overall rate,
 or when it has no published stories while its articles are still coming in.
 
-For the editor only until the counts have been checked on live data; nothing here is public yet.
+`public` is what readers may see (issue #90): the totals, every topic's reject rate and the
+rules, never a story's tags, costs or the silent-gap flags. The API serves it only once the
+editor has checked a month of live counts and set NONEWS_PUBLISH_BALANCE=1.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 WINDOW = timedelta(days=30)
 MIN_TAGGED = 20  # fewer stories with a side than this: report, don't act
@@ -59,13 +61,32 @@ class Split:
         return self.counts["left"] / self.sided if self.sided else None
 
     @property
-    def status(self) -> str:
+    def state(self) -> Literal["reported_only", "review", "within"]:
         share = self.left_share
         if share is None or self.sided < MIN_TAGGED:
-            return f"reported only: fewer than {MIN_TAGGED} stories with a side"
-        if max(share, 1 - share) > MAX_SHARE:
-            return "REVIEW: past 60/40. Check the sources first, then ranking"
-        return "within 60/40"
+            return "reported_only"
+        return "review" if max(share, 1 - share) > MAX_SHARE else "within"
+
+    @property
+    def status(self) -> str:
+        return {
+            "reported_only": f"reported only: fewer than {MIN_TAGGED} stories with a side",
+            "review": "REVIEW: past 60/40. Check the sources first, then ranking",
+            "within": "within 60/40",
+        }[self.state]
+
+
+@dataclass
+class TopicRate:
+    """How often the classifier rejected the articles the tagger gave a topic."""
+
+    topic: str
+    judged: int
+    included: int
+
+    @property
+    def reject_rate(self) -> float:
+        return 1 - self.included / self.judged
 
 
 @dataclass
@@ -89,8 +110,10 @@ class Report:
     levels: Counter[str]
     countries: Counter[str]
     overall_reject_rate: float | None
+    judged: int  # tagged articles the classifier judged: what the overall rate is out of
     untagged_judged: int  # judged articles waiting for the tagger: not in the gap check yet
     gaps: list[TopicGap] = field(default_factory=list)
+    topics: list[TopicRate] = field(default_factory=list)  # every topic, by name
 
 
 def level(regions: list[str], scope: str | None = None) -> str:
@@ -140,29 +163,76 @@ def report(store: BalanceStore, now: datetime, window: timedelta = WINDOW) -> Re
         levels=Counter(level(r["regions"], r["scope"]) for r in decisions),
         countries=countries,
         overall_reject_rate=overall,
+        judged=len(judged),
         untagged_judged=len(topic_rows) - len(judged),
         gaps=topic_gaps(judged, overall),
+        topics=topic_rates(judged),
     )
 
 
-def topic_gaps(judged: list[tuple[bool, list[str]]], overall: float | None) -> list[TopicGap]:
+def topic_rates(judged: list[tuple[bool, list[str]]]) -> list[TopicRate]:
+    """Every topic the tagger gave a judged article, by name: no order that ranks them."""
     seen: Counter[str] = Counter()
     kept: Counter[str] = Counter()
     for included, topics in judged:
         for t in set(topics):
             seen[t] += 1
             kept[t] += included
+    return [TopicRate(t, seen[t], kept[t]) for t in sorted(seen)]
+
+
+def topic_gaps(judged: list[tuple[bool, list[str]]], overall: float | None) -> list[TopicGap]:
     gaps = []
-    for topic, n in seen.items():
-        rate = 1 - kept[topic] / n
-        if kept[topic] == 0:
+    for t in topic_rates(judged):
+        if t.included == 0:
             reason = "no published stories while its articles keep coming in"
-        elif overall is not None and rate - overall >= GAP_POINTS:
-            reason = f"rejected {rate - overall:.0%} more often than overall"
+        elif overall is not None and t.reject_rate - overall >= GAP_POINTS:
+            reason = f"rejected {t.reject_rate - overall:.0%} more often than overall"
         else:
             continue
-        gaps.append(TopicGap(topic, n, kept[topic], rate, reason))
+        gaps.append(TopicGap(t.topic, t.judged, t.included, t.reject_rate, reason))
     return sorted(gaps, key=lambda g: (-g.reject_rate, -g.judged, g.topic))
+
+
+def public(r: Report) -> dict[str, Any]:
+    """What readers may see (#90): totals and rules only. Never a story's tags, costs, or the
+    silent-gap flags, which stay with the editor (Philosophy 2.3)."""
+
+    def split(s: Split) -> dict[str, Any]:
+        return {
+            "counts": dict(sorted(s.counts.items())),
+            "sided": s.sided,
+            "left_share": s.left_share,
+            "state": s.state,
+        }
+
+    def counts(c: Counter[str]) -> dict[str, int]:
+        return dict(c.most_common())
+
+    return {
+        "since": r.since.isoformat(),
+        "window_days": WINDOW.days,
+        "rules": {"min_sided": MIN_TAGGED, "max_share": MAX_SHARE},
+        "stories": r.stories,
+        "untagged": r.untagged,
+        "national": {"decided_by": split(r.decided_by), "advances": split(r.advances)},
+        "local": [
+            {"level": lvl, "decided_by": split(decided), "advances": split(advanced)}
+            for lvl, (decided, advanced) in r.local.items()
+        ],
+        "spread": {
+            "bodies": counts(r.bodies),
+            "levels": counts(r.levels),
+            "countries": counts(r.countries),
+        },
+        "topics": {
+            "overall_reject_rate": r.overall_reject_rate,
+            "judged": r.judged,
+            "items": [
+                {"topic": t.topic, "judged": t.judged, "published": t.included} for t in r.topics
+            ],
+        },
+    }
 
 
 def format_report(r: Report) -> str:

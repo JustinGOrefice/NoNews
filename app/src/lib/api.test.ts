@@ -3,6 +3,7 @@ import {
   categoryInfo,
   cursorAfter,
   fetchArticle,
+  fetchBalance,
   fetchCorrections,
   fetchSources,
   formatDate,
@@ -184,6 +185,16 @@ describe('listings', () => {
       `${API_URL}/v1/corrections`,
       `${API_URL}/v1/sources`,
     ]);
+  });
+
+  it('fetches the balance counts, or null while they aren’t published', async () => {
+    const mock = respond(200, { stories: 3 });
+    await expect(fetchBalance()).resolves.toEqual({ stories: 3 });
+    expect(mock.mock.calls[0][0]).toBe(`${API_URL}/v1/balance`);
+    respond(404);
+    await expect(fetchBalance()).resolves.toBeNull();
+    respond(500);
+    await expect(fetchBalance()).rejects.toThrow('Request failed (500)');
   });
 
   it('formats dates for readers', () => {
