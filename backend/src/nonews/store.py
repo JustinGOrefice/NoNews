@@ -130,7 +130,8 @@ CREATE TABLE IF NOT EXISTS source_health (
     source_id      TEXT PRIMARY KEY,
     last_ok        TEXT,  -- when it last answered, with or without anything new
     failing_since  TEXT,  -- the first failure after last_ok; NULL while it works
-    last_error     TEXT   -- the latest failure; NULL while it works
+    last_failed    TEXT,  -- the latest failure; NULL while it works
+    last_error     TEXT   -- that failure's error; NULL while it works
 );
 
 -- Message batches submitted and not yet stored, so an ingest restarted while it waits (a
@@ -861,26 +862,27 @@ class Store:
             conn.execute(
                 "INSERT INTO source_health (source_id, last_ok) VALUES (?, ?) "
                 "ON CONFLICT (source_id) DO UPDATE SET last_ok = excluded.last_ok, "
-                "failing_since = NULL, last_error = NULL",
+                "failing_since = NULL, last_failed = NULL, last_error = NULL",
                 (source_id, now.isoformat()),
             )
 
     def fetch_failed(self, source_id: str, error: str, now: datetime) -> None:
-        """Keeps the date it started failing; the error is the latest one."""
+        """Keeps the date it started failing; the date and error are the latest ones."""
         with self._conn() as conn:
             conn.execute(
-                "INSERT INTO source_health (source_id, failing_since, last_error) "
-                "VALUES (?, ?, ?) ON CONFLICT (source_id) DO UPDATE SET "
+                "INSERT INTO source_health (source_id, failing_since, last_failed, last_error) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT (source_id) DO UPDATE SET "
                 "failing_since = coalesce(failing_since, excluded.failing_since), "
-                "last_error = excluded.last_error",
-                (source_id, now.isoformat(), error[:ERROR_CHARS]),
+                "last_failed = excluded.last_failed, last_error = excluded.last_error",
+                (source_id, now.isoformat(), now.isoformat(), error[:ERROR_CHARS]),
             )
 
     def failing_sources(self) -> list[dict[str, Any]]:
         """Sources whose latest fetch failed, longest failing first."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT source_id, last_ok, failing_since, last_error FROM source_health "
+                "SELECT source_id, last_ok, failing_since, last_failed, last_error "
+                "FROM source_health "
                 "WHERE failing_since IS NOT NULL ORDER BY failing_since, source_id"
             ).fetchall()
         return [
@@ -888,6 +890,7 @@ class Store:
                 "source_id": r["source_id"],
                 "last_ok": datetime.fromisoformat(r["last_ok"]) if r["last_ok"] else None,
                 "failing_since": datetime.fromisoformat(r["failing_since"]),
+                "last_failed": datetime.fromisoformat(r["last_failed"]),
                 "last_error": r["last_error"],
             }
             for r in rows

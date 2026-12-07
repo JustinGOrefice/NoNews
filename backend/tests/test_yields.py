@@ -194,7 +194,8 @@ def test_a_failing_source_keeps_the_day_it_started_failing(store):
         {
             "source_id": "npr-politics",
             "last_ok": NOW - 3 * day,
-            "failing_since": NOW - 2 * day,  # the first failure, not the latest
+            "failing_since": NOW - 2 * day,  # the first failure
+            "last_failed": NOW - day,  # and the latest
             "last_error": "URLError: timed out",
         }
     ]
@@ -209,9 +210,12 @@ def test_failing_sources_are_listed_and_two_weeks_marked(store):
         "good-news-network", "HTTPError: HTTP Error 403: Forbidden", NOW - timedelta(days=2)
     )
     store.fetch_ok("nyc-council", NOW - timedelta(days=20))
-    store.fetch_failed(
-        "nyc-council", "LegistarError: Legistar nyc answered 500", NOW - timedelta(days=15)
-    )
+    for days_ago in (15, 1):  # still asked, and still failing
+        store.fetch_failed(
+            "nyc-council",
+            "LegistarError: Legistar nyc answered 500",
+            NOW - timedelta(days=days_ago),
+        )
     store.fetch_failed(
         "espn", "FeedError: HTTP 202", NOW - timedelta(days=30)
     )  # retired: not fetched
@@ -235,6 +239,23 @@ def test_failing_sources_are_listed_and_two_weeks_marked(store):
         (
             "! 1 failing for 14 days or more. The source criteria (wiki: Editorial Policy Review) "
             "drop a feed broken this long with no fix in sight."
+        ),
+    ]
+
+
+def test_a_source_no_longer_asked_is_not_failing_now(store):
+    # Seattle failed 20 days ago, then its token was removed: NoNews stopped asking.
+    store.fetch_ok("seattle-council", NOW - timedelta(days=25))
+    store.fetch_failed("seattle-council", "LegistarError: answered 401", NOW - timedelta(days=20))
+    store.fetch_failed("quanta", "TimeoutError: feed timed out", NOW - timedelta(days=1))
+    r = report(store, NOW)
+    assert [f.source_id for f in r.failing] == ["quanta"]
+    assert [(f.source_id, f.broken) for f in r.unasked] == [("seattle-council", False)]
+    assert yields.format_report(r).splitlines()[-2:] == [
+        "",
+        (
+            "Not asked since failing (1): seattle-council (last tried 2026-11-12). NoNews "
+            "stopped asking: a token or API key may no longer be set."
         ),
     ]
 

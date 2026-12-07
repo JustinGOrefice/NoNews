@@ -38,6 +38,9 @@ WINDOW = timedelta(days=30)
 LOW_RATE = 0.05  # the source criteria's "about 5%"
 MIN_CLASSIFIED = 20  # fewer verdicts than this: too few to mark a source
 BROKEN_FOR = timedelta(days=14)  # the source criteria's "broken for two weeks"
+# A failure older than this means the source isn't being asked any more (its token or key was
+# removed), not that it's still failing: the slowest sources are asked once a day.
+STILL_ASKED = timedelta(days=2)
 GROUPS = ("national", "state", "city")
 GROUP_TITLES = {"national": "national", "state": "state legislatures", "city": "city councils"}
 
@@ -53,8 +56,8 @@ class YieldStore(Protocol):
         """Dollars recorded for Claude calls since a date, by task (None if all unpriced)."""
 
     def failing_sources(self) -> list[dict[str, Any]]:
-        """Sources whose latest fetch failed: source_id, last_ok (or None), failing_since and
-        last_error, longest failing first."""
+        """Sources whose latest fetch failed: source_id, last_ok (or None), failing_since,
+        last_failed and last_error, longest failing first."""
 
 
 def group(source_id: str) -> str:
@@ -108,8 +111,9 @@ class Failing:
     source_id: str
     since: datetime  # the first failure after it last worked
     last_ok: datetime | None  # None: it hasn't worked since this was first recorded
-    error: str  # the latest
-    broken: bool  # failing for BROKEN_FOR or longer
+    last_tried: datetime  # the latest failure
+    error: str  # the latest failure's
+    broken: bool  # still asked, and failing for BROKEN_FOR or longer
 
 
 @dataclass
@@ -120,7 +124,8 @@ class Report:
     classify_each: float | None  # average classify cost per classified article
     review_each: float | None  # average review cost per included story
     idle: dict[str, list[str]] = field(default_factory=dict)  # by group: nothing fetched
-    failing: list[Failing] = field(default_factory=list)  # longest failing first
+    failing: list[Failing] = field(default_factory=list)  # still asked; longest failing first
+    unasked: list[Failing] = field(default_factory=list)  # not asked since they failed
 
     def totals(self) -> list[tuple[str, SourceYield]]:
         """One row per group that fetched anything, then all sources together."""
@@ -159,18 +164,30 @@ def report(store: YieldStore, now: datetime, window: timedelta = WINDOW) -> Repo
         if sid not in sources and not src.league:
             idle.setdefault(group(sid), []).append(sid)
     ranked = sorted(sources.values(), key=_worst_first)
-    failing = [
-        Failing(
-            f["source_id"],
-            f["failing_since"],
-            f["last_ok"],
-            f["last_error"],
-            now - f["failing_since"] >= BROKEN_FOR,
+    failing, unasked = _failures(store, now)
+    return Report(since, window.days, ranked, classify_each, review_each, idle, failing, unasked)
+
+
+def _failures(store: YieldStore, now: datetime) -> tuple[list[Failing], list[Failing]]:
+    """Sources failing now, and those not asked since they failed. Retired sources left out:
+    they aren't fetched any more."""
+    failing: list[Failing] = []
+    unasked: list[Failing] = []
+    for f in store.failing_sources():
+        if f["source_id"] not in SOURCES_BY_ID:
+            continue
+        asked = now - f["last_failed"] <= STILL_ASKED
+        (failing if asked else unasked).append(
+            Failing(
+                f["source_id"],
+                f["failing_since"],
+                f["last_ok"],
+                f["last_failed"],
+                f["last_error"],
+                asked and now - f["failing_since"] >= BROKEN_FOR,
+            )
         )
-        for f in store.failing_sources()
-        if f["source_id"] in SOURCES_BY_ID  # a retired source isn't fetched any more
-    ]
-    return Report(since, window.days, ranked, classify_each, review_each, idle, failing)
+    return failing, unasked
 
 
 def _averages(
@@ -221,17 +238,33 @@ def format_report(r: Report) -> str:
 
 
 def _failing(r: Report) -> list[str]:
-    """Sources failing now, longest first; those broken for two weeks or more marked !."""
-    if not r.failing:
+    """Sources failing now, longest first; those broken for two weeks or more marked !. Then
+    those not asked since they failed, which says nothing about the source itself."""
+    return _failing_now(r.failing) + _unasked(r.unasked)
+
+
+def _unasked(unasked: list[Failing]) -> list[str]:
+    if not unasked:
         return []
-    width = max(len(f.source_id) for f in r.failing)
-    lines = ["", f"Failing now ({len(r.failing)}), longest first:"]
-    for f in r.failing:
+    tried = ", ".join(f"{f.source_id} (last tried {f.last_tried:%Y-%m-%d})" for f in unasked)
+    return [
+        "",
+        f"Not asked since failing ({len(unasked)}): {tried}. NoNews stopped asking: a token or "
+        "API key may no longer be set.",
+    ]
+
+
+def _failing_now(failing: list[Failing]) -> list[str]:
+    if not failing:
+        return []
+    width = max(len(f.source_id) for f in failing)
+    lines = ["", f"Failing now ({len(failing)}), longest first:"]
+    for f in failing:
         worked = f"last worked {f.last_ok:%Y-%m-%d}" if f.last_ok else "no success recorded"
         mark = " !" if f.broken else ""
         head = f"  {f.source_id:<{width}}  since {f.since:%Y-%m-%d}, {worked}"
         lines.append(f"{head}: {f.error}{mark}")
-    broken = sum(f.broken for f in r.failing)
+    broken = sum(f.broken for f in failing)
     if broken:
         lines.append(
             f"! {broken} failing for {BROKEN_FOR.days} days or more. The source criteria (wiki: "
