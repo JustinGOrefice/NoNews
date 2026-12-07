@@ -47,7 +47,10 @@ export default function AboutScreen() {
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView edges={['top']} style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.content}>
+        {/* automatic: iOS keeps the end clear of the tab bar (see BottomTabInset). */}
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={styles.content}>
           <ThemedText type="subtitle">About NoNews</ThemedText>
           <ThemedText themeColor="textSecondary">
             News that matters, without the noise. Fewer stories, chosen with care.
