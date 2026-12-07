@@ -143,11 +143,10 @@ const KEY = 'nonews.interests.v1';
 const EMPTY: Interests = { follow: [], less: [], region: null, prefer: null, introDone: false };
 
 let current: Interests = EMPTY;
-/**
- * What is on the device: what `load` read, or the newest write that finished. A change that
- * can't be saved goes back to this, never to an earlier change that may not be saved either.
- */
+/** What is on the device: what `load` read, or the newest write that finished. */
 let stored: Interests = EMPTY;
+/** Writes still in progress, by number. They may yet be stored. */
+const pending = new Map<number, Interests>();
 /** Writes are numbered as they start: the newest one stored, and the one `current` shows. */
 let writes = 0;
 let storedWrite = 0;
@@ -181,9 +180,11 @@ function update(change: Partial<Interests>): Promise<void> {
   const write = ++writes;
   current = next;
   shownWrite = write;
+  pending.set(write, next);
   emit();
   return AsyncStorage.setItem(KEY, JSON.stringify(next)).then(
     () => {
+      pending.delete(write);
       if (write < storedWrite) return;
       stored = next;
       storedWrite = write;
@@ -191,12 +192,24 @@ function update(change: Partial<Interests>): Promise<void> {
       if (shownWrite < write) show(next, write);
     },
     (e: unknown) => {
-      // Not saved: show what is stored, so tapping again retries the change instead of undoing
-      // it (#137). A later change saves everything, this one included, so leave that.
-      if (shownWrite === write) show(stored, storedWrite);
+      pending.delete(write);
+      // Not saved: go back, so tapping again retries the change instead of undoing it (#137).
+      // A later change saves everything, this one included, so leave that.
+      if (shownWrite === write) showNewestNotFailed();
       throw e;
     }
   );
+}
+
+/**
+ * The newest write that hasn't failed: one still in progress, or else what is stored. Never an
+ * earlier write that failed, nor one older than that, which a later tap would then build on and
+ * so lose the changes in between.
+ */
+function showNewestNotFailed() {
+  let [state, write] = [stored, storedWrite];
+  for (const [w, s] of pending) if (w > write) [state, write] = [s, w];
+  show(state, write);
 }
 
 function show(state: Interests, write: number) {

@@ -398,13 +398,14 @@ describe('the interests store', () => {
     expect(result.current).toMatchObject({ follow: [], region: 'gb' });
   });
 
-  it('shows an earlier change that saved after a later one failed', async () => {
+  it('keeps showing an earlier change that is still saving when a later one fails', async () => {
     const { mod, storage } = load();
     await storage.clear();
     const { result } = await renderHook(() => mod.useInterests());
     await waitFor(() => expect(mod.interestsReady()).toBe(true));
     let finish!: () => void;
-    const setItem = storage.setItem.bind(storage);
+    // The storage mock's own setItem: spying on it adds to its queue, which this must not use.
+    const setItem = (storage.setItem as jest.Mock).getMockImplementation()!;
     jest
       .spyOn(storage, 'setItem')
       .mockImplementationOnce(
@@ -416,13 +417,47 @@ describe('the interests store', () => {
       a = mod.toggleFollow('topic:space');
     });
     await act(() => expect(mod.toggleFollow('topic:health')).rejects.toThrow());
-    expect(result.current.follow).toEqual([]); // nothing stored yet
+    expect(result.current.follow).toEqual(['topic:space']); // still saving, so still shown
     await act(async () => {
       finish();
       await a;
     });
     expect(result.current.follow).toEqual(['topic:space']);
     expect(JSON.parse((await storage.getItem(KEY))!).follow).toEqual(['topic:space']);
+  });
+
+  it('keeps a change still saving when a later one fails, so the next tap keeps it', async () => {
+    const { mod, storage } = load();
+    await storage.clear();
+    const { result } = await renderHook(() => mod.useInterests());
+    await waitFor(() => expect(mod.interestsReady()).toBe(true));
+    let finish!: () => void;
+    // The storage mock's own setItem: spying on it adds to its queue, which this must not use.
+    const setItem = (storage.setItem as jest.Mock).getMockImplementation()!;
+    jest
+      .spyOn(storage, 'setItem')
+      // Written at once, as AsyncStorage keeps writes in order; only the answer comes late.
+      .mockImplementationOnce((k, v) => {
+        const written = setItem(k, v);
+        return new Promise<void>((done) => (finish = () => void written.then(done)));
+      })
+      .mockRejectedValueOnce(new Error('disk full'));
+    let a!: Promise<void>;
+    await act(() => {
+      a = mod.toggleFollow('topic:space'); // slow
+    });
+    await act(() => expect(mod.toggleFollow('topic:science')).rejects.toThrow());
+    expect(result.current.follow).toEqual(['topic:space']); // still saving: kept
+    await act(() => mod.toggleFollow('topic:health'));
+    await act(async () => {
+      finish();
+      await a;
+    });
+    expect(result.current.follow).toEqual(['topic:space', 'topic:health']);
+    expect(JSON.parse((await storage.getItem(KEY))!).follow).toEqual([
+      'topic:space',
+      'topic:health',
+    ]);
   });
 
   it('reads what this device stored, for every screen using it', async () => {
