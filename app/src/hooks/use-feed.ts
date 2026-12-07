@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Article, type Category, cursorAfter, fetchFeed, fetchResults } from '@/lib/api';
 import { type Interests, interestsReady, rank, type Ranked, useInterests } from '@/lib/interests';
+import { keepFeed, readKeptFeed, remember } from '@/lib/kept-feeds';
 
 /** A section shows the last few days, then ends: "You're caught up" (Philosophy 2.4). */
 export const RECENT_DAYS = 3;
@@ -32,6 +33,12 @@ type State = {
   error: string | null;
   /** Loading older stories failed; the stories already shown stay. */
   earlierFailed: boolean;
+  /** Which feed the stories are, "category|region": another region's are never shown. */
+  shownFor: string;
+  /** When the server sent the stories shown, in ms; null before there are any. */
+  updatedAt: number | null;
+  /** The stories are the feed kept on the device, not yet replaced by the server's (#108). */
+  stale: boolean;
 };
 
 const initial: State = {
@@ -45,6 +52,9 @@ const initial: State = {
   loadingEarlier: false,
   error: null,
   earlierFailed: false,
+  shownFor: '',
+  updatedAt: null,
+  stale: false,
 };
 
 /** Followed teams' games, merged into a section's stories, newest first. */
@@ -75,25 +85,61 @@ export function useFeed(category: Category) {
 
   /**
    * Load the recent window. The caller has already set `loading` or `refreshing`. `fresh` skips
-   * any copy the device kept, so a pull to refresh always asks the server.
+   * any copy the device's HTTP cache kept, so a pull to refresh always asks the server.
+   *
+   * While the server answers, the section shows the feed kept on the device, if it has one for
+   * this region (#108). The server's answer replaces it whole, so a story retracted since leaves.
    */
   const load = useCallback(
     async (fresh = false) => {
       const controller = start();
       const since = recentSince(Date.now());
       const options = { signal: controller.signal, fresh };
+      const shownFor = `${category}|${region ?? ''}`;
+      // Scores are extra: if they fail to load, the section still shows its stories.
+      const request = Promise.all([
+        fetchFeed(category, { since, limit: RECENT_LIMIT, region }, options),
+        wantsResults
+          ? fetchResults(since, options).then(
+              (r) => r.items,
+              () => []
+            )
+          : Promise.resolve([]),
+      ]);
+      // Awaited below; this only keeps a failure that comes first from being reported unhandled.
+      request.catch(() => {});
+
+      const kept = await readKeptFeed(category, region, Date.now());
+      if (controller.signal.aborted) return;
+      // Stories already shown for this feed are at least as new. Another feed's never stay.
+      setState((s) => {
+        if (s.shownFor === shownFor) return s;
+        if (!kept) return { ...initial, shownFor };
+        return {
+          ...initial,
+          recent: kept.recent,
+          results: kept.results,
+          since: kept.since,
+          loading: false,
+          shownFor,
+          updatedAt: kept.at,
+          stale: true,
+        };
+      });
+
       try {
-        // Scores are extra: if they fail to load, the section still shows its stories.
-        const [page, results] = await Promise.all([
-          fetchFeed(category, { since, limit: RECENT_LIMIT, region }, options),
-          wantsResults
-            ? fetchResults(since, options).then(
-                (r) => r.items,
-                () => []
-              )
-            : Promise.resolve([]),
-        ]);
-        setState({ ...initial, recent: page.items, results, since, loading: false });
+        const [page, results] = await request;
+        const at = Date.now();
+        keepFeed(category, { region, at, since, recent: page.items, results });
+        setState({
+          ...initial,
+          recent: page.items,
+          results,
+          since,
+          loading: false,
+          shownFor,
+          updatedAt: at,
+        });
       } catch (e) {
         if (controller.signal.aborted) return;
         setState((s) => ({
@@ -135,6 +181,7 @@ export function useFeed(category: Category) {
         { before, limit: EARLIER_PAGE, region },
         { signal: controller.signal }
       );
+      remember(page.items);
       setState((s) => ({
         ...s,
         earlier: [...s.earlier, ...page.items],

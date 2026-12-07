@@ -11,6 +11,7 @@ import { StoryTags } from '@/components/story-tags';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
+import { feedCopy } from '@/lib/kept-feeds';
 import { isSaved, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -35,7 +36,9 @@ const STATE_BANNER: Partial<Record<StoryState, string>> = {
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
-  const [article, setArticle] = useState<Article | null>(null);
+  // The feed's copy, drawn at once, until the story itself arrives with its state and any
+  // corrections: a story retracted since still gets its banner (#108).
+  const [article, setArticle] = useState<Article | null>(() => feedCopy(id) ?? null);
   const [error, setError] = useState<string | null>(null);
   const saved = useSaved();
 
@@ -49,7 +52,7 @@ export default function ArticleScreen() {
     return () => controller.abort();
   }, [id]);
 
-  if (error) {
+  if (error && !article) {
     const copy = saved.find((s) => s.id === id);
     if (!copy) {
       return (
@@ -98,6 +101,11 @@ export default function ArticleScreen() {
   return (
     <ThemedView style={styles.flex}>
       <ScrollView contentContainerStyle={styles.content}>
+        {error && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Showing the copy from your feed; the latest version couldn’t be loaded.
+          </ThemedText>
+        )}
         <SectionAndState article={article} />
         <ThemedText style={styles.headline}>{article.headline}</ThemedText>
         <View style={styles.meta}>
