@@ -192,12 +192,19 @@ function uncached(url: string): string {
   return `${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`;
 }
 
+/**
+ * The server answered that there is no such thing: for a story, that it isn't public any more
+ * (retracted before readers saw it, or never published). Not a failure to reach the server.
+ */
+export class NotFoundError extends Error {}
+
 async function getJson<T>(
   path: string,
   { signal, fresh = false }: RequestOptions = {}
 ): Promise<T> {
   const url = `${API_URL}${path}`;
   const res = await fetch(fresh ? uncached(url) : url, { signal });
+  if (res.status === 404) throw new NotFoundError('Request failed (404)');
   if (!res.ok) {
     throw new Error(`Request failed (${res.status})`);
   }

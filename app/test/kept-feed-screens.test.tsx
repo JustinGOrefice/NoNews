@@ -98,4 +98,17 @@ describe('a story page opened from a feed', () => {
     ).toBeTruthy();
     expect(screen.getByText('Also from the feed')).toBeTruthy();
   });
+
+  it('drops the feed’s copy when the story is no longer in NoNews', async () => {
+    mockId = 'f3';
+    remember([article('f3', { headline: 'Pulled since' })]);
+    globalThis.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 404,
+      json: async () => ({ detail: 'article not found' }),
+    })) as unknown as typeof fetch;
+    await render(<ArticleScreen />);
+    expect(await screen.findByText('This story is no longer in NoNews.')).toBeTruthy();
+    expect(screen.queryByText('Pulled since')).toBeNull();
+  });
 });
