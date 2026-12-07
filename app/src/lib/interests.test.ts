@@ -7,6 +7,7 @@ import {
   citiesIn,
   hasInterests,
   interestLabel,
+  interestsSummary,
   LONG_READ_REASON,
   rank,
   regionLabel,
@@ -270,6 +271,33 @@ describe('labels', () => {
   it('lists a story’s interests: topics, then leagues, then teams', () => {
     const story = article('a', { topics: ['health'], leagues: ['nba'], teams: ['Boston Celtics'] });
     expect(storyInterests(story)).toEqual(['topic:health', 'league:nba', 'team:Boston Celtics']);
+  });
+});
+
+describe('interestsSummary', () => {
+  it('says when nothing is picked', () => {
+    expect(interestsSummary(none)).toBe('Nothing picked yet.');
+  });
+
+  it('names what the reader picked, in the order the screen shows it', () => {
+    const reader: Interests = {
+      ...none,
+      follow: ['topic:space', 'league:nba'],
+      region: 'us-oh-columbus',
+      prefer: 'long',
+      less: ['topic:health'],
+    };
+    expect(interestsSummary(reader)).toBe(
+      'Following Space, NBA · Region: Columbus · Long reads first · Seeing less of Health'
+    );
+  });
+
+  it('names the first few interests and counts the rest', () => {
+    const reader: Interests = {
+      ...none,
+      follow: ['topic:space', 'topic:science', 'topic:health', 'league:nba', 'league:nfl'],
+    };
+    expect(interestsSummary(reader)).toBe('Following Space, Science, Health and 2 more');
   });
 });
 

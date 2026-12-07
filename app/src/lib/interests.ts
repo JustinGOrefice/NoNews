@@ -249,6 +249,27 @@ export function regionLabel(code: string): string {
   return COUNTRIES[country] ?? code.toUpperCase();
 }
 
+/** How many followed interests the summary names before it says "and N more". */
+export const SUMMARY_NAMES = 3;
+
+/**
+ * One line of what the reader has picked, kept in view at the bottom of the interests screen so
+ * each tap shows what it changed (#137).
+ */
+export function interestsSummary(i: Interests): string {
+  const names = (list: Interest[]) => {
+    const shown = list.slice(0, SUMMARY_NAMES).map(interestLabel).join(', ');
+    const more = list.length - SUMMARY_NAMES;
+    return more > 0 ? `${shown} and ${more} more` : shown;
+  };
+  const parts: string[] = [];
+  if (i.follow.length > 0) parts.push(`Following ${names(i.follow)}`);
+  if (i.region) parts.push(`Region: ${regionLabel(i.region)}`);
+  if (i.prefer) parts.push(`${FORMAT_LABELS[i.prefer]} first`);
+  if (i.less.length > 0) parts.push(`Seeing less of ${names(i.less)}`);
+  return parts.length > 0 ? parts.join(' · ') : 'Nothing picked yet.';
+}
+
 /**
  * Cities whose council decisions NoNews covers, by region code ("us-<state>-<city>"). Must
  * match CITIES in the backend's sources.py (a backend test checks).
