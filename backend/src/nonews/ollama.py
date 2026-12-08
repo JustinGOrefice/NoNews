@@ -145,7 +145,18 @@ class OllamaClassifier:
             )
             return None
 
-        body = response.json()
+        return self._reply_text(response, article)
+
+    def _reply_text(self, response: httpx.Response, article: RawArticle) -> str | None:
+        """The reply text of a successful chat response, or None if it has none to use."""
+        try:
+            body = response.json()
+        except ValueError:  # a proxy's HTML error page with status 200, say (#179)
+            log.warning("ollama answered %s with non-JSON: %s", article.id, response.text[:200])
+            return None
+        if not isinstance(body, dict):
+            log.warning("ollama answered %s with a %s", article.id, type(body).__name__)
+            return None
         if body.get("done_reason") != "stop":
             log.info("ollama classify for %s stopped with %s", article.id, body.get("done_reason"))
             return None
