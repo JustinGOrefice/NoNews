@@ -352,9 +352,11 @@ def _until_stopped[T](
         except stops as e:
             if not stopped:
                 stopped = True
-                on_stop(e)
+                # Cancel first: while on_stop runs (logging), a freed worker could otherwise
+                # start, and pay for, another queued call.
                 for f in futures:
                     f.cancel()  # does nothing to a call already running or done
+                on_stop(e)
             continue
         yield result
 
