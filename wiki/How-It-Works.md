@@ -1,7 +1,7 @@
 # How it works
 
 ```
- 15 allowlisted RSS feeds ──► fetch & dedupe ──► keyword prefilter ──► Claude classifier ──► merge stories ──► link documents ──► SQLite ──► API ──► app
+ Allowlisted RSS feeds    ──► fetch & dedupe ──► keyword prefilter ──► Claude classifier ──► merge stories ──► link documents ──► SQLite ──► API ──► app
  (primary sources, public     (canonical URLs,    (drops obvious         (section, reject reason,  (same event from   (the rule, bill or
   broadcasters, science,       same headline)      celebrity/drama)       neutral rewrite, scores)  several sources)   ruling itself)
   sports)

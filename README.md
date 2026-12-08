@@ -17,10 +17,14 @@ using only facts from the source, and every story links to the original.
 
 ## How it works
 
-Articles from 15 allowlisted RSS feeds are fetched, deduplicated, and passed through a keyword
-prefilter. Claude then classifies each one against the
-[editorial policy](backend/src/nonews/editorial_policy.md), rewrites the headline and summary
-neutrally, and scores it. The API serves only stories that pass. Details are in
+Stories come from a short allowlist of trusted RSS feeds, plus laws signed in each state (from
+Open States), city council decisions, and final scores for the teams a reader follows. State and
+city stories are shown only to readers there. Final scores are written straight from the score,
+with no classifier call, and go only to readers who follow one of the teams. Everything else is
+deduplicated and passed through a keyword prefilter. Claude then classifies each story against
+the [editorial policy](backend/src/nonews/editorial_policy.md), rewrites the headline and summary
+neutrally, and scores it. The API serves only stories that pass, and also takes readers' problem
+reports, feedback, and anonymous weekly check-ins. Details are in
 [How It Works](https://github.com/JustinGOrefice/NoNews/wiki/How-It-Works).
 
 ## Quick start
@@ -51,7 +55,7 @@ Everything else is in the **[wiki](https://github.com/JustinGOrefice/NoNews/wiki
 ## Repository layout
 
 ```
-backend/   Python 3.15 + uv: ingest pipeline, Claude classifier, FastAPI read-only API, tests
+backend/   Python 3.15 + uv: ingest pipeline, Claude classifier, FastAPI API, tests
 app/       Expo SDK 58 (React Native + TypeScript, Expo Router): iOS, Android, web
 ```
 
