@@ -70,12 +70,12 @@ class IngestReport:
     rejected: int = 0
     failed: int = 0
     merged: int = 0  # included versions added to a story already in the feed
-    merge_failed: int = 0  # matcher call failed; retried next run
+    merge_failed: int = 0  # matcher call failed; retried next run, up to MAX_ATTEMPTS
     documents_linked: int = 0
     documents_not_found: int = 0
     documents_failed: int = 0  # retried next run
     tagged: int = 0  # articles given hidden balance tags (tagger.py)
-    tag_failed: int = 0  # retried next run
+    tag_failed: int = 0  # retried next run, up to MAX_ATTEMPTS
     classifier_error: str | None = None
     spent_today: float | None = None  # dollars recorded for Claude calls today (UTC)
     over_budget: bool = False  # NONEWS_DAILY_BUDGET reached: Claude steps skipped, pending
@@ -540,7 +540,8 @@ Tagged = tuple[Tags, str, Format | None]  # tags, the model that gave them, the 
 
 def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestReport) -> None:
     """Give articles the classifier judged their hidden balance tags, and published stories
-    their format (tagger.py). If either call fails, the article is tried again next run."""
+    their format (tagger.py). If either call fails, the article is tried again next run, up to
+    MAX_ATTEMPTS failures in all (#163). A rate limit stops tagging without counting."""
     # A retired source's judged articles are still counted, so they're tagged too. One that
     # isn't listed at all is skipped: the tagger needs to name the outlet.
     pending = [
@@ -568,6 +569,7 @@ def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestRepor
         futures = [pool.submit(work, item) for item in pending]
         for article_id, result in _until_stopped(futures, (TaggerUnavailable,), on_stop):
             if result is None:
+                store.tag_failed(article_id)
                 report.tag_failed += 1
                 continue
             tags, model, story_format = result
