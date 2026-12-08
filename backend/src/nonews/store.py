@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .classify import SavedBatch, Verdict
-from .costs import Usage
+from .costs import BATCH_DISCOUNT, CACHE_WRITE_1H, CEILING, Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef, StoredLaw
 from .fetch import RawArticle
 from .merge import Item
@@ -968,11 +968,22 @@ class Store:
             )
 
     def spent_since(self, since: datetime) -> float:
-        """Dollars recorded for Claude calls since `since` (calls with no price count as 0)."""
+        """Dollars recorded for Claude calls since `since`, for the daily budget. A call with no
+        price counts at costs.CEILING, the highest listed rates, so it can't slip past the
+        budget (#178); its stored cost_usd stays NULL, so `nonews costs` still shows it unpriced."""
         with self._conn() as conn:
             row = conn.execute(
-                "SELECT coalesce(sum(cost_usd), 0) FROM api_usage WHERE at >= ?",
-                (since.astimezone(UTC).isoformat(),),
+                "SELECT coalesce(sum(coalesce(cost_usd, (input_tokens * ? + cache_write_tokens * ? "
+                "+ cache_read_tokens * ? + output_tokens * ?) / 1000000.0 "
+                "* CASE batch WHEN 1 THEN ? ELSE 1 END)), 0) FROM api_usage WHERE at >= ?",
+                (
+                    CEILING.input,
+                    CEILING.input * CACHE_WRITE_1H,
+                    CEILING.cache_read,
+                    CEILING.output,
+                    BATCH_DISCOUNT,
+                    since.astimezone(UTC).isoformat(),
+                ),
             ).fetchone()
         return float(row[0])
 
