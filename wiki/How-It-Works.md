@@ -30,6 +30,8 @@
      councils pass even more routine items (contracts, grants accepted, easements, honors).
      Title rules drop the obvious ones for free, and a Haiku 5.5 yes/no check passes only
      decisions that may matter to many people to the classifier. When unsure, it passes them.
+     If the check is rate limited or refused for the account, the rest of the local laws
+     wait for the next run instead of all going to the classifier ([#173](https://github.com/JustinGOrefice/NoNews/issues/173)).
 2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
    obvious noise ("slams", "red carpet") before any AI call.
 3. **Classifier** ([`classify.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/classify.py)): Claude (`claude-opus-5-5`)

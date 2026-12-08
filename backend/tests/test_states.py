@@ -3,6 +3,7 @@
 import json
 from datetime import date, timedelta
 
+import anthropic
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -213,6 +214,59 @@ def test_local_screen(store, screen, kept):
     assert [a.id for a in remaining] == (["oh1", "n2"] if kept else ["n2"])
     assert screen.seen == ["oh1"]  # the bridge was dropped by its title, for free
     assert (report.prefiltered, report.screened_out) == (1, 0 if kept else 1)
+
+
+class StoppingScreen(FakeScreen):
+    """Answers `ok` calls, then raises `error` on every call after."""
+
+    def __init__(self, error, ok=0):
+        super().__init__(answer=True)
+        self.stop, self.ok = error, ok
+
+    def significant(self, article):
+        self.seen.append(article.id)
+        if len(self.seen) > self.ok:
+            raise self.stop
+        return self.answer
+
+
+def api_error(cls, status):
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    return cls("refused", response=httpx.Response(status, request=request), body=None)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        api_error(anthropic.RateLimitError, 429),
+        api_error(anthropic.AuthenticationError, 401),
+        api_error(anthropic.PaymentRequiredError, 402),
+    ],
+)
+def test_a_stopped_screen_leaves_local_laws_pending(store, error):
+    """#173: a rate-limited screen used to send every local law on to the classifier."""
+    law(store, "oh1", "Ohio HB 96: Caps insulin copays")
+    law(store, "oh2", "Ohio HB 97: Funds rural clinics")
+    law(store, "oh3", "Ohio HB 98: Sets school bus standards")
+    law(store, "oh4", "Ohio HB 12: Names the Smith Memorial Bridge")
+    national = RawArticle("n1", "npr-politics", "https://example.org/n1", "Farm bill", "", NOW)
+    store.add_raw([national], NOW)
+    screen = StoppingScreen(error, ok=1)
+    report = pipeline.IngestReport()
+    remaining = pipeline._screen(store, store.pending(50), report, screen)
+    assert [a.id for a in remaining] == ["oh1", "n1"]  # screened before the stop; national
+    assert screen.seen == ["oh1", "oh2"]  # one failed call, then no more
+    assert report.prefiltered == 1  # the bridge, by its free title rule
+    assert {a.id for a in store.pending(50)} >= {"oh2", "oh3"}  # still waiting, not rejected
+
+
+def test_a_screen_without_a_stop_still_passes_each_failure_on(store):
+    law(store, "oh1", "Ohio HB 96: Caps insulin copays")
+    law(store, "oh2", "Ohio HB 97: Funds rural clinics")
+    screen = FakeScreen(error=api_error(anthropic.InternalServerError, 500))
+    remaining = pipeline._screen(store, store.pending(50), pipeline.IngestReport(), screen)
+    assert [a.id for a in remaining] == ["oh1", "oh2"]
+    assert screen.seen == ["oh1", "oh2"]
 
 
 @pytest.mark.parametrize(("answer", "expected"), [(True, True), (False, False)])
