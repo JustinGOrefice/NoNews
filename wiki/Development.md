@@ -118,4 +118,11 @@ Every push and pull request runs:
 - [Dependabot](https://github.com/JustinGOrefice/NoNews/blob/main/.github/dependabot.yml): weekly grouped update PRs. Upgrade Expo SDK packages
   with `npx expo install --fix`, not one at a time.
 
+Workflows may use only GitHub's own actions (`actions/*`, `github/*`), Claude's
+(`anthropics/claude-code-action`, with the `oven-sh/setup-bun` it runs), the owner's,
+`astral-sh/setup-uv` and `dependabot/fetch-metadata`. Each is pinned to a commit with its version
+in a comment (`actions/checkout@3d3c42e… # v7.0.1`), so a tag its owner moves changes nothing
+here, and Dependabot updates the two together. Any other action has to be added in the
+repository's Actions settings first, or the workflow fails to start.
+
 See [[Contributing]] for how changes get into `main`.
