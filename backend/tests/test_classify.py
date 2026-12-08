@@ -1,4 +1,7 @@
-from nonews.classify import SYSTEM_PROMPT, Classifier, _flag, build_user_message
+import pytest
+
+from nonews.classify import SYSTEM_PROMPT, Classifier, build_user_message
+from nonews.env import flag
 from tests.fakes import FakeClient, review_json, verdict_json
 
 
@@ -48,7 +51,6 @@ def test_user_message_contains_only_article_fields(raw_articles, source):
 
 
 def test_effort_env_var_is_validated(monkeypatch):
-    import pytest
 
     from nonews.classify import _effort_from_env
 
@@ -61,9 +63,21 @@ def test_effort_env_var_is_validated(monkeypatch):
 
 def test_review_and_batch_are_on_unless_turned_off(monkeypatch):
     monkeypatch.delenv("NONEWS_REVIEW", raising=False)
-    assert _flag("NONEWS_REVIEW", default=True)
+    assert flag("NONEWS_REVIEW", default=True)
+    monkeypatch.setenv("NONEWS_REVIEW", "")  # compose passes unset values as empty
+    assert flag("NONEWS_REVIEW", default=True)
     monkeypatch.setenv("NONEWS_BATCH", "0")
-    assert not _flag("NONEWS_BATCH", default=True)
+    assert not flag("NONEWS_BATCH", default=True)
+    monkeypatch.setenv("NONEWS_BATCH", " 1 ")
+    assert flag("NONEWS_BATCH", default=False)
+
+
+@pytest.mark.parametrize("value", ["true", "yes", "on", "off", "2", "false"])
+def test_a_flag_other_than_0_or_1_is_an_error(monkeypatch, value):
+    """#176: "true" used to read as off, quietly dropping the reviewer or the batch discount."""
+    monkeypatch.setenv("NONEWS_REVIEW", value)
+    with pytest.raises(ValueError, match="NONEWS_REVIEW must be 0 or 1"):
+        flag("NONEWS_REVIEW", default=True)
 
 
 def test_review_off_makes_one_call(raw_articles, source):

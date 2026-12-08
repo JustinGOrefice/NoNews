@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import balance
+from .env import flag
 from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
 from .store import Store, cursor_after
 
@@ -243,7 +244,7 @@ def add_feedback_routes(app: FastAPI, store: Store) -> None:
 
 def add_balance_route(app: FastAPI, store: Store, *, published: bool | None) -> None:
     if published is None:
-        published = os.environ.get("NONEWS_PUBLISH_BALANCE", "") == "1"
+        published = flag("NONEWS_PUBLISH_BALANCE", default=False)
 
     @app.get("/v1/balance", dependencies=[cache_for(BALANCE_FRESH_FOR_S)])
     def balance_counts() -> dict[str, Any]:
