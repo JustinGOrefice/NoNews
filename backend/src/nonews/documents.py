@@ -372,9 +372,11 @@ def state_code(ref: DocRef) -> str | None:
 
 
 def bill_digits(text: str) -> int | None:
-    """96 from "House Bill 96", "HB96" or "H.B. 0096"; None when there's no number."""
-    m = re.search(r"\d+", text)
-    return int(m[0]) if m else None
+    """96 from "House Bill 96", "HB96" or "H.B. 0096"; None when there's no number. The last
+    run of digits: Colorado's "HB 24-1001" and D.C.'s "B 25-0345" start with the session, and
+    an article names the bill as "House Bill 1001" (#181)."""
+    runs = re.findall(r"\d+", text)
+    return int(runs[-1]) if runs else None
 
 
 class StoredStateLaws:

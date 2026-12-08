@@ -78,8 +78,10 @@
        right one. New opinions can take a few days to appear there;
      - the laws NoNews already stored from the state legislature sources, for outlet stories
        about a state law ([#97](https://github.com/JustinGOrefice/NoNews/pull/97)). No Open States requests, so the state fetch keeps its
-       daily limit. With a bill number, only bills with that number are candidates; without
-       one, laws sharing words with the searches. It looks back a year, because news often
+       daily limit. With a bill number, only bills with that number are candidates (the last
+       digits, so Colorado's "HB 24-1001" is bill 1001, not the session:
+       [#181](https://github.com/JustinGOrefice/NoNews/issues/181)); without one, laws sharing
+       words with the searches. It looks back a year, because news often
        covers a law when it takes effect. A law the state source hasn't stored yet links on
        a later retry.
 

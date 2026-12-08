@@ -419,6 +419,24 @@ def test_state_law_links_to_the_stored_law_by_its_number(store):
     }
 
 
+@pytest.mark.parametrize(
+    ("code", "issuer", "stored", "number"),
+    [
+        ("co", "Colorado", "HB 24-1001", "House Bill 1001"),
+        ("co", "Colorado", "HB 24-1001", "HB24-1001"),
+        ("dc", "District of Columbia", "B 25-0345", "Bill 345"),
+    ],
+)
+def test_a_session_prefix_still_matches_the_bill_number(store, code, issuer, stored, number):
+    """#181: the session's digits came first, so "HB 24-1001" was compared as 24."""
+    law(store, "l1", code, stored, "Concerning the budget")
+    law(store, "l2", code, stored.replace(stored.split("-")[1], "0024"), "Concerning parks")
+    found = StoredStateLaws(store).search(
+        DocRef.model_validate_json(state_ref(issuer=issuer, number=number)), NOW.date()
+    )
+    assert [c.title for c in found] == [f"{US_STATES[code]} {stored}: Concerning the budget"]
+
+
 def test_state_law_search_finds_candidates_without_requests(store):
     law(store, "l1", "oh", "HB 96", "Make operating appropriations", days_ago=2)
     law(store, "l2", "oh", "SB 96", "Designate Roy Rogers Day", days_ago=5)
@@ -481,7 +499,15 @@ def test_state_code(issuer, name, expected):
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [("House Bill 96", 96), ("HB0096", 96), ("S. 3312", 3312), ("the budget", None)],
+    [
+        ("House Bill 96", 96),
+        ("HB0096", 96),
+        ("S. 3312", 3312),
+        ("the budget", None),
+        ("Colorado HB 24-1001", 1001),  # #181: the session comes first
+        ("HB24-1001", 1001),
+        ("District of Columbia B 25-0345", 345),
+    ],
 )
 def test_bill_digits(text, expected):
     assert bill_digits(text) == expected
