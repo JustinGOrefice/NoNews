@@ -85,7 +85,10 @@
      for now. A state law links to the legislature's page, never an API address some states
      list first.
    - **Retries:** a rule is often published days after the news, so a story not found is
-     searched again daily for a week.
+     searched again daily for a week. A lookup that fails (a refused call, a search the
+     database rejects, an answer in an unexpected shape) is tried again next run, at most
+     three times, and never after a week. A network error, a server error or a rate limit
+     doesn't count toward the three ([#180](https://github.com/JustinGOrefice/NoNews/issues/180)).
 6. **Feed**: the API shows only included stories with substance ≥ 3 and sensationalism ≤ 2.
    - **The lead version:** each story is led by a primary source when there is one, then the
      most substantive version, then the earliest.
