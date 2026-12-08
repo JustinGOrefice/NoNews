@@ -41,7 +41,7 @@ One more constraint:
 | **Classification total (Opus 5.5)** | **~$55 / month (estimate)** | Assumes ~400 articles a day reach Opus and a quarter are included, through batches with a warm cache. Batch requests that miss the cache add about $15 a month at 5% misses, $74 at 25% and $296 if all miss ([#114](https://github.com/JustinGOrefice/NoNews/issues/114); an earlier "up to ~$210" used the 5-minute write price). Replace with `nonews costs` once production has run. Haiku tasks (tagger, matcher, documents, local screen) add a few dollars. |
 | Classification with Sonnet 5.5 | ~$33–65 / month ($0.0036 per article, measured) | Matches Opus on selection, but failed the eval's balance check (mirrored stories treated alike 6/12 against Opus's 9/12). Not used for now. |
 | Classification with Haiku 5.5 | ~$2–5 / month ($0.00025 per article, measured) | Failed the eval: rejects too many good stories (Good News 80%, Deep Dives 67%). |
-| Classification with a local model | $0 per article | Needs an always-on GPU machine. On the eval, gpt-oss:20b let in about a quarter of the stories that should be rejected, so not for the public feed. |
+| Classification with a local model | $0 per article | Needs an always-on GPU machine. On the eval (policy v0.6.4), gpt-oss:20b let in 30% of the stories that should be rejected, so not for the public feed. As a keep/drop pre-filter in front of Opus it would save about $17 a month, but loses about 1 good story in 100 (lever 6). |
 | Backend hosting (small VM + SQLite) | ~$13 / month | DigitalOcean 2 GB ($12) plus usage-based backups ([[Hosting]]). The API is read-only and light. |
 | Apple Developer Program | $99 / year | Required for the App Store. |
 | Google Play developer account | $25 once | |
@@ -66,6 +66,12 @@ One more constraint:
    empty rewrite fields on rejected articles halved their answers, but both wordings moved
    borderline decisions and failed the release rule, for a saving of about $10 a month. See
    [[Classifier Eval]] (policy v0.6.5).
+6. **A local keep/drop pre-filter.** **Tested, not adopted (2026-12-08).** gpt-oss:20b on a
+   desktop GPU, answering only keep or drop before Opus, dropped 62% of the rejects and 1 of
+   100 good stories. That skips about 185 Opus calls a day, about $17 a month. But it's about
+   one good story a day that readers never see, and production would depend on the desktop
+   being on. Revisit with the real reject share once production has run. See
+   [[Classifier Eval]] (local models on the desktop GPU).
 
 Costs grow with the number of *sources*, not the number of *readers*. Each article is
 classified once, however many people read it. That's unusual, and it's good news: reader growth

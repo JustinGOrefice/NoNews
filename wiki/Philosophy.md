@@ -205,8 +205,8 @@ mistakes and can be manipulated through article text.
 - Policy changes are tested against a labelled eval set before they ship (see [[Classifier Eval]]).
 - The model can change too: Claude in production, local models in development. Their verdicts
   must be compared on the same eval set before any model is used for the public feed.
-  On the eval, Opus 5.5 scores 97% on selection, and the local gpt-oss:20b scores 83% with
-  about a quarter of the stories that should be rejected let in, so local models stay in
+  On the eval (policy v0.6.4), Opus 5.5 scores 99% on selection, and the local gpt-oss:20b
+  scores 82% with 30% of the stories that should be rejected let in, so local models stay in
   development.
 
 **Decided:** the production model is whichever model scores best for its cost on the eval set.
