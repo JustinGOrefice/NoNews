@@ -522,14 +522,19 @@ class DocumentStore(Protocol):
 
 
 def _the_storys(e: Exception) -> bool:
-    """Whether a failed lookup counts against the story: not a network error, nor a database's
-    rate limit, which pass by themselves."""
+    """Whether a failed lookup counts against the story: not a network error, a server error
+    (5xx, Claude's 529 overloaded included) or a database's rate limit, which pass by
+    themselves. An outage of a few runs must not mark every due story failed."""
     if isinstance(e, (httpx.TransportError, anthropic.APIConnectionError)):
         return False
-    return not (
-        isinstance(e, httpx.HTTPStatusError)
-        and e.response.status_code == httpx.codes.TOO_MANY_REQUESTS
-    )
+    if isinstance(e, anthropic.APIStatusError):
+        return e.status_code < httpx.codes.INTERNAL_SERVER_ERROR
+    if isinstance(e, httpx.HTTPStatusError):
+        status = e.response.status_code
+        return (
+            status != httpx.codes.TOO_MANY_REQUESTS and status < httpx.codes.INTERNAL_SERVER_ERROR
+        )
+    return True
 
 
 @dataclass
@@ -542,8 +547,8 @@ class DocReport:
 def link_documents(store: DocumentStore, finder: DocumentFinder, now: datetime) -> DocReport:
     """Find the primary document for each story that needs one. A failed call or search
     leaves the story as it was, to retry next run, until it has failed three times (#180). A
-    network error or a database's rate limit doesn't count against the story, and a rate limit
-    or an account problem with Claude stops the lookups for this run."""
+    network error, a server error or a database's rate limit doesn't count against the story,
+    and a rate limit or an account problem with Claude stops the lookups for this run."""
     report = DocReport()
     for job in store.needing_documents(now):
         try:

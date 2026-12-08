@@ -548,8 +548,8 @@ def test_a_claude_rate_limit_or_account_error_stops_the_lookups(store, error):
     assert (_attempts(store, "a1"), _attempts(store, "a2")) == (0, 0)
 
 
-@pytest.mark.parametrize("status", [None, 429])
-def test_a_network_error_or_a_databases_rate_limit_does_not_count(store, status):
+@pytest.mark.parametrize("status", [None, 429, 503])
+def test_a_network_error_a_server_error_or_a_rate_limit_does_not_count(store, status):
     add(store, "a1", "npr-politics", "Supreme Court rules on vaccine exemptions")
 
     def handler(request):
@@ -561,6 +561,17 @@ def test_a_network_error_or_a_databases_rate_limit_does_not_count(store, status)
     claude = FakeClaude(identify=ref(kind="federal_court_ruling"))
     for _ in range(MAX_ATTEMPTS + 1):
         assert link_documents(store, DocumentFinder([down], client=claude), NOW).failed == 1
+    assert (doc_status(store, "a1"), _attempts(store, "a1")) == (None, 0)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [_api_error(anthropic.InternalServerError, 500), _api_error(anthropic.APIStatusError, 529)],
+)
+def test_claude_being_down_or_overloaded_does_not_count(store, error):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    for _ in range(MAX_ATTEMPTS + 1):
+        assert link_documents(store, finder(FakeClaude(error=error)), NOW).failed == 1
     assert (doc_status(store, "a1"), _attempts(store, "a1")) == (None, 0)
 
 
