@@ -33,7 +33,10 @@ The free tier allows only a few requests a minute (six in 30 seconds already hit
 **250 a day**. Ingest spaces requests 12 seconds apart, so a pass over all 50 states and D.C. takes
 about 11 minutes, and asks each state once a day however often ingest runs (51 requests, plus extra
 pages for states in session). After the minute's limit, the remaining states wait for the next
-run. After the day's limit, state laws stop until the next UTC day.
+run. After the day's limit, state laws stop until the next UTC day. If Open States refuses the key
+(401 or 403), the run stops at the first state instead of trying all 51; fix the key and the next
+run asks every state ([#182](https://github.com/JustinGOrefice/NoNews/issues/182)). A state that
+answers with another error waits its usual day, like one that answered.
 
 Fetching state laws by hand, or recording test fixtures, uses the same daily allowance.
 
