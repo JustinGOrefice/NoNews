@@ -419,3 +419,24 @@ def test_a_daily_limit_answer_fails_without_waiting():
     with pytest.raises(httpx.HTTPStatusError):
         client.enacted(OHIO, date(2026, 11, 30))
     assert 60.0 not in waits  # waiting a minute wouldn't help
+
+
+def test_an_unexpected_answer_fails_that_state_only(store):
+    """#164: a JSONDecodeError (a maintenance page with status 200) used to end the ingest."""
+
+    class Maintenance(FakeStates):
+        def enacted(self, source, since):
+            if source.id == "ak-legislature":
+                self.calls.append(source.id)
+                raise json.JSONDecodeError("Expecting value", "<html>", 0)
+            return super().enacted(source, since)
+
+    states = Maintenance()
+    report = pipeline.IngestReport()
+    pipeline.fetch_state_laws(store, states, report, NOW)
+    assert (report.fetched, report.new) == (1, 1)  # Ohio, after Alaska failed
+    assert report.source_errors["ak-legislature"].startswith("JSONDecodeError")
+    assert [f["source_id"] for f in store.failing_sources()] == ["ak-legislature"]
+    states.calls.clear()
+    pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW + timedelta(hours=1))
+    assert states.calls == []  # waits its usual day, like the states that answered

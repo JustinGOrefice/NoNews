@@ -88,6 +88,19 @@ def failed(store: Store, report: IngestReport, source_id: str, e: Exception, now
     store.fetch_failed(source_id, error, now)
 
 
+def unexpected(  # noqa: PLR0913
+    store: Store, report: IngestReport, source_id: str, e: Exception, now: datetime, *, key: str
+) -> None:
+    """A state, city or scores source answered with something its reader didn't expect, such
+    as a maintenance page in place of JSON or a broken minutes file (#164). It counts as that
+    source failing, and the run carries on. It is marked as asked, so it waits its usual
+    interval: a bad answer seldom fixes itself by the next run, and every look-back is longer
+    than its interval, so nothing is missed. (A network error is retried next run instead.)"""
+    failed(store, report, source_id, e, now)
+    log.warning("%s gave an unexpected answer: %s", source_id, e, exc_info=e)
+    store.mark_polled(key, now)
+
+
 def fetch_all(
     store: Store, sources: tuple[Source, ...], per_source: int, report: IngestReport
 ) -> None:
@@ -140,6 +153,9 @@ def fetch_state_laws(
                     store.mark_polled(DAILY_LIMIT_KEY, now)
                 break  # over the rate limit: the other states wait for a later run
             continue
+        except Exception as e:  # noqa: BLE001 - one broken state must not stop the run
+            unexpected(store, report, source.id, e, now, key=key)
+            continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
         store.fetch_ok(source.id, now)
@@ -180,6 +196,9 @@ def fetch_city_decisions(
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 break  # over a rate limit: the other cities wait for a later run
             continue
+        except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
+            unexpected(store, report, source.id, e, now, key=key)
+            continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
         store.fetch_ok(source.id, now)
@@ -208,6 +227,9 @@ def fetch_results(
             log.warning("BALLDONTLIE failed for %s: %s", source.id, e)
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 break  # over the rate limit: the other leagues wait for the next run
+            continue
+        except Exception as e:  # noqa: BLE001 - one broken league must not stop the run
+            unexpected(store, report, source.id, e, now, key=key)
             continue
         report.fetched += len(games)
         report.results += store.add_results(games, now, "balldontlie")
