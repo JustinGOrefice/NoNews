@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import threading
 import time
-from collections import defaultdict, deque
+from collections import deque
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -20,6 +21,9 @@ from .store import Store, cursor_after
 FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
 ReportReason = Literal["factual_error", "slanted", "does_not_belong", "broken_link", "other"]
 REPORTS_PER_HOUR = 10  # per client address, held in memory only
+# From every address together. The editor reads each report, so a flood from many addresses
+# must not fill the queue: past this, reports are refused until the hour has moved on.
+REPORTS_PER_HOUR_IN_ALL = 200
 NotForMe = Literal["see_less", "too_minor", "not_interesting"]
 SectionAmount = Literal["too_few", "about_right", "too_many"]
 FEEDBACK_PER_HOUR = 60
@@ -82,21 +86,42 @@ def story_interests(article: dict[str, Any]) -> set[str]:
 
 
 class RateLimit:
-    """At most `limit` calls per key per hour. Keys stay in memory and are never stored."""
+    """At most `limit` calls per key per hour and, with `total`, that many from every key
+    together. Keys stay in memory for about an hour after their last call, and are never
+    stored."""
 
-    def __init__(self, limit: int) -> None:
-        self.limit, self.calls = limit, defaultdict[str, deque[float]](deque)
+    MAX_KEYS = 20_000  # past this the oldest key is forgotten, so a flood can't use up memory
+    SWEEP_EVERY_S = 300
+
+    def __init__(self, limit: int, *, total: int | None = None) -> None:
+        self.limit, self.total = limit, total
+        self.calls: dict[str, deque[float]] = {}
+        self.all_calls: deque[float] = deque()  # counted against `total`
+        self.sweep_at = 0.0
         self.lock = threading.Lock()
 
     def allow(self, key: str) -> bool:
         now = time.monotonic()
+        hour_ago = now - 3600
         with self.lock:
-            calls = self.calls[key]
-            while calls and calls[0] < now - 3600:
-                calls.popleft()
+            if now >= self.sweep_at:  # forget the keys that made no call in the last hour
+                self.sweep_at = now + self.SWEEP_EVERY_S
+                for idle in [k for k, c in self.calls.items() if not c or c[-1] < hour_ago]:
+                    del self.calls[idle]
+            calls = self.calls.get(key) or deque()
+            for recent in (calls, self.all_calls):
+                while recent and recent[0] < hour_ago:
+                    recent.popleft()
             if len(calls) >= self.limit:
                 return False
+            if self.total is not None and len(self.all_calls) >= self.total:
+                return False
+            if key not in self.calls and len(self.calls) >= self.MAX_KEYS:
+                del self.calls[next(iter(self.calls))]
+            self.calls[key] = calls
             calls.append(now)
+            if self.total is not None:
+                self.all_calls.append(now)
             return True
 
 
@@ -120,8 +145,18 @@ def with_source(article: dict[str, Any]) -> dict[str, Any]:
 
 
 def client_key(request: Request) -> str:
-    """The rate limits' key: the client's address, held in memory only."""
-    return request.client.host if request.client else "unknown"
+    """The rate limits' key, held in memory only: the client's address or, for IPv6, its /64
+    network. One home or phone connection gets a whole /64, so its addresses share a limit."""
+    host = request.client.host if request.client else "unknown"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if isinstance(address, ipaddress.IPv4Address):
+        return str(address)
+    if address.ipv4_mapped:  # ::ffff:203.0.113.7 is the IPv4 client 203.0.113.7
+        return str(address.ipv4_mapped)
+    return f"{ipaddress.IPv6Address(int(address) >> 64 << 64)}/64"
 
 
 def cache_for(seconds: int) -> Any:
@@ -230,7 +265,7 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
-    limit = RateLimit(REPORTS_PER_HOUR)
+    limit = RateLimit(REPORTS_PER_HOUR, total=REPORTS_PER_HOUR_IN_ALL)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
