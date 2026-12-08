@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -335,6 +335,32 @@ def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None
         return None
 
 
+def _until_stopped[T](
+    futures: list[Future[T]],
+    stops: tuple[type[Exception], ...],
+    on_stop: Callable[[Exception], None],
+) -> Iterator[T]:
+    """Each future's result, in order, until one raises one of `stops`. Then the calls not yet
+    started are cancelled (#174), and the ones already running still finish: their answers are
+    paid for, so they are yielded too. on_stop is called once, with the first stop."""
+    stopped = False
+    for future in futures:
+        if future.cancelled():
+            continue
+        try:
+            result = future.result()
+        except stops as e:
+            if not stopped:
+                stopped = True
+                # Cancel first: while on_stop runs (logging), a freed worker could otherwise
+                # start, and pay for, another queued call.
+                for f in futures:
+                    f.cancel()  # does nothing to a call already running or done
+                on_stop(e)
+            continue
+        yield result
+
+
 def _classify_one_by_one(
     classifier: VerdictClassifier,
     articles: list[RawArticle],
@@ -344,17 +370,17 @@ def _classify_one_by_one(
     def work(article: RawArticle) -> tuple[RawArticle, Verdict | None]:
         return article, classifier.classify(article, SOURCES_BY_ID[article.source_id])
 
+    def on_stop(e: Exception) -> None:
+        if isinstance(e, ClassifierUnavailable):
+            log.error("%s; leaving remaining articles for the next run", e)
+            report.classifier_error = str(e)
+        else:
+            log.warning("rate limited; leaving remaining articles for the next run")
+
+    stops = (anthropic.RateLimitError, ClassifierUnavailable)
     with ThreadPoolExecutor(max_workers=classifier.workers) as pool:
-        for future in [pool.submit(work, a) for a in articles]:
-            try:
-                article, verdict = future.result()
-            except anthropic.RateLimitError:
-                log.warning("rate limited; leaving remaining articles for the next run")
-                break
-            except ClassifierUnavailable as e:
-                log.error("%s; leaving remaining articles for the next run", e)
-                report.classifier_error = str(e)
-                break
+        futures = [pool.submit(work, a) for a in articles]
+        for article, verdict in _until_stopped(futures, stops, on_stop):
             record(article, verdict)
 
 
@@ -525,13 +551,12 @@ def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestRepor
         story_format = tagger.format(article, source, section)
         return article.id, None if story_format is None else (*tagged, story_format)
 
+    def on_stop(e: Exception) -> None:
+        log.warning("tagger rate limited (%s); tagging the rest next run", e)
+
     with ThreadPoolExecutor(max_workers=tagger.workers) as pool:
-        for future in [pool.submit(work, item) for item in pending]:
-            try:
-                article_id, result = future.result()
-            except TaggerUnavailable as e:
-                log.warning("tagger rate limited (%s); tagging the rest next run", e)
-                break
+        futures = [pool.submit(work, item) for item in pending]
+        for article_id, result in _until_stopped(futures, (TaggerUnavailable,), on_stop):
             if result is None:
                 report.tag_failed += 1
                 continue
