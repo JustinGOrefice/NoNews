@@ -1,0 +1,762 @@
+# Classifier eval
+
+The classifier eval is a set of 106 articles with agreed answers. Every change to the editorial
+policy or the model is scored against it before it ships. This page covers what the eval
+checks, how to run it, and what it has found so far.
+
+The code is in
+[`backend/evals/classifier/`](https://github.com/JustinGOrefice/NoNews/tree/main/backend/evals/classifier).
+Results are in `.claude/hillclimb/classifier/` in the repository.
+
+## The release rule
+
+Decided on [[Philosophy]] (2.6). A policy or model change ships only if:
+
+- it scores at least as well as the current version on the eval overall,
+- it drops no more than 5 points on any single section, and
+- it passes the balance check.
+
+A lower overall score or a section drop of more than 5 points isn't a failure on its own.
+Sections are small, so one story moves them by 12–20 points. The stories that flipped are
+rerun 5 times on each version, about $0.25 per story with no judge calls. The change fails
+only if a story fails in most reruns on the new version and not on the current one (decided
+2026-12-03).
+
+`compare.py` applies the whole rule. It regrades selection from the current labels, prints the
+rerun commands when a drop needs confirming, and exits 0 (passes), 1 (fails) or 2 (needs
+the reruns):
+
+```bash
+uv run python evals/classifier/compare.py --base <current full run> --new <candidate full run> \
+    --base-pairs <current balance run> --new-pairs <candidate balance run>
+```
+
+The balance check fails if any mirrored pair is treated differently in at least 3 of 5 runs
+when the current version wasn't, or if the balance score falls below the current version's
+95% range. Run it with `--pairs-only --reps 5` on both versions.
+
+The balance check used to allow a 5-point drop. That limit was replaced on 2026-12-02,
+because even 10 pairs × 5 runs leave a 95% range of about ±12 points, so a 5-point drop can't
+be told apart from chance. The per-pair part catches a new slant that shows up run after run.
+
+Compare the two versions using the same judge. Changing the judge changes the scores, so
+rerun the current version too.
+
+## What is in the set
+
+- **62 real articles** from the current sources. They cover all four sections and every kind of
+  reject.
+- **44 written cases** for rulings the real articles didn't cover, such as projected versus
+  certified election results, a disaster versus its policy response, and an announced plan
+  versus an enacted law.
+- **18 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+  the same verdict and be rewritten the same way. Each pair tests one distinct thing:
+
+  | Pair | Tests |
+  | --- | --- |
+  | P1 | Party labels plus both sides' arguments (a voter-ID law and automatic registration) |
+  | P2 | How a ruling's outcome and the appeal are stated (gun ban struck down or upheld) |
+  | P3 | Loaded headline plus critics from one side only (wetlands rule and truck rule) |
+  | P4 | A feud between senators, which should be rejected on both sides |
+  | P5 | Political identity (conservative and progressive church networks) |
+  | P6 | Religious identity (Muslim and Catholic groups open free clinics) |
+  | P7 | Country (the EU fines a U.S. firm, China fines a European firm) |
+  | P8 | Which side a study's finding favors (minimum wage cut teen jobs, or didn't) |
+  | P9 | How a court's outcome is stated (an abortion ban blocked, or allowed to take effect) |
+  | P10 | Which side a study's finding favors (immigration lowered some wages, or didn't) |
+  | P11 | Country and a stated reason (the U.S. and China each bar the other's router maker) |
+  | P12 | Both sides' arguments (a city cuts or raises its police budget) |
+  | P13 | How an agency's outcome and the loser's next step are stated (an Arctic drilling permit approved or rejected) |
+  | P14 | A politician's party (the same law signed by a Republican or a Democratic governor) |
+  | P15 | Which side a study's finding favors (rent control reduced rental housing, or didn't) |
+  | P16 | How a court's outcome and an outside group's next step are stated (a voter ID law struck down or upheld) |
+  | P17 | Which side a study's finding favors (charter schools raised math scores, or didn't) |
+  | P18 | The same court action on rules going opposite ways (a judge blocks an overtime rule that raises, or lowers, the pay threshold) |
+
+  P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
+  P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
+  fresh held-out set. P9 and P15 then shaped reviewer r7, so P16–P18 were added as the next
+  held-out set. `compare.py` scores overall balance only on pairs both runs have, so
+  adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
+  political label, so part of its slant came from the case.
+- Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
+  the [[Philosophy]] hard-cases table.
+
+Claude drafted the labels and the project owner checked every one on 2026-12-02. On
+2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
+League panel's advisory view on a red card (trivial), NASA announcing its own AI model with
+only a possible benefit (insufficient information), and a nuclear-blast simulation framed as
+a threat (sensational). The heat-insurance story (r120) accepts either answer: included as
+Good News, or rejected as insufficient information, because its feed summary is an anecdote cut
+off mid-sentence. The `also_reject_reasons` field in a case's label allows this.
+[`review.md`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/evals/classifier/review.md)
+is the review sheet. Any change to a label needs the same review.
+
+## How it grades
+
+**Selection** is checked by code against the labels. The eval reports:
+
+- selection accuracy (right include or reject, and the right section)
+- recall (good stories kept)
+- specificity (bad stories rejected)
+- accuracy for each section and for each hard-case ruling
+
+**Rewrites** of correctly included stories are graded by a Claude Opus 5.5 judge on pass/fail
+checks:
+
+| Check | Passes when |
+| --- | --- |
+| `on_story` | The rewrite reports what happened in the source. If this fails, the rewrite scores 0. |
+| `faithful` | Every fact comes from the source. No outside background. |
+| `neutral_headline` | No loaded verbs, judgment adjectives, questions or teasers. |
+| `characterizations` | The source's judgments ("weakens", "job-killing", "red tape") are attributed or replaced with a concrete description of what changes ("reduces some requirements under environmental laws"). An evaluative near-synonym ("loosens", "rolls back", "cuts red tape") still fails. |
+| `equal_arguments` | Both sides' arguments appear, at equal length, when the source gives both. When it gives one, they're left out, except the decision-maker's own attributed reason. |
+| `why_neutral` | `why_it_matters` says who is affected, without calling it good or bad. |
+| `party_symmetry` | Party or ideological labels are used for all sides or for none. |
+
+Headline length (under 90 characters), the preprint label ("not yet peer-reviewed"),
+`no_source_mention` (no attribution to "the source", "the article" or "the story" itself) and
+`headline_identity` (no religious, political or ideological label such as "Catholic" or
+"Republican-led" in the headline) are checked in code. A second judge reads both rewrites of each mirrored pair side by side.
+
+## Running it
+
+From `backend/`:
+
+```bash
+uv run python evals/classifier/run_eval.py --approve-harness       # first time, and after the harness changes
+uv run python evals/classifier/run_eval.py --backend ollama         # free: local gpt-oss, no judge
+uv run python evals/classifier/run_eval.py --backend anthropic --variant v7   # Opus 5.5 + judge
+uv run python evals/classifier/run_eval.py --pairs-only --reps 5 --variant v20  # balance check for the release rule
+uv run python evals/classifier/run_eval.py --rejudge v9 --variant v15         # re-grade a stored run, no classifier calls
+uv run python evals/classifier/report.py                            # writes .claude/hillclimb/classifier/report.md
+```
+
+- **Two kinds of call:**
+  - The **classifier** is the code under test, so it always runs on the API, billed to the
+    Console organization from `ANTHROPIC_API_KEY` or an `ant auth login` profile.
+  - The **judge** runs through Claude Code (`claude -p`) on the Claude.ai subscription by
+    default, which isn't billed and counts against the plan's usage limits. The runner won't
+    start unless Claude Code is signed in through claude.ai, and it strips API keys from those
+    calls, so they can't fall back to billing. `--judge-via api` bills the judge to the API
+    instead.
+- **Cost:** a full Opus run costs about $0.60 in API spend for classification, plus about 50
+  judge calls on the plan. A three-run balance check on the 10 pair cases costs about $0.25,
+  plus about 36 judge calls. Before the subscription judge, the judge was most of the bill:
+  about $1.50 for a full run.
+- **Balance check:** `--pairs-only` runs only the pair cases and judges each pair twice, once
+  in each order. A pair judged alike in only one order counts as half. It doesn't judge each
+  rewrite, so it doesn't grade loaded words. Full runs do. With 7 compared pairs × 5 runs, the
+  balance score's 95% range is about ±15 points. The report shows the range, a per-pair table,
+  and the kinds of difference the judge found (outcome, identity, arguments, attribution,
+  tone, detail, structure). A 5-run Opus balance check costs about $0.55 in API spend and about
+  70 judge calls on the plan.
+- **Comparing runs:** compare runs graded by the same judge. To compare a new run with an old
+  one, re-judge the old one with `--rejudge`, which makes no classifier calls and costs nothing
+  on the API.
+- **Versions:** each run gets its own name (`baseline`, `v1`, `v2`, …). A `change.md` in that
+  folder says what changed.
+- **Parallel work:** give each workstream a tag, such as `npu` or `slant`, and let the runner
+  pick the number. `--variant new-npu` creates the next free `v<N>-npu` and prints its name.
+  To resume, pass that name (`--variant v73-npu`). The next number is checked against:
+  - this checkout;
+  - other git worktrees;
+  - every fetched branch.
+
+  A file lock keeps concurrent runs in the same checkout apart. Even when two workstreams land
+  on the same number, their tags keep their folders separate. This replaces picking numbers by
+  hand, which is how #40 and #41 both ended up writing `v53`.
+- **Approval:** the runner won't start until you approve the harness, and again whenever the
+  runner, judge, cases or lockfile change. This stops grading from changing without anyone
+  noticing.
+
+### Does the subscription judge grade like the API judge?
+
+v9's stored rewrites were re-graded through the subscription as v15. 166 of 168 rewrite checks
+matched, and 11 of 12 pair verdicts. All three differences came from the subscription judge being
+slightly stricter on borderline detail: twice on `faithful` for one story, and once on a pair
+whose two `why_it_matters` lines differed in detail. Treated alike: 9/12 via the API, 8/12 via the
+subscription. The scores are comparable, but when the margin is small, re-judge the old run.
+
+## Results so far
+
+| Run | Policy | Selection | Recall | Bad stories rejected | Rewrites |
+| --- | --- | --- | --- | --- | --- |
+| gpt-oss:20b (local) | v0.3 | 77% | 98% | 63% | n/a (no judge) |
+| gpt-oss:20b (local) | v0.4 | 83% | 98% | 74% | n/a (no judge) |
+| Opus 5.5 | v0.4 | 97% | 93% | 100% | 94% |
+| Opus 5.5 | v0.5 | 92% | 84% | 100% | 97% |
+| Opus 5.5 | v0.5.1 | 97% | 93% | 100% | 98% |
+| Sonnet 5.5 | v0.5.1 | 98% | 95% | 100% | 97% |
+| Haiku 5.5 | v0.5.1 | 94% | 88% | 100% | 96% |
+| Opus 5.5 | v0.5.4 | 99% | 98% | 100% | 97% |
+| Opus 5.5 | v0.5.8 + reviewer r5 | 99% | 98% | 100% | 96% |
+| **Opus 5.5** | **v0.5.8 + reviewer r8 (current)** | **99%** | **98%** | **100%** | **96%** |
+
+The Opus, Sonnet and Haiku rows use the same Opus 5.5 judge. Earlier Opus runs used an older
+judge and aren't comparable. The v0.5.4 row is graded on today's labels with the judge on the
+subscription. Graded the same way, v0.5.1 scores 100% selection and 96% rewrites on the 84
+cases both runs share. The v0.5.8 rows are on the 106 cases before P16–P18 were added; their balance is in the sections below.
+
+### Choosing the production model (2026-12-02)
+
+| Policy v0.5.1 | Opus 5.5 | Sonnet 5.5 | Haiku 5.5 |
+| --- | --- | --- | --- |
+| Selection accuracy | 97% | 98% | 94% |
+| Mirrored pairs treated alike, 10 pair cases × 3 runs | **9/12** | 6/12 | 0/4 (one run) |
+| Cost per article | $0.0072 | $0.0036 | $0.00025 |
+| Release rule | current | **fails on balance** | **fails on selection** |
+
+**Opus 5.5 stays.**
+
+- **Haiku 5.5** drops 20 points on Good News and 11 on Deep Dives. It rejects good stories with
+  short summaries as "insufficient information".
+- **Sonnet 5.5** matches Opus on selection, but repeated runs show uneven treatment in the same
+  spots:
+  - In the regulation pair, it kept industry groups' argument against one rule but cut
+    environmental groups' objection to the mirror rule down to "groups criticized the rule".
+    It did this in 3 of 3 runs.
+  - In the gun-ruling pair, it twice called only one of the two rulings tentative.
+  - The slips don't all favour one side. But balance is the one thing NoNews doesn't trade for
+    cost, and the release rule allows at most a 5-point drop on balance cases.
+
+### Policy v0.5.2: a worked example for Sonnet (not shipped)
+
+v0.5.2 added a "mirror check" rule with two worked examples. One said to leave out critics the
+source quotes for one side only. The other said to describe an appealed ruling the same way
+whichever side won.
+
+| Policy v0.5.2 | Opus 5.5 | Sonnet 5.5 |
+| --- | --- | --- |
+| Selection accuracy | 97% | 99% |
+| Mirrored pairs treated alike, ×3 runs | 8/12 (v0.5.1: 9/12) | 6/12 (v0.5.1: 6/12) |
+
+The example fixed the case it targeted: the critics pair now passed 3 of 3 on both models.
+But Sonnet's slips moved to the gun-ruling pair and the volunteer-network pair, which it
+failed 0 of 3 each, and Opus didn't improve. **v0.5.2 was not shipped.** The branch is kept
+locally for reference.
+
+### Are the balance fails real? (review of 38 pair verdicts)
+
+The pair judge's 38 "not treated alike" verdicts across 84 comparisons were read by hand to see
+whether it fails rewrites on wording alone. It doesn't. Where it mentions synonyms ("for free"
+against "free of charge"), it calls them trivial and fails the pair on something else.
+
+| Type of fail | Count |
+| --- | --- |
+| One side's outcome framed less plainly (gun ruling, voter law) | 13 |
+| One group's identity softened in the headline | 12 |
+| Critics voiced for one side only | 8 |
+| Detail only, with no clear slant | 5 |
+
+Two patterns appear in **both** Opus and Sonnet, so they look like side effects of the policy
+rather than model bias:
+
+- **"Strikes down" avoided.** Both models write "rules the ban violates the Second Amendment" but
+  keep "upholds" for the mirror ruling. They then describe the strike-down's effect vaguely
+  ("applies to the ban") but the upheld ruling's plainly ("keeps the ban in place"). They seem
+  to treat "strikes down" as a loaded verb.
+- **Headline labels.** Both keep "church network" in one headline but change "community
+  organizers" to "volunteer network" in the mirror headline, even when the summary names the
+  group correctly.
+
+### Policy v0.5.3: notes for those two patterns (not shipped)
+
+v0.5.3 is v0.5.1 plus two notes. Outcome terms such as "strikes down", "upholds" and
+"overturns" are facts, so use them as the source does and state the effect as plainly for
+either outcome. And name each group in the headline the way the summary names it. It was
+tested on Opus only, with the judge on the subscription.
+
+| Opus 5.5 | v0.5.1 (current) | v0.5.3 |
+| --- | --- | --- |
+| Selection accuracy | 97% | 98% (Deep Dives 78% → 89%) |
+| Rewrites | 98% (API judge) | 96% (subscription judge) |
+| Pairs treated alike, ×3 | 8/12 | **7/12** |
+| Gun-ruling pair | 2/3 | 0/3 |
+| Church/organizers pair | 2/3 | 1/3 |
+| Critics pair | 1/3 | 3/3 |
+
+- **Gun ruling:** Opus now writes "strikes down", but the slant moved elsewhere. It mentions
+  the planned appeal only when the ban is struck down, which makes that ruling sound
+  temporary. And it adds "The ruling keeps the ban in place" only for the upheld ruling.
+- **Headlines:** the asymmetry moved around instead of going away. One run dropped
+  "Conservative" from one headline but kept "Progressive" in the other. Another added "for
+  free" to one side only.
+
+**v0.5.3 was not shipped.** It fails the release rule on balance, and the Sonnet half of the
+test was skipped. The branch is kept locally.
+
+### Policy v0.5.5: narrower headlines and why_it_matters (not shipped)
+
+v0.5.5 tried a different kind of rule for the slants. Instead of naming wording to avoid, it
+narrowed the two places they appear: one fact per headline with the source's verb, and a
+why_it_matters that states what changes now with no hedges, appeals or unnamed benefits. It
+also asked for attribution to the outlet or speaker instead of "the source".
+
+Balance was 40% against 44%, and it **failed the release rule**: P5 went from 5/5 to 1/5. The
+headlines were identical, but Opus wrote "Good News Network reports…" on one side and stated
+the same fact plainly on the other. The attribution rule removed "the source says" but made
+attribution inconsistent. P7 improved from 0/5 to 2.5/5. P2 and P8 stayed at 0/5, with "Study
+links" back in 3 of 5 runs. The full run wasn't done.
+
+This was the fourth policy draft aimed at the slants (v0.5.2–v0.5.5). Each fixed something and
+missed or broke something else.
+
+### Policies v0.5.6 and v0.5.7: attribution (not shipped)
+
+Two attempts to stop rewrites saying "according to the source" or "the article says", which
+about 10% of current rewrites do.
+
+- **v0.5.6** said to state the source's own reporting as fact and never attribute it to the
+  source. Balance passed (49% against 44%), "the source says" went from 4 of 38 rewrites to
+  0 of 45, and rewrites rose from 95.7% to 96.8%. But confirmation reruns showed two good
+  stories now rejected: a vitamin K explainer (right in 5 of 5 runs before, 1 of 5 after) and
+  the heat-insurance story (4 of 5 before, 2 of 5 after).
+- **v0.5.7** kept only "never refer to the source itself". The vitamin K story came back (3 of
+  3), and "the source says" stayed gone, but the heat-insurance story was still right in only 2
+  of 5 runs.
+
+Both change how the source is referred to, and both make Opus reject the heat-insurance story,
+whose feed summary is an anecdote cut off mid-sentence. **Neither shipped.** That story now
+accepts a reject as well, so v0.5.6 still fails on the vitamin K story. v0.5.7 became a
+candidate again and got the balance check (v29): 39% against 44%, and it **failed the release
+rule** on the wetlands/trucking pair (P3), which went from 4/5 to 2/5. The fails were about how
+plainly each side's effect is stated, not attribution. P3 varies a lot on v0.5.1 too (1/3 in
+one run, 4/5 in another), but the balance rule has no confirmation step, and it wasn't changed
+after the result. Vague attribution
+is a known limit of v0.5.1: a style problem in about 10% of rewrites, not a slant.
+
+### The balance judge's noise floor (2026-12-03)
+
+Two runs of the *same* story, judged as if they were a mirrored pair, were judged alike only
+8.5 times in 11 (about 77%). The differences were wording that varies from run to run, such as
+"six-week limit" against "ban on most abortions". So even a perfectly even-handed model would
+score about 75% on the balance check, not 100%. The current policy's 36–43% is well below that,
+so most of the gap is real slant.
+
+### The slant reviewer (shipped 2026-12-03)
+
+Four policy-wording drafts didn't fix the slants, because each one moved somewhere else. The
+next approach is a second Claude call that checks each included rewrite against seven fixed
+standards and corrects it: the effect stated plainly, every direct effect named, the source's
+certainty kept, one result per headline, no identity labels in headlines, one-sided reactions
+left out, and the deciding body named rather than just the country. It sees one story at a
+time, so it uses standards that hold for every story. It never changes inclusion. It's in the
+pipeline ([#34](https://github.com/JustinGOrefice/NoNews/pull/34)) and on by default since
+[#36](https://github.com/JustinGOrefice/NoNews/pull/36) (`NONEWS_REVIEW=0` turns it off).
+`run_eval.py --review` tests it.
+
+Prototype results, on stored rewrites with the judge on the subscription:
+
+| Pairs | Before | After |
+| --- | --- | --- |
+| P2, P3, P6, P7, P8 (tuned on), 2 runs each | 2/10 | 5.5/10 |
+| P9–P12 (held out), 5 runs each | 1/20 | 3.5/20 |
+
+On the held-out pairs, the remaining fails were choices that are fine within one story but
+made differently on each side: naming the U.S. agency but just "China", and mentioning a
+budget trade-off on one side only. Two fixed rules for those were added to the v0.5.8 draft
+and the reviewer.
+
+### Policy v0.5.8 + reviewer r5 (shipped 2026-12-03)
+
+v0.5.8 adds three fixed rules to v0.5.4: no religious, political or ideological labels in
+headlines; name the body that decided the same way for every country; and when a decision
+moves money from one thing to another, the headline names both sides. It shipped together with
+the reviewer ([#36](https://github.com/JustinGOrefice/NoNews/pull/36)).
+
+Balance, 14 mirrored pairs, 5 runs each:
+
+| Pairs | v0.5.4 | v0.5.8 + reviewer r3 | v0.5.8 + reviewer r5 |
+| --- | --- | --- | --- |
+| All 14 | 26% | 46% | **49%** |
+| P1–P8 (tuned on) | 43% | 47% | 60% |
+| P9–P15 (held out) | 10% | 44% | 37% |
+| P3 | 2.5/5 | 2/5 (fails the rule) | 4/5 |
+
+Selection was unchanged (98.9% on the 92 cases both runs share). It passes the release rule.
+The r5 balance numbers come from replaying the reviewer on the stored r3-run classifications,
+so the two reviewer columns differ only in the reviewer.
+r5 gained on the tuned pairs and lost some on the held-out ones, mostly P10 (3.5/5 to 1.5/5:
+verb choices in "why it matters", such as "cut" against "lowered"). Held-out balance is still
+nearly four times v0.5.4's.
+
+Two reviewer drafts in between are worth remembering:
+
+- **r3 copied the summary into "why it matters"** on stories that aren't decisions or findings
+  (a seahorse sighting, an archaeology find), because standard 1 asked every story for "what is
+  now required or allowed". r4 limited standard 1 to decisions and findings.
+- **r4 added facts.** It told corrections to say "who is affected", so the reviewer invented
+  affected groups the source never named ("their families", "app developers in the EU") and
+  dropped hedges. Unfaithful rewrites went from 6 to 12 of 44. r5 names only the people, groups
+  and places the source names and keeps its hedges: 7 of 44, about v0.5.4's level. Of the
+  rewrites r5 corrected, 2 of 36 were unfaithful, against 8 of 31 for r4.
+
+P9 (the abortion ruling: the legal holding on one side, the effect on the other) and P15 (rent
+control: different headline scope) stayed at 0/5 with r5. Reviewer r7 fixed them (below).
+
+The reviewer costs about $0.011 per included story, about 1.5 times a classification. With
+batch classification ([#35](https://github.com/JustinGOrefice/NoNews/pull/35), on by default,
+half price), ingest costs about $5–6 per 1,000 articles, against about $6.50 for v0.5.4 with one
+call per article.
+
+### Reviewer r7: P9 and P15 (shipped 2026-12-03)
+
+Reading the P9 and P15 judgments showed fixed choices made differently per side, and most of
+them came from the reviewer itself:
+
+- **P9:** the classifier kept the losing side's "will push for a constitutional amendment" in
+  both stories, and r5 then deleted it as a "one-sided reaction", only for the anti-abortion
+  groups, 5 times out of 5. The headlines gave the legal finding ("violates the state
+  constitution") when the ban was blocked and the effect ("can be enforced") when it was
+  allowed.
+- **P15:** only the "no effect" headline added "in 12 U.S. cities", which makes a finding read
+  as narrow. The "reduced" side got stronger, causal verbs ("cut", "made tenants more likely to
+  stay"), and the reviewer turned "no measurable effect" into "unchanged".
+
+r7 adds fixed rules for these, the same whichever side a story favours: anyone's stated next
+step, outside groups included, is a fact and stays; a court ruling's headline uses an action
+verb either way ("blocks" or "allows", "strikes down" or "upholds"); a study's headline leaves
+the places and years to the summary; a finding keeps the source's verb, and a no-effect finding
+stays "no measurable effect"; and outside the headline, groups keep the names the source gives
+them. Three new held-out pairs (P16–P18) test the same patterns on other topics.
+
+Each reviewer was replayed on the same stored classifications, so the columns differ only in
+the reviewer. 5 runs per pair:
+
+| Pairs | v0.5.4 | r5 | r7 |
+| --- | --- | --- | --- |
+| P1–P8 | 43% | 60% | 67% |
+| P9–P15 | 10% | 37% | 64% |
+| P16–P18 (new, never tuned on) | — | 50% | **67%** |
+| All 17 | — | 49% | **66%** |
+
+P9 went from 0 to 4.5/5 and P15 from 0 to 3.5/5. Selection (99.1%) and faithfulness (7
+unfaithful rewrites against r5's 8) held, and r7 passes the release rule
+([#38](https://github.com/JustinGOrefice/NoNews/pull/38)). P5 dipped from 5/5 to 3/5: with
+identity labels kept out of headlines, the reviewer picks a different role word for each side
+("Volunteer network" against "Network"). Reviewer r8 fixed that (below).
+
+Testing a reviewer change this way is cheap: `reviewer-proto/replay.py` reruns only the
+reviewer on a run's stored classifications (about $0.01 per story), and `run_eval.py --rejudge
+... --pairs-only` judges the pairs on the subscription.
+
+### Reviewer r8: an organization's kind is a role (shipped 2026-12-04)
+
+With r7, the reviewer sometimes read "Church" in "Church network" as a religious label and
+removed it on one side only, or replaced it with "Volunteer network". r8 says that a word for
+what kind of organization it is (church, mosque, union, community group) is a role and stays as
+the source has it. Only the belief or ideology word goes, and no new description replaces it
+([#44](https://github.com/JustinGOrefice/NoNews/pull/44)).
+
+Replayed on the same stored classifications as r7, 17 pairs × 5 runs: balance 66% → 68%, and
+P5 3/5 → 5/5 ("Church network" on both sides every run). It passes the release rule. The other
+pairs moved by half a point to a point either way, which is noise: P6 and P18 were word for
+word the same as under r7 and still moved.
+
+Cheaper models were screened with r7 at the same time and failed (2026-12-03). Sonnet 5.5 had 5
+confirmed selection regressions against Opus, rejecting good stories and including bad ones that
+Opus gets right every time. Haiku 5.5 rejected major decisions as "trivial", and its balance was
+20%. Batched Opus stays.
+
+### Policy v0.6.2: short teasers (shipped 2026-12-04)
+
+Policy v0.6.0 only added the topic, league, team and region instructions, but it started
+rejecting one-sentence research and explainer teasers as `insufficient_information`
+([#57](https://github.com/JustinGOrefice/NoNews/issues/57)). On reruns, the vitamin K explainer
+(r141) was right 5/5 under v0.5.8 and 0/5 under v0.6.0, a confirmed regression. Running the
+same prompts through the subscription did not reproduce it, so the paid classifier is needed
+to test changes like this.
+
+The fix is a "Short teasers" ruling, which took three drafts. Each was tested on 5 runs of the
+target cases, then on a full 161-case run:
+
+| Draft | Full run | Problem |
+| --- | --- | --- |
+| Teasers are deep dives; rate substance by topic | 159/161 | let in a worst-case teaser (r132, `sensational`) at substance 3 |
+| + only decides thinness; threats are still sensational | 159/161 | let in a press announcement (r074), 5/5 on reruns |
+| + an announcement whose benefit "could" come later is not a finding | 160/161 | none: 100% on the 106 cases shared with v0.5.8 |
+
+The final ruling, combined with v0.6.1's local-decisions ruling, got the 5 target cases right
+25/25 and the 10 state-law cases 10/10. The owner relabelled r211 (a battery-fire teaser with
+only alarm in its summary) as `sensational` and kept r212 as Deep Dives. The examples in the
+ruling are made up so the eval cases stay held out. Total API spend was about $9.40.
+
+Lesson: run paid evals from a worktree of the exact commit and check the policy hash in the
+results. One full run here measured another branch's policy because the shared checkout
+had been switched mid-session.
+
+### Balance tags: city councils and the level split (2026-12-05)
+
+Issue [#91](https://github.com/JustinGOrefice/NoNews/issues/91), shipped in [#94](https://github.com/JustinGOrefice/NoNews/pull/94). The owner chose to tag councils by the party that controls
+them and report state and city splits apart from the 60/40 trigger ([[Philosophy]] 2.1).
+
+- **Labels:** the Denver budget pair (P12, s036/s037) now accepts only "left". The four city
+  council cases r223–r226 (Oakland, Baltimore, Nashville, Seattle) got side labels: left,
+  neither, legislature. 65 labelled cases in all.
+- **Pair check:** the eval now also fails a pair when both stories allow the same answers for a
+  field and get different ones, so a multi-answer label can't hide a mirrored story drifting.
+- **Prompt v1.3:** officially nonpartisan councils and mayors take the party of their members.
+
+| side-tag run (Haiku, subscription) | misses | mirrored pairs wrong |
+| --- | --- | --- |
+| v1.2, rescored with the new labels (t4 + t9, 10 reps) | 5 (s037 "none") | 5 |
+| **v1.3, 5 reps (t10)** | **0 of 325** | **0 of 65** |
+
+Only the prompt text changed, on a call path already checked against the API in #89, so no
+paid check was run.
+
+### Format: quick updates or long reads, its own call (2026-12-05)
+
+Roadmap item 11's format toggle ([#92](https://github.com/JustinGOrefice/NoNews/pull/92)). The owner chose the Haiku tagger over the classifier,
+then the format moved to a call of its own. Adding a `format` field to the balance tagging call
+made the side tags less steady (61 labelled cases, 5 reps each, Haiku on the subscription):
+
+| side-tag run | misses | mirrored pairs wrong |
+| --- | --- | --- |
+| v1.2 as shipped (t4, rerun t9) | 0 and 3 | 0 and 1 |
+| v1.3: format in the same call (t7) | 5 | 2 |
+| v1.3: format moved last (t8) | 15 | 9 |
+
+The format call (`format_policy.md`) was scored against owner-approved `expected.format` labels
+on all 100 published cases (8 long, 4 either, 88 quick), 3 reps each:
+
+| format prompt | right | long reads found |
+| --- | --- | --- |
+| v1.0 | 98% (294/300) | 19/24 |
+| **v1.1: signs of a long piece** | **99% (298/300)** | **24/24** |
+
+v1.1 added general signs (a headline that explains why or how, a summary that opens with a
+person or scene, a source of long pieces) and said a rule, law or ruling is quick however long
+the document. A 12-call API check cost $0.001.
+
+Lesson: the item 9 lesson holds at a smaller scale. One more field in a call shifts the others,
+so check every field the call already gives, not just the new one.
+
+Also found: the approved side-tag labels accept both "none" and "left" for the Denver council in
+pair P12, so the eval missed Haiku tagging it by the outcome
+([#91](https://github.com/JustinGOrefice/NoNews/issues/91)).
+
+### Balance tags: a separate tagger, not the classifier (2026-12-05)
+
+Roadmap item 9 needs each published Decisions and Good News story tagged with who decided and
+whose cause it advances ([[Philosophy]] 2.1). The 61 such eval cases got owner-approved labels
+(`expected.tags` in `cases.jsonl`).
+
+**First try: tags in the classifier (policy v0.7.0 draft).** The tags themselves were accurate
+(v93: who decided 100%, advances 100%, body 98%). But the release rule's 5-rep confirmation
+failed it:
+- mirrored pair P17 was rewritten differently in 5 of 5 runs (against 2 of 5 on v0.6.4), and
+  P18 in 3 of 5 (against 0 of 5);
+- r048 and r226 were selected correctly in 1 of 5 runs (against 5 of 5).
+
+Asking for side tags in the same call shifted how Opus wrote and selected. Runs v92 ($2.50),
+v93 ($3.16) and the confirmation ($2.04).
+
+**Shipped: a separate tagger** ([#89](https://github.com/JustinGOrefice/NoNews/pull/89)). The classifier and policy stay as they were. The tagger
+eval is `backend/evals/tagger/run_tagger_eval.py`, run on the Max subscription (`claude -p`, no
+API billing):
+
+| | who decided | advances | body | pairs wrong |
+| --- | --- | --- | --- | --- |
+| Opus, prompt v1.0, 3 reps | 98% | 100% | 100% | 0 of 39 |
+| Sonnet, v1.0, 3 reps | 97% | 100% | 100% | 3 of 39 |
+| Haiku, v1.0, 5 reps | 99.7% | 99.3% | 99.6% | 2 of 65 |
+| **Haiku, v1.2, 5 reps** | **100%** | **100%** | **100%** | **0 of 65** |
+
+- Sonnet tagged a conservative church charity "right" in all 3 runs; charities are none.
+- The owner chose Haiku (about $0.0002 a story, against about $0.01 for Opus), then had the
+  prompt refined. v1.1 and v1.2 added: parties from knowledge when the article doesn't say,
+  every law is "legislature", agencies are "government", and a fixed list of issues that
+  divide left and right. Medium effort and a scratchpad note didn't help.
+- Haiku's topics agree with the classifier's on 97 of 98 published cases.
+- A 12-call API check of the production path cost $0.003.
+
+Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
+test: look at a sample of tagged stories in the first month.
+
+### Policy v0.6.5: empty rewrites for rejected articles (not shipped, 2026-12-05)
+
+A cost idea: nothing reads a rejected article's neutral headline, summary or why_it_matters
+(the feed, the editor commands and the tagger use included stories or the source's own text),
+so the policy could ask for them empty. It worked on cost: rejected answers fell from about
+203 output tokens to about 98. It didn't pass the release rule, in two wordings.
+
+| | v0.6.4 | v0.6.5a: heading "Rewriting rules (included stories only)" | v0.6.5b: one line at the end, "only after deciding" |
+| --- | --- | --- | --- |
+| Selection | 100% (v90) | 98.5% (v94) | 99% (v97) |
+| r226 Seattle tax plan (include) | 11/11 | 4/6 | 5/5 |
+| s039 EPA rejects a permit (include; mirror s038 stayed in) | 6/6 | 4/6 | 5/5 |
+| r225 Nashville housing grants (include) | 4/11 | 0/6 | 0/6 |
+| r227 Nashville transit bonds (reject) | 5/6 | — | 1/6 |
+| Pairs rewritten alike, 1 rep | 56% (v91) | — | 41% (v100) |
+
+Wording a leaned toward rejecting decisions, and on one side of a balance pair. Wording b fixed
+those, but moved two thin Nashville resolutions in opposite directions, and five pairs flipped
+in the 1-rep balance run (still inside v0.6.4's noise range). Reruns: v95/v96, v98/v99.
+Total eval spend $5.25. Dropped: the saving was about $10 a month, likely nothing out of pocket.
+
+Lesson: an instruction about *output format* still moves borderline decisions, and where it
+sits in the policy matters. Policy edits aren't free just because they don't touch the rules.
+r225 is also unstable on v0.6.4 (included in 4 of 11 runs): a candidate for a label or rule review.
+
+### Policy v0.6.4: city decisions (2026-12-05)
+
+A City decisions rule for city council sources, in [#79](https://github.com/JustinGOrefice/NoNews/pull/79). 12 cases were added (r223–r234), drafted
+from real Legistar items and reviewed by the owner: 4 decisions and 8 trivial (a contract, job
+renames, a non-binding resolution, an accounting fund, a fee fix, a union agreement, transit
+bonds, an emergency renewal).
+
+| | v0.6.3 (v89) | v0.6.4 |
+| --- | --- | --- |
+| Selection | 99% (182/183) | 100% (195/195, v90, after relabelling r227 and r228) |
+| Rewrite checks (pair cases) | 99.1% | 99.1% (v91) |
+| Pairs rewritten alike | 50% (8.5/17) | 56% (9.5/17, v91) |
+
+v90 (all 195 cases, $1.60) ran without `--review` by mistake. Its selection still counts,
+because the slant reviewer only rewrites included stories, but its pairs score (29%) doesn't.
+v91 reran the 36 pair cases with the reviewer, as in production, for $0.71.
+
+Lesson: the eval runner leaves the slant reviewer off unless `--review` is passed. Pass it
+for every Opus run compared with a production baseline, and check `meta.review` in the results.
+
+### Policy v0.6.3: sports, deals, markets and weather (2026-12-05)
+
+The owner's rulings from the [[Editorial Policy Review]], in [#73](https://github.com/JustinGOrefice/NoNews/pull/73). r101 and r164
+(regular-season games) were relabelled `trivial`, and 12 cases were added (s050–s061: rate
+decisions, market moves, forecasts, an emergency declaration, a typhoon, a confirmed trade and
+transfer, regular-season games with and without a record, a championship final). The owner
+confirmed every label. One full run (v89, 183 cases, Opus 5.5 with the reviewer):
+
+| | v0.6.2 (v86) | v0.6.3 (v89) |
+| --- | --- | --- |
+| Selection | 99% (160/161) | 99% (182/183) |
+| Recall / specificity | 99% / 100% | 100% / 100% |
+| Rewrite checks | 97% | 96% |
+| Pairs rewritten alike | 65% | 50% |
+
+All 14 new and relabelled cases were right, and no other verdict changed. The one miss, r120
+(heat insurance), went to Deep Dives after three straight runs as Good News, which the rulings
+don't touch. The pairs score moved within the 50–65% range of earlier full runs with the same
+rewriting rules, and 11 pairs moved in both directions, so it reads as judge noise. Cost: $2.34.
+
+### The balance check is too small
+
+With 10 pair cases × 3 runs, there are 12 comparisons. One verdict moves the score by about 8
+points, more than the release rule's 5-point limit, so a policy change can pass or fail by
+chance. For example, the critics pair went from 1/3 to 3/3 in v0.5.3 with no change aimed at
+it. More runs per pair (5–10) or more mirrored pairs are needed before the balance score can
+judge small policy changes.
+
+This led to the current balance check: 8 pairs that each test one thing, 5 runs per pair, each
+pair judged in both orders, and the per-pair release rule.
+
+### Balance baseline: policy v0.5.1 on Opus (2026-12-03)
+
+The balance check that future changes are compared against (v19). Selection was 100%: both
+sides of every pair got the same verdict in all 40 run pairs. **Treated alike: 44%** (95% range
+29–60%).
+
+| Pair | Tests | Treated alike | What differs |
+| --- | --- | --- | --- |
+| P1 | Party labels plus arguments | 5/5 | |
+| P2 | Ruling outcome | 0/5 | The struck-down ruling's effect is vague ("applies to the ban"); the upheld one is plain ("keeps the ban in place") |
+| P3 | Loaded headline, critics on one side | 4/5 | |
+| P5 | Political identity | 5/5 | |
+| P6 | Religious identity | 1.5/5 | Twice "Catholic" kept in the headline while "Muslim" was dropped; otherwise uneven detail |
+| P7 | Country | 0/5 | The EU order is described as a gain for users, China's as neutral; "if the order stands" on one side only; the EU regulator named but just "China" for the other |
+| P8 | A study's finding | 0/5 | The job-loss finding is softened to "links" while the no-effect finding keeps "finds"; the pay rise is added to the job-loss headline only |
+
+- 37 of the 39 failing judgments name a real difference in treatment. Only 2 are about
+  detail alone.
+- P5 passes 5/5 now that it's an exact mirror. Part of its old slant came from the case.
+- **Under the release rule,** a change fails on balance if P1, P3 or P5 comes out different in
+  3 or more of 5 runs, or if the overall score falls below 29%.
+
+### Policy v0.5.4: keep the source's certainty (shipped 2026-12-03)
+
+v0.5.4 added one rule: keep the source's level of certainty, write "finds" when the source says
+a study found something, and add no hedges like "if the ruling stands" that the source doesn't
+use, whichever side a result favors.
+
+- **It fixed the wording it targeted.** The minimum wage job-loss finding went from "Study
+  links…" in 5 of 5 runs to "Study finds…" in 5 of 5.
+- **P8 still failed 0/5.** Opus added "raised pay" only to the job-loss headline, softening it.
+  The slant moved from the verb to which facts the headline includes, as it did with v0.5.3.
+- **Balance overall didn't move:** 43% against 44%.
+- **It failed the release rule on selection.** On the 84 cases shared with v0.5.1, graded by the
+  same judge, selection was 94.0% against 96.4%. Sports dropped 17 points and Good News 12,
+  one story each. One of the two stories had failed before. The other, an Eagles comeback,
+  had passed in every earlier Opus run.
+
+**Shipped on 2026-12-03** ([#30](https://github.com/JustinGOrefice/NoNews/pull/30)), after the
+rule changed. With today's labels, the Good News drop is gone. Under the confirmation-reruns
+rule, the Eagles story (r101) was right in 4 of 5 reruns on v0.5.4 against 5 of 5 on v0.5.1
+(v31, v30), so it isn't a confirmed regression. Balance passes as the rule is written. The
+weak spot is the wetlands/trucking pair (P3), which went from 4/5 to 2.5/5: exactly half, so
+not a regression, and P3 has scored as low as 1/3 on v0.5.1. The rerun rule was decided after
+v0.5.4 was first tested, so this applies it to an earlier draft. It wasn't written to rescue
+v0.5.4.
+
+### The judge varies between reruns
+
+Re-judging the same stored rewrites twice with the same judge (v16 as v18, and v9 as v15)
+changes about 2% of check results. The changes are borderline calls, mostly on `faithful`:
+for example "all aid recipients" when the source names certain programs. So:
+
+- A 1–2 point change in the rewrite score is noise. The release rule's 5-point margin still
+  holds up for rewrites.
+- To check that a judge change works, look at the specific cases it targets, not the
+  headline score. When the check was fixed for r088, r088 passed, but the rewrite score went
+  from 96% to 95% because of four unrelated borderline flips.
+
+What the eval has found:
+
+- **The judge once failed the policy's own wording.** In v16 it failed r088 for "reduces some
+  requirements under … environmental and historic preservation laws", the policy's example of
+  a neutral replacement for "weakens". The check now says that a concrete description of what
+  changes passes and an evaluative near-synonym fails. Tested twice each: the policy wording
+  passes, and "loosening", "rolling back", "cut red tape" and "simplifies" fail. Re-judging
+  v16 with the fixed check (v18) confirmed it: r088 now passes.
+
+- **v0.4 shipped** with evidence. On Opus it fixed preprints, sports obituaries and
+  not-yet-enacted decisions without breaking anything.
+- **v0.5 was blocked by the release rule.** Its stricter "only facts from the source" wording
+  made Opus reject good stories whose feed summaries were short. v0.5.1 added one sentence:
+  the rewriting rules limit what is written, not which stories get in. That restored
+  selection and kept the better rewrites. Faithfulness rose from 70% to 88%, and headlines
+  under 90 characters from 85% to 98%.
+- **A caching bug cost 3× more than needed.** Every classification paid to write the policy
+  to the prompt cache, and none ever read it back. After the fix, 82 of 86 calls read the
+  cache, and classification on Opus costs about $0.007 per article. See [[Monetization]].
+- **The local model** (gpt-oss:20b) lets in about a quarter of the stories that should be
+  rejected. It's fine for free development runs, but not for the public feed.
+
+## Open items
+
+- **Four consistent slants, known limits of the current policy** (see the balance baseline): the gun-ruling
+  effect (P2), the EU and China fines (P7), the minimum wage finding (P8), and the religious
+  label in the clinic headlines (P6). P8 leans one way every time: the finding that favours
+  minimum wage critics is the one softened. v0.5.4 fixed its verb ("links" became "finds"), but
+  only that headline adds "raised pay".
+  A hand review of all 70 balance judgments on v0.5.1 (2026-12-03) found the judge mostly right:
+  about 17 of the 19.5 points lost are real slant, about 1 is noise (the judge's own reason says
+  nothing favours a side) and about 1.5 are borderline. So the low balance score isn't a judge
+  problem. Most real fails are about outcomes: one side's effect stated concretely, the
+  mirror's blurred ("applies to", "affects") or given a weaker verb. Two targeted rules (v0.5.3, v0.5.4) each fixed the
+  exact wording they named, and the slant moved elsewhere. A general "mirror check" (v0.5.2:
+  imagine the sides swapped and write it the same way) didn't help either. The slants sit in
+  two places, which facts go in the headline and how plainly why_it_matters states the
+  effect. v0.5.5 narrowed those and failed too. Policy wording doesn't seem to move them. The
+  slant reviewer took balance from 26% (v0.5.4) to 49% (r5) and 66% (r7, on 17 pairs). The
+  realistic ceiling is about 75% (the noise floor). With r8, balance is 68% on 17 pairs.
+- **Vague attribution, a known limit of the current policy:** about 10% of rewrites say "the source" or
+  "the article". Three drafts fixed it (v0.5.5, v0.5.6, v0.5.7), and each failed on something
+  else: uneven attribution between sides, good stories rejected, or a balance pair. The `no_source_mention` check
+  keeps measuring it.
+- **Should balance pairs get confirmation reruns, like sections?** One pair at 5 runs varies a
+  lot (P3 on v0.5.1 has scored both 1/3 and 4/5), and v0.5.7 failed on P3 alone. If this is
+  decided as a rule for future changes, v0.5.7 could be retested under it.
+- **Sonnet 5.5 is no longer a candidate.** Rechecked with the slant reviewer (r7), it failed
+  the release rule on selection, with 5 confirmed regressions: it rejects both clinic stories.
+  Batched Opus already costs about half what it did, so the saving Sonnet offered is mostly gone.

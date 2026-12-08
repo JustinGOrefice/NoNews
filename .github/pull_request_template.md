@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] `pre-commit run --all-files` passes
-- [ ] Docs (README or wiki) updated if behaviour or setup changed
+- [ ] Docs (README or the wiki's pages in `wiki/`) updated if behaviour or setup changed
 - [ ] If `editorial_policy.md` changed: this changes `POLICY_VERSION`, so explain the effect on
       classification and how it was checked

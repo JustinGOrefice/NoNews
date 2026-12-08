@@ -1,0 +1,121 @@
+# Development
+
+## One-time setup
+
+```bash
+uv tool install pre-commit
+pre-commit install                 # runs checks on every commit and push
+cd app && npm run typegen          # Expo route types (fresh clones only)
+```
+
+The app's pre-commit checks run `npm`, so Node 26 must be on the `PATH` where you commit. With
+nvm that's your default after `nvm alias default 26`. A git client that doesn't load your shell
+profile may not find it.
+
+## Checks
+
+| What | Backend (`cd backend`) | App (`cd app`) |
+| --- | --- | --- |
+| Lint and code smells | `uv run ruff check` | `npm run lint` |
+| Formatting | `uv run ruff format` | `npm run format` |
+| Types | `uv run mypy` | `npm run typecheck` |
+| Tests (80% coverage floor) | `uv run pytest` | `npm test` |
+| Vulnerable dependencies | `uv run pip-audit` | `npm run audit` |
+| Everything | | `npm run check` |
+
+`pre-commit run --all-files` runs every hook across the repo.
+
+## Backend integration tests
+
+`backend/tests/integration/` runs one real ingest end to end (fetch, prefilter, local screen,
+classify, merge, document links), then checks the API on the database it produced.
+
+- **Recorded, not live:** the tests replay responses recorded from the real feeds and APIs
+  (`tests/fixtures/recorded/`). Request headers, where the keys go, are never recorded.
+- **Claude is scripted:** the classifier, screen, matcher and document finder get stand-ins
+  that decide from a hash of the headline. No paid calls, and the same answer every time.
+- **The clock is frozen** at the recording time, so date windows match the recorded requests.
+- **The tests check invariants** (every article decided, state laws only for that state, merged
+  versions shown once, documents from official databases, a second run changes nothing), so a
+  new recording needs no new expectations.
+- **A request the recording lacks fails the test.** When a change makes the pipeline ask for
+  something new, re-record:
+
+  ```bash
+  cd backend && uv run python -m tests.integration.record
+  ```
+
+  It needs `OPENSTATES_API_KEY`, `CONGRESS_API_KEY` and `COURTLISTENER_TOKEN` in `backend/.env`,
+  takes about 2 minutes, and uses about 12 of Open States' 250 daily requests. It refuses to
+  save if a key appears in a response or a service failed. Recordings are byte-exact: the
+  whitespace hooks skip them.
+
+## End-to-end tests
+
+`app/e2e/` drives the app's web build in a phone-sized Chromium (Playwright), against
+`nonews serve` on a database of known stories (`backend/tests/e2e/seed.py`). No keys, no Claude.
+
+```bash
+cd app && npm run e2e
+```
+
+- **First time:** `npx playwright install chromium`, and on Linux or WSL its system libraries:
+  `sudo env "PATH=$PATH" npx playwright install-deps chromium` (the `env` keeps nvm's Node).
+- **Navigate by tapping** tabs, cards and links: the web build serves only `/` directly.
+- **Match visible text only** (the `shown` helper): the web stack keeps earlier screens in the
+  page, hidden.
+- **Stories** are in `app/e2e/stories.ts` and must match the seed. A backend test checks the
+  seed.
+- **When a test fails on CI,** the job keeps the Playwright report and traces for 7 days
+  (artifact `playwright-report`).
+
+## App tests
+
+Jest with React Native Testing Library (`jest-expo`). Tests sit next to the code they test,
+as `*.test.ts`, never in `src/app`: Expo Router treats every file there as a screen. Tests of
+a screen go in `app/test/` instead, as `*.test.tsx`.
+
+- **Device storage** is an in-memory AsyncStorage mock (`jest.setup.ts`).
+- **Modules that keep state** (interests, saved stories, feedback, the digest) load through
+  `fresh()` from `app/test/fresh.ts`, so each test starts like a new launch. Mock what a module
+  imports with `jest.doMock` inside the loader.
+- **Screens** ([#126](https://github.com/JustinGOrefice/NoNews/pull/126)): render the route's
+  default export, as `app/test/unknown-section.test.tsx` does for the story page and the Saved
+  list.
+  - Mock `expo-router` (`useLocalSearchParams`, `Link`) and `expo-web-browser` with
+    `jest.mock`, and answer the API by replacing `globalThis.fetch`.
+  - `jest.setup.ts` stubs the web stylesheet (`@/global.css`) that `constants/theme.ts`
+    imports, which Jest can't parse.
+  - Coverage counts only `src/lib` and `hooks/use-feed.ts`, so screen tests don't add to it.
+- **Testing Library 14 is async:** `await renderHook(...)`, `await render(...)`,
+  `await fireEvent.press(...)`, and `await act(...)`.
+- **Story fixtures:** `article(id, overrides)` from `app/test/article.ts`.
+- **`EXPO_OS` is fixed when the code is compiled** ("ios" under Jest), so code that depends on
+  the platform through it can't be switched in a test. `Platform.OS` can: use
+  `jest.replaceProperty`.
+
+- **Code smells:** ruff (bugbear, pylint rules, complexity of at most 10) and ESLint with
+  SonarJS (cognitive complexity, duplication, dead code).
+- **Security:** ruff's bandit rules, gitleaks secret scanning (blocks commits containing keys),
+  dependency audits, and CodeQL analysis on GitHub.
+
+## CI (GitHub Actions)
+
+Every push and pull request runs:
+
+- [`ci.yml`](https://github.com/JustinGOrefice/NoNews/blob/main/.github/workflows/ci.yml): all the checks above, plus a secret scan of the full history.
+  The "Protect main" ruleset requires these jobs by name: Backend, App, End-to-end, the secret
+  scan, and both CodeQL analyses. Renaming a job blocks merges until the ruleset is updated
+  too. Add a new required job to the ruleset only after it's on `main`.
+- [`codeql.yml`](https://github.com/JustinGOrefice/NoNews/blob/main/.github/workflows/codeql.yml): security analysis for Python and TypeScript,
+  also weekly.
+- [`claude-review.yml`](https://github.com/JustinGOrefice/NoNews/blob/main/.github/workflows/claude-review.yml): Claude reviews each pull request and approves it if it
+  finds nothing. "Protect main" requires its `review` job too, and "Require an approval" needs
+  one approval. A pull request that changes recorded feeds, eval cases or eval results is
+  reviewed but not approved ([[Contributing]]).
+- [`wiki.yml`](https://github.com/JustinGOrefice/NoNews/blob/main/.github/workflows/wiki.yml): on a merge to `main` that changes `wiki/`, publishes those
+  pages to the wiki ([[Contributing]]).
+- [Dependabot](https://github.com/JustinGOrefice/NoNews/blob/main/.github/dependabot.yml): weekly grouped update PRs. Upgrade Expo SDK packages
+  with `npx expo install --fix`, not one at a time.
+
+See [[Contributing]] for how changes get into `main`.

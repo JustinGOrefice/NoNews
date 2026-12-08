@@ -1,0 +1,96 @@
+# How it works
+
+```
+ 15 allowlisted RSS feeds ──► fetch & dedupe ──► keyword prefilter ──► Claude classifier ──► merge stories ──► link documents ──► SQLite ──► API ──► app
+ (primary sources, public     (canonical URLs,    (drops obvious         (section, reject reason,  (same event from   (the rule, bill or
+  broadcasters, science,       same headline)      celebrity/drama)       neutral rewrite, scores)  several sources)   ruling itself)
+  sports)
+```
+
+1. **Sources** ([`backend/src/nonews/sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)): a short
+   allowlist. Nothing comes from social media or aggregators. Limiting sources is the main
+   defence against misinformation.
+   - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
+     each state legislature is a local source, read from Open States. Only bills that became
+     law (signed, or law without a signature) count. They are shown only to readers in that
+     state, and never merge with national stories.
+   - **City decisions** ([`cities.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/cities.py)):
+     each covered city council is a local source, read from Legistar, for Chicago from the
+     City Clerk's eLMS, and for four cities whose records say nothing about outcomes, from the
+     minutes: Houston's (the City Secretary's PDFs), Mesa's (the City Clerk's PDFs), and San
+     José's and Sacramento's (PDFs attached in their Legistar). Minutes come weeks after each
+     meeting, so these cities look back 45 days (Sacramento, whose minutes lag up to eleven
+     weeks, 90) and are checked daily. Only items the council passed count, and only the item types that city
+     uses for decisions (ordinances, resolutions, bills). Chicago's types are broad, so its
+     routine bulk (parking permits, stop signs, sign permits, commendations, honorary street
+     names) is also left out by eLMS category. They are shown only to readers in that city, who
+     also get their state's laws.
+   - **Local screen** ([`local_screen.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/local_screen.py)):
+     states enact thousands of routine laws (naming roads, designating days), and city
+     councils pass even more routine items (contracts, grants accepted, easements, honors).
+     Title rules drop the obvious ones for free, and a Haiku 5.5 yes/no check passes only
+     decisions that may matter to many people to the classifier. When unsure, it passes them.
+2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
+   obvious noise ("slams", "red carpet") before any AI call.
+3. **Classifier** ([`classify.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/classify.py)): Claude (`claude-opus-5-5`)
+   reads each headline and feed summary and applies the
+   [editorial policy](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/editorial_policy.md). It returns structured JSON: the
+   section or a reject reason, a neutral headline, a 2–3 sentence summary, "why it matters", and
+   substance/sensationalism scores. A second call, the slant reviewer
+   ([`review_policy.md`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/review_policy.md)),
+   checks each included rewrite against fixed balance standards and corrects it; it never
+   changes what gets in. Both run through the Message Batches API at half price by default. For
+   local runs, a model served by Ollama can do this step instead (see [[Backend Setup]]).
+4. **Merging** ([`merge.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/merge.py)):
+   when several sources report the same event, the feed shows it once.
+   - **How a match is found:** each newly included article is compared by word overlap with
+     included stories from the last 3 days in the same section. If one comes close, a Haiku 5.5
+     call decides whether it's the same event. Follow-ups, reactions and later steps in a process
+     (a bill passing the House, then the Senate) stay separate.
+   - **Local runs:** with Ollama, only near-identical wording merges.
+   - **Checked:** on 63 hand-labelled cases from a live fetch, the Haiku check got 62 right with
+     no false merges ([#47](https://github.com/JustinGOrefice/NoNews/pull/47)).
+5. **Primary documents** ([`documents.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/documents.py)):
+   each Decisions story links to the official document behind it, so readers can check it
+   themselves.
+   - **Identify:** a Haiku 5.5 call names the kind of document (federal rule, executive
+     order, bill, federal or state court ruling, state law, or other) and writes short searches in its formal
+     wording, using only what the article says.
+   - **Pick:** the searches run against the official database, and a second call picks the
+     exact document, or none. An unsure match gets no link, not a guess.
+   - **Databases:**
+     - the Federal Register for rules and executive orders
+       ([#48](https://github.com/JustinGOrefice/NoNews/pull/48));
+     - Congress.gov for bills ([#49](https://github.com/JustinGOrefice/NoNews/pull/49)). The
+       candidates include every bill that just passed both chambers, because an enacted
+       bill's title can say nothing about it;
+     - CourtListener for federal court rulings (#49) and state court rulings
+       ([#85](https://github.com/JustinGOrefice/NoNews/pull/85)). The search covers every court, and the pick call checks it's the
+       right one. New opinions can take a few days to appear there;
+     - the laws NoNews already stored from the state legislature sources, for outlet stories
+       about a state law ([#97](https://github.com/JustinGOrefice/NoNews/pull/97)). No Open States requests, so the state fetch keeps its
+       daily limit. With a bill number, only bills with that number are candidates; without
+       one, laws sharing words with the searches. It looks back a year, because news often
+       covers a law when it takes effect. A law the state source hasn't stored yet links on
+       a later retry.
+
+     Congress.gov and CourtListener need keys (see [[Backend Setup]]). Stories from a primary source (the
+     Federal Register, Congress.gov, Open States, city councils) are skipped, because they
+     already link to the official record. Other countries' documents ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)) get no link
+     for now. A state law links to the legislature's page, never an API address some states
+     list first.
+   - **Retries:** a rule is often published days after the news, so a story not found is
+     searched again daily for a week.
+6. **Feed**: the API shows only included stories with substance ≥ 3 and sensationalism ≤ 2.
+   - **The lead version:** each story is led by a primary source when there is one, then the
+     most substantive version, then the earliest.
+   - **Other versions:** listed as "Also reported by", if they meet the same bar. That gives
+     readers more sources' context without the model adding facts (see [[Philosophy]] 2.2).
+   - **Records:** each version records which policy version and which model classified it.
+
+## Policy version
+
+`POLICY_VERSION` is the first 12 hex characters of the SHA-256 of
+`editorial_policy.md` and `review_policy.md` ([`pipeline.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/pipeline.py)). **Any** edit to either
+file, even a comment or whitespace, produces a new version. The file is sent to Claude verbatim
+as the system prompt, so it stays in the repository and changes go through a reviewed pull request.
