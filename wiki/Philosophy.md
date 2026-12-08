@@ -186,8 +186,9 @@ statistics and balance counts come after launch. The counts are measured from #8
 - **"Why is this here?"** on every story page: section, scores against the feed's bar, model,
   policy version, and links to both policies and their history.
 - **Source revisions:** a published story whose feed item changes is reclassified from the new
-  text, and the earlier wording is kept. Within a week of publishing, its primary document is
-  looked up again from the new text ([#177](https://github.com/JustinGOrefice/NoNews/issues/177)). The change is shown
+  text, and the earlier wording is kept. Its primary document is looked up again from the new
+  text, and the old link stays until that lookup replaces it
+  ([#177](https://github.com/JustinGOrefice/NoNews/issues/177)). The change is shown
   publicly when the source added a correction note.
 - **Editor corrections:** the editor can correct a rewrite (`nonews correct`) or withdraw a
   story (`nonews retract`), with a public note and the earlier wording.
