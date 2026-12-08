@@ -27,7 +27,8 @@ import {
   sendSectionFeedback,
 } from '@/lib/api';
 import { feedbackReady, rememberSection, shouldAskSection, useFeedback } from '@/lib/feedback';
-import { finishIntro, hasInterests, useInterests } from '@/lib/interests';
+import { finishIntro, hasInterests, interestsReady, useInterests } from '@/lib/interests';
+import { formatAge } from '@/lib/kept-feeds';
 
 type Row =
   | { kind: 'story'; article: Article; reason: string | null }
@@ -35,9 +36,11 @@ type Row =
 
 export function FeedScreen({ category }: { category: Category }) {
   const feed = useFeed(category);
-  const theme = useTheme();
   const info = CATEGORY_INFO[category];
   const interests = useInterests();
+  // Stories to show: the server's, or the feed kept on the device while it answers or when it
+  // can't be reached (#108). Without any, the list shows the spinner or the error.
+  const shown = feed.updatedAt !== null && !feed.loading;
 
   const header = (
     <View style={styles.header}>
@@ -45,44 +48,31 @@ export function FeedScreen({ category }: { category: Category }) {
       <ThemedText type="small" themeColor="textSecondary">
         {info.blurb}
       </ThemedText>
-      {!interests.introDone && !hasInterests(interests) && <IntroCard />}
+      {interestsReady() && !interests.introDone && !hasInterests(interests) && <IntroCard />}
+      {shown && feed.error && <KeptNote updatedAt={feed.updatedAt!} onRetry={feed.refresh} />}
     </View>
   );
 
-  let empty: React.ReactElement | undefined;
-  if (feed.loading) {
-    empty = <ActivityIndicator style={styles.status} color={theme.textSecondary} />;
-  } else if (feed.error) {
-    empty = (
-      <View style={styles.status}>
-        <ThemedText type="smallBold">Couldn’t reach the NoNews server.</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          Tried {API_URL}. Check that the backend is running and EXPO_PUBLIC_API_URL is set.
-        </ThemedText>
-        <Pressable onPress={feed.refresh} style={styles.retry}>
-          <ThemedText type="linkPrimary">Try again</ThemedText>
-        </Pressable>
-      </View>
-    );
-  }
+  const empty = shown ? undefined : <FeedStatus feed={feed} />;
 
   // Stories from the last few days, then the end of the feed, then any older stories the
-  // reader asked for. While loading or on an error, the list is empty and shows the status.
-  const rows: Row[] =
-    feed.loading || feed.error
-      ? []
-      : [
-          ...feed.ranked.map((r) => ({ kind: 'story' as const, ...r })),
-          { kind: 'caught-up', empty: feed.ranked.length === 0 },
-          ...feed.earlier.map((article) => ({ kind: 'story' as const, article, reason: null })),
-        ];
+  // reader asked for. With none to show yet, the list is empty and shows the status.
+  const rows: Row[] = !shown
+    ? []
+    : [
+        ...feed.ranked.map((r) => ({ kind: 'story' as const, ...r })),
+        { kind: 'caught-up', empty: feed.ranked.length === 0 },
+        ...feed.earlier.map((article) => ({ kind: 'story' as const, article, reason: null })),
+      ];
 
-  const footer = feed.loading || feed.error ? undefined : <EarlierFooter feed={feed} />;
+  const footer = shown ? <EarlierFooter feed={feed} /> : undefined;
 
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView edges={['top']} style={styles.flex}>
         <FlatList
+          // automatic: iOS keeps the end clear of the tab bar (see BottomTabInset).
+          contentInsetAdjustmentBehavior="automatic"
           data={rows}
           keyExtractor={(row) => (row.kind === 'story' ? row.article.id : row.kind)}
           renderItem={({ item }) =>
@@ -104,6 +94,45 @@ export function FeedScreen({ category }: { category: Category }) {
   );
 }
 
+/** With no stories to show: a spinner while the section loads, or why it couldn't. */
+function FeedStatus({ feed }: { feed: ReturnType<typeof useFeed> }) {
+  const theme = useTheme();
+  // Loading, or trying again after an error: the error shows only while there is one.
+  if (!feed.error) return <ActivityIndicator style={styles.status} color={theme.textSecondary} />;
+  return (
+    <View style={styles.status}>
+      <ThemedText type="smallBold">Couldn’t reach the NoNews server.</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Check your connection and try again.
+      </ThemedText>
+      {/* For whoever is running the app while developing it, never for readers. */}
+      {__DEV__ && (
+        <ThemedText type="small" themeColor="textSecondary">
+          Tried {API_URL}. Check that the backend is running and EXPO_PUBLIC_API_URL is set.
+        </ThemedText>
+      )}
+      <Pressable onPress={feed.refresh} style={styles.retry}>
+        <ThemedText type="linkPrimary">Try again</ThemedText>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Above stories the server couldn't refresh: when they're from, and a way to try again. */
+function KeptNote({ updatedAt, onRetry }: { updatedAt: number; onRetry: () => void }) {
+  // Their age when the refresh failed, which is when this appears.
+  const [age] = useState(() => formatAge(updatedAt, Date.now()));
+  return (
+    <ThemedView type="backgroundElement" style={styles.intro}>
+      <ThemedText type="smallBold">Couldn’t reach the NoNews server.</ThemedText>
+      <ThemedText type="small">These stories are from {age}.</ThemedText>
+      <Pressable onPress={onRetry} accessibilityRole="button">
+        <ThemedText type="linkPrimary">Try again</ThemedText>
+      </Pressable>
+    </ThemedView>
+  );
+}
+
 function earlierLabel(feed: ReturnType<typeof useFeed>): string {
   if (feed.earlierFailed) return 'Couldn’t load older stories. Try again';
   return feed.earlier.length > 0 ? 'Show more earlier stories' : 'Show earlier stories';
@@ -112,6 +141,8 @@ function earlierLabel(feed: ReturnType<typeof useFeed>): string {
 /** Below the end of the feed: older stories, one page per tap. */
 function EarlierFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
   const theme = useTheme();
+  // Older stories wait for the server's answer to replace the kept feed (#108).
+  if (feed.checking) return null;
   if (feed.loadingEarlier) {
     return <ActivityIndicator style={styles.footer} color={theme.textSecondary} />;
   }
@@ -267,6 +298,8 @@ const styles = StyleSheet.create({
   },
   introActions: {
     flexDirection: 'row',
+    // Centered: a link's line is taller than plain text's, so "Not now" sat higher.
+    alignItems: 'center',
     gap: Spacing.four,
     marginTop: Spacing.one,
   },

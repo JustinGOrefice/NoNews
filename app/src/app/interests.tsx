@@ -1,14 +1,20 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { router } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import {
   citiesIn,
   COUNTRIES,
   FORMAT_LABELS,
   type Interest,
   interestLabel,
+  interestsSummary,
   LEAGUE_LABELS,
   setPrefer,
   setRegion,
@@ -20,8 +26,41 @@ import {
   useInterests,
 } from '@/lib/interests';
 
+/**
+ * Every tap saves at once. The bar at the bottom says so, and lists what is picked, so each tap
+ * shows what it changed (#137).
+ */
+type SaveStatus = 'idle' | 'saved' | 'failed';
+
+const STATUS_TEXT: Record<SaveStatus, string> = {
+  idle: 'Changes save as you tap.',
+  saved: '✓ Saved on this device',
+  failed: 'Couldn’t save your last change. Please try again.',
+};
+
 export default function InterestsScreen() {
   const interests = useInterests();
+  const [status, setStatus] = useState<SaveStatus>('idle');
+  // Only the latest tap sets the status: it saves everything, earlier taps included, so an
+  // earlier write that settles later says nothing about what is stored now.
+  const latest = useRef(0);
+  const settle = (tap: number, next: SaveStatus) => {
+    if (tap !== latest.current) return;
+    setStatus(next);
+    // Spoken after every tap, on iOS too: a live region is Android-only and speaks only when
+    // its text changes, so a second "Saved" would say nothing.
+    AccessibilityInfo.announceForAccessibility(STATUS_TEXT[next]);
+  };
+  const save = (change: Promise<void>) => {
+    const tap = ++latest.current;
+    change.then(
+      () => settle(tap, 'saved'),
+      (e: unknown) => {
+        if (__DEV__) console.warn('Interests:', e);
+        settle(tap, 'failed');
+      }
+    );
+  };
   const follows = (x: Interest) => interests.follow.includes(x);
   const teams = interests.follow.filter((x) => x.startsWith('team:'));
   const country = interests.region?.split('-')[0] ?? null;
@@ -43,7 +82,7 @@ export default function InterestsScreen() {
               key={slug}
               label={label}
               selected={follows(`topic:${slug}`)}
-              onPress={() => void toggleFollow(`topic:${slug}`)}
+              onPress={() => save(toggleFollow(`topic:${slug}`))}
             />
           ))}
         </Section>
@@ -54,7 +93,7 @@ export default function InterestsScreen() {
               key={slug}
               label={label}
               selected={follows(`league:${slug}`)}
-              onPress={() => void toggleFollow(`league:${slug}`)}
+              onPress={() => save(toggleFollow(`league:${slug}`))}
             />
           ))}
         </Section>
@@ -70,9 +109,11 @@ export default function InterestsScreen() {
           {teams.map((x) => (
             <Chip
               key={x}
-              label={`${interestLabel(x)} ×`}
+              label={interestLabel(x)}
               selected
-              onPress={() => void toggleFollow(x)}
+              kind="remove"
+              accessibilityLabel={`Stop following ${interestLabel(x)}`}
+              onPress={() => save(toggleFollow(x))}
             />
           ))}
         </Section>
@@ -83,26 +124,34 @@ export default function InterestsScreen() {
           <Chip
             label="No preference"
             selected={interests.prefer === null}
-            onPress={() => void setPrefer(null)}
+            kind="radio"
+            onPress={() => save(setPrefer(null))}
           />
           {(Object.keys(FORMAT_LABELS) as (keyof typeof FORMAT_LABELS)[]).map((f) => (
             <Chip
               key={f}
               label={FORMAT_LABELS[f]}
               selected={interests.prefer === f}
-              onPress={() => void setPrefer(f)}
+              kind="radio"
+              onPress={() => save(setPrefer(f))}
             />
           ))}
         </Section>
 
         <Section title="Your region" note="Decisions for where you live come first.">
-          <Chip label="None" selected={country === null} onPress={() => void setRegion(null)} />
+          <Chip
+            label="None"
+            selected={country === null}
+            kind="radio"
+            onPress={() => save(setRegion(null))}
+          />
           {Object.entries(COUNTRIES).map(([code, name]) => (
             <Chip
               key={code}
               label={name}
               selected={country === code}
-              onPress={() => void setRegion(code)}
+              kind="radio"
+              onPress={() => save(setRegion(code))}
             />
           ))}
         </Section>
@@ -114,14 +163,16 @@ export default function InterestsScreen() {
             <Chip
               label="Any state"
               selected={interests.region === 'us'}
-              onPress={() => void setRegion('us')}
+              kind="radio"
+              onPress={() => save(setRegion('us'))}
             />
             {Object.entries(US_STATES).map(([code, name]) => (
               <Chip
                 key={code}
                 label={name}
                 selected={state === `us-${code}`}
-                onPress={() => void setRegion(`us-${code}`)}
+                kind="radio"
+                onPress={() => save(setRegion(`us-${code}`))}
               />
             ))}
           </Section>
@@ -134,14 +185,16 @@ export default function InterestsScreen() {
             <Chip
               label="None"
               selected={interests.region === state}
-              onPress={() => void setRegion(state)}
+              kind="radio"
+              onPress={() => save(setRegion(state))}
             />
             {cities.map(([code, name]) => (
               <Chip
                 key={code}
                 label={name}
                 selected={interests.region === code}
-                onPress={() => void setRegion(code)}
+                kind="radio"
+                onPress={() => save(setRegion(code))}
               />
             ))}
           </Section>
@@ -152,14 +205,43 @@ export default function InterestsScreen() {
             {interests.less.map((x) => (
               <Chip
                 key={x}
-                label={`${interestLabel(x)} ×`}
+                label={interestLabel(x)}
                 selected
-                onPress={() => void toggleLess(x)}
+                kind="remove"
+                accessibilityLabel={`Stop seeing less of ${interestLabel(x)}`}
+                onPress={() => save(toggleLess(x))}
               />
             ))}
           </Section>
         )}
       </ScrollView>
+      <SaveBar status={status} summary={interestsSummary(interests)} />
+    </ThemedView>
+  );
+}
+
+function SaveBar({ status, summary }: { status: SaveStatus; summary: string }) {
+  const theme = useTheme();
+  const done = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  return (
+    <ThemedView type="backgroundElement" style={[styles.bar, { borderTopColor: theme.border }]}>
+      <SafeAreaView edges={['bottom']} style={styles.barRow}>
+        <View style={styles.flex}>
+          <ThemedText type="smallBold">{STATUS_TEXT[status]}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+            {summary}
+          </ThemedText>
+        </View>
+        <Pressable
+          onPress={done}
+          accessibilityRole="button"
+          hitSlop={Spacing.one}
+          style={[styles.done, { backgroundColor: theme.accent }]}>
+          <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
+            Done
+          </ThemedText>
+        </Pressable>
+      </SafeAreaView>
     </ThemedView>
   );
 }
@@ -186,24 +268,65 @@ function Section({
   );
 }
 
+const ROLES = { check: 'checkbox', radio: 'radio', remove: 'button' } as const;
+
+/**
+ * A choice. Picked ones are filled with the accent colour and marked ✓ (or × for "remove"),
+ * so they stand out without relying on colour alone (#137).
+ * - check: pick any number (Topics, Sports)
+ * - radio: pick one (Format, region)
+ * - remove: an active pick that a tap removes (Teams, Seeing less of)
+ */
 function Chip({
   label,
   selected,
   onPress,
+  kind = 'check',
+  accessibilityLabel,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
+  kind?: 'check' | 'radio' | 'remove';
+  accessibilityLabel?: string;
 }) {
+  const theme = useTheme();
+  const color = selected ? theme.onAccent : theme.text;
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: selected }}>
-      <ThemedView type={selected ? 'backgroundSelected' : 'backgroundElement'} style={styles.chip}>
-        <ThemedText type={selected ? 'smallBold' : 'small'}>{label}</ThemedText>
-      </ThemedView>
+      hitSlop={Spacing.one}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityRole={ROLES[kind]}
+      accessibilityState={kind === 'remove' ? undefined : { checked: selected }}>
+      <View
+        style={[
+          styles.chip,
+          selected
+            ? { backgroundColor: theme.accent, borderColor: theme.accent }
+            : { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+        ]}>
+        {selected && kind !== 'remove' && <Mark color={color}>✓</Mark>}
+        <ThemedText type={selected ? 'smallBold' : 'small'} style={{ color }}>
+          {label}
+        </ThemedText>
+        {kind === 'remove' && <Mark color={color}>×</Mark>}
+      </View>
     </Pressable>
+  );
+}
+
+/** ✓ or ×: the chip's label, role and state already tell screen readers, so they skip it. */
+function Mark({ color, children }: { color: string; children: string }) {
+  return (
+    <ThemedText
+      type="smallBold"
+      style={{ color }}
+      accessible={false}
+      importantForAccessibility="no"
+      aria-hidden>
+      {children}
+    </ThemedText>
   );
 }
 
@@ -220,8 +343,29 @@ const styles = StyleSheet.create({
   section: { gap: Spacing.two },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    borderWidth: 1,
     borderRadius: Spacing.three,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  bar: { borderTopWidth: StyleSheet.hairlineWidth },
+  barRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+  },
+  done: {
+    borderRadius: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
   },
 });

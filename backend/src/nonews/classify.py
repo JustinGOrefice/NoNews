@@ -7,21 +7,23 @@ using only facts present in the source text.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast, get_args, runtime_checkable
 
 import anthropic
+from anthropic.types import CacheControlEphemeralParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import Meter, Task
+from .costs import ACCOUNT_ERRORS, Meter, Task, account_problem
 from .fetch import RawArticle
 from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
 from .sources import Source
@@ -68,7 +70,7 @@ CANCEL_POLLS = 20
 # batches: their requests run at once, so with a cold cache most of them pay to write the policy
 # (1.25x the input price, against 0.05x to read it) and none read it. The hour costs 2x on the
 # rare write.
-CACHE = {"type": "ephemeral", "ttl": "1h"}
+CACHE: CacheControlEphemeralParam = {"type": "ephemeral", "ttl": "1h"}
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
@@ -226,6 +228,24 @@ class SavedBatch:
     custom_ids: list[str]
     submitted_at: datetime
     collected: bool = False  # its results were read once and their cost recorded
+    # What each request asked, by article id (sent_digest). A later run uses an answer only
+    # for the same question: the source may have revised the article since. Empty for a batch
+    # saved before this was recorded; its answers are used as they are.
+    sent: dict[str, str] = field(default_factory=dict)
+
+    def answers(self, article_id: str, params: dict[str, Any]) -> bool:
+        """Whether this batch holds the answer to this request."""
+        if article_id not in self.custom_ids:
+            return False
+        digest = self.sent.get(article_id)
+        return digest is None or digest == sent_digest(params)
+
+
+def sent_digest(params: dict[str, Any]) -> str:
+    """A fingerprint of what a request asks about: its messages (the article's text and, for
+    a review, the rewrite). The policy and settings aren't part of it."""
+    text = json.dumps(params["messages"], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 # Called with each article id and its verdict (None: unusable) as soon as the verdict is final.
@@ -388,6 +408,8 @@ class Classifier:
             )
         except anthropic.RateLimitError:
             raise  # Let the pipeline back off; the SDK has already retried.
+        except ACCOUNT_ERRORS as e:
+            raise ClassifierUnavailable(account_problem(e)) from None
         except anthropic.APIStatusError as e:
             log.warning("classify failed for %s: %s %s", article.id, e.status_code, e.message)
             return None
@@ -404,11 +426,14 @@ class Classifier:
         return verdict
 
     def _reviewed(self, article: RawArticle, source: Source, verdict: Verdict) -> Verdict:
-        """Run the slant reviewer on an included rewrite. Any failure keeps the rewrite as is."""
+        """Run the slant reviewer on an included rewrite. A failure keeps the rewrite as is,
+        except an account error, which leaves the article pending (ClassifierUnavailable)."""
         try:
             response = self.client.beta.messages.create(
                 **self._review_params(article, source, verdict)
             )
+        except ACCOUNT_ERRORS as e:
+            raise ClassifierUnavailable(account_problem(e)) from None
         except anthropic.APIError as e:
             log.warning("review failed for %s: %s", article.id, e)
             return verdict
@@ -444,6 +469,17 @@ class Classifier:
         on its next run and collects them for the articles still pending, rather than paying
         for the same requests again.
         """
+        try:
+            return self._classify_batch(items, ledger, on_verdict)
+        except ACCOUNT_ERRORS as e:  # submitting, polling or reading a batch
+            raise ClassifierUnavailable(account_problem(e)) from None
+
+    def _classify_batch(
+        self,
+        items: list[tuple[RawArticle, Source]],
+        ledger: BatchLedger | None,
+        on_verdict: OnVerdict | None,
+    ) -> dict[str, Verdict | None]:
         out: dict[str, Verdict | None] = {}
 
         def final(aid: str, verdict: Verdict | None) -> None:
@@ -489,28 +525,33 @@ class Classifier:
         self, task: Task, requests: dict[str, dict[str, Any]], ledger: BatchLedger | None
     ) -> dict[str, Any]:
         """Answer one task's requests through batches: first any batch an earlier run saved
-        that covers some of them, then a new batch for the rest. Returns each succeeded
-        request's message, or None for a request that errored or expired; ids missing from
-        the result weren't run."""
+        that answers some of them, then a new batch for the rest. A saved answer counts only
+        for the request it was given to: an article the source revised since is asked again,
+        from its new text. Returns each succeeded request's message, or None for a request
+        that errored or expired; ids missing from the result weren't run."""
         if not requests:
             return {}
-        saved = [
-            b
-            for b in (ledger.saved_batches(task) if ledger is not None else [])
-            if not requests.keys().isdisjoint(b.custom_ids)
-        ]
-        covered = {i for b in saved for i in b.custom_ids}
+        # Which requests each saved batch answers. A batch that holds only answers to old
+        # text is still collected, so its cost is recorded.
+        saved: list[tuple[SavedBatch, set[str]]] = []
+        for b in ledger.saved_batches(task) if ledger is not None else []:
+            if not requests.keys().isdisjoint(b.custom_ids):
+                saved.append((b, {i for i, p in requests.items() if b.answers(i, p)}))
+        covered = {i for _, ids in saved for i in ids}
         rest = {i: p for i, p in requests.items() if i not in covered}
+        stale = sum(len(requests.keys() & set(b.custom_ids)) - len(ids) for b, ids in saved)
+        if stale:
+            log.info("%d saved %s answer(s) are for text revised since; asking again", stale, task)
         if saved:
             log.info("resuming %d %s batch(es) from an earlier run", len(saved), task)
         if rest:
             new = self._submit(task, rest, ledger)
             if new is not None:
-                saved.append(new)
+                saved.append((new, set(rest)))
         out: dict[str, Any] = {}
-        for batch in saved:
+        for batch, ids in saved:
             answers = self._collect(batch, ledger)
-            out.update((i, m) for i, m in answers.items() if i in requests)
+            out.update((i, m) for i, m in answers.items() if i in ids)
         return out
 
     def _submit(
@@ -522,10 +563,18 @@ class Classifier:
             )
         except anthropic.RateLimitError:
             raise
+        except ACCOUNT_ERRORS:
+            raise  # classify_batch stops the run
         except anthropic.APIError as e:
             log.warning("batch create failed: %s", e)
             return None
-        batch = SavedBatch(created.id, task, list(requests), datetime.now(UTC))
+        batch = SavedBatch(
+            created.id,
+            task,
+            list(requests),
+            datetime.now(UTC),
+            sent={i: sent_digest(p) for i, p in requests.items()},
+        )
         if ledger is not None:
             ledger.save_batch(batch)
         log.info("batch %s submitted with %d requests", batch.id, len(requests))

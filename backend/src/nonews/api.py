@@ -9,12 +9,13 @@ from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .sources import RESULTS_LEAGUES, SOURCES, SOURCES_BY_ID
-from .store import Store
+from . import balance
+from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
+from .store import Store, cursor_after
 
 FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
 ReportReason = Literal["factual_error", "slanted", "does_not_belong", "broken_link", "other"]
@@ -23,6 +24,11 @@ NotForMe = Literal["see_less", "too_minor", "not_interesting"]
 SectionAmount = Literal["too_few", "about_right", "too_many"]
 FEEDBACK_PER_HOUR = 60
 CHECKINS_PER_HOUR = 30  # one per device a week; leaves room for shared networks
+# How long a reader's device or browser may reuse a story or feed answer. Feeds change at most
+# once per ingest, but a correction or retraction should reach readers within a minute or two.
+FRESH_FOR_S = 60
+SOURCES_FRESH_FOR_S = 24 * 3600  # the source list only changes with a release
+BALANCE_FRESH_FOR_S = 3600  # 30-day totals: an hour old is as good as new
 
 
 class ProblemReport(BaseModel):
@@ -95,7 +101,7 @@ class RateLimit:
 
 
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
-    s = SOURCES_BY_ID.get(article["source_id"])
+    s = ALL_SOURCES_BY_ID.get(article["source_id"])  # a retired source keeps its name
     article["source"] = (
         {
             "id": s.id,
@@ -118,12 +124,22 @@ def client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def cache_for(seconds: int) -> Any:
+    """A route dependency: successful answers may be reused for `seconds` by anyone. They're
+    the same for every reader (the region is in the URL). Errors carry no such header."""
+
+    def allow_reuse(response: Response) -> None:
+        response.headers["Cache-Control"] = f"public, max-age={seconds}"
+
+    return Depends(allow_reuse)
+
+
 MAX_RESULTS = 200
 RESULTS_LOOKBACK_DAYS = 3  # when the app gives no `since`
 
 
 def add_results_routes(app: FastAPI, store: Store) -> None:
-    @app.get("/v1/feed/sports/results")
+    @app.get("/v1/feed/sports/results", dependencies=[cache_for(FRESH_FOR_S)])
     def results(
         leagues: Annotated[
             list[str],
@@ -190,7 +206,21 @@ def add_feedback_routes(app: FastAPI, store: Store) -> None:
         return {"ok": True}
 
 
-def create_app(store: Store | None = None) -> FastAPI:
+def add_balance_route(app: FastAPI, store: Store, *, published: bool | None) -> None:
+    if published is None:
+        published = os.environ.get("NONEWS_PUBLISH_BALANCE", "") == "1"
+
+    @app.get("/v1/balance", dependencies=[cache_for(BALANCE_FRESH_FOR_S)])
+    def balance_counts() -> dict[str, Any]:
+        """The 30-day balance counts and each topic's reject rate (Philosophy 2.1 and 2.3).
+        Not found until the editor has checked a month of live counts and turned them on
+        (NONEWS_PUBLISH_BALANCE=1): the app shows no link to them until then."""
+        if not published:
+            raise HTTPException(404, "balance counts are not published yet")
+        return balance.public(balance.report(store, datetime.now(UTC)))
+
+
+def create_app(store: Store | None = None, *, publish_balance: bool | None = None) -> FastAPI:
     store = store or Store(os.environ.get("NONEWS_DB", "nonews.db"))
     app = FastAPI(title="NoNews API", version="0.1.0")
     # The API is public; allow the Expo web preview to call it.
@@ -206,11 +236,16 @@ def create_app(store: Store | None = None) -> FastAPI:
     def health() -> dict[str, Any]:
         return {"ok": True, "articles": store.stats()}
 
-    @app.get("/v1/feed/{category}")
+    @app.get("/v1/feed/{category}", dependencies=[cache_for(FRESH_FOR_S)])
     def feed(
         category: FeedCategory,
         limit: int = Query(30, ge=1, le=100),
-        before: str | None = Query(None, description="ISO timestamp cursor for pagination"),
+        before: str | None = Query(
+            None,
+            max_length=100,
+            description="For the next page: the next_cursor of the page before. An ISO "
+            "timestamp also works: the stories published before it.",
+        ),
         since: Annotated[
             datetime | None, Query(description="ISO timestamp: only stories from then on")
         ] = None,
@@ -229,10 +264,10 @@ def create_app(store: Store | None = None) -> FastAPI:
             with_source(a)
             for a in store.feed(category, limit=limit, before=before, since=start, region=region)
         ]
-        next_cursor = items[-1]["published_at"] if len(items) == limit else None
+        next_cursor = cursor_after(items[-1]) if len(items) == limit else None
         return {"items": items, "next_cursor": next_cursor}
 
-    @app.get("/v1/articles/{article_id}")
+    @app.get("/v1/articles/{article_id}", dependencies=[cache_for(FRESH_FOR_S)])
     def article(article_id: str) -> dict[str, Any]:
         found = store.get(article_id)
         if not found:
@@ -251,13 +286,14 @@ def create_app(store: Store | None = None) -> FastAPI:
 
     add_feedback_routes(app, store)
     add_results_routes(app, store)
+    add_balance_route(app, store, published=publish_balance)
 
-    @app.get("/v1/corrections")
+    @app.get("/v1/corrections", dependencies=[cache_for(FRESH_FOR_S)])
     def corrections(limit: int = Query(50, ge=1, le=200)) -> list[dict[str, Any]]:
         """Every public correction and retraction, newest first."""
         return [with_source(c) for c in store.corrections(limit)]
 
-    @app.get("/v1/sources")
+    @app.get("/v1/sources", dependencies=[cache_for(SOURCES_FRESH_FOR_S)])
     def sources() -> list[dict[str, Any]]:
         return [
             {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage} for s in SOURCES

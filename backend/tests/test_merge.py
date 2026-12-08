@@ -212,3 +212,13 @@ def test_claude_matcher_raises_on_unusable_answers(store, text, stop):
     items = _items(store)
     with pytest.raises(ValueError, match="match"):
         ClaudeMatcher(FakeMessagesClient(text, stop)).same_event(items["a2"], [items["a1"]])
+
+
+def test_a_story_sent_back_for_reclassifying_isnt_grouped(store):
+    """A fetch can take in a revision while another ingest is grouping stories (#110)."""
+    add(store, "a1", "npr-politics", "Council adopts water budget")
+    with store._conn() as conn:
+        conn.execute("UPDATE articles SET status = 'pending', story_id = NULL WHERE id = 'a1'")
+    store.set_story("a1", "a1")
+    with store._conn() as conn:
+        assert conn.execute("SELECT story_id FROM articles").fetchone()[0] is None

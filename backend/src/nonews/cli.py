@@ -66,12 +66,18 @@ def build_parser() -> argparse.ArgumentParser:
         "metrics", help="weekly readers, returning readers, useful taps and report rate"
     )
     metrics.add_argument("--weeks", type=int, default=8)
-    costs = sub.add_parser("costs", help="what the Claude calls cost, by month (private)")
-    costs.add_argument("--months", type=int, default=3)
+    costs = sub.add_parser("costs", help="what the Claude calls cost, by month or day (private)")
+    period = costs.add_mutually_exclusive_group()
+    period.add_argument("--months", type=int, default=3)
+    period.add_argument("--days", type=int, help="by UTC day instead, for the last N days")
     balance = sub.add_parser(
         "balance", help="who decided and whose cause it advances, plus silent topics (private)"
     )
     balance.add_argument("--days", type=int, default=30)
+    sources = sub.add_parser(
+        "sources", help="what each source yields for its classifier cost, worst first (private)"
+    )
+    sources.add_argument("--days", type=int, default=30, help="articles fetched in the last N days")
 
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
@@ -111,13 +117,7 @@ def main() -> None:
     store = Store(args.db)
 
     if args.command == "ingest":
-        from .ops import ingest_lock
-
-        with ingest_lock(store.path) as acquired:
-            if acquired:
-                _ingest(store, args)
-            else:
-                print("another ingest is running for this database; skipped")
+        _ingest(store, args)
     elif args.command == "serve":
         import uvicorn
 
@@ -159,6 +159,8 @@ def _server(store: Store, args: argparse.Namespace) -> None:
 
 
 def _ingest(store: Store, args: argparse.Namespace) -> None:
+    """Fetch, then judge what's new, each part unless another ingest is doing it (the report's
+    `busy`). The worker runs a fetch-only ingest while a full one waits for a batch (#110)."""
     from .backends import (
         make_city_fetcher,
         make_classifier,
@@ -169,24 +171,40 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_state_fetcher,
         make_tagger,
     )
-    from .costs import Meter
-    from .pipeline import run_ingest
+    from .costs import Meter, daily_budget
+    from .ops import ingest_lock
+    from .pipeline import IngestReport, fetch_new, judge_new
 
-    meter = Meter(store)
-    classify = not args.fetch_only
-    report = run_ingest(
-        store,
-        make_classifier(meter) if classify else None,
-        args.per_source,
-        args.classify_limit,
-        matcher=make_matcher(meter) if classify else None,
-        documents=make_document_finder(meter, store) if classify else None,
-        states=make_state_fetcher(),
-        cities=make_city_fetcher(),
-        screen=make_local_screen(meter) if classify else None,
-        results=make_results_fetcher(),
-        tagger=make_tagger(meter) if classify else None,
-    )
+    report = IngestReport()
+    with ingest_lock(store.path, "fetch") as free:
+        if free:
+            fetch_new(
+                store,
+                report,
+                args.per_source,
+                states=make_state_fetcher(),
+                cities=make_city_fetcher(),
+                results=make_results_fetcher(),
+            )
+        else:
+            report.busy.append("fetch")
+    if not args.fetch_only:
+        with ingest_lock(store.path, "classify") as free:
+            if free:
+                meter = Meter(store)
+                judge_new(
+                    store,
+                    make_classifier(meter),
+                    report,
+                    args.classify_limit,
+                    matcher=make_matcher(meter),
+                    documents=make_document_finder(meter, store),
+                    screen=make_local_screen(meter),
+                    tagger=make_tagger(meter),
+                    budget=daily_budget(),
+                )
+            else:
+                report.busy.append("classify")
     print(json.dumps(asdict(report), indent=2))
 
 
@@ -222,35 +240,51 @@ def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
     elif args.command == "metrics":
         print_metrics(store.weekly_metrics(now, args.weeks))
     elif args.command == "costs":
-        print_costs(store.monthly_costs(args.months, now))
+        if args.days:
+            print_costs(store.daily_costs(args.days, now))
+        else:
+            print_costs(store.monthly_costs(args.months, now))
     elif args.command == "balance":
         from .balance import format_report, report
 
         print(format_report(report(store, now, timedelta(days=args.days))))
+    elif args.command == "sources":
+        from . import yields
+
+        print(yields.format_report(yields.report(store, now, timedelta(days=args.days))))
 
 
 def print_costs(rows: list[dict[str, Any]]) -> None:
-    """Private: what the Claude calls cost at list price, per month, task and model. The
-    Anthropic console is the bill; this splits it by what NoNews used the calls for."""
+    """Private: what the Claude calls cost at list price, per month or day, task, model and
+    batch or single call. The Anthropic console is the bill; this splits it by what NoNews used
+    the calls for, and shows how often the prompts came from the cache (#114)."""
     if not rows:
         print("No Claude calls recorded yet.")
         return
-    months: dict[str, list[dict[str, Any]]] = {}
+    periods: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
-        months.setdefault(r["month"], []).append(r)
-    for month, items in months.items():
+        periods.setdefault(r["period"], []).append(r)
+    for period, items in periods.items():
         total = sum(r["cost"] or 0 for r in items)
         classified = sum(r["calls"] for r in items if r["task"] == "classify")
-        print(f"{month}: ${total:,.2f}")
+        print(f"{period}: ${total:,.2f}")
         for r in items:
-            tokens = r["input"] + r["cache_write"] + r["cache_read"]
+            kind = "batch" if r["batch"] else "single"
+            cached = pct(r["cache_read"], r["cache_read"] + r["cache_write"])
             unpriced = f"  ({r['unpriced']} unpriced)" if r["unpriced"] else ""
             print(
-                f"    {r['task']:<9} {r['model']:<18} {r['calls']:>6} calls  "
-                f"{tokens:>11,} in  {r['output']:>9,} out  ${r['cost'] or 0:>8,.2f}{unpriced}"
+                f"    {r['task']:<9} {r['model']:<18} {kind:<6} {r['calls']:>6} calls  "
+                f"{r['input']:>10,} new  {r['cache_write']:>10,} written  "
+                f"{r['cache_read']:>11,} read {cached:>4} hit  {r['output']:>9,} out  "
+                f"${r['cost'] or 0:>8,.2f}{unpriced}"
             )
         if classified:
             print(f"    per article classified (all tasks): ${total / classified:.4f}")
+    print(
+        "Input tokens: new (not cached), written to the prompt cache (a miss: 2x the input "
+        "price for 1 hour, 1.25x for 5 minutes) and read from it (5-10% of the input price). "
+        "Hit: the share of cached tokens that were reads; well under 100% means cold runs (#114)."
+    )
 
 
 def pct(part: int, whole: int) -> str:

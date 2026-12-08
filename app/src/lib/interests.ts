@@ -143,7 +143,17 @@ const KEY = 'nonews.interests.v1';
 const EMPTY: Interests = { follow: [], less: [], region: null, prefer: null, introDone: false };
 
 let current: Interests = EMPTY;
+/** What is on the device: what `load` read, or the newest write that finished. */
+let stored: Interests = EMPTY;
+/** Writes still in progress, by number. They may yet be stored. */
+const pending = new Map<number, Interests>();
+/** Writes are numbered as they start: the newest one stored, and the one `current` shows. */
+let writes = 0;
+let storedWrite = 0;
+let shownWrite = 0;
 let loaded = false;
+/** Set once the stored interests are read: until then, `current` is empty, not the reader's. */
+let ready = false;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -155,17 +165,57 @@ async function load() {
   loaded = true;
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    current = raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Interests>) } : EMPTY;
+    current = { ...EMPTY, ...(raw ? (JSON.parse(raw) as Partial<Interests>) : {}) };
   } catch {
-    current = EMPTY;
+    current = { ...EMPTY };
   }
+  stored = current;
+  // Always a new object, so screens re-render and see `ready`.
+  ready = true;
   emit();
 }
 
 function update(change: Partial<Interests>): Promise<void> {
-  current = { ...current, ...change };
+  const next = { ...current, ...change };
+  const write = ++writes;
+  current = next;
+  shownWrite = write;
+  pending.set(write, next);
   emit();
-  return AsyncStorage.setItem(KEY, JSON.stringify(current));
+  return AsyncStorage.setItem(KEY, JSON.stringify(next)).then(
+    () => {
+      pending.delete(write);
+      if (write < storedWrite) return;
+      stored = next;
+      storedWrite = write;
+      // The screen went back to an older state after a later change failed: this is newer.
+      if (shownWrite < write) show(next, write);
+    },
+    (e: unknown) => {
+      pending.delete(write);
+      // Not saved: go back, so tapping again retries the change instead of undoing it (#137).
+      // A later change saves everything, this one included, so leave that.
+      if (shownWrite === write) showNewestNotFailed();
+      throw e;
+    }
+  );
+}
+
+/**
+ * The newest write that hasn't failed: one still in progress, or else what is stored. Never an
+ * earlier write that failed, nor one older than that, which a later tap would then build on and
+ * so lose the changes in between.
+ */
+function showNewestNotFailed() {
+  let [state, write] = [stored, storedWrite];
+  for (const [w, s] of pending) if (w > write) [state, write] = [s, w];
+  show(state, write);
+}
+
+function show(state: Interests, write: number) {
+  current = state;
+  shownWrite = write;
+  emit();
 }
 
 function subscribe(listener: () => void) {
@@ -180,6 +230,14 @@ export function useInterests(): Interests {
     () => current,
     () => current
   );
+}
+
+/**
+ * Whether the stored interests have been read. Before that, `useInterests` gives empty ones, so
+ * whatever depends on the reader's interests waits for this (#139).
+ */
+export function interestsReady(): boolean {
+  return ready;
 }
 
 export function hasInterests(i: Interests): boolean {
@@ -237,6 +295,27 @@ export function regionLabel(code: string): string {
   return COUNTRIES[country] ?? code.toUpperCase();
 }
 
+/** How many followed interests the summary names before it says "and N more". */
+export const SUMMARY_NAMES = 3;
+
+/**
+ * One line of what the reader has picked, kept in view at the bottom of the interests screen so
+ * each tap shows what it changed (#137).
+ */
+export function interestsSummary(i: Interests): string {
+  const names = (list: Interest[]) => {
+    const shown = list.slice(0, SUMMARY_NAMES).map(interestLabel).join(', ');
+    const more = list.length - SUMMARY_NAMES;
+    return more > 0 ? `${shown} and ${more} more` : shown;
+  };
+  const parts: string[] = [];
+  if (i.follow.length > 0) parts.push(`Following ${names(i.follow)}`);
+  if (i.region) parts.push(`Region: ${regionLabel(i.region)}`);
+  if (i.prefer) parts.push(`${FORMAT_LABELS[i.prefer]} first`);
+  if (i.less.length > 0) parts.push(`Seeing less of ${names(i.less)}`);
+  return parts.length > 0 ? parts.join(' · ') : 'Nothing picked yet.';
+}
+
 /**
  * Cities whose council decisions NoNews covers, by region code ("us-<state>-<city>"). Must
  * match CITIES in the backend's sources.py (a backend test checks).
@@ -262,6 +341,7 @@ export const US_CITIES: Record<string, string> = {
   'us-az-phoenix': 'Phoenix',
   'us-pa-pittsburgh': 'Pittsburgh',
   'us-va-richmond': 'Richmond',
+  'us-ca-sacramento': 'Sacramento',
   'us-ca-sanjose': 'San José',
   'us-wa-seattle': 'Seattle',
   'us-mn-stpaul': 'Saint Paul',

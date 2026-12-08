@@ -1,3 +1,5 @@
+import pytest
+
 from nonews.fetch import article_id, canonical_url, clean_text
 
 
@@ -25,8 +27,6 @@ def test_clean_text_strips_html_and_truncates():
 
 
 def test_fetch_refuses_non_https_urls():
-    import pytest
-
     from nonews.fetch import fetch_source
     from nonews.sources import Source
     from tests.conftest import NOW
@@ -34,3 +34,66 @@ def test_fetch_refuses_non_https_urls():
     local = Source("x", "x", "file:///etc/passwd", "https://x", "primary", "decisions")
     with pytest.raises(ValueError, match="non-HTTPS"):
         fetch_source(local, NOW)
+
+
+def _answer(monkeypatch, status, body=b"", headers=()):
+    import io
+    import urllib.request
+    from email.message import Message
+    from urllib.response import addinfourl
+
+    msg = Message()
+    for name, value in headers:
+        msg[name] = value
+
+    def urlopen(req, timeout=None):
+        return addinfourl(io.BytesIO(body), msg, req.full_url, status)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        # ESPN's answer to servers (#75): CloudFront's firewall, a 202 and no feed.
+        ((202, b"", [("x-amzn-waf-action", "challenge")]), r"HTTP 202: .*bot check \(challenge\)"),
+        ((202, b"", []), "HTTP 202 instead of 200"),
+        ((204, b"", []), "HTTP 204 instead of 200"),
+        ((200, b"  \n", []), "empty answer"),
+    ],
+)
+def test_an_answer_that_is_not_a_feed_is_an_error(monkeypatch, source, answer, error):
+    from nonews.fetch import FeedError, fetch_source
+    from tests.conftest import NOW
+
+    _answer(monkeypatch, *answer)
+    with pytest.raises(FeedError, match=error):
+        fetch_source(source, NOW)
+
+
+def test_a_feed_is_read(monkeypatch, source, raw_articles):
+    from nonews.fetch import fetch_source
+    from tests.conftest import FIXTURES, NOW
+
+    _answer(monkeypatch, 200, (FIXTURES / "sample_feed.xml").read_bytes())
+    assert fetch_source(source, NOW) == raw_articles
+
+
+def test_every_api_client_names_nonews():
+    from nonews import cities, documents, houston, mesa, results, sacramento, sanjose, states
+    from nonews.fetch import USER_AGENT
+
+    clients = [
+        cities.Legistar(),
+        cities.Elms(),
+        documents.FederalRegister(),
+        documents.Congress("k"),
+        documents.CourtListener("t"),
+        houston.HoustonMinutes(),
+        mesa.MesaMinutes(),
+        results.BallDontLie("k"),
+        sacramento.SacramentoMinutes(),
+        sanjose.SanJoseMinutes(),
+        states.OpenStates("k"),
+    ]
+    assert {c.http.headers["user-agent"] for c in clients} == {USER_AGENT}

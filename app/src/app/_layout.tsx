@@ -15,15 +15,16 @@ export default function RootLayout() {
   }, []);
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      {/* A pushed screen's back button is only the arrow: iOS would otherwise show the title of
+          the screen behind it, "(tabs)" for the tabs. Their title is for the menu that a long press
+          on the back button opens. */}
+      <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'NoNews' }} />
         <Stack.Screen name="corrections" options={{ title: 'Corrections' }} />
+        <Stack.Screen name="balance" options={{ title: 'Balance' }} />
         <Stack.Screen name="saved" options={{ title: 'Saved stories' }} />
         <Stack.Screen name="interests" options={{ title: 'Your interests' }} />
-        <Stack.Screen
-          name="article/[id]"
-          options={{ title: '', headerBackButtonDisplayMode: 'minimal' }}
-        />
+        <Stack.Screen name="article/[id]" options={{ title: '' }} />
       </Stack>
     </ThemeProvider>
   );

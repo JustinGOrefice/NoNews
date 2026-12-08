@@ -3,6 +3,7 @@
  *
  * Set EXPO_PUBLIC_API_URL in app/.env to your computer's LAN address when testing
  * on a phone, e.g. EXPO_PUBLIC_API_URL=http://192.168.1.20:8000
+ * EAS builds take it from eas.json: the live server, https://api.nonews.dev.
  */
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000').replace(
@@ -83,6 +84,38 @@ export type CorrectionListing = Correction & {
 };
 
 /**
+ * Left against right for one side tag (backend balance.public). reported_only: fewer stories
+ * with a side than rules.min_sided. review: one side's share is past rules.max_share.
+ */
+export type BalanceSplit = {
+  counts: Record<string, number>;
+  sided: number;
+  left_share: number | null;
+  state: 'reported_only' | 'review' | 'within';
+};
+
+/** The 30-day balance counts and each topic's reject rate (Philosophy 2.1 and 2.3). */
+export type BalanceReport = {
+  since: string;
+  window_days: number;
+  rules: { min_sided: number; max_share: number };
+  stories: number;
+  untagged: number;
+  national: { decided_by: BalanceSplit; advances: BalanceSplit };
+  local: { level: string; decided_by: BalanceSplit; advances: BalanceSplit }[];
+  spread: {
+    bodies: Record<string, number>;
+    levels: Record<string, number>;
+    countries: Record<string, number>;
+  };
+  topics: {
+    overall_reject_rate: number | null;
+    judged: number;
+    items: { topic: string; judged: number; published: number }[];
+  };
+};
+
+/**
  * published: in the feed. retracted: withdrawn by the editor. updating: the source revised it
  * and it's being reclassified. removed: after a revision it no longer meets the policy.
  */
@@ -96,7 +129,12 @@ export type Article = {
   source: Source;
   url: string;
   published_at: string;
-  category: Category;
+  /**
+   * The section it was published in: a Category, except on a story page the API has no section
+   * for ("none": a story removed before the API kept its section) or that this build doesn't
+   * know yet. Look it up with categoryInfo.
+   */
+  category: string;
   headline: string;
   summary: string;
   why_it_matters: string;
@@ -137,7 +175,9 @@ export const EDITOR_EMAIL = process.env.EXPO_PUBLIC_EDITOR_EMAIL || null;
 
 export type FeedPage = { items: Article[]; next_cursor: string | null };
 
-export const CATEGORY_INFO: Record<Category, { title: string; blurb: string }> = {
+export type SectionInfo = { title: string; blurb: string };
+
+export const CATEGORY_INFO: Record<Category, SectionInfo> = {
   decisions: {
     title: 'Decisions',
     blurb: 'Laws, rulings, and policies that were actually decided, explained without spin.',
@@ -156,6 +196,11 @@ export const CATEGORY_INFO: Record<Category, { title: string; blurb: string }> =
   },
 };
 
+/** A story's section, or undefined when this build has none for its category. */
+export function categoryInfo(category: string): SectionInfo | undefined {
+  return Object.hasOwn(CATEGORY_INFO, category) ? CATEGORY_INFO[category as Category] : undefined;
+}
+
 export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
   primary: 'Primary source',
   public_broadcaster: 'Public broadcaster',
@@ -166,8 +211,33 @@ export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
   unknown: 'Source',
 };
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { signal });
+/**
+ * `fresh` skips any copy the device's HTTP cache kept: the API lets it reuse a feed or story for
+ * a minute (backend api.py FRESH_FOR_S).
+ */
+export type RequestOptions = { signal?: AbortSignal; fresh?: boolean };
+
+/**
+ * The address with a `_` parameter set to the time, which no cache has an answer for. fetch's
+ * `cache` option can't do this on a phone: Expo's fetch ignores it. The API ignores `_`.
+ */
+function uncached(url: string): string {
+  return `${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`;
+}
+
+/**
+ * The server answered that there is no such thing: for a story, that it isn't public any more
+ * (retracted before readers saw it, or never published). Not a failure to reach the server.
+ */
+export class NotFoundError extends Error {}
+
+async function getJson<T>(
+  path: string,
+  { signal, fresh = false }: RequestOptions = {}
+): Promise<T> {
+  const url = `${API_URL}${path}`;
+  const res = await fetch(fresh ? uncached(url) : url, { signal });
+  if (res.status === 404) throw new NotFoundError('Request failed (404)');
   if (!res.ok) {
     throw new Error(`Request failed (${res.status})`);
   }
@@ -175,20 +245,29 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 /**
- * A section's stories, newest first: those since `since`, or a page of those before `before`.
- * With `region`, local stories from there are included.
+ * The feed cursor for the stories after `story`: its time and its id (backend
+ * store.cursor_after). Stories often share a time (a day's laws are all stamped midnight), so
+ * the time alone would skip the rest of them.
+ */
+export function cursorAfter(story: Pick<Article, 'published_at' | 'id'>): string {
+  return `${story.published_at}|${story.id}`;
+}
+
+/**
+ * A section's stories, newest first: those since `since`, or a page of those before `before`
+ * (a cursor from `cursorAfter`, or a time). With `region`, local stories from there are included.
  */
 export function fetchFeed(
   category: Category,
   window: { since?: string; before?: string; limit: number; region?: string | null },
-  signal?: AbortSignal
+  options?: RequestOptions
 ): Promise<FeedPage> {
   const params = new URLSearchParams({ limit: String(window.limit) });
   if (window.since) params.set('since', window.since);
   if (window.before) params.set('before', window.before);
   // Adds local decisions (a state's laws) for readers there.
   if (window.region) params.set('region', window.region);
-  return getJson<FeedPage>(`/v1/feed/${category}?${params}`, signal);
+  return getJson<FeedPage>(`/v1/feed/${category}?${params}`, options);
 }
 
 /** Leagues with regular-season final scores (backend results.py). */
@@ -198,10 +277,13 @@ export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba'] as const;
  * Regular-season final scores since `since`, in every results league. The app keeps only the
  * games of teams the reader follows, so the server never learns which teams those are.
  */
-export function fetchResults(since: string, signal?: AbortSignal): Promise<{ items: Article[] }> {
+export function fetchResults(
+  since: string,
+  options?: RequestOptions
+): Promise<{ items: Article[] }> {
   const params = new URLSearchParams({ since });
   for (const league of RESULTS_LEAGUES) params.append('leagues', league);
-  return getJson<{ items: Article[] }>(`/v1/feed/sports/results?${params}`, signal);
+  return getJson<{ items: Article[] }>(`/v1/feed/sports/results?${params}`, options);
 }
 
 /** A final score from the scores service: no AI chose it or wrote it. */
@@ -210,7 +292,7 @@ export function isResult(article: Pick<Article, 'source'>): boolean {
 }
 
 export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {
-  return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, signal);
+  return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, { signal });
 }
 
 export type ReportReason =
@@ -288,11 +370,21 @@ export async function sendCheckin(returning: boolean): Promise<void> {
 }
 
 export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListing[]> {
-  return getJson<CorrectionListing[]>('/v1/corrections', signal);
+  return getJson<CorrectionListing[]>('/v1/corrections', { signal });
 }
 
 export function fetchSources(signal?: AbortSignal): Promise<Source[]> {
-  return getJson<Source[]>('/v1/sources', signal);
+  return getJson<Source[]>('/v1/sources', { signal });
+}
+
+/** The balance counts, or null while the editor hasn't published them yet (the server's 404). */
+export async function fetchBalance(signal?: AbortSignal): Promise<BalanceReport | null> {
+  try {
+    return await getJson<BalanceReport>('/v1/balance', { signal });
+  } catch (e) {
+    if (e instanceof NotFoundError) return null;
+    throw e;
+  }
 }
 
 export function formatDate(iso: string): string {

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from nonews import cli, pipeline
 from nonews.api import create_app
-from nonews.classify import Classifier
+from nonews.classify import Classifier, Verdict
 from nonews.fetch import RawArticle
 from tests.conftest import NOW
 from tests.fakes import FakeClient, stopped_json, verdict_json
@@ -83,11 +83,55 @@ def test_plain_revision_is_recorded_but_not_shown_as_a_correction(store):
 
 def test_story_rejected_after_a_revision_stays_readable(store):
     published(store)
+    store.save_verdict(
+        "a1",
+        Verdict(
+            include=True,
+            category="decisions",
+            reject_reason="none",
+            neutral_headline="Council adopts water budget",
+            summary="The council voted 7-2.",
+            why_it_matters="The budget affects residents.",
+            substance=4,
+            sensationalism=1,
+            topics=["government"],
+            leagues=["nba"],
+            teams=["Boston Celtics"],
+            regions=["us-oh"],
+        ),
+        "published-policy",
+        "published-model",
+    )
     store.apply_source_updates([revised(desc="Correction: the vote was postponed.")], LATER)
-    reclassify(store, include=False, category="none", reject_reason="insufficient_information")
+    reclassify(
+        store,
+        include=False,
+        category="none",
+        reject_reason="insufficient_information",
+        neutral_headline="Rejected rewrite headline",
+        substance=1,
+        sensationalism=5,
+        topics=["health"],
+        leagues=[],
+        teams=[],
+        regions=[],
+    )
     page = api(store).get("/v1/articles/a1").json()
     assert page["state"] == "removed"
     assert page["headline"] == "Council adopts water budget"  # what readers last saw
+    assert (page["substance"], page["sensationalism"]) == (4, 1)
+    assert (page["topics"], page["leagues"], page["teams"], page["regions"]) == (
+        ["government"],
+        ["nba"],
+        ["Boston Celtics"],
+        ["us-oh"],
+    )
+    assert (page["policy_version"], page["classified_by"]) == (
+        "published-policy",
+        "published-model",
+    )
+    [listing] = api(store).get("/v1/corrections").json()
+    assert listing["headline"] == "Council adopts water budget"
     assert api(store).get("/v1/feed/decisions").json()["items"] == []
 
 
@@ -104,6 +148,33 @@ def test_a_short_rejection_after_a_revision_keeps_what_readers_saw(store):
     [listed] = api(store).get("/v1/corrections").json()
     assert listed["headline"] == "Council adopts water budget"
     assert api(store).get("/v1/feed/decisions").json()["items"] == []
+
+
+@pytest.mark.parametrize("rejected_by", ["classifier", "free rules"])
+def test_removed_story_keeps_the_section_it_was_published_in(store, rejected_by):
+    """A rejected article's own category is "none", which is no section the app can show."""
+    published(store)
+    store.apply_source_updates([revised(desc="Correction: the vote was postponed.")], LATER)
+    assert api(store).get("/v1/articles/a1").json()["category"] == "decisions"  # updating
+    if rejected_by == "classifier":
+        reclassify(store, include=False, category="none", reject_reason="insufficient_information")
+    else:
+        store.reject_without_llm("a1", "trivial")
+    page = api(store).get("/v1/articles/a1").json()
+    assert (page["state"], page["category"]) == ("removed", "decisions")
+    assert page["corrections"][0]["before"]["category"] == "decisions"
+
+
+def test_removed_story_shows_the_last_section_readers_saw_it_in(store):
+    published(store)
+    store.apply_source_updates([revised(desc="The council voted 7-2 on Tuesday.")], LATER)
+    reclassify(store, category="good_news")
+    assert api(store).get("/v1/articles/a1").json()["category"] == "good_news"
+    again = revised(desc="Correction: the vote was postponed.")
+    store.apply_source_updates([again], LATER + timedelta(hours=1))
+    reclassify(store, include=False, category="none", reject_reason="insufficient_information")
+    page = api(store).get("/v1/articles/a1").json()
+    assert (page["state"], page["category"]) == ("removed", "good_news")
 
 
 def test_revised_rejected_article_is_not_reclassified(store, raw_articles):

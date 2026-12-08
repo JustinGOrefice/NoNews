@@ -10,7 +10,7 @@ import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { EDITOR_EMAIL, fetchSources, type Source } from '@/lib/api';
+import { EDITOR_EMAIL, fetchBalance, fetchSources, type Source } from '@/lib/api';
 import { useSaved } from '@/lib/saved';
 
 const PRINCIPLES = [
@@ -34,6 +34,8 @@ const PRINCIPLES = [
 
 export default function AboutScreen() {
   const [sources, setSources] = useState<Source[] | null>(null);
+  // The link to the balance counts shows only once the editor has published them (#90).
+  const [balancePublished, setBalancePublished] = useState(false);
   const saved = useSaved();
 
   useEffect(() => {
@@ -41,13 +43,19 @@ export default function AboutScreen() {
     fetchSources(controller.signal)
       .then(setSources)
       .catch(() => setSources([]));
+    fetchBalance(controller.signal)
+      .then((report) => setBalancePublished(report !== null))
+      .catch(() => setBalancePublished(false));
     return () => controller.abort();
   }, []);
 
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView edges={['top']} style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.content}>
+        {/* automatic: iOS keeps the end clear of the tab bar (see BottomTabInset). */}
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={styles.content}>
           <ThemedText type="subtitle">About NoNews</ThemedText>
           <ThemedText themeColor="textSecondary">
             News that matters, without the noise. Fewer stories, chosen with care.
@@ -111,6 +119,13 @@ export default function AboutScreen() {
                 <ThemedText type="linkPrimary">See all corrections</ThemedText>
               </Pressable>
             </Link>
+            {balancePublished && (
+              <Link href="/balance" asChild>
+                <Pressable>
+                  <ThemedText type="linkPrimary">See the balance counts</ThemedText>
+                </Pressable>
+              </Link>
+            )}
             {EDITOR_EMAIL && (
               <ExternalLink href={`mailto:${EDITOR_EMAIL}`}>
                 <ThemedText type="linkPrimary">Contact the NoNews editor</ThemedText>

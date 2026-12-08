@@ -1,0 +1,327 @@
+"""What each source yields for its classifier cost, for the editor only: `nonews sources` (#115).
+
+Every article that reaches the classifier costs a call whether it's published or not, so what
+NoNews costs follows which sources it reads and how much of each it publishes. For each source,
+over the articles fetched in a window:
+
+- fetched: articles taken in;
+- rejected before the classifier: by the keyword prefilter (prefilter.py), and for local sources
+  by the title rules and the Haiku screen (local_screen.py);
+- classified, and included: the classifier's verdicts. The include rate is included / classified;
+- estimated cost: the window's real average classify cost per classified article and review cost
+  per included story (from api_usage), times the source's counts, and that per published story.
+
+With one average cost per article for every source, cost per published story falls as the include
+rate rises, so the worst sources, listed first, are those with the lowest include rate.
+
+The source criteria (wiki: Editorial Policy Review) look again at a source whose include rate stays
+under about 5% for a month: those are marked. Final scores aren't listed: they're never
+classified.
+
+Sources whose latest fetch failed are listed apart, with the date they started failing and the
+error: the criteria also drop a feed broken for two weeks with no fix in sight, marked here.
+Private, like `nonews costs`: never published.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any, Protocol
+
+from .local_screen import CITY_SOURCE_IDS, ROUTINE_TITLE, SCREENED_OUT
+from .prefilter import REASONS as PREFILTER_REASONS
+from .sources import SOURCES_BY_ID, Source
+
+WINDOW = timedelta(days=30)
+LOW_RATE = 0.05  # the source criteria's "about 5%"
+MIN_CLASSIFIED = 20  # fewer verdicts than this: too few to mark a source
+BROKEN_FOR = timedelta(days=14)  # the source criteria's "broken for two weeks"
+# A failure older than this means the source isn't being asked any more (its token or key was
+# removed), not that it's still failing: the slowest sources are asked once a day.
+STILL_ASKED = timedelta(days=2)
+GROUPS = ("national", "state", "city")
+GROUP_TITLES = {"national": "national", "state": "state legislatures", "city": "city councils"}
+
+
+class YieldStore(Protocol):
+    """What the report needs from the store."""
+
+    def source_counts(self, since: datetime) -> list[dict[str, Any]]:
+        """Articles fetched since a date, counted by source, status and, for those rejected
+        without the classifier, the rule that rejected them. Final scores left out."""
+
+    def spend_by_task(self, since: datetime) -> dict[str, float | None]:
+        """Dollars recorded for Claude calls since a date, by task (None if all unpriced)."""
+
+    def failing_sources(self) -> list[dict[str, Any]]:
+        """Sources whose latest fetch failed: source_id, last_ok (or None), failing_since,
+        last_failed and last_error, longest failing first."""
+
+
+def group(source_id: str) -> str:
+    """national, state or city. A source no longer on the allowlist counts as national."""
+    if source_id in CITY_SOURCE_IDS:
+        return "city"
+    source: Source | None = SOURCES_BY_ID.get(source_id)
+    return "state" if source and source.scope else "national"
+
+
+@dataclass
+class SourceYield:
+    source_id: str
+    fetched: int = 0
+    prefiltered: int = 0  # the keyword prefilter
+    title_rules: int = 0  # local sources: routine by its title alone
+    screened_out: int = 0  # local sources: the Haiku screen
+    classified: int = 0
+    included: int = 0
+    cost: float | None = None  # estimated classifier cost; None when unknown
+
+    @property
+    def group(self) -> str:
+        return group(self.source_id)
+
+    @property
+    def include_rate(self) -> float | None:
+        return self.included / self.classified if self.classified else None
+
+    @property
+    def per_story(self) -> float | None:
+        return self.cost / self.included if self.cost is not None and self.included else None
+
+    @property
+    def low(self) -> bool:
+        """Under the source criteria's 5%, on enough verdicts to say so."""
+        rate = self.include_rate
+        return rate is not None and rate < LOW_RATE and self.classified >= MIN_CLASSIFIED
+
+    def add(self, other: SourceYield) -> None:
+        for name in ("fetched", "prefiltered", "title_rules", "screened_out"):
+            setattr(self, name, getattr(self, name) + getattr(other, name))
+        self.classified += other.classified
+        self.included += other.included
+        if other.cost is not None:
+            self.cost = (self.cost or 0) + other.cost
+
+
+@dataclass
+class Failing:
+    source_id: str
+    since: datetime  # the first failure after it last worked
+    last_ok: datetime | None  # None: it hasn't worked since this was first recorded
+    last_tried: datetime  # the latest failure
+    error: str  # the latest failure's
+    broken: bool  # still asked, and failing for BROKEN_FOR or longer
+
+
+@dataclass
+class Report:
+    since: datetime
+    days: int
+    sources: list[SourceYield]  # worst first
+    classify_each: float | None  # average classify cost per classified article
+    review_each: float | None  # average review cost per included story
+    idle: dict[str, list[str]] = field(default_factory=dict)  # by group: nothing fetched
+    failing: list[Failing] = field(default_factory=list)  # still asked; longest failing first
+    unasked: list[Failing] = field(default_factory=list)  # not asked since they failed
+
+    def totals(self) -> list[tuple[str, SourceYield]]:
+        """One row per group that fetched anything, then all sources together."""
+        rows: dict[str, SourceYield] = {}
+        for s in self.sources:
+            rows.setdefault(s.group, SourceYield(s.group)).add(s)
+        out = [(g, rows[g]) for g in GROUPS if g in rows]
+        everything = SourceYield("all")
+        for _, row in out:
+            everything.add(row)
+        return [*out, ("all", everything)]
+
+
+def report(store: YieldStore, now: datetime, window: timedelta = WINDOW) -> Report:
+    since = now - window
+    sources: dict[str, SourceYield] = {}
+    for r in store.source_counts(since):
+        s = sources.setdefault(r["source_id"], SourceYield(r["source_id"]))
+        n = r["n"]
+        s.fetched += n
+        if r["rule"] in PREFILTER_REASONS:
+            s.prefiltered += n
+        elif r["rule"] == ROUTINE_TITLE:
+            s.title_rules += n
+        elif r["rule"] == SCREENED_OUT:
+            s.screened_out += n
+        elif r["rule"] is None and r["status"] in ("included", "rejected"):
+            s.classified += n
+            s.included += n if r["status"] == "included" else 0
+    classify_each, review_each = _averages(store.spend_by_task(since), sources.values())
+    for s in sources.values():
+        if classify_each is not None:
+            s.cost = s.classified * classify_each + s.included * (review_each or 0)
+    idle: dict[str, list[str]] = {}
+    for sid, src in SOURCES_BY_ID.items():
+        if sid not in sources and not src.league:
+            idle.setdefault(group(sid), []).append(sid)
+    ranked = sorted(sources.values(), key=_worst_first)
+    failing, unasked = _failures(store, now)
+    return Report(since, window.days, ranked, classify_each, review_each, idle, failing, unasked)
+
+
+def _failures(store: YieldStore, now: datetime) -> tuple[list[Failing], list[Failing]]:
+    """Sources failing now, and those not asked since they failed. Retired sources left out:
+    they aren't fetched any more."""
+    failing: list[Failing] = []
+    unasked: list[Failing] = []
+    for f in store.failing_sources():
+        if f["source_id"] not in SOURCES_BY_ID:
+            continue
+        asked = now - f["last_failed"] <= STILL_ASKED
+        (failing if asked else unasked).append(
+            Failing(
+                f["source_id"],
+                f["failing_since"],
+                f["last_ok"],
+                f["last_failed"],
+                f["last_error"],
+                asked and now - f["failing_since"] >= BROKEN_FOR,
+            )
+        )
+    return failing, unasked
+
+
+def _averages(
+    spend: dict[str, float | None], sources: Iterable[SourceYield]
+) -> tuple[float | None, float | None]:
+    """The window's classify dollars per classified article and review dollars per included
+    story. Retries and refusals are in the spend, so they're shared out too."""
+    rows = list(sources)
+    classified = sum(s.classified for s in rows)
+    included = sum(s.included for s in rows)
+    classify, review = spend.get("classify"), spend.get("review")
+    if classify is None or not classified:
+        return None, None
+    return classify / classified, ((review or 0) / included if included else None)
+
+
+def _worst_first(s: SourceYield) -> tuple[int, float, int, str]:
+    """Lowest include rate first (the highest cost per published story), the biggest spenders
+    first among equals; sources with nothing classified, which cost nothing, last."""
+    rate = s.include_rate
+    return (rate is None, rate or 0.0, -s.classified, s.source_id)
+
+
+def format_report(r: Report) -> str:
+    if not r.sources:
+        return "\n".join([f"No articles fetched in the last {r.days} days.", *_failing(r)])
+    totals = [("all sources" if g == "all" else f"all {GROUP_TITLES[g]}", t) for g, t in r.totals()]
+    width = max(*(len(label) for label, _ in totals), *(len(s.source_id) for s in r.sources))
+    head = (
+        f"{'source':<{width}} {'fetched':>7} {'prefilter':>9} {'titles':>6} {'screen':>6} "
+        f"{'classified':>10} {'included':>8} {'rate':>6} {'cost':>9} {'per story':>9}"
+    )
+    lines = [
+        f"Sources since {r.since:%Y-%m-%d} (articles fetched in the last {r.days} days), "
+        "highest cost per published story first",
+        "",
+        head,
+    ]
+    lines += [_row(s.source_id, s, width, local=s.group != "national") for s in r.sources]
+    lines.append("")
+    lines += [
+        _row(label, t, width, local=t.source_id != "national", total=True) for label, t in totals
+    ]
+    if r.idle:
+        lines += ["", f"Nothing fetched: {_idle(r.idle)}."]
+    lines += [*_failing(r), "", *_notes(r)]
+    return "\n".join(lines)
+
+
+def _failing(r: Report) -> list[str]:
+    """Sources failing now, longest first; those broken for two weeks or more marked !. Then
+    those not asked since they failed, which says nothing about the source itself."""
+    return _failing_now(r.failing) + _unasked(r.unasked)
+
+
+def _unasked(unasked: list[Failing]) -> list[str]:
+    if not unasked:
+        return []
+    tried = ", ".join(f"{f.source_id} (last tried {f.last_tried:%Y-%m-%d})" for f in unasked)
+    return [
+        "",
+        f"Not asked since failing ({len(unasked)}): {tried}. NoNews stopped asking: a token or "
+        "API key may no longer be set.",
+    ]
+
+
+def _failing_now(failing: list[Failing]) -> list[str]:
+    if not failing:
+        return []
+    width = max(len(f.source_id) for f in failing)
+    lines = ["", f"Failing now ({len(failing)}), longest first:"]
+    for f in failing:
+        worked = f"last worked {f.last_ok:%Y-%m-%d}" if f.last_ok else "no success recorded"
+        mark = " !" if f.broken else ""
+        head = f"  {f.source_id:<{width}}  since {f.since:%Y-%m-%d}, {worked}"
+        lines.append(f"{head}: {f.error}{mark}")
+    broken = sum(f.broken for f in failing)
+    if broken:
+        lines.append(
+            f"! {broken} failing for {BROKEN_FOR.days} days or more. The source criteria (wiki: "
+            "Editorial Policy Review) drop a feed broken this long with no fix in sight."
+        )
+    return lines
+
+
+def _idle(idle: dict[str, list[str]]) -> str:
+    """Sources that fetched nothing, by group. National ones by name: a national feed that
+    stays empty is probably broken. A quiet legislature or council is often just out of session."""
+    parts = []
+    for g in GROUPS:
+        ids = sorted(idle.get(g, []))
+        if ids:
+            names = f" ({', '.join(ids)})" if g == "national" else ""
+            parts.append(f"{len(ids)} {GROUP_TITLES[g]}{names}")
+    return "; ".join(parts)
+
+
+def _row(label: str, s: SourceYield, width: int, *, local: bool, total: bool = False) -> str:
+    rate = f"{s.include_rate:.1%}" if s.include_rate is not None else "-"
+    cost = f"${s.cost:,.2f}" if s.cost is not None else "-"
+    per = f"${s.per_story:.4f}" if s.per_story is not None else "-"
+    # The title rules and the screen apply only to local sources.
+    titles, screen = (str(s.title_rules), str(s.screened_out)) if local else ("-", "-")
+    mark = " *" if s.low and not total else ""
+    return (
+        f"{label:<{width}} {s.fetched:>7} {s.prefiltered:>9} {titles:>6} {screen:>6} "
+        f"{s.classified:>10} {s.included:>8} {rate:>6} {cost:>9} {per:>9}{mark}"
+    )
+
+
+def _notes(r: Report) -> list[str]:
+    if r.classify_each is None:
+        cost = (
+            "Cost: no classify calls recorded in the window (a local model, or none yet), so "
+            "there's no cost column. The order still holds: it follows the include rate."
+        )
+    else:
+        review = f"${r.review_each:.4f}" if r.review_each is not None else "nothing"
+        cost = (
+            f"Cost: ${r.classify_each:.4f} per classified article and {review} per included story "
+            "for its review: the window's real averages from the recorded calls (nonews costs), "
+            "shared out by each source's counts. The Haiku calls (screen, tags, matching, "
+            "documents) aren't in it."
+        )
+    notes = [
+        "Prefilter: the free keyword rules. Titles and screen: local sources only, the free "
+        "title rules and the Haiku screen. Rate: included / classified.",
+        cost,
+    ]
+    flagged = sum(s.low for s in r.sources)
+    if flagged:
+        notes.append(
+            f"* {flagged} under {LOW_RATE:.0%} on at least {MIN_CLASSIFIED} verdicts. The source "
+            "criteria (wiki: Editorial Policy Review) look again at one that stays there for a "
+            "month."
+        )
+    return notes

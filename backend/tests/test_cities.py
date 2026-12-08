@@ -13,11 +13,12 @@ from fastapi.testclient import TestClient
 
 from nonews import backends, pipeline
 from nonews.api import create_app
-from nonews.cities import Councils, Elms, Legistar, LegistarError
+from nonews.cities import MINUTES, Councils, Elms, Legistar, LegistarError
 from nonews.fetch import RawArticle
 from nonews.houston import HoustonMinutes
 from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT, HaikuScreen, routine_title
 from nonews.mesa import MesaMinutes
+from nonews.sacramento import SacramentoMinutes
 from nonews.sanjose import SanJoseMinutes
 from nonews.sources import CITIES, CITY_SOURCES, SOURCES_BY_ID, US_STATES
 from tests.conftest import NOW
@@ -135,6 +136,43 @@ def test_errors_never_carry_the_token(store, caplog):
         pipeline.fetch_city_decisions(store, offline, report, NOW)
     assert "nyc-council" in report.source_errors
     assert KEY not in json.dumps(report.source_errors) + caplog.text
+    failing = store.failing_sources()  # kept until a city next works: never with the token
+    assert "nyc-council" in {f["source_id"] for f in failing}
+    assert KEY not in json.dumps([f["last_error"] for f in failing])
+
+
+def answering(response):
+    """An httpx client whose every request gets `response` (status, body)."""
+    status, body = response
+    kind = "json" if not isinstance(body, str) else "text"
+    return httpx.Client(
+        transport=httpx.MockTransport(lambda r: httpx.Response(status, **{kind: body}))
+    )
+
+
+MAINTENANCE = (200, "<html><body>Down for maintenance</body></html>")
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [(MAINTENANCE, "no JSON"), ((200, {"Message": "busy"}), "JSON of the wrong shape")],
+)
+def test_legistar_bodies_that_arent_a_list_raise_http_errors(response, reason):
+    client = Legistar({"nyc": KEY}, answering(response))
+    with pytest.raises(httpx.DecodingError) as e:
+        client.passed(NYC, SINCE, TODAY)
+    assert str(e.value) == f"Legistar nyc answered {reason}"  # never the URL or its token
+
+
+def test_a_city_that_answers_no_json_doesnt_stop_the_others(store):
+    sick = Legistar(None, answering(MAINTENANCE))
+    report = pipeline.IngestReport()
+    healthy = {system: FakeCities() for system in MINUTES}
+    councils = Councils(sick, Elms(answering(MAINTENANCE)), healthy)
+    pipeline.fetch_city_decisions(store, councils, report, NOW)
+    legistar_cities = {f"{c.slug}-council" for c in CITIES if c.system in {"legistar", "elms"}}
+    assert set(report.source_errors) == legistar_cities & set(OPEN)
+    assert report.new == len(MINUTES)  # the minutes cities after them still ran
 
 
 class FakeCities:
@@ -175,8 +213,11 @@ def test_each_city_is_asked_at_most_every_six_hours(store):
 
 def test_a_rate_limit_stops_the_other_cities(store):
     cities = FakeCities(fail_on={"boston-council"}, status=429)
-    pipeline.fetch_city_decisions(store, cities, pipeline.IngestReport(), NOW)
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, cities, report, NOW)
     assert cities.calls == ["baltimore-council", "boston-council"]
+    assert list(report.source_errors) == ["boston-council"]
+    assert store.failing_sources() == []  # a rate limit isn't the city failing
 
 
 @pytest.mark.parametrize(
@@ -243,6 +284,8 @@ def test_city_sources_are_well_formed():
         assert city.types
         # Categories are an eLMS field; a Legistar city filters by its types alone.
         assert bool(city.skip_categories) == (city.system == "elms")
+        # A city read from minutes needs its client, or Councils would ask Legistar instead.
+        assert city.system in {"legistar", "elms", *MINUTES}
     assert SEATTLE.scope == "us-wa-seattle"
     assert SEATTLE.homepage == "https://seattle.legistar.com"
 
@@ -379,6 +422,10 @@ def test_chicago_failures_raise_http_errors(caplog):
     with pytest.raises(httpx.TransportError, match="eLMS chicago: ConnectError"):
         offline.passed(CHICAGO, SINCE, TODAY)
 
+    for response, reason in [(MAINTENANCE, "no JSON"), ((200, []), "JSON of the wrong shape")]:
+        with pytest.raises(httpx.DecodingError, match=f"^eLMS chicago answered {reason}$"):
+            Elms(answering(response)).passed(CHICAGO, SINCE, TODAY)
+
     client, _ = elms([[elms_matter(1, kind="Claim")]])
     with caplog.at_level(logging.INFO):
         assert client.passed(CHICAGO, SINCE, TODAY) == []
@@ -405,7 +452,9 @@ def test_chicago_is_polled_under_its_own_key(store):
     mesa = MesaMinutes(httpx.Client(transport=nothing))
     no_minutes = httpx.MockTransport(lambda request: httpx.Response(200, json=[]))
     sanjose = SanJoseMinutes(httpx.Client(transport=no_minutes))
-    councils = Councils(seattle, chicago, houston=houston, mesa=mesa, sanjose=sanjose)
+    sacramento = SacramentoMinutes(httpx.Client(transport=no_minutes))
+    minutes = {"houston": houston, "mesa": mesa, "sacramento": sacramento, "sanjose": sanjose}
+    councils = Councils(seattle, chicago, minutes)
     pipeline.fetch_city_decisions(store, councils, report, NOW)
     assert store.last_polled("elms:chicago-council") == NOW
     assert store.last_polled("legistar:seattle-council") == NOW

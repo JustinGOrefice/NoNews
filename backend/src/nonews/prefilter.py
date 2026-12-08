@@ -44,6 +44,7 @@ _PATTERNS: dict[str, tuple[str, ...]] = {
 _COMPILED = {
     reason: re.compile("|".join(pats), re.IGNORECASE) for reason, pats in _PATTERNS.items()
 }
+REASONS = frozenset(_PATTERNS)  # the reject reasons this prefilter gives
 
 
 def prefilter_reason(title: str) -> str | None:

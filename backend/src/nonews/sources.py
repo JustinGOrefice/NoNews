@@ -156,6 +156,15 @@ SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="sports",
     ),
+)
+
+# No longer fetched. Kept only so the classifier eval cases taken from their feeds still name
+# the outlet they came from, and stories already published from them still name it
+# (ALL_SOURCES_BY_ID). Articles of theirs not yet judged are rejected as source_removed, like
+# those of any source taken off the allowlist.
+RETIRED_SOURCES: tuple[Source, ...] = (
+    # Removed 2026-12-07 (#75): its feed answers servers with a bot check instead of the feed,
+    # and most of what it carried was punditry, rumor and betting.
     Source(
         id="espn",
         name="ESPN",
@@ -220,8 +229,8 @@ class City:
     key_env: str | None = None
     # Where the city's records come from: Legistar, Chicago's own eLMS (the City Clerk's
     # system since 2023), or minutes: Houston's (the City Secretary's PDFs), Mesa's (the City
-    # Clerk's PDFs) and San José's (the City Clerk's PDFs, attached in Legistar).
-    system: Literal["legistar", "elms", "houston", "mesa", "sanjose"] = "legistar"
+    # Clerk's PDFs), and Sacramento's and San José's (PDFs attached in their Legistar).
+    system: Literal["legistar", "elms", "houston", "mesa", "sacramento", "sanjose"] = "legistar"
     # eLMS only: categories of routine items to leave out, matched at the start of the item's
     # category. Chicago's types are broad ("Ordinance" covers a disabled parking permit and a
     # citywide rule), so its routine bulk is left out by category instead.
@@ -265,12 +274,11 @@ CHICAGO_ROUTINE = (
     "HISTORICAL LANDMARKS | Permit Fee Waivers",
 )
 
-# Large cities whose records say what passed. Mesa's and San José's Legistar have agendas only,
-# so their decisions come from minutes (#102, #104). Not here: Sacramento, whose Legistar has
-# agendas only (#103), and Los Angeles, which has no usable source yet (#100). The lists of
-# types were checked against each city's November 2026 records (New York's, Chicago's,
-# Houston's, Mesa's and San José's in December); Philadelphia's are unchecked until its token
-# arrives (#81).
+# Large cities whose records say what passed. Mesa's, Sacramento's and San José's Legistar have
+# agendas only, so their decisions come from minutes (#102, #103, #104). Not here: Los Angeles,
+# which has no usable source yet (#100). The lists of types were checked against each city's
+# November 2026 records (New York's, Chicago's, Houston's, Mesa's, Sacramento's and San José's
+# in December); Philadelphia's are unchecked until its token arrives (#81).
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
          _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
@@ -316,6 +324,9 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution")),
     City("richmond", "Richmond", "va", "Richmond City Council", "richmondva",
          _types("Ordinance", "Resolution")),
+    City("sacramento", "Sacramento", "ca", "Sacramento City Council", "sacramento",
+         _types("Ordinance", "Resolution"), system="sacramento", lookback=timedelta(days=90),
+         every=timedelta(days=1)),
     City("sanjose", "San José", "ca", "San José City Council", "sanjose",
          _types("Ordinance", "Resolution"), system="sanjose", lookback=timedelta(days=45),
          every=timedelta(days=1)),
@@ -359,3 +370,7 @@ RESULTS_SOURCES: tuple[Source, ...] = tuple(
 SOURCES_BY_ID: dict[str, Source] = {
     s.id: s for s in (*SOURCES, *STATE_SOURCES, *CITY_SOURCES, *RESULTS_SOURCES)
 }
+
+# Every source on the list or retired from it: for articles already stored, and eval cases,
+# that came from one. Fetching and classifying use SOURCES_BY_ID.
+ALL_SOURCES_BY_ID: dict[str, Source] = {**SOURCES_BY_ID, **{s.id: s for s in RETIRED_SOURCES}}

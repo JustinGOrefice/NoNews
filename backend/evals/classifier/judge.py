@@ -19,7 +19,7 @@ from typing import Any
 import anthropic
 
 from nonews.classify import SYSTEM_PROMPT
-from nonews.sources import SOURCES_BY_ID  # national and local (state) sources
+from nonews.sources import ALL_SOURCES_BY_ID as SOURCES_BY_ID  # retired sources too
 
 JUDGE_MODEL = "claude-opus-5-5"
 JUDGE_EFFORT = "medium"

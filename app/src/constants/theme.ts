@@ -14,6 +14,9 @@ export const Colors = {
     backgroundElement: '#F0F0F3',
     backgroundSelected: '#E0E1E6',
     textSecondary: '#60646C',
+    border: '#80838D',
+    accent: '#2563EB',
+    onAccent: '#ffffff',
   },
   dark: {
     text: '#ffffff',
@@ -21,6 +24,9 @@ export const Colors = {
     backgroundElement: '#212225',
     backgroundSelected: '#2E3135',
     textSecondary: '#B0B4BA',
+    border: '#6F737B',
+    accent: '#2563EB',
+    onAccent: '#ffffff',
   },
 } as const;
 
@@ -61,5 +67,10 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80, web: 90 }) ?? 0;
+/**
+ * Space under a tab's scrolling content for the tab bar. 0 on iOS: a tab's list sets
+ * `contentInsetAdjustmentBehavior="automatic"`, so iOS adds the tab bar's height, and the home
+ * indicator's, itself.
+ */
+export const BottomTabInset = Platform.select({ ios: 0, android: 80, web: 90 }) ?? 0;
 export const MaxContentWidth = 800;

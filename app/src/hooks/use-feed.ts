@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type Article, type Category, fetchFeed, fetchResults } from '@/lib/api';
-import { type Interests, rank, type Ranked, useInterests } from '@/lib/interests';
+import { type Article, type Category, cursorAfter, fetchFeed, fetchResults } from '@/lib/api';
+import { type Interests, interestsReady, rank, type Ranked, useInterests } from '@/lib/interests';
+import { keepFeed, readKeptFeed, remember } from '@/lib/kept-feeds';
 
 /** A section shows the last few days, then ends: "You're caught up" (Philosophy 2.4). */
 export const RECENT_DAYS = 3;
 const RECENT_LIMIT = 100;
 const EARLIER_PAGE = 20;
+const HOUR_MS = 3600 * 1000;
+
+/**
+ * Where the recent window starts: three days ago, rounded down to the hour. Every load in the
+ * same hour asks for the same URL, so an answer the device kept can be used again (#109).
+ */
+export function recentSince(now: number): string {
+  const start = now - RECENT_DAYS * 24 * HOUR_MS;
+  return new Date(Math.floor(start / HOUR_MS) * HOUR_MS).toISOString();
+}
 
 type State = {
   recent: Article[];
@@ -22,6 +33,12 @@ type State = {
   error: string | null;
   /** Loading older stories failed; the stories already shown stay. */
   earlierFailed: boolean;
+  /** Which feed the stories are, "category|region": another region's are never shown. */
+  shownFor: string;
+  /** When the server sent the stories shown, in ms; null before there are any. */
+  updatedAt: number | null;
+  /** The stories are the feed kept on the device, not yet replaced by the server's (#108). */
+  stale: boolean;
 };
 
 const initial: State = {
@@ -35,6 +52,9 @@ const initial: State = {
   loadingEarlier: false,
   error: null,
   earlierFailed: false,
+  shownFor: '',
+  updatedAt: null,
+  stale: false,
 };
 
 /** Followed teams' games, merged into a section's stories, newest first. */
@@ -51,6 +71,7 @@ export function useFeed(category: Category) {
   const [state, setState] = useState<State>(initial);
   const inFlight = useRef<AbortController | null>(null);
   const interests = useInterests();
+  const ready = interestsReady();
   const region = interests.region;
   // Final scores go only to readers who follow a team, so only they ask for them.
   const wantsResults = category === 'sports' && followsTeams(interests);
@@ -62,59 +83,112 @@ export function useFeed(category: Category) {
     return controller;
   }, []);
 
-  /** Load the recent window. The caller has already set `loading` or `refreshing`. */
-  const load = useCallback(async () => {
-    const controller = start();
-    const since = new Date(Date.now() - RECENT_DAYS * 24 * 3600 * 1000).toISOString();
-    try {
+  /**
+   * Load the recent window. The caller has already set `loading` or `refreshing`. `fresh` skips
+   * any copy the device's HTTP cache kept, so a pull to refresh always asks the server.
+   *
+   * While the server answers, the section shows the feed kept on the device, if it has one for
+   * this region (#108). The server's answer replaces it whole, so a story retracted since leaves.
+   */
+  const load = useCallback(
+    async (fresh = false) => {
+      const controller = start();
+      const since = recentSince(Date.now());
+      const options = { signal: controller.signal, fresh };
+      const shownFor = `${category}|${region ?? ''}`;
       // Scores are extra: if they fail to load, the section still shows its stories.
-      const [page, results] = await Promise.all([
-        fetchFeed(category, { since, limit: RECENT_LIMIT, region }, controller.signal),
+      const request = Promise.all([
+        fetchFeed(category, { since, limit: RECENT_LIMIT, region }, options),
         wantsResults
-          ? fetchResults(since, controller.signal).then(
+          ? fetchResults(since, options).then(
               (r) => r.items,
               () => []
             )
           : Promise.resolve([]),
       ]);
-      setState({ ...initial, recent: page.items, results, since, loading: false });
-    } catch (e) {
-      if (controller.signal.aborted) return;
-      setState((s) => ({
-        ...s,
-        loading: false,
-        refreshing: false,
-        error: e instanceof Error ? e.message : 'Something went wrong',
-      }));
-    }
-  }, [category, region, wantsResults, start]);
+      // Awaited below; this only keeps a failure that comes first from being reported unhandled.
+      request.catch(() => {});
 
-  // Runs again when the reader changes region (local stories come and go) or starts or stops
-  // following teams.
+      const kept = await readKeptFeed(category, region, Date.now());
+      if (controller.signal.aborted) return;
+      // Stories already shown for this feed are at least as new. Another feed's never stay.
+      setState((s) => {
+        if (s.shownFor === shownFor) return s;
+        if (!kept) return { ...initial, shownFor };
+        return {
+          ...initial,
+          recent: kept.recent,
+          results: kept.results,
+          since: kept.since,
+          loading: false,
+          shownFor,
+          updatedAt: kept.at,
+          stale: true,
+        };
+      });
+
+      try {
+        const [page, results] = await request;
+        const at = Date.now();
+        keepFeed(category, { region, at, since, recent: page.items, results });
+        setState({
+          ...initial,
+          recent: page.items,
+          results,
+          since,
+          loading: false,
+          shownFor,
+          updatedAt: at,
+        });
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setState((s) => ({
+          ...s,
+          loading: false,
+          refreshing: false,
+          error: e instanceof Error ? e.message : 'Something went wrong',
+        }));
+      }
+    },
+    [category, region, wantsResults, start]
+  );
+
+  // Waits for the reader's stored interests: loading before them would ask for no region, then
+  // again for theirs (#139). Runs again when the reader changes region (local stories come and
+  // go) or starts or stops following teams.
   useEffect(() => {
+    if (!ready) return;
     load();
     return () => inFlight.current?.abort();
-  }, [load]);
+  }, [load, ready]);
 
   const refresh = useCallback(() => {
     setState((s) => ({ ...s, error: null, refreshing: true }));
-    load();
+    load(true);
   }, [load]);
 
   /** One more page of older stories, on the reader's tap. Never loads by itself. */
+  /**
+   * A kept feed is shown and the server hasn't answered yet. Older pages wait: loading one would
+   * cancel that request and leave the kept stories up as if they were current.
+   */
+  const checking = state.stale && state.error === null;
+
   const showEarlier = useCallback(async () => {
-    if (state.loadingEarlier || state.loading || state.refreshing || !state.hasEarlier) return;
+    const busy = state.loadingEarlier || state.loading || state.refreshing || checking;
+    if (busy || !state.hasEarlier) return;
     const oldest = state.earlier.at(-1) ?? state.recent.at(-1);
-    // The oldest recent story, or the window's start when nothing is recent.
-    const before = oldest?.published_at ?? state.since;
+    // After the oldest story shown, or before the window's start when nothing is recent.
+    const before = oldest ? cursorAfter(oldest) : state.since;
     const controller = start();
     setState((s) => ({ ...s, loadingEarlier: true, earlierFailed: false }));
     try {
       const page = await fetchFeed(
         category,
         { before, limit: EARLIER_PAGE, region },
-        controller.signal
+        { signal: controller.signal }
       );
+      remember(page.items);
       setState((s) => ({
         ...s,
         earlier: [...s.earlier, ...page.items],
@@ -126,12 +200,12 @@ export function useFeed(category: Category) {
         setState((s) => ({ ...s, loadingEarlier: false, earlierFailed: true }));
       }
     }
-  }, [category, region, state, start]);
+  }, [category, region, state, checking, start]);
 
   const ranked: Ranked[] = useMemo(
     () => rank(withTeamResults(state.recent, state.results, interests), interests),
     [state.recent, state.results, interests]
   );
 
-  return { ...state, ranked, refresh, showEarlier };
+  return { ...state, checking, ranked, refresh, showEarlier };
 }

@@ -10,20 +10,34 @@ import re
 import urllib.request
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from http import HTTPStatus
 from time import struct_time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import feedparser
+import httpx
 
 from .sources import Source
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "NoNewsBot/0.1 (+https://github.com/; RSS reader)"
+# Sent with every request NoNews makes, so a site owner reading their logs can see who's asking.
+USER_AGENT = "NoNewsBot/0.1 (+https://github.com/JustinGOrefice/NoNews; RSS reader)"
 FETCH_TIMEOUT_S = 20
 _TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)")
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
+
+
+def http_client(timeout: float, *, follow_redirects: bool = False) -> httpx.Client:
+    """A client for the APIs and clerk sites, naming NoNews like the feed reader does."""
+    return httpx.Client(
+        timeout=timeout, follow_redirects=follow_redirects, headers={"User-Agent": USER_AGENT}
+    )
+
+
+class FeedError(Exception):
+    """The feed's server answered, but not with a feed."""
 
 
 @dataclass(frozen=True)
@@ -94,7 +108,17 @@ def fetch_source(source: Source, now: datetime) -> list[RawArticle]:
         source.feed_url, headers={"User-Agent": USER_AGENT}
     )
     with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S) as resp:  # noqa: S310
+        status = resp.status
+        challenge = resp.headers.get("x-amzn-waf-action")
         payload = resp.read()
+    # urlopen raises on 4xx and 5xx, but a 2xx that isn't 200 parses as an empty feed: a bot
+    # challenge would look like a quiet day instead of a source error.
+    if challenge:
+        raise FeedError(f"HTTP {status}: the site's firewall sent a bot check ({challenge})")
+    if status != HTTPStatus.OK:
+        raise FeedError(f"HTTP {status} instead of 200")
+    if not payload.strip():
+        raise FeedError("empty answer")
     if payload[:2] == b"\x1f\x8b":  # some servers gzip even without Accept-Encoding
         payload = gzip.decompress(payload)
     return parse_feed(source, payload, now)

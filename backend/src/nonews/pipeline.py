@@ -19,11 +19,18 @@ from .cities import Councils, city_of
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
 from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
-from .local_screen import CITY_SOURCE_IDS, LocalScreen, routine_title
+from .local_screen import (
+    CITY_SOURCE_IDS,
+    ROUTINE_TITLE,
+    SCREENED_OUT,
+    LocalScreen,
+    routine_title,
+)
 from .merge import Matcher, group_stories
 from .prefilter import prefilter_reason
 from .results import BallDontLie
 from .sources import (
+    ALL_SOURCES_BY_ID,
     CITY_SOURCES,
     RESULTS_SOURCES,
     SOURCES,
@@ -63,7 +70,21 @@ class IngestReport:
     tagged: int = 0  # articles given hidden balance tags (tagger.py)
     tag_failed: int = 0  # retried next run
     classifier_error: str | None = None
+    spent_today: float | None = None  # dollars recorded for Claude calls today (UTC)
+    over_budget: bool = False  # NONEWS_DAILY_BUDGET reached: Claude steps skipped, pending
+    revised_meanwhile: int = 0  # the source text changed while its answer was awaited: pending
+    busy: list[str] = field(default_factory=list)  # parts another ingest was running: skipped
     source_errors: dict[str, str] = field(default_factory=dict)
+
+
+def failed(store: Store, report: IngestReport, source_id: str, e: Exception, now: datetime) -> None:
+    """A source's fetch failed: in this run's report, and kept until it next works. A rate
+    limit is in the report only: NoNews used up its own quota, and the source isn't broken."""
+    error = f"{type(e).__name__}: {e}"
+    report.source_errors[source_id] = error
+    if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+        return
+    store.fetch_failed(source_id, error, now)
 
 
 def fetch_all(
@@ -76,12 +97,13 @@ def fetch_all(
             try:
                 articles = future.result()[:per_source]
             except Exception as e:  # noqa: BLE001 - one broken feed must not stop the others
-                report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+                failed(store, report, source.id, e, now)
                 log.warning("fetch failed for %s: %s", source.id, e)
                 continue
             report.fetched += len(articles)
             report.revised += store.apply_source_updates(articles, now)
             report.new += store.add_raw(articles, now)
+            store.fetch_ok(source.id, now)
 
 
 # State laws: look back a few days, so a missed run or a late-recorded signature still counts.
@@ -110,7 +132,7 @@ def fetch_state_laws(
         try:
             articles = states.enacted(source, since)
         except httpx.HTTPError as e:
-            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            failed(store, report, source.id, e, now)
             log.warning("Open States failed for %s: %s", source.id, e)
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 if daily_limit(e.response):
@@ -119,6 +141,7 @@ def fetch_state_laws(
             continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
+        store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
 
 
@@ -127,10 +150,11 @@ def fetch_state_laws(
 CITY_LOOKBACK = timedelta(days=10)
 # Each city at most this often. Councils meet weekly at most; neither Legistar nor eLMS publishes
 # limits, so stay polite: one request per city per run (Chicago's can take two or three pages
-# after a meeting), about 80 a day in all. Houston, Mesa and San José are asked once a day:
+# after a meeting), about 80 a day in all. The cities read from minutes are asked once a day:
 # Houston and Mesa read an archive page, then each minutes file from the last 45 days (about
 # seven and four requests); San José reads its minutes approval items, their attachments and
-# each minutes file (about fifteen).
+# each minutes file (about fifteen); Sacramento its minutes items, then the one or two minutes
+# files that changed in the last 90 days.
 CITY_EVERY = timedelta(hours=6)
 
 
@@ -150,13 +174,14 @@ def fetch_city_decisions(
         try:
             articles = cities.passed(source, since, now.date())
         except httpx.HTTPError as e:
-            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            failed(store, report, source.id, e, now)
             log.warning("City council fetch failed for %s: %s", source.id, e)
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 break  # over a rate limit: the other cities wait for a later run
             continue
         report.fetched += len(articles)
         report.new += store.add_raw(articles, now)
+        store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
 
 
@@ -178,13 +203,14 @@ def fetch_results(
         try:
             games = results.finals(source, days)
         except httpx.HTTPError as e:
-            report.source_errors[source.id] = f"{type(e).__name__}: {e}"
+            failed(store, report, source.id, e, now)
             log.warning("BALLDONTLIE failed for %s: %s", source.id, e)
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                 break  # over the rate limit: the other leagues wait for the next run
             continue
         report.fetched += len(games)
         report.results += store.add_results(games, now, "balldontlie")
+        store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
 
 
@@ -202,7 +228,13 @@ def classify_pending(
             store.mark_attempt_failed(article.id)
             report.failed += 1
             return
-        store.save_verdict(article.id, verdict, POLICY_VERSION, classifier.model)
+        if not store.save_verdict(
+            article.id, verdict, POLICY_VERSION, classifier.model, judged=article
+        ):
+            # A fetch took in a revision while a batch was awaited (#110): the answer is for
+            # text the source no longer stands by. The article stays pending for the next run.
+            report.revised_meanwhile += 1
+            return
         if verdict.include:
             report.included += 1
         else:
@@ -232,7 +264,7 @@ def _screen(
             reason = _local_reason(article, screen)
         if reason:
             store.reject_without_llm(article.id, reason)
-            if reason == "screened_out":
+            if reason == SCREENED_OUT:
                 report.screened_out += 1
             else:
                 report.prefiltered += 1
@@ -245,11 +277,11 @@ def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None
     """Local laws: free title rules, then the screen. A screen failure lets the law through to
     the classifier, which decides anyway."""
     if routine_title(article.title, city=article.source_id in CITY_SOURCE_IDS):
-        return "routine_law"
+        return ROUTINE_TITLE
     if screen is None:
         return None
     try:
-        return None if screen.significant(article) else "screened_out"
+        return None if screen.significant(article) else SCREENED_OUT
     except (ValueError, anthropic.APIError) as e:
         log.warning("local screen failed for %s: %s", article.id, e)
         return None
@@ -317,8 +349,42 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     screen: LocalScreen | None = None,
     results: BallDontLie | None = None,
     tagger: Tagger | None = None,
+    budget: float | None = None,
 ) -> IngestReport:
+    """Both parts of an ingest, one after the other: fetch every source (fetch_new), then
+    judge, group, link and tag what's new (judge_new). The command line runs the two parts
+    itself, each under its own lock, so fetching carries on while another run is judging."""
     report = IngestReport()
+    fetch_new(
+        store, report, per_source, sources=sources, states=states, cities=cities, results=results
+    )
+    if classifier is not None:
+        judge_new(
+            store,
+            classifier,
+            report,
+            classify_limit,
+            matcher=matcher,
+            documents=documents,
+            screen=screen,
+            tagger=tagger,
+            budget=budget,
+        )
+    return report
+
+
+def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
+    store: Store,
+    report: IngestReport,
+    per_source: int = 15,
+    *,
+    sources: tuple[Source, ...] = SOURCES,
+    states: OpenStates | None = None,
+    cities: Councils | None = None,
+    results: BallDontLie | None = None,
+) -> None:
+    """The fetching part: feeds, state laws, council decisions and final scores. No Claude
+    calls. Final scores are published here, already written up."""
     fetch_all(store, sources, per_source, report)
     if states is not None:
         fetch_state_laws(store, states, report)
@@ -326,16 +392,57 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
         fetch_city_decisions(store, cities, report)
     if results is not None:
         fetch_results(store, results, report)
-    if classifier is not None:
+
+
+def judge_new(  # noqa: PLR0913 - optional settings are keyword-only
+    store: Store,
+    classifier: VerdictClassifier,
+    report: IngestReport,
+    classify_limit: int = 200,
+    *,
+    matcher: Matcher | None = None,
+    documents: DocumentFinder | None = None,
+    screen: LocalScreen | None = None,
+    tagger: Tagger | None = None,
+    budget: float | None = None,
+) -> None:
+    """The part that calls Claude: classify what's pending, group it into stories, link
+    documents and tag. In batch mode this can wait hours for a batch. With a `budget` (US
+    dollars, costs.daily_budget), each step first checks today's recorded spend, and once it
+    has reached the budget the rest makes no calls: articles stay pending until the next UTC
+    day."""
+    spend = DailySpend(store, budget, report)
+    if spend.allows():
         classify_pending(store, classifier, classify_limit, report, screen)
-        report.merged, report.merge_failed = group_stories(store, matcher)
-    if classifier is not None and documents is not None:
+        if spend.allows():
+            report.merged, report.merge_failed = group_stories(store, matcher)
+    if documents is not None and spend.allows():
         docs = link_documents(store, documents, datetime.now(UTC))
         report.documents_linked, report.documents_not_found = docs.linked, docs.not_found
         report.documents_failed = docs.failed
-    if classifier is not None and tagger is not None:
+    if tagger is not None and spend.allows():
         tag_pending(store, tagger, datetime.now(UTC), report)
-    return report
+    report.spent_today = round(spend.today(), 4)
+    log.info("Claude spend today: $%.2f", report.spent_today)
+
+
+class DailySpend:
+    """Today's recorded Claude spend (UTC day) against the daily budget, if there is one."""
+
+    def __init__(self, store: Store, budget: float | None, report: IngestReport) -> None:
+        self.store, self.budget, self.report = store, budget, report
+
+    def today(self) -> float:
+        midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        return self.store.spent_since(midnight)
+
+    def allows(self) -> bool:
+        """False once today's spend has reached the budget; then for the rest of the run."""
+        budget = self.budget
+        if not self.report.over_budget and budget is not None and self.today() >= budget:
+            log.warning("Claude spend today reached the $%.2f budget; the rest waits", budget)
+            self.report.over_budget = True
+        return not self.report.over_budget
 
 
 TAG_WINDOW = timedelta(days=30)  # the balance report's window: older articles aren't counted
@@ -348,11 +455,17 @@ Tagged = tuple[Tags, str, Format | None]  # tags, the model that gave them, the 
 def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestReport) -> None:
     """Give articles the classifier judged their hidden balance tags, and published stories
     their format (tagger.py). If either call fails, the article is tried again next run."""
-    pending = store.untagged(now - TAG_WINDOW, TAG_LIMIT)
+    # A retired source's judged articles are still counted, so they're tagged too. One that
+    # isn't listed at all is skipped: the tagger needs to name the outlet.
+    pending = [
+        item
+        for item in store.untagged(now - TAG_WINDOW, TAG_LIMIT)
+        if item[0].source_id in ALL_SOURCES_BY_ID
+    ]
 
     def work(item: tuple[RawArticle, str, str | None]) -> tuple[str, Tagged | None]:
         article, status, category = item
-        source = SOURCES_BY_ID[article.source_id]
+        source = ALL_SOURCES_BY_ID[article.source_id]
         section = section_of(status, category)
         tagged = tagger.tag(article, source, section)
         if tagged is None:

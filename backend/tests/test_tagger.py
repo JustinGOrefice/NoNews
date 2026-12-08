@@ -98,6 +98,14 @@ def test_sides_and_topics_can_use_different_models(store, section, model):
     assert tags.decided_by == ("left" if section == "decisions" else "none")
 
 
+def test_tag_call_caches_the_policy_for_an_hour(store):
+    client = FakeMessagesClient(tags_json())
+    Tagger(client, Meter(store)).tag(ARTICLE, NPR, "rejected")
+    assert client.requests[0]["system"] == [
+        {"type": "text", "text": TAG_PROMPT, "cache_control": {"type": "ephemeral", "ttl": "1h"}}
+    ]
+
+
 @pytest.mark.parametrize(("text", "stop"), [("nope", "end_turn"), (tags_json(), "max_tokens")])
 def test_unusable_answers_give_nothing(text, stop):
     assert Tagger(FakeMessagesClient(text, stop)).tag(ARTICLE, NPR, "decisions") is None
@@ -160,6 +168,26 @@ def test_tag_pending_tags_only_judged_articles_in_the_window(store):
     assert (report.tagged, report.tag_failed) == (2, 1)
     left = store.untagged(NOW - timedelta(days=30), 10)
     assert [a.id for a, _, _ in left] == ["f1"]  # retried next run
+
+
+def test_tag_pending_tags_a_retired_source_and_skips_an_unknown_one(store):
+    save(store, "e1", verdict(), tagged=False, source="espn")  # retired (#75)
+    save(store, "x1", verdict(), tagged=False, source="gone-feed")  # not listed at all
+    tagger = FakeTagger()
+    report = pipeline.IngestReport()
+    pipeline.tag_pending(store, tagger, NOW, report)
+    assert tagger.seen == [("e1", "decisions")]
+    assert (report.tagged, report.tag_failed) == (1, 0)
+
+
+def test_a_published_story_from_a_retired_source_keeps_its_name(store):
+    from fastapi.testclient import TestClient
+
+    from nonews.api import create_app
+
+    save(store, "e1", verdict(), source="espn")
+    source = TestClient(create_app(store)).get("/v1/articles/e1").json()["source"]
+    assert (source["name"], source["kind"]) == ("ESPN", "sports_media")
 
 
 def test_tag_pending_stops_when_rate_limited(store):

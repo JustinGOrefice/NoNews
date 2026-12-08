@@ -150,6 +150,8 @@ def test_fetch_skips_a_failing_state_and_stops_at_the_rate_limit(store):
     later = NOW + pipeline.STATE_EVERY  # every state is due again
     pipeline.fetch_state_laws(store, limited, pipeline.IngestReport(), later)
     assert limited.calls == ["al-legislature"]  # the first state hit the limit: stop
+    # The quota ran out, not Alabama: only Alaska's error counts as the source failing.
+    assert [f["source_id"] for f in store.failing_sources()] == ["ak-legislature"]
 
 
 @pytest.mark.parametrize(

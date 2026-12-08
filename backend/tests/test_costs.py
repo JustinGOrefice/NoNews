@@ -152,11 +152,11 @@ def test_monthly_costs_and_the_command(store, monkeypatch, capsys):
     at(datetime(2026, 8, 1, tzinfo=UTC), "classify", "claude-opus-5-5", Usage(input=MILLION))
 
     rows = store.monthly_costs(2, datetime(2026, 12, 4, tzinfo=UTC))
-    assert [(r["month"], r["task"], r["model"], r["calls"]) for r in rows] == [
-        ("2026-12", "classify", "claude-opus-5-5", 4),
-        ("2026-12", "match", "claude-haiku-5-5", 1),
-        ("2026-12", "classify", "claude-opus-9", 1),
-        ("2026-11", "classify", "claude-opus-5-5", 1),
+    assert [(r["period"], r["task"], r["model"], r["batch"], r["calls"]) for r in rows] == [
+        ("2026-12", "classify", "claude-opus-5-5", 0, 4),
+        ("2026-12", "match", "claude-haiku-5-5", 0, 1),
+        ("2026-12", "classify", "claude-opus-9", 0, 1),
+        ("2026-11", "classify", "claude-opus-5-5", 1, 1),
     ]
     assert rows[0]["cost"] == pytest.approx(4.0)
     assert rows[2]["unpriced"] == 1
@@ -171,6 +171,50 @@ def test_monthly_costs_and_the_command(store, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "costs", "--months", "1"])
     cli.main()
     assert "2026-08" not in capsys.readouterr().out
+
+
+def test_costs_by_day_split_cache_writes_from_reads(store, monkeypatch, capsys):
+    """#114: a batch that started cold writes the policy to the cache instead of reading it,
+    and the day it happened stands out."""
+
+    def at(day, usage, batch=True):
+        when = datetime(2026, 12, day, 9, tzinfo=UTC)
+        dollars = cost("claude-opus-5-5", usage, batch=batch)
+        store.add_usage("classify", "claude-opus-5-5", usage, dollars, when, batch=batch)
+
+    warm, cold = Usage(input=100, cache_read=6300), Usage(input=100, cache_write_1h=6300)
+    for _ in range(3):
+        at(6, warm)
+    at(6, cold)
+    at(6, warm, batch=False)
+    at(5, warm)
+    at(1, cold)  # before the window
+
+    rows = store.daily_costs(2, datetime(2026, 12, 6, 23, tzinfo=UTC))
+    assert [(r["period"], r["batch"], r["calls"]) for r in rows] == [
+        ("2026-12-06", 1, 4),
+        ("2026-12-06", 0, 1),
+        ("2026-12-05", 1, 1),
+    ]
+    assert (rows[0]["cache_write"], rows[0]["cache_read"]) == (6300, 18900)
+
+    cli.print_costs(rows)
+    out = capsys.readouterr().out
+    assert "2026-12-06: $" in out
+    assert "batch       4 calls" in out
+    assert "6,300 written" in out
+    assert "18,900 read  75% hit" in out  # one request in four missed the cache
+    assert "single      1 calls" in out
+    assert "read 100% hit" in out
+
+    argv = ["nonews", "--db", store.path, "costs", "--days", "3"]
+    monkeypatch.setattr(sys, "argv", argv)
+    cli.main()
+    out = capsys.readouterr().out
+    assert "2026-12-01" not in out  # older than three days (today is the real today here)
+    monkeypatch.setattr(sys, "argv", [*argv, "--months", "1"])
+    with pytest.raises(SystemExit):  # by month or by day, not both
+        cli.main()
 
 
 def test_no_calls_yet(capsys):

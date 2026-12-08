@@ -233,6 +233,7 @@ def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     again = pipeline.IngestReport()
     pipeline.fetch_results(store, limited, again, later)
     assert [c[0] for c in limited.calls] == ["results-nba"]  # the limit stops the rest
+    assert "results-nba" not in {f["source_id"] for f in store.failing_sources()}
     pipeline.fetch_results(store, results, again, later + pipeline.RESULTS_EVERY)
     assert again.results == 0  # a game already stored is not stored twice
 

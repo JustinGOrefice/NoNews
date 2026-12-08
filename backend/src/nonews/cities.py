@@ -1,7 +1,7 @@
 """Decisions by U.S. city councils, from the Legistar Web API (Granicus), for Chicago from
 the City Clerk's eLMS, for Houston from the City Secretary's minutes (houston.py), for Mesa
-from the City Clerk's minutes (mesa.py), and for San José from the minutes attached in its
-Legistar (sanjose.py).
+from the City Clerk's minutes (mesa.py), for Sacramento from the council's minutes in Legistar
+(sacramento.py), and for San José from the minutes attached in its Legistar (sanjose.py).
 
 Each city council is its own local source ("Seattle City Council"), scoped to that city's
 readers (sources.CITY_SOURCES). An item becomes an article when the council passed it: it has a
@@ -14,15 +14,16 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
-from .fetch import RawArticle, article_id, clean_text
+from .fetch import RawArticle, article_id, clean_text, http_client
 from .houston import HoustonMinutes
 from .mesa import MesaMinutes
+from .sacramento import SacramentoMinutes
 from .sanjose import SanJoseMinutes
 from .sources import CITIES_BY_SLUG, City, Source
 
@@ -44,6 +45,19 @@ HEADLINE_CHARS = 200
 MIN_NAME_CHARS = 15  # shorter names are codes ("CB 121276"), not descriptions
 
 
+def _body[T: (list[Any], dict[str, Any])](resp: httpx.Response, shape: type[T], name: str) -> T:
+    """The response's JSON, if it has the expected shape. Raises httpx.DecodingError (an
+    httpx.HTTPError, so the pipeline logs the city and goes on) for anything else, such as a
+    maintenance page answered with 200."""
+    try:
+        body = resp.json()
+    except ValueError:
+        raise httpx.DecodingError(f"{name} answered no JSON") from None
+    if not isinstance(body, shape):
+        raise httpx.DecodingError(f"{name} answered JSON of the wrong shape")
+    return body
+
+
 class LegistarError(httpx.HTTPStatusError):
     """A failed request, with a message that never includes the URL: some cities' URLs carry
     an API token."""
@@ -53,7 +67,7 @@ class Legistar:
     def __init__(
         self, tokens: Mapping[str, str] | None = None, http: httpx.Client | None = None
     ) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
         # Token per city slug. Legistar takes a token only in the URL, so the URL must never be
         # logged or kept: errors carry no URL, and the CLI quiets httpx's request log.
         self.tokens = dict(tokens or {})
@@ -87,7 +101,7 @@ class Legistar:
                 request=resp.request,
                 response=resp,
             )
-        matters = resp.json()
+        matters = _body(resp, list, f"Legistar {city.client}")
         articles = [a for m in matters if (a := _article(source, city, m, since, today))]
         if matters and not articles:
             # Usually routine; if it persists, the city may have renamed its types.
@@ -178,7 +192,7 @@ class Elms:
     to, not who passed it; the final action date and sub-status are the council's."""
 
     def __init__(self, http: httpx.Client | None = None) -> None:
-        self.http = http or httpx.Client(timeout=HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S)
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions the source's council passed between `since` and today. Raises
@@ -204,7 +218,7 @@ class Elms:
                     request=resp.request,
                     response=resp,
                 )
-            body = resp.json()
+            body = _body(resp, dict, f"eLMS {city.slug}")
             matters += body.get("data") or []
             if len(matters) >= int((body.get("meta") or {}).get("count") or 0):
                 break
@@ -246,6 +260,20 @@ def _elms_article(
     )
 
 
+class CityFetcher(Protocol):
+    def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
+        """Decisions the source's council passed between `since` and today."""
+
+
+# The cities read from their minutes, by City.system, with the client that reads each.
+MINUTES: dict[str, Callable[[], CityFetcher]] = {
+    "houston": HoustonMinutes,
+    "mesa": MesaMinutes,
+    "sacramento": SacramentoMinutes,
+    "sanjose": SanJoseMinutes,
+}
+
+
 class Councils:
     """Every covered city council, each asked through its own system."""
 
@@ -253,15 +281,13 @@ class Councils:
         self,
         legistar: Legistar,
         elms: Elms | None = None,
-        houston: HoustonMinutes | None = None,
-        mesa: MesaMinutes | None = None,
-        sanjose: SanJoseMinutes | None = None,
+        minutes: Mapping[str, CityFetcher] | None = None,
     ) -> None:
         self.legistar = legistar
         self.elms = elms or Elms()
-        self.houston = houston or HoustonMinutes()
-        self.mesa = mesa or MesaMinutes()
-        self.sanjose = sanjose or SanJoseMinutes()
+        # A live client for each minutes city not given (tests pass offline ones).
+        given = minutes or {}
+        self.minutes = {system: given.get(system) or make() for system, make in MINUTES.items()}
 
     @property
     def tokens(self) -> dict[str, str]:
@@ -273,14 +299,9 @@ class Councils:
         return city_of(source).system != "legistar" or self.legistar.ready(source)
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
-        match city_of(source).system:
-            case "elms":
-                return self.elms.passed(source, since, today)
-            case "houston":
-                return self.houston.passed(source, since, today)
-            case "mesa":
-                return self.mesa.passed(source, since, today)
-            case "sanjose":
-                return self.sanjose.passed(source, since, today)
-            case _:
-                return self.legistar.passed(source, since, today)
+        system = city_of(source).system
+        if system == "elms":
+            return self.elms.passed(source, since, today)
+        if system in self.minutes:
+            return self.minutes[system].passed(source, since, today)
+        return self.legistar.passed(source, since, today)

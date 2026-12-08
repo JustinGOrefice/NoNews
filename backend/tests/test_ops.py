@@ -1,5 +1,6 @@
 """Running on a server: the ingest lock, backups, the worker loop, and serving behind a proxy."""
 
+import json
 import sqlite3
 import sys
 from contextlib import closing
@@ -7,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from nonews import cli, ops
+from nonews import backends, cli, ops, pipeline
 from nonews.ops import Worker, backup, ingest_lock
 from tests.test_merge import add
 
@@ -17,25 +18,46 @@ def test_wal_mode_lets_the_api_read_while_ingest_writes(store):
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
 
 
-def test_only_one_ingest_at_a_time(store):
-    with ingest_lock(store.path) as first:
+@pytest.mark.parametrize("part", ["fetch", "classify"])
+def test_only_one_ingest_does_each_part_at_a_time(store, part):
+    with ingest_lock(store.path, part) as first:
         assert first
-        with ingest_lock(store.path) as second:
+        with ingest_lock(store.path, part) as second:
             assert not second
-    with ingest_lock(store.path) as again:
+    with ingest_lock(store.path, part) as again:
         assert again  # released when the first one ended
 
 
-def test_ingest_is_skipped_while_another_runs(store, monkeypatch, capsys):
+def _parts_run(store, monkeypatch, capsys, argv=()):
+    """Run `nonews ingest` with both parts replaced; return which ran and the report."""
     ran = []
-    monkeypatch.setattr(cli, "_ingest", lambda *_: ran.append(1))
-    monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "ingest"])
-    with ingest_lock(store.path):
-        cli.main()
-    assert ran == []
-    assert "another ingest is running" in capsys.readouterr().out
+    monkeypatch.setattr(pipeline, "fetch_new", lambda *a, **k: ran.append("fetch"))
+    monkeypatch.setattr(pipeline, "judge_new", lambda *a, **k: ran.append("classify"))
+    monkeypatch.setattr(backends, "make_city_fetcher", lambda: None)
+    monkeypatch.setattr(backends, "make_classifier", lambda meter: None)
+    monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "ingest", *argv])
     cli.main()
-    assert ran == [1]
+    return ran, json.loads(capsys.readouterr().out)
+
+
+def test_ingest_fetches_while_another_ingest_classifies(store, monkeypatch, capsys):
+    with ingest_lock(store.path, "classify"):  # a full ingest waiting for its batch
+        ran, report = _parts_run(store, monkeypatch, capsys)
+        assert ran == ["fetch"]
+        assert report["busy"] == ["classify"]
+        ran, report = _parts_run(store, monkeypatch, capsys, ["--fetch-only"])
+        assert ran == ["fetch"]
+        assert report["busy"] == []
+    ran, report = _parts_run(store, monkeypatch, capsys)
+    assert ran == ["fetch", "classify"]
+    assert report["busy"] == []
+
+
+def test_ingest_doesnt_fetch_while_another_ingest_fetches(store, monkeypatch, capsys):
+    with ingest_lock(store.path, "fetch"):
+        ran, report = _parts_run(store, monkeypatch, capsys)
+    assert ran == ["classify"]
+    assert report["busy"] == ["fetch"]
 
 
 def test_backup_is_a_readable_copy_and_old_ones_are_pruned(store, tmp_path):
@@ -76,15 +98,32 @@ class Clock:
         self.now += timedelta(seconds=seconds)
 
 
+class FakeIngest:
+    """A full ingest running in the background: ended once the clock passes its end."""
+
+    def __init__(self, clock, minutes, code):
+        self.clock, self.code = clock, code
+        self.ends = clock() + timedelta(minutes=minutes)
+
+    def poll(self):
+        return self.code if self.clock() >= self.ends else None
+
+
 def make_worker(store, tmp_path, clock, ingest_minutes=5, code=0):
+    """A worker whose full ingests take `ingest_minutes` and whose fetch-only ones take one.
+    `calls` lists each ingest: when it started and its extra arguments."""
     calls = []
 
-    def ingest(db, extra):
-        calls.append(clock())
-        clock.advance(ingest_minutes * 60)
+    def start(db, extra):
+        calls.append((clock().strftime("%H:%M"), extra))
         if code == "crash":
             raise OSError("no such file")
-        return code
+        return FakeIngest(clock, ingest_minutes, code)
+
+    def ingest(db, extra):
+        calls.append((clock().strftime("%H:%M"), extra))
+        clock.advance(60)
+        return 0
 
     worker = Worker(
         store,
@@ -95,6 +134,7 @@ def make_worker(store, tmp_path, clock, ingest_minutes=5, code=0):
         ingest_args=[],
         clock=clock,
         sleep=clock.advance,
+        start=start,
         ingest=ingest,
     )
     return worker, calls
@@ -104,18 +144,29 @@ def test_worker_runs_every_interval_and_backs_up_once_a_day(store, tmp_path):
     clock = Clock(datetime(2026, 12, 4, 2, 0, tzinfo=UTC))
     worker, calls = make_worker(store, tmp_path, clock)
     worker.run(rounds=6)  # 02:00 to 04:30
-    assert [c.strftime("%H:%M") for c in calls] == [
-        "02:00", "02:30", "03:00", "03:30", "04:00", "04:30",
-    ]  # fmt: skip
+    assert calls == [(at, []) for at in ("02:00", "02:30", "03:00", "03:30", "04:00", "04:30")]
     backups = sorted(p.name for p in (tmp_path / "backups").iterdir())
     assert backups == ["nonews-20261204-0305.db"]  # after the first ingest past 03:00
 
 
-def test_a_long_ingest_delays_the_next_without_overlap(store, tmp_path):
+def test_worker_fetches_on_schedule_while_a_long_ingest_waits(store, tmp_path):
     clock = Clock(datetime(2026, 12, 4, 12, 0, tzinfo=UTC))
     worker, calls = make_worker(store, tmp_path, clock, ingest_minutes=70)
-    worker.run(rounds=3)
-    assert [c.strftime("%H:%M") for c in calls] == ["12:00", "13:10", "14:20"]
+    worker.run(rounds=5)
+    assert calls == [
+        ("12:00", []),
+        ("12:30", ["--fetch-only"]),  # the full ingest is still waiting for its batch
+        ("13:00", ["--fetch-only"]),
+        ("13:10", []),  # it ended at 13:10: the next full ingest starts at once, no overlap
+        ("13:40", ["--fetch-only"]),
+    ]
+
+
+def test_worker_backs_up_while_a_long_ingest_waits(store, tmp_path):
+    clock = Clock(datetime(2026, 12, 4, 2, 45, tzinfo=UTC))
+    worker, _ = make_worker(store, tmp_path, clock, ingest_minutes=170)
+    worker.run(rounds=2)  # 02:45 and 03:15; the ingest runs until 05:35
+    assert [p.name for p in (tmp_path / "backups").iterdir()] == ["nonews-20261204-0315.db"]
 
 
 @pytest.mark.parametrize("code", [1, "crash"])
@@ -123,8 +174,22 @@ def test_a_failed_ingest_doesnt_stop_the_worker(store, tmp_path, code, caplog):
     clock = Clock(datetime(2026, 12, 4, 12, 0, tzinfo=UTC))
     worker, calls = make_worker(store, tmp_path, clock, code=code)
     worker.run(rounds=2)
-    assert len(calls) == 2
+    assert calls == [("12:00", []), ("12:30", [])]
     assert "ingest" in caplog.text
+
+
+def test_a_failed_fetch_only_ingest_doesnt_stop_the_worker(store, tmp_path, caplog):
+    clock = Clock(datetime(2026, 12, 4, 12, 0, tzinfo=UTC))
+    worker, calls = make_worker(store, tmp_path, clock, ingest_minutes=70)
+
+    def broken(db, extra):
+        calls.append((clock().strftime("%H:%M"), extra))
+        return 1
+
+    worker.ingest = broken
+    worker.run(rounds=3)
+    assert [at for at, _ in calls] == ["12:00", "12:30", "13:00"]
+    assert "fetch-only ingest exited with 1" in caplog.text
 
 
 def test_a_restart_doesnt_back_up_twice_in_a_day(store, tmp_path):
@@ -177,8 +242,17 @@ def test_ingest_runs_as_its_own_process(monkeypatch):
         return ops.subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr(ops.subprocess, "run", fake_run)
-    assert ops.run_ingest_process("/data/nonews.db", []) == 0
-    assert seen["cmd"][1:] == ["-m", "nonews.cli", "--db", "/data/nonews.db", "ingest"]
+    assert ops.run_ingest_process("/data/nonews.db", ["--fetch-only"]) == 0
+    assert seen["cmd"][1:] == [
+        "-m", "nonews.cli", "--db", "/data/nonews.db", "ingest", "--fetch-only",
+    ]  # fmt: skip
+
+
+def test_a_full_ingest_is_started_without_waiting_for_it(monkeypatch):
+    started = []
+    monkeypatch.setattr(ops.subprocess, "Popen", lambda cmd: started.append(cmd) or "process")
+    assert ops.start_ingest_process("/data/nonews.db", []) == "process"
+    assert started[0][1:] == ["-m", "nonews.cli", "--db", "/data/nonews.db", "ingest"]
 
 
 @pytest.mark.parametrize(

@@ -1,12 +1,15 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
-import type { Article, FeedPage } from '@/lib/api';
+import type { Article, FeedPage, RequestOptions } from '@/lib/api';
 import type { Interests } from '@/lib/interests';
+import type { KeptFeed } from '@/lib/kept-feeds';
 
 import { article } from '../../test/article';
 import { fresh } from '../../test/fresh';
 
-const NOW = Date.parse('2026-12-04T12:00:00Z');
+// Not on the hour: the window starts three days ago, rounded down to the hour.
+const NOW = Date.parse('2026-12-04T12:34:56.789Z');
 const THREE_DAYS_AGO = '2026-12-01T12:00:00.000Z';
 
 type Window = { since?: string; before?: string; limit: number; region?: string | null };
@@ -15,19 +18,28 @@ function load(
   answer: (w: Window) => Promise<Article[]>,
   scores: () => Promise<Article[]> = async () => []
 ) {
-  const fetchFeed = jest.fn(async (_c: string, w: Window): Promise<FeedPage> => ({
-    items: await answer(w),
-    next_cursor: null,
+  const fetchFeed = jest.fn(
+    async (_c: string, w: Window, _o?: RequestOptions): Promise<FeedPage> => ({
+      items: await answer(w),
+      next_cursor: null,
+    })
+  );
+  const fetchResults = jest.fn(async (_since: string, _o?: RequestOptions) => ({
+    items: await scores(),
   }));
-  const fetchResults = jest.fn(async (_since: string) => ({ items: await scores() }));
-  const { mod } = fresh(() => {
-    jest.doMock('@/lib/api', () => ({ fetchFeed, fetchResults }));
+  const { mod, storage } = fresh(() => {
+    jest.doMock('@/lib/api', () => ({
+      cursorAfter: jest.requireActual<typeof import('@/lib/api')>('@/lib/api').cursorAfter,
+      fetchFeed,
+      fetchResults,
+    }));
     return {
       feed: require('./use-feed') as typeof import('./use-feed'),
       interests: require('@/lib/interests') as typeof import('@/lib/interests'),
+      kept: require('@/lib/kept-feeds') as typeof import('@/lib/kept-feeds'),
     };
   });
-  return { ...mod, fetchFeed, fetchResults };
+  return { ...mod, storage, fetchFeed, fetchResults };
 }
 
 const RESULTS = { id: 'results-nba', name: 'NBA results', kind: 'results' as const };
@@ -39,7 +51,11 @@ const page = (prefix: string, n: number, from = '2026-11-30') =>
     article(`${prefix}${i}`, { published_at: `${from}T${String(23 - i).padStart(2, '0')}:00:00Z` })
   );
 
-beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(NOW));
+beforeEach(async () => {
+  jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  // Device storage outlives fresh() within a file: each test starts with nothing kept.
+  await AsyncStorage.clear();
+});
 afterEach(() => jest.restoreAllMocks());
 
 describe('useFeed', () => {
@@ -69,14 +85,14 @@ describe('useFeed', () => {
     await act(() => result.current.showEarlier());
     expect(fetchFeed).toHaveBeenLastCalledWith(
       'good_news',
-      { before: '2026-12-02T10:00:00Z', limit: 20, region: null },
+      { before: '2026-12-02T10:00:00Z|r1', limit: 20, region: null }, // its time and its id
       expect.anything()
     );
     expect(result.current.earlier).toHaveLength(20);
     expect(result.current.hasEarlier).toBe(true);
 
     await act(() => result.current.showEarlier());
-    expect(fetchFeed.mock.calls[2][1].before).toBe('2026-11-30T04:00:00Z'); // the oldest so far
+    expect(fetchFeed.mock.calls[2][1].before).toBe('2026-11-30T04:00:00Z|p19'); // the oldest so far
     expect(result.current.earlier).toHaveLength(23);
     expect(result.current.hasEarlier).toBe(false); // a short page: nothing older
 
@@ -108,6 +124,30 @@ describe('useFeed', () => {
     await act(() => result.current.showEarlier());
     expect(result.current.earlierFailed).toBe(false);
     expect(result.current.earlier).toHaveLength(2);
+  });
+
+  it('asks for the same window all hour, so a kept answer can be used again', async () => {
+    const { feed } = load(async () => []);
+    expect(feed.recentSince(Date.parse('2026-12-04T12:00:00Z'))).toBe(THREE_DAYS_AGO);
+    expect(feed.recentSince(Date.parse('2026-12-04T12:59:59.999Z'))).toBe(THREE_DAYS_AGO);
+    expect(feed.recentSince(Date.parse('2026-12-04T13:00:00Z'))).toBe('2026-12-01T13:00:00.000Z');
+  });
+
+  it('may use a kept answer when it opens, but a pull to refresh asks the server', async () => {
+    const { feed, interests, fetchFeed, fetchResults } = load(async () => []);
+    await act(() => interests.toggleFollow('team:Boston Celtics'));
+    const { result } = await renderHook(() => feed.useFeed('sports'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchFeed.mock.calls[0][2]).toMatchObject({ fresh: false });
+    expect(fetchResults.mock.calls[0][1]).toMatchObject({ fresh: false });
+
+    await act(async () => result.current.refresh());
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    expect(fetchFeed.mock.calls[1][2]).toMatchObject({ fresh: true });
+    expect(fetchResults.mock.calls[1][1]).toMatchObject({ fresh: true });
+
+    await act(() => result.current.showEarlier()); // a tap for older stories isn't a refresh
+    expect(fetchFeed.mock.calls[2][2]?.fresh).toBeFalsy();
   });
 
   it('shows an error, and a refresh clears it', async () => {
@@ -145,6 +185,19 @@ describe('useFeed', () => {
       ['oh1', 'Because you’re in Ohio'],
       ['n1', null],
     ]);
+  });
+
+  it('waits for the reader’s stored interests, so it asks once, for their feed', async () => {
+    const { feed, storage, fetchFeed, fetchResults } = load(async () => []);
+    await storage.setItem(
+      'nonews.interests.v1',
+      JSON.stringify({ region: 'us-pa', follow: ['team:Boston Celtics'] })
+    );
+    const { result } = await renderHook(() => feed.useFeed('sports'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    // Not first for everyone with no scores, then again for Pennsylvania with them (#139).
+    expect(fetchFeed.mock.calls.map(([, w]) => w.region)).toEqual(['us-pa']);
+    expect(fetchResults).toHaveBeenCalledTimes(1);
   });
 
   it('adds followed teams’ final scores to Sports, and asks only once a team is followed', async () => {
@@ -192,6 +245,135 @@ describe('useFeed', () => {
     const { result } = await renderHook(() => feed.useFeed('decisions'));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(fetchResults).not.toHaveBeenCalled();
+  });
+});
+
+const HOUR = 3600 * 1000;
+const ids = (r: { ranked: { article: { id: string } }[] }) => r.ranked.map((x) => x.article.id);
+
+/** A section's feed as an earlier visit kept it on the device, an hour ago unless told. */
+const keep = (category: string, feed: Partial<KeptFeed>) =>
+  AsyncStorage.setItem(
+    `nonews.feed.v1.${category}`,
+    JSON.stringify({
+      region: null,
+      at: NOW - HOUR,
+      since: THREE_DAYS_AGO,
+      recent: [],
+      results: [],
+      ...feed,
+    })
+  );
+const keptIds = async (category: string) =>
+  (JSON.parse((await AsyncStorage.getItem(`nonews.feed.v1.${category}`))!) as KeptFeed).recent.map(
+    (a) => a.id
+  );
+
+/** A server answer that arrives when the test says. */
+function later() {
+  let resolve!: (items: Article[]) => void;
+  let reject!: (e: Error) => void;
+  const promise = new Promise<Article[]>((res, rej) => ((resolve = res), (reject = rej)));
+  return { promise, resolve, reject };
+}
+
+describe('useFeed with a kept feed (#108)', () => {
+  it('shows the kept stories at once, then replaces them whole with the server’s', async () => {
+    const answer = later();
+    const { feed } = load(() => answer.promise);
+    await keep('decisions', { recent: [article('k1'), article('k2')] });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(ids(result.current)).toEqual(['k1', 'k2']));
+    expect(result.current).toMatchObject({ loading: false, stale: true, updatedAt: NOW - HOUR });
+
+    await act(async () => answer.resolve([article('n1'), article('k1')]));
+    await waitFor(() => expect(result.current.stale).toBe(false));
+    expect(ids(result.current)).toEqual(['n1', 'k1']); // k2 left the feed, so it leaves
+    expect(result.current.updatedAt).toBe(NOW);
+    expect(await keptIds('decisions')).toEqual(['n1', 'k1']); // kept for next time
+  });
+
+  it('waits for the server’s answer before loading older stories', async () => {
+    const answer = later();
+    const { feed, fetchFeed } = load((w) =>
+      w.before ? Promise.resolve(page('p', 2)) : answer.promise
+    );
+    await keep('decisions', { recent: [article('k1'), article('retracted')] });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(ids(result.current)).toEqual(['k1', 'retracted']));
+    expect(result.current.checking).toBe(true);
+    await act(() => result.current.showEarlier()); // must not cancel the request for the newest
+    expect(fetchFeed).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer.resolve([article('k1')]));
+    await waitFor(() => expect(result.current.stale).toBe(false));
+    expect(ids(result.current)).toEqual(['k1']);
+    expect(result.current.checking).toBe(false);
+    await act(() => result.current.showEarlier()); // now it can
+    expect(result.current.earlier).toHaveLength(2);
+  });
+
+  it('keeps showing the kept stories offline, and says the refresh failed', async () => {
+    const { feed } = load(async () => {
+      throw new Error('Network request failed');
+    });
+    await keep('good_news', { recent: [article('k1')], at: NOW - 2 * HOUR });
+    const { result } = await renderHook(() => feed.useFeed('good_news'));
+    await waitFor(() => expect(result.current.error).toBe('Network request failed'));
+    expect(ids(result.current)).toEqual(['k1']);
+    expect(result.current).toMatchObject({ stale: true, updatedAt: NOW - 2 * HOUR });
+  });
+
+  it('drops a story retracted since, on a pull to refresh', async () => {
+    let items = [article('a'), article('retracted')];
+    const { feed } = load(async () => items);
+    const { result } = await renderHook(() => feed.useFeed('deep_dives'));
+    await waitFor(() => expect(ids(result.current)).toEqual(['a', 'retracted']));
+    items = [article('a')];
+    await act(async () => result.current.refresh());
+    await waitFor(() => expect(ids(result.current)).toEqual(['a']));
+    expect(await keptIds('deep_dives')).toEqual(['a']);
+  });
+
+  it('doesn’t show a kept feed more than a day old', async () => {
+    const answer = later();
+    const { feed } = load(() => answer.promise);
+    await keep('decisions', { recent: [article('k1')], at: NOW - 25 * HOUR });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await act(async () => {}); // let it read the device
+    expect(result.current.loading).toBe(true);
+    expect(ids(result.current)).toEqual([]);
+    await act(async () => answer.resolve([article('n1')]));
+    await waitFor(() => expect(ids(result.current)).toEqual(['n1']));
+  });
+
+  it('never shows another region’s feed, kept or on screen', async () => {
+    const answers: Record<string, ReturnType<typeof later>> = { none: later(), 'us-oh': later() };
+    const { feed, interests } = load((w) => answers[w.region ?? 'none'].promise);
+    await keep('decisions', { recent: [article('k1')], region: 'us-wa' });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await act(async () => {});
+    expect(result.current.loading).toBe(true); // kept for Washington, and the reader has none
+
+    await act(async () => answers.none.resolve([article('national')]));
+    await waitFor(() => expect(ids(result.current)).toEqual(['national']));
+    await act(() => interests.setRegion('us-oh'));
+    await waitFor(() => expect(result.current.loading).toBe(true)); // not the old feed meanwhile
+    expect(ids(result.current)).toEqual([]);
+    await act(async () => answers['us-oh'].resolve([article('ohio', { regions: ['us-oh'] })]));
+    await waitFor(() => expect(ids(result.current)).toEqual(['ohio']));
+  });
+
+  it('remembers every story a feed showed, so a story page can draw it at once', async () => {
+    const { feed, kept } = load(async (w) => (w.before ? [article('older')] : [article('r1')]));
+    await keep('sports', { recent: [article('k1')] });
+    const { result } = await renderHook(() => feed.useFeed('sports'));
+    await waitFor(() => expect(ids(result.current)).toEqual(['r1']));
+    await act(() => result.current.showEarlier());
+    expect(kept.feedCopy('k1')?.headline).toBe('Headline k1');
+    expect(kept.feedCopy('r1')?.headline).toBe('Headline r1');
+    expect(kept.feedCopy('older')?.headline).toBe('Headline older');
+    expect(kept.feedCopy('never-shown')).toBeUndefined();
   });
 });
 

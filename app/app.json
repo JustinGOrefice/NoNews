@@ -7,7 +7,11 @@
     "icon": "./assets/images/icon.png",
     "scheme": "nonews",
     "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.justingorefice.nonews"
+    },
     "android": {
+      "package": "com.justingorefice.nonews",
       "adaptiveIcon": {
         "backgroundColor": "#F4F1EA",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -46,6 +50,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "3a41f211-09b4-48d6-bd3c-cd20931fb498"
+      }
     }
   }
 }
