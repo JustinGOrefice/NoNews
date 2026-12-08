@@ -131,9 +131,13 @@ def fetch_all(
 STATE_LOOKBACK = timedelta(days=3)
 # Each state at most once a day, however often ingest runs. Open States' free tier allows 250
 # requests a day: one pass over the states is 51 requests, plus extra pages for busy states.
-# A state skipped after a rate limit isn't marked, so the next run asks it.
+# A state skipped after a rate limit or a network error isn't marked, so the next run asks it.
 STATE_EVERY = timedelta(hours=24)
 DAILY_LIMIT_KEY = "openstates:daily-limit"
+# A revoked or mistyped key: stop at the first refusal, not after 51 requests 12 seconds apart.
+# A state that answers with any other error waits its usual day, like one that answered; the
+# look-back is longer than the interval, so nothing is missed (#182).
+KEY_REFUSED = frozenset({httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN})
 
 
 def fetch_state_laws(
@@ -154,10 +158,16 @@ def fetch_state_laws(
         except httpx.HTTPError as e:
             failed(store, report, source.id, e, now)
             log.warning("Open States failed for %s: %s", source.id, e)
-            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+            if not isinstance(e, httpx.HTTPStatusError):
+                continue  # a network error: asked again next run
+            status = e.response.status_code
+            if status == TOO_MANY:
                 if daily_limit(e.response):
                     store.mark_polled(DAILY_LIMIT_KEY, now)
                 break  # over the rate limit: the other states wait for a later run
+            if status in KEY_REFUSED:
+                break  # the key is refused: every other state would answer the same (#182)
+            store.mark_polled(key, now)  # an error answer for this state: wait its usual day
             continue
         except Exception as e:  # noqa: BLE001 - one broken state must not stop the run
             unexpected(store, report, source.id, e, now, key=key)

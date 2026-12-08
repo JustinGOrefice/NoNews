@@ -155,6 +155,45 @@ def test_fetch_skips_a_failing_state_and_stops_at_the_rate_limit(store):
     assert [f["source_id"] for f in store.failing_sources()] == ["ak-legislature"]
 
 
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_key_stops_the_states_at_the_first_answer(store, status):
+    """#182: a revoked key made 51 failing requests, 12 seconds apart, on every run."""
+    refused = FakeStates(fail_on={s.id for s in STATE_SOURCES}, status=status)
+    report = pipeline.IngestReport()
+    pipeline.fetch_state_laws(store, refused, report, NOW)
+    assert refused.calls == ["al-legislature"]
+    assert list(report.source_errors) == ["al-legislature"]
+    fixed = FakeStates()
+    pipeline.fetch_state_laws(store, fixed, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    assert len(fixed.calls) == len(STATE_SOURCES)  # a new key: every state is asked next run
+
+
+def test_a_state_that_answers_an_error_waits_its_usual_day(store):
+    """#182: a state answering 500 or 400 was asked again every 30 minutes."""
+    pipeline.fetch_state_laws(
+        store, FakeStates(fail_on={"ak-legislature"}), pipeline.IngestReport(), NOW
+    )
+    states = FakeStates()
+    pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW + timedelta(hours=1))
+    assert states.calls == []
+    pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW + pipeline.STATE_EVERY)
+    assert "ak-legislature" in states.calls
+
+
+def test_a_network_error_is_asked_again_next_run(store):
+    class Offline(FakeStates):
+        def enacted(self, source, since):
+            if source.id == "ak-legislature":
+                self.calls.append(source.id)
+                raise httpx.ConnectError("no route")
+            return super().enacted(source, since)
+
+    pipeline.fetch_state_laws(store, Offline(), pipeline.IngestReport(), NOW)
+    states = FakeStates()
+    pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    assert states.calls == ["ak-legislature"]
+
+
 @pytest.mark.parametrize(
     ("title", "routine"),
     [
