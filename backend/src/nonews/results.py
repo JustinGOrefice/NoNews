@@ -51,6 +51,9 @@ class LeagueApi:
     name: str  # the team's full name, e.g. "Boston Celtics"
     home_score: tuple[str, ...]  # path to the score in the game object
     away_score: tuple[str, ...]
+    # The request filter for regular-season games only (#184). Each league names it its own
+    # way. Without it MLB returns spring training, and the NBA its play-in and NBA Cup final.
+    regular: tuple[str, str | int]
 
 
 LEAGUES: dict[str, LeagueApi] = {
@@ -61,6 +64,7 @@ LEAGUES: dict[str, LeagueApi] = {
         "full_name",
         ("home_team_score",),
         ("visitor_team_score",),
+        ("season_type", "regular"),  # not preseason, ist (the NBA Cup final), playin, playoffs
     ),
     "nfl": LeagueApi(
         "/nfl/v1/games",
@@ -69,9 +73,16 @@ LEAGUES: dict[str, LeagueApi] = {
         "full_name",
         ("home_team_score",),
         ("visitor_team_score",),
+        ("season_types[]", 2),  # 1 preseason, 2 regular season, 3 postseason
     ),
     "wnba": LeagueApi(
-        "/wnba/v1/games", "home_team", "visitor_team", "full_name", ("home_score",), ("away_score",)
+        "/wnba/v1/games",
+        "home_team",
+        "visitor_team",
+        "full_name",
+        ("home_score",),
+        ("away_score",),
+        ("season_type", 2),  # 2 regular season, 3 postseason
     ),
     "mlb": LeagueApi(
         "/mlb/v1/games",
@@ -80,6 +91,7 @@ LEAGUES: dict[str, LeagueApi] = {
         "display_name",
         ("home_team_data", "runs"),
         ("away_team_data", "runs"),
+        ("season_type", "regular"),  # not spring_training or postseason
     ),
 }
 
@@ -123,7 +135,7 @@ class BallDontLie:
             params: list[tuple[str, str | int | float | bool | None]] = [
                 ("dates[]", d.isoformat()) for d in days
             ]
-            params.append(("per_page", PER_PAGE))
+            params += [api.regular, ("per_page", PER_PAGE)]
             if cursor is not None:
                 params.append(("cursor", cursor))
             body = self._get(api.path, httpx.QueryParams(params))
@@ -142,6 +154,14 @@ def is_final(game: dict[str, Any]) -> bool:
     state = str(game.get("status_state") or "").lower()
     status = str(game.get("status") or "").lower()
     return state in {"final", "post"} or status.startswith("final") or status == "status_final"
+
+
+def _regular(game: dict[str, Any]) -> bool:
+    """False for a game marked as preseason, spring training, an exhibition or the
+    postseason. Leagues give the type as a word ("regular") or a number (2); most games
+    don't give it at all."""
+    kind = game.get("season_type")
+    return kind is None or str(kind).lower() in {"regular", "2"}
 
 
 def _dig(game: dict[str, Any], path: tuple[str, ...]) -> Any:
@@ -177,8 +197,9 @@ def write_up(
     source: Source, league: str, api: LeagueApi, game: dict[str, Any]
 ) -> tuple[RawArticle, Verdict] | None:
     """A finished regular-season game as an article and its verdict, or None to skip it.
-    Postseason games are left to the feeds, which every reader sees."""
-    if game.get("postseason") or not is_final(game):
+    Postseason games are left to the feeds, which every reader sees. The request asks for the
+    regular season only; a game that says it's of another type is skipped all the same."""
+    if game.get("postseason") or not is_final(game) or not _regular(game):
         return None
     home = clean_text(_dig(game, (api.home, api.name)), 80)
     away = clean_text(_dig(game, (api.away, api.name)), 80)

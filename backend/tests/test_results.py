@@ -92,6 +92,7 @@ def test_final_regular_season_games_are_written_up():
     assert "secret" not in str(requests[0].url)
     assert requests[0].url.path == "/v1/games"
     assert requests[0].url.params.get_list("dates[]") == ["2026-12-01", "2026-12-02"]
+    assert requests[0].url.params["season_type"] == "regular"
     assert "cursor" not in requests[0].url.params
     assert requests[1].url.params["cursor"] == "1"
 
@@ -135,6 +136,34 @@ def test_each_league_reads_its_own_fields():
     article, verdict = write_up(SOURCES_BY_ID["results-wnba"], "wnba", LEAGUES["wnba"], wnba)
     assert verdict.neutral_headline == "Las Vegas Aces and Seattle Storm tie 80-80"
     assert article.published_at == datetime(2026, 8, 1, tzinfo=UTC)  # date only: midnight UTC
+
+
+@pytest.mark.parametrize(
+    ("league", "param", "value"),
+    [
+        ("nba", "season_type", "regular"),
+        ("nfl", "season_types[]", "2"),
+        ("wnba", "season_type", "2"),
+        ("mlb", "season_type", "regular"),
+    ],
+)
+def test_each_league_asks_for_the_regular_season_only(league, param, value):
+    """#184: MLB's default answer includes spring training."""
+    client, requests = balldontlie([[]])
+    client.finals(SOURCES_BY_ID[f"results-{league}"], DAYS)
+    assert requests[0].url.params.get_list(param) == [value]
+
+
+@pytest.mark.parametrize("kind", ["spring_training", "preseason", "postseason", 1, 3])
+def test_a_game_of_another_season_type_is_skipped(kind):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, season_type=kind)
+    assert write_up(NBA, "nba", LEAGUES["nba"], game) is None
+
+
+@pytest.mark.parametrize("kind", ["regular", "Regular", 2])
+def test_a_regular_season_game_says_so_or_not(kind):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, season_type=kind)
+    assert write_up(NBA, "nba", LEAGUES["nba"], game) is not None
 
 
 @pytest.mark.parametrize(
