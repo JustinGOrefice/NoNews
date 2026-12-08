@@ -31,7 +31,7 @@ from anthropic.types import TextBlockParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .classify import CACHE, Effort
-from .costs import ACCOUNT_ERRORS, Meter, account_problem
+from .costs import ACCOUNT_ERRORS, Meter, account_problem, server_down
 from .fetch import RawArticle
 from .interests import Topic
 from .sources import Source
@@ -119,7 +119,8 @@ def normalize(tags: Tags, section: Section) -> Tags:
 
 
 class TaggerUnavailable(Exception):  # noqa: N818 - reads naturally at raise sites
-    """The API is rate limiting us; stop and tag the rest next run."""
+    """The API is rate limiting us, refusing the account or down; stop and tag the rest next
+    run."""
 
 
 class Tagger:
@@ -188,6 +189,8 @@ class Tagger:
         except ACCOUNT_ERRORS as e:
             raise TaggerUnavailable(account_problem(e)) from None
         except anthropic.APIError as e:
+            if server_down(e):  # not the article's fault: stop, and count nothing against it
+                raise TaggerUnavailable(f"Claude unavailable: {e}") from e
             log.warning("%s failed for %s: %s", task, article.id, e)
             return None
         if self.meter is not None:

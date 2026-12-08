@@ -189,6 +189,9 @@ ADDED_COLUMNS = {
     "tagged_by": "TEXT",  # the tagger's model; NULL until tagged, reset when reclassified
     "format": "TEXT",  # public, from the tagger: "quick" or "long"; NULL until tagged
     "doc_attempts": "INTEGER NOT NULL DEFAULT 0",  # failed document lookups (#180)
+    # Failed tagger and matcher calls: after MAX_ATTEMPTS the article is left alone (#163).
+    "tag_attempts": "INTEGER NOT NULL DEFAULT 0",
+    "match_attempts": "INTEGER NOT NULL DEFAULT 0",
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
@@ -400,8 +403,8 @@ class Store:
                 self._record(conn, row, now, kind, note)
                 # Back through the classifier; merging and the document lookup follow.
                 conn.execute(
-                    "UPDATE articles SET status = 'pending', attempts = 0, story_id = NULL "
-                    "WHERE id = ?",
+                    "UPDATE articles SET status = 'pending', attempts = 0, story_id = NULL, "
+                    "match_attempts = 0 WHERE id = ?",
                     (a.id,),
                 )
         return revised
@@ -546,7 +549,8 @@ class Store:
                 "leagues = ?, teams = ?, regions = ?, policy_version = ?, classified_by = ?, "
                 # A new verdict needs new tags.
                 "decided_by = NULL, advances = NULL, body = NULL, tag_topics = NULL, "
-                "format = NULL, tagged_by = NULL, attempts = attempts + 1 WHERE id = ? "
+                "format = NULL, tagged_by = NULL, tag_attempts = 0, attempts = attempts + 1 "
+                "WHERE id = ? "
                 "AND (? OR (original_title IS ? AND description IS ?))",
                 (
                     "included" if verdict.include else "rejected",
@@ -1180,6 +1184,21 @@ class Store:
                 (story_id, article_id),
             )
 
+    def match_failed(self, article_id: str) -> bool:
+        """Count a failed matcher call. After MAX_ATTEMPTS the article becomes its own story,
+        as it already shows in the feed, and isn't matched again (#163). True if it gave up."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET match_attempts = match_attempts + 1, "
+                "story_id = CASE WHEN match_attempts + 1 >= ? THEN id END "
+                "WHERE id = ? AND status = 'included' AND story_id IS NULL",
+                (MAX_ATTEMPTS, article_id),
+            )
+            row = conn.execute(
+                "SELECT story_id FROM articles WHERE id = ?", (article_id,)
+            ).fetchone()
+        return row is not None and row["story_id"] is not None
+
     # --- primary documents (documents.py) ----------------------------------------------------
 
     def needing_documents(self, now: datetime) -> list[DocJob]:
@@ -1266,12 +1285,12 @@ class Store:
 
     def untagged(self, since: datetime, limit: int) -> list[tuple[RawArticle, str, str | None]]:
         """Articles the classifier judged since a date that the tagger hasn't tagged yet,
-        newest first, with their status and category."""
+        and hasn't failed MAX_ATTEMPTS times, newest first, with their status and category."""
         with self._conn() as conn:
             rows = conn.execute(
                 f"SELECT * FROM articles WHERE {_JUDGED} AND tagged_by IS NULL "  # noqa: S608
-                "AND published_at >= ? ORDER BY published_at DESC LIMIT ?",
-                (since.isoformat(), limit),
+                "AND tag_attempts < ? AND published_at >= ? ORDER BY published_at DESC LIMIT ?",
+                (MAX_ATTEMPTS, since.isoformat(), limit),
             ).fetchall()
         return [
             (
@@ -1288,6 +1307,13 @@ class Store:
             )
             for r in rows
         ]
+
+    def tag_failed(self, article_id: str) -> None:
+        """Count a failed tagger call; after MAX_ATTEMPTS the article isn't tagged (#163)."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET tag_attempts = tag_attempts + 1 WHERE id = ?", (article_id,)
+            )
 
     def save_tags(
         self, article_id: str, tags: Tags, tagged_by: str, story_format: str | None = None

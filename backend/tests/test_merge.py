@@ -4,6 +4,8 @@ import json
 from datetime import timedelta
 from types import SimpleNamespace
 
+import anthropic
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,6 +15,7 @@ from nonews.classify import Verdict
 from nonews.fetch import RawArticle
 from nonews.merge import ClaudeMatcher, group_stories
 from nonews.sources import SOURCES_BY_ID
+from nonews.store import MAX_ATTEMPTS
 from tests.conftest import NOW
 
 HEARING = "Senate committee questions chip maker chief over smuggled AI chips to China"
@@ -100,6 +103,86 @@ def test_failed_match_is_retried_next_run(store):
     assert stories(store)["a2"] is None
     assert group_stories(store, FakeMatcher(answer=0)) == (1, 0)
     assert stories(store)["a2"] == "a1"
+
+
+def test_an_article_the_matcher_keeps_failing_becomes_its_own_story(store):
+    """#163: a refused match call was repeated on every run with no end."""
+    add(store, "a1", "npr-politics", HEARING)
+    add(
+        store,
+        "a2",
+        "bbc-world",
+        "Chip maker chief tells Senate committee AI chips were smuggled",
+        2,
+    )
+    matcher = FakeMatcher(error=ValueError("match stopped with refusal"))
+    for _ in range(MAX_ATTEMPTS - 1):
+        assert group_stories(store, matcher) == (0, 1)
+        assert stories(store)["a2"] is None
+    assert group_stories(store, matcher) == (0, 1)
+    assert stories(store)["a2"] == "a2"  # given up: its own story, as the feed showed it
+    assert group_stories(store, matcher) == (0, 0)
+    assert len(matcher.calls) == MAX_ATTEMPTS
+
+
+def _api_error(cls, status):
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    return cls("no", response=httpx.Response(status, request=request), body=None)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        _api_error(anthropic.RateLimitError, 429),
+        _api_error(anthropic.AuthenticationError, 401),
+        _api_error(anthropic.InternalServerError, 500),
+        _api_error(anthropic.APIStatusError, 529),
+        anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com")),
+    ],
+)
+def test_a_rate_limit_account_error_or_outage_stops_grouping_without_counting(store, error):
+    add(store, "a1", "npr-politics", HEARING)
+    add(
+        store,
+        "a2",
+        "bbc-world",
+        "Chip maker chief tells Senate committee AI chips were smuggled",
+        2,
+    )
+    add(store, "a3", "pbs-newshour-politics", "Chip maker chief says AI chips were smuggled", 3)
+    matcher = FakeMatcher(error=error)
+    for _ in range(MAX_ATTEMPTS + 1):
+        assert group_stories(store, matcher) == (0, 0)
+    assert len(matcher.calls) == MAX_ATTEMPTS + 1  # one call a run: the rest wait
+    assert stories(store)["a2"] is None  # still to be matched
+    assert group_stories(store, FakeMatcher(answer=0)) == (2, 0)
+
+
+def test_a_reclassified_article_is_matched_afresh(store):
+    add(store, "a1", "npr-politics", HEARING)
+    add(
+        store,
+        "a2",
+        "bbc-world",
+        "Chip maker chief tells Senate committee AI chips were smuggled",
+        2,
+    )
+    for _ in range(MAX_ATTEMPTS - 1):
+        group_stories(store, FakeMatcher(error=ValueError("bad answer")))
+    with store._conn() as conn:
+        assert conn.execute("SELECT match_attempts FROM articles WHERE id = 'a2'").fetchone()[0]
+    revised = RawArticle(
+        "a2",
+        "bbc-world",
+        "https://example.org/a2",
+        "Chip maker chief admits smuggling",
+        "",
+        NOW + timedelta(hours=2),
+    )
+    store.apply_source_updates([revised], NOW + timedelta(hours=3))
+    with store._conn() as conn:
+        row = conn.execute("SELECT status, match_attempts FROM articles WHERE id = 'a2'").fetchone()
+    assert tuple(row) == ("pending", 0)
 
 
 def test_candidates_stay_in_section_and_window(store):
