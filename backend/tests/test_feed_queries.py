@@ -228,7 +228,7 @@ def plan(store, sql, params):
 
 
 def test_the_duplicate_check_never_scans_the_table(store, raw_articles):
-    steps = plan(store, DUPLICATE, ("x", "y"))
+    steps = plan(store, DUPLICATE, ("x", "y", "2026-01-01", "2026-01-15"))
     assert steps, steps
     assert not any(step.startswith("SCAN") for step in steps), steps
     assert any("idx_title_lower" in step for step in steps), steps

@@ -13,7 +13,10 @@
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
      each state legislature is a local source, read from Open States. Only bills that became
      law (signed, or law without a signature) count. They are shown only to readers in that
-     state, and never merge with national stories.
+     state, and never merge with national stories. A law is matched on its id, never its
+     title: titles like "HB 1: General Appropriations" repeat each session. From feeds, a
+     headline counts as a duplicate only within a week of the same headline
+     ([#161](https://github.com/JustinGOrefice/NoNews/issues/161)).
    - **City decisions** ([`cities.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/cities.py)):
      each covered city council is a local source, read from Legistar, for Chicago from the
      City Clerk's eLMS, and for four cities whose records say nothing about outcomes, from the
