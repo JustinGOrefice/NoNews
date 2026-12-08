@@ -26,7 +26,7 @@ from typing import Any, get_args
 import httpx
 
 from nonews.classify import SYSTEM_PROMPT, RejectReason, build_user_message
-from nonews.ollama import DEFAULT_BASE_URL, json_object_text
+from nonews.ollama import DEFAULT_BASE_URL, DEFAULT_NUM_CTX, json_object_text
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -106,7 +106,9 @@ def triage(
     user = build_user_message(article_for(case), SOURCES_BY_ID[case["source_id"]])
     if args.no_think:
         user += " /no_think"  # Qwen3 models skip reasoning; Lemonade ignores `think`
-    options: dict[str, Any] = {"temperature": 0}
+    # Ollama's default context (4K) cuts off a reasoning model mid-thought: the policy
+    # alone is ~3.8K tokens. Lemonade ignores this option.
+    options: dict[str, Any] = {"temperature": 0, "num_ctx": DEFAULT_NUM_CTX}
     if args.max_tokens:
         options["num_predict"] = args.max_tokens
     body = {
