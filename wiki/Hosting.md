@@ -1,0 +1,126 @@
+# Hosting
+
+How the NoNews backend runs in production: one small Linux server running Docker Compose. The
+files are in the repo's [`deploy/`](https://github.com/JustinGOrefice/NoNews/tree/main/deploy)
+folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
+
+| Service | What it does |
+| --- | --- |
+| `caddy` | HTTPS for the API's hostname. Gets and renews certificates itself. Refuses request bodies over 16 KB. |
+| `api` | `nonews serve`, reachable only through Caddy. Gets the settings it reads from `.env`, and none of the keys. |
+| `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. |
+| `backup-offsite` | Copies the backups to S3-compatible storage every hour. Off until configured. |
+
+The database (`/data/nonews.db`) and its backups (`/data/backups/`) live in the `data` Docker
+volume, on the server's own disk.
+
+**Running costs:** a server at about $12 a month (DigitalOcean's 1 vCPU / 2 GB plan; 2 GB RAM is
+plenty), about $1 a month for the provider's own usage-based backups, a domain at about $12–15 a
+year, and nothing for off-server backups within the free tier. Claude calls are most of the cost,
+an estimated $55–60 a month ([[Monetization]]): `nonews costs` shows the real figures
+([[Backend Setup]]).
+
+## First setup
+
+1. **Buy a domain.** The API needs a hostname for HTTPS, for example `api.<your-domain>`. The
+   phone apps are built with this address, so pick one you'll keep.
+2. **Create the server.** Any provider (Hetzner, DigitalOcean, ...): the current Ubuntu LTS, 1–2
+   vCPUs, 2 GB RAM, 20 GB or more of disk. Add your SSH key when creating it.
+3. **Point the hostname at it.** Add a DNS `A` record (and `AAAA` for IPv6) for the hostname,
+   pointing at the server's address.
+4. **Secure the server** (logged in over SSH):
+   ```bash
+   sudo apt update && sudo apt full-upgrade -y
+   sudo apt install -y unattended-upgrades && sudo dpkg-reconfigure -plow unattended-upgrades
+   sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443 && sudo ufw enable
+   ```
+   Log in with SSH keys only (`PasswordAuthentication no` in `/etc/ssh/sshd_config`). Docker
+   publishes only ports 80 and 443; the API's port stays private. On a 2 GB server, add 2 GB of
+   swap so building the image can't run out of memory:
+   ```bash
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+   If you script these steps as the provider's first-boot "user data", leave out restarting SSH:
+   on Ubuntu 24.04 SSH starts on the first connection, so `systemctl reload ssh` fails at boot
+   and stops the script. The settings apply to new connections without it.
+5. **Install Docker** (Engine and the Compose plugin) following Docker's instructions for Ubuntu:
+   https://docs.docker.com/engine/install/ubuntu/
+6. **Get the code and settings:**
+   ```bash
+   git clone https://github.com/JustinGOrefice/NoNews.git && cd NoNews/deploy
+   cp .env.example .env && chmod 600 .env
+   nano .env   # NONEWS_HOSTNAME, ANTHROPIC_API_KEY, NONEWS_DAILY_BUDGET, and the optional keys
+   ```
+   Set `NONEWS_DAILY_BUDGET` (US dollars per UTC day; Claude costs an estimated $2 a day, so 2–3
+   times that leaves room for busy days). `ingest` stops calling Claude for the day once today's
+   costs reach it ([[Backend Setup]]).
+7. **Set a spend limit in the Claude Console** as a backstop that doesn't depend on NoNews's own
+   cost records: in the [Claude Console](https://platform.claude.com/), open the workspace the
+   API key belongs to and set its monthly spend limit, for example 2–3 times the expected
+   monthly cost. When the limit is reached, requests fail until it resets or is raised, and
+   `ingest` leaves articles pending instead of marking them failed.
+8. **Start it:**
+   ```bash
+   docker compose up -d --build
+   curl https://api.<your-domain>/health      # {"ok":true,...}
+   docker compose logs -f worker              # the first ingest starts right away
+   ```
+   Caddy gets the certificate on the first request. If it can't, check the DNS record and that
+   ports 80 and 443 are open: `docker compose logs caddy`.
+9. **Point the app at it:** set `EXPO_PUBLIC_API_URL=https://api.<your-domain>` in the `base`
+   profile of `app/eas.json`. Every EAS build (preview, simulator and store) takes it from there,
+   not from `.env` ([[App Setup]], [[Publishing]]). NoNews's own builds ask
+   `https://api.nonews.dev` ([#154](https://github.com/JustinGOrefice/NoNews/pull/154)).
+
+## Off-server backups
+
+The nightly backups on the server don't survive losing the server. To copy them off it:
+
+1. Create a **private** bucket at an S3-compatible provider (Backblaze B2 or Cloudflare R2).
+2. Add a **lifecycle rule** that deletes files after 30 days.
+3. Create an access key limited to that one bucket.
+4. Fill in the `OFFSITE_*` settings in `deploy/.env`, then `docker compose up -d backup-offsite`.
+   `docker compose logs backup-offsite` shows each copy.
+
+The copier gets only these settings, not the Claude key, and reads the backups without being
+able to change them. Copies never overwrite: every backup has its own name.
+
+## Day to day
+
+- **Editor commands** run in the `api` container, against the same database:
+  ```bash
+  docker compose exec api nonews reports
+  docker compose exec api nonews correct ARTICLE_ID --note "..." --summary "..."
+  docker compose exec api nonews feedback
+  docker compose exec api nonews metrics
+  docker compose exec api nonews costs
+  ```
+- **A manual ingest:** `docker compose exec worker nonews ingest`. If the scheduled one is
+  fetching or classifying, the manual one skips that part and lists it in its report's `busy`.
+- **Updates:** `git pull && docker compose up -d --build`. If the update changed
+  `deploy/Caddyfile`, also run `docker compose restart caddy`: Caddy reads that file only when
+  it starts. Updating is safe during an ingest run: the
+  database keeps the id of each batch sent to Claude, so the restarted worker collects those
+  results on its next run instead of sending the articles again. Only an article its source
+  revised in between is sent again, from the new text. (A batch still running after 3
+  hours is canceled, restart or not. The answers that finished before the cancel are kept,
+  [#88](https://github.com/JustinGOrefice/NoNews/pull/88).)
+- **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
+  emails you when it isn't.
+- **Disk:** logs rotate (10 MB × 5 per service); backups keep 7 days. `docker system prune`
+  clears old images after updates.
+
+## Restoring a backup
+
+```bash
+cd NoNews/deploy
+docker compose stop worker api
+docker compose run --rm --no-deps --entrypoint sh api -c \
+  'ls /data/backups && cp /data/backups/nonews-YYYYMMDD-HHMM.db /data/nonews.db && rm -f /data/nonews.db-wal /data/nonews.db-shm'
+docker compose up -d
+```
+
+To restore from off-server storage, download the file from the bucket, then copy it into the
+volume first: `docker compose cp nonews-YYYYMMDD-HHMM.db api:/data/backups/` (while `api` is
+running), then follow the steps above.

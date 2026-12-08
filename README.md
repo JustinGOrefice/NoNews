@@ -37,7 +37,8 @@ cd app && cp .env.example .env && npm install && npx expo start
 
 ## Documentation
 
-Everything else is in the **[wiki](https://github.com/JustinGOrefice/NoNews/wiki)**:
+Everything else is in the **[wiki](https://github.com/JustinGOrefice/NoNews/wiki)**. Its pages are kept in
+[`wiki/`](wiki) and published from there, so edit them in this repository:
 
 - Running NoNews: [Backend Setup](https://github.com/JustinGOrefice/NoNews/wiki/Backend-Setup), [App Setup](https://github.com/JustinGOrefice/NoNews/wiki/App-Setup),
   [Testing on a Phone](https://github.com/JustinGOrefice/NoNews/wiki/Testing-on-a-Phone), [Donate Button](https://github.com/JustinGOrefice/NoNews/wiki/Donate-Button),
