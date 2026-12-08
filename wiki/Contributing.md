@@ -14,7 +14,13 @@
   ([`claude-review.yml`](https://github.com/JustinGOrefice/NoNews/blob/main/.github/workflows/claude-review.yml)):
   inline comments on problems it finds, or an approval if it finds none. Its `review` check is
   required, and a second ruleset, "Require an approval", requires one approval, which Claude's
-  is enough for. Admins and Dependabot can bypass the approval.
+  is enough for. Admins and Dependabot can bypass the approval, and nothing else: the checks,
+  resolved threads and linear history apply to admins too.
+- The approval has to come after the branch's last push. GitHub keeps an approval when a push
+  leaves the diff as it was, such as bringing the branch up to date with `main`, but the
+  ruleset no longer counts it, so Claude's review of the new commit has to approve again.
+- A pull request can't merge while CodeQL finds a high or critical security alert, or an
+  error, in it (the "Code scanning" ruleset). Nobody can bypass that one.
 - A pull request that changes `claude-review.yml` isn't reviewed, because the action runs only
   the version on `main`. It gets no approval, so an admin merges it, bypassing the rule.
 - A pull request that changes text written outside the project is reviewed but not approved.
