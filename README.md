@@ -19,9 +19,10 @@ using only facts from the source, and every story links to the original.
 
 Stories come from a short allowlist of trusted RSS feeds, plus laws signed in each state (from
 Open States), city council decisions, and final scores for the teams a reader follows. State and
-city stories are shown only to readers there. Everything is deduplicated and passed through a
-keyword prefilter. Claude then classifies each story against the
-[editorial policy](backend/src/nonews/editorial_policy.md), rewrites the headline and summary
+city stories are shown only to readers there. Final scores are written straight from the score,
+with no classifier call, and go only to readers who follow one of the teams. Everything else is
+deduplicated and passed through a keyword prefilter. Claude then classifies each story against
+the [editorial policy](backend/src/nonews/editorial_policy.md), rewrites the headline and summary
 neutrally, and scores it. The API serves only stories that pass, and also takes readers' problem
 reports, feedback, and anonymous weekly check-ins. Details are in
 [How It Works](https://github.com/JustinGOrefice/NoNews/wiki/How-It-Works).
