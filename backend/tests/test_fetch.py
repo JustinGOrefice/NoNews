@@ -97,3 +97,21 @@ def test_every_api_client_names_nonews():
         states.OpenStates("k"),
     ]
     assert {c.http.headers["user-agent"] for c in clients} == {USER_AGENT}
+
+
+def test_an_entry_without_a_date_is_marked_undated():
+    """#161: its stand-in date is the fetch time, which the duplicate check mustn't trust."""
+    from nonews.fetch import parse_feed
+    from nonews.sources import SOURCES_BY_ID
+    from tests.conftest import NOW
+
+    feed = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>
+    <item><title>Dated</title><link>https://example.org/a</link>
+      <pubDate>Mon, 30 Nov 2026 10:00:00 GMT</pubDate></item>
+    <item><title>Undated</title><link>https://example.org/b</link></item>
+    </channel></rss>"""
+    dated, undated = parse_feed(SOURCES_BY_ID["npr-politics"], feed, NOW)
+    assert dated.dated
+    assert dated.published_at.isoformat() == "2026-11-30T10:00:00+00:00"
+    assert not undated.dated
+    assert undated.published_at == NOW

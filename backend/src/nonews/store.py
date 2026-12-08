@@ -157,6 +157,9 @@ DUPLICATE = (
     "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ?)"
 )
 DUPLICATE_ID = "SELECT 1 FROM articles WHERE id = ?"
+# A feed entry with no date: its stand-in date is the fetch time, so a window would let a copy
+# still in its feed a week on through. The headline matches at any age, as before #161.
+DUPLICATE_ANY_AGE = "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)"
 TITLE_WINDOW = timedelta(days=7)
 BUSY_TIMEOUT_S = 30
 ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
@@ -412,6 +415,8 @@ class Store:
                 source = SOURCES_BY_ID.get(a.source_id)
                 if source is not None and source.scope is not None:
                     dup = conn.execute(DUPLICATE_ID, (a.id,)).fetchone()
+                elif not a.dated:
+                    dup = conn.execute(DUPLICATE_ANY_AGE, (a.id, a.title)).fetchone()
                 else:
                     when = a.published_at.astimezone(UTC)
                     window = ((when - TITLE_WINDOW).isoformat(), (when + TITLE_WINDOW).isoformat())
