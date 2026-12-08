@@ -1,6 +1,7 @@
 """The daily Claude budget (#119), and account errors that stop a run without using up attempts."""
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import anthropic
 import httpx
@@ -8,7 +9,7 @@ import pytest
 
 from nonews import pipeline
 from nonews.classify import Classifier
-from nonews.costs import Meter, Usage, daily_budget
+from nonews.costs import CACHE_WRITE_1H, CEILING, PRICES, Meter, Usage, cost, daily_budget
 from nonews.sources import SOURCES_BY_ID
 from nonews.tagger import Tagger, TaggerUnavailable
 from tests.conftest import NOW
@@ -17,6 +18,7 @@ from tests.test_tagger import ARTICLE, NPR, ErrorClient, FakeTagger
 
 NPR_ONLY = (SOURCES_BY_ID["npr-politics"],)
 ONE_CALL = Usage(input=100, cache_read=3800, output=200)
+MILLION = 1_000_000
 
 
 def _error(cls, status, path="/v1/messages"):
@@ -58,9 +60,29 @@ def test_spend_counts_only_the_day_asked_for(store):
     midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     _spend(store, 2.0, midnight - timedelta(seconds=1))  # yesterday
     _spend(store, 0.5, midnight)
-    _spend(store, None, midnight)  # an unpriced model
-    assert store.spent_since(midnight) == 0.5
+    _spend(store, None, midnight)  # an unpriced model, counted at the ceiling (#178)
+    assert store.spent_since(midnight) == pytest.approx(0.5 + cost("claude-opus-5-5", ONE_CALL))
     assert store.spent_since(midnight + timedelta(days=1)) == 0
+
+
+def test_an_unpriced_call_counts_at_the_highest_listed_rates(store):
+    """#178: a model missing from PRICES used to count as $0, so the budget never stopped it."""
+    usage = Usage(input=MILLION, cache_write_1h=MILLION, cache_read=MILLION, output=MILLION)
+    store.add_usage("classify", "claude-opus-9", usage, None, NOW)
+    store.add_usage("classify", "claude-opus-9", usage, None, NOW, batch=True)
+    one = CEILING.input + CEILING.input * CACHE_WRITE_1H + CEILING.cache_read + CEILING.output
+    assert store.spent_since(NOW - timedelta(seconds=1)) == pytest.approx(one * 1.5)
+    assert CEILING.output == max(p.output for p in PRICES.values())
+
+
+def test_an_unpriced_model_still_trips_the_budget(store, raw_articles, monkeypatch):
+    _fetches(raw_articles, monkeypatch)
+    message = SimpleNamespace(model="claude-opus-9", usage=SimpleNamespace(output_tokens=MILLION))
+    Meter(store).record("classify", "claude-opus-9", message)  # $20 at the ceiling
+    client = FakeClient()
+    report = pipeline.run_ingest(store, Classifier(client), sources=NPR_ONLY, budget=5.0)
+    assert report.over_budget
+    assert client.requests == []
 
 
 def _fetches(raw_articles, monkeypatch):

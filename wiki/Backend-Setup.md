@@ -172,6 +172,9 @@ who's asking.
   judged the next day; fetching and final scores carry on. One run can go over by up to its own
   cost (at most `--classify-limit` articles), and batches are counted when their results are
   read. Every report includes `spent_today` ([#119](https://github.com/JustinGOrefice/NoNews/issues/119)).
+  A call answered by a model with no price in `costs.PRICES` counts at the highest listed
+  rates, so the cap still holds ([#178](https://github.com/JustinGOrefice/NoNews/issues/178));
+  `nonews costs` shows it as unpriced, and the log asks for the price to be added.
 - `NONEWS_PUBLISH_BALANCE=1`: publish the 30-day balance counts at `/v1/balance`, and with them
   the app's Balance page (default: off, a 404). The API reads it at start, so restart it after a
   change: on the server, `docker compose up -d api` ([[Hosting]]). See
