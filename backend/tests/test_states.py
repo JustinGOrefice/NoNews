@@ -44,19 +44,9 @@ PASSED = {"date": "2026-12-01", "classification": ["passage"], "description": "P
 
 
 def open_states(pages):
-    """An OpenStates client whose API answers with `pages` (one list of bills per page)."""
-    requests = []
-
-    def handler(request):
-        requests.append(request)
-        page = int(request.url.params["page"])
-        body = {"results": pages[page - 1], "pagination": {"max_page": len(pages)}}
-        return httpx.Response(200, json=body)
-
-    client = OpenStates(
-        "secret", httpx.Client(transport=httpx.MockTransport(handler)), sleep=lambda s: None
-    )
-    return client, requests
+    """An OpenStates client over a fake API holding these bills (one list per page of 20)."""
+    live = LiveStates([b for page in pages for b in page])
+    return live.client(), live.requests
 
 
 def test_enacted_bills_become_articles():
@@ -92,7 +82,7 @@ def test_enacted_bills_become_articles():
     assert first.url == "https://legislature.ohio.gov/HB96"  # the legislature's own page
     assert first.description == "About HB 96. Became law 2026-12-02 (Signed by the Governor)."
     assert first.published_at.date() == date(2026, 12, 2)
-    assert len(requests) == 2  # both pages
+    assert len(requests) == 1  # seven bills: one page
     assert requests[0].headers["X-API-KEY"] == "secret"
     assert "secret" not in str(requests[0].url)  # the key never goes in a URL
     assert requests[0].url.params["jurisdiction"] == jurisdiction("oh")
@@ -520,14 +510,75 @@ def _pages(n):
     return pages
 
 
+class LiveStates:
+    """A fake Open States /bills: bills updated since a time, oldest update first, in pages,
+    as the service answers. `between` runs before each request, to change the bills."""
+
+    def __init__(self, bills, between=None):
+        self.bills, self.between, self.requests = bills, between, []
+
+    def client(self):
+        def handler(request):
+            if self.between:
+                self.between(len(self.requests))
+            self.requests.append(request)
+            params = request.url.params
+            since = datetime.fromisoformat(params["updated_since"]).replace(tzinfo=UTC)
+            found = sorted(
+                (b for b in self.bills if datetime.fromisoformat(b["updated_at"]) >= since),
+                key=lambda b: b["updated_at"],
+            )
+            page, per = int(params["page"]), int(params["per_page"])
+            pagination = {"max_page": max(1, -(-len(found) // per)), "total_items": len(found)}
+            body = {"results": found[(page - 1) * per : page * per], "pagination": pagination}
+            return httpx.Response(200, json=body)
+
+        transport = httpx.MockTransport(handler)
+        return OpenStates("secret", httpx.Client(transport=transport), sleep=lambda s: None)
+
+
 def test_a_busy_state_stops_at_the_page_cap_and_says_where():
     """#165: newest-first, a signing behind 100 later actions was never read."""
-    client, requests = open_states(_pages(MAX_PAGES + 2))
-    updates = client.enacted(OHIO, SINCE, today=date(2026, 12, 4))
-    assert len(requests) == MAX_PAGES
+    live = LiveStates([b for page in _pages(MAX_PAGES + 2) for b in page])
+    updates = live.client().enacted(OHIO, SINCE, today=date(2026, 12, 4))
+    assert len(live.requests) == MAX_PAGES
     assert not updates.done
-    assert len(updates.laws) == MAX_PAGES
-    assert updates.cursor == SINCE + timedelta(minutes=MAX_PAGES * 20)
+    # Each request after the first starts at the last bill read (inclusive): 19 new bills.
+    read = 20 + 19 * (MAX_PAGES - 1)
+    assert len(updates.laws) == read // 20
+    assert updates.cursor == SINCE + timedelta(minutes=read)
+    rest = live.client().enacted(OHIO, updates.cursor, today=date(2026, 12, 4))
+    assert rest.done
+    titles = {law.title for law in updates.laws} | {law.title for law in rest.laws}
+    assert len(titles) == MAX_PAGES + 2  # every signed bill, over two polls
+
+
+def test_a_bill_updated_during_the_poll_does_not_hide_another():
+    """Review of #217: with offset pages, a bill from page 1 updated again before page 2 is
+    asked moves to the end, and the bill that was first on page 2 slips back onto page 1."""
+    bills = [b for page in _pages(2) for b in page]
+    first_of_page_2 = bills[20]
+    first_of_page_2["actions"] = [signed("2026-12-02")]
+
+    def between(asked):
+        if asked == 1:  # after page 1: its first bill gets another action
+            bills[0]["updated_at"] = (SINCE + timedelta(days=1)).isoformat()
+
+    live = LiveStates(bills, between)
+    updates = live.client().enacted(OHIO, SINCE, today=date(2026, 12, 4))
+    assert "Ohio HB 20: Bill 20" in {law.title for law in updates.laws}
+    assert updates.done
+
+
+def test_a_page_updated_at_one_instant_moves_on_by_page_number():
+    when = (SINCE + timedelta(minutes=5)).isoformat()
+    bills = [bill(f"HB {k}", f"Bill {k}", [PASSED], updated_at=when) for k in range(30)]
+    bills[29]["actions"] = [signed("2026-12-02")]
+    live = LiveStates(bills)
+    updates = live.client().enacted(OHIO, SINCE, today=date(2026, 12, 4))
+    assert [r.url.params["page"] for r in live.requests] == ["1", "1", "2"]
+    assert [law.title for law in updates.laws] == ["Ohio HB 29: Bill 29"]
+    assert updates.done
 
 
 class CursorStates:

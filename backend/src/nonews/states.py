@@ -114,31 +114,41 @@ class OpenStates:
         today = today or started.date()
         code = source.id.removesuffix("-legislature")
         signed_since = today - SIGNED_WITHIN
-        laws: list[RawArticle] = []
+        laws: dict[str, RawArticle] = {}
         cursor: datetime | None = None
-        for page in range(1, MAX_PAGES + 1):
-            # Open States keeps times in UTC, without an offset.
-            updated = since.astimezone(UTC).replace(tzinfo=None).isoformat()
-            body = self._bills(code, [("updated_since", updated), ("sort", "updated_asc")], page)
+        start, page = since, 1
+        for request in range(MAX_PAGES):
+            # Each request starts at the last bill read, not at the next page number: a bill
+            # updated again while the poll runs moves to the end of the list, and offset pages
+            # would then skip the bill that took its place. updated_since is inclusive (checked
+            # 2026-12-08), so the last bill read comes back once more; add_raw skips it. Open
+            # States keeps times in UTC, without an offset.
+            updated = start.astimezone(UTC).replace(tzinfo=None)
+            params = [("updated_since", updated.isoformat()), ("sort", "updated_asc")]
+            body = self._bills(code, params, page)
             total = body.get("pagination", {}).get("total_items")
-            if page == 1 and isinstance(total, int) and total > BULK_UPDATES:
+            if request == 0 and isinstance(total, int) and total > BULK_UPDATES:
                 log.warning(
                     "Open States updated %s bills in %s since %s: a re-import; reading by "
                     "latest action",
                     total,
                     source.id,
-                    updated,
+                    updated.isoformat(),
                 )
-                laws = self._by_action(source, code, since.date(), signed_since, today)
-                return Updates(laws, started - BULK_MARGIN, done=True)
+                found = self._by_action(source, code, since.date(), signed_since, today)
+                return Updates(found, started - BULK_MARGIN, done=True)
             for bill in body.get("results", []):
                 article = _article(source, code, bill, signed_since, today)
                 if article:
-                    laws.append(article)
+                    laws[article.id] = article
                 cursor = _updated(bill) or cursor
             if page >= body.get("pagination", {}).get("max_page", 1):
-                return Updates(laws, cursor, done=True)
-        return Updates(laws, cursor, done=False)
+                return Updates(list(laws.values()), cursor, done=True)
+            if cursor is not None and cursor > start:
+                start, page = cursor, 1
+            else:  # a whole page updated at one instant: only then, the next page by number
+                page += 1
+        return Updates(list(laws.values()), cursor, done=False)
 
     def _by_action(
         self, source: Source, code: str, since: date, signed_since: date, today: date
