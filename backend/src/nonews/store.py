@@ -401,10 +401,13 @@ class Store:
                     kind = "source_update"
                     note = f"{name} revised its story; NoNews reclassified it from the new text."
                 self._record(conn, row, now, kind, note)
-                # Back through the classifier; merging and the document lookup follow.
+                # Back through the classifier; merging and the document lookup follow. The
+                # document was found for the old text, so it's looked up afresh (#177); the
+                # correction record keeps the one readers saw.
                 conn.execute(
                     "UPDATE articles SET status = 'pending', attempts = 0, story_id = NULL, "
-                    "match_attempts = 0 WHERE id = ?",
+                    "match_attempts = 0, doc_ref = NULL, doc_status = NULL, "
+                    "doc_checked_at = NULL, document = NULL, doc_attempts = 0 WHERE id = ?",
                     (a.id,),
                 )
         return revised

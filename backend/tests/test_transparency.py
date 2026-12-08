@@ -228,3 +228,23 @@ def test_cli_correct_and_retract(store, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.main()
     assert "not a published story" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("status", ["found", "skipped"])
+def test_a_revised_story_gets_a_fresh_document_lookup(store, status):
+    """#177: a revision kept the document found (or skipped) for the old text."""
+    published(store)
+    doc = {"kind": "us_bill", "title": "Old", "url": "https://example.org/old", "database": "D"}
+    if status == "found":
+        store.save_document("a1", doc, NOW)
+    else:
+        with store._conn() as conn:
+            conn.execute("UPDATE articles SET doc_status = 'skipped' WHERE id = 'a1'")
+    assert store.needing_documents(NOW) == []
+    store.apply_source_updates([revised(desc="The council passed HB 12, 7-2.")], LATER)
+    if status == "found":  # while it's reclassified, the page keeps the link readers saw
+        assert api(store).get("/v1/articles/a1").json()["document"] == doc
+    reclassify(store)
+    [job] = store.needing_documents(LATER)
+    assert (job.item.id, job.ref) == ("a1", None)  # identified again from the new text
+    assert api(store).get("/v1/articles/a1").json()["document"] is None
