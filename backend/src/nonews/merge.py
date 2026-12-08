@@ -22,7 +22,7 @@ from typing import Protocol
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import ACCOUNT_ERRORS, Meter, account_problem
+from .costs import ACCOUNT_ERRORS, Meter, account_problem, server_down
 from .sources import SOURCES_BY_ID
 
 log = logging.getLogger(__name__)
@@ -217,8 +217,9 @@ def group_stories(store: StoryStore, matcher: Matcher | None) -> tuple[int, int]
     """Assign every newly included article to a story. Returns (merged, failed): articles
     that joined an existing story, and articles whose matcher call failed. Ungrouped articles
     still appear in the feed, as their own story. A failed article is tried again next run, up
-    to MAX_ATTEMPTS, then becomes its own story for good (#163). A rate limit or an account
-    problem stops grouping for this run without counting against any article."""
+    to MAX_ATTEMPTS, then becomes its own story for good (#163). A rate limit, an account
+    problem or Claude being down stops grouping for this run without counting against any
+    article."""
     merged = failed = 0
     for item in store.ungrouped():  # oldest first, so each joins stories published before it
         pool = store.included_between(item.published_at - WINDOW, item.published_at + WINDOW)
@@ -231,10 +232,13 @@ def group_stories(store: StoryStore, matcher: Matcher | None) -> tuple[int, int]
             log.warning("%s; grouping the rest next run", account_problem(e))
             break
         except (anthropic.APIError, ValueError) as e:
+            if isinstance(e, anthropic.APIError) and server_down(e):
+                log.warning("matcher unavailable (%s); grouping the rest next run", e)
+                break
+            failed += 1
             gave_up = store.match_failed(item.id)
             then = "left as its own story" if gave_up else "tried again next run"
             log.warning("story match failed for %s (%s): %s", item.id, then, e)
-            failed += 1
             continue
         store.set_story(item.id, story)
         merged += story != item.id

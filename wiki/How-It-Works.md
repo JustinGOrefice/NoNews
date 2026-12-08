@@ -55,7 +55,7 @@
    - **When the call fails:** the article shows as its own story and is tried again next run.
      After three failed calls it stays its own story for good, and the balance tagging call
      likewise gives up after three ([#163](https://github.com/JustinGOrefice/NoNews/issues/163)).
-     A rate limit stops the run without counting against the article.
+     A rate limit or an outage at Claude stops the run without counting against the article.
    - **Local runs:** with Ollama, only near-identical wording merges.
    - **Checked:** on 63 hand-labelled cases from a live fetch, the Haiku check got 62 right with
      no false merges ([#47](https://github.com/JustinGOrefice/NoNews/pull/47)).

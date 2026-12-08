@@ -135,9 +135,12 @@ def _api_error(cls, status):
     [
         _api_error(anthropic.RateLimitError, 429),
         _api_error(anthropic.AuthenticationError, 401),
+        _api_error(anthropic.InternalServerError, 500),
+        _api_error(anthropic.APIStatusError, 529),
+        anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com")),
     ],
 )
-def test_a_rate_limit_or_account_error_stops_grouping_without_counting(store, error):
+def test_a_rate_limit_account_error_or_outage_stops_grouping_without_counting(store, error):
     add(store, "a1", "npr-politics", HEARING)
     add(
         store,

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 import anthropic
+import httpx
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +30,17 @@ ACCOUNT_ERRORS: tuple[type[anthropic.APIStatusError], ...] = (
     anthropic.PermissionDeniedError,
     anthropic.OrganizationOnHoldError,
 )
+
+
+def server_down(e: anthropic.APIError) -> bool:
+    """Claude couldn't be reached or failed on its side (5xx, 529 overloaded included), after
+    the SDK's own retries. It passes by itself, so it's no reason to give up on an article."""
+    if isinstance(e, anthropic.APIConnectionError):
+        return True
+    return (
+        isinstance(e, anthropic.APIStatusError)
+        and e.status_code >= httpx.codes.INTERNAL_SERVER_ERROR
+    )
 
 
 def account_problem(e: anthropic.APIStatusError) -> str:

@@ -126,12 +126,17 @@ def _response(status):
     return httpx.Response(status, request=request)
 
 
-def test_api_errors_give_nothing_but_rate_limits_stop_the_run():
-    error = anthropic.InternalServerError("boom", response=_response(500), body=None)
+def test_api_errors_give_nothing_but_rate_limits_and_outages_stop_the_run():
+    error = anthropic.BadRequestError("bad", response=_response(400), body=None)
     assert Tagger(ErrorClient(error)).tag(ARTICLE, NPR, "decisions") is None
-    limited = anthropic.RateLimitError("slow down", response=_response(429), body=None)
-    with pytest.raises(TaggerUnavailable):
-        Tagger(ErrorClient(limited)).tag(ARTICLE, NPR, "decisions")
+    for stop in (
+        anthropic.RateLimitError("slow down", response=_response(429), body=None),
+        anthropic.InternalServerError("boom", response=_response(500), body=None),
+        anthropic.APIStatusError("overloaded", response=_response(529), body=None),
+        anthropic.APIConnectionError(request=_response(500).request),
+    ):
+        with pytest.raises(TaggerUnavailable):
+            Tagger(ErrorClient(stop)).tag(ARTICLE, NPR, "decisions")
 
 
 class FakeTagger:

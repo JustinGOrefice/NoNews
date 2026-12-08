@@ -541,7 +541,8 @@ Tagged = tuple[Tags, str, Format | None]  # tags, the model that gave them, the 
 def tag_pending(store: Store, tagger: Tagger, now: datetime, report: IngestReport) -> None:
     """Give articles the classifier judged their hidden balance tags, and published stories
     their format (tagger.py). If either call fails, the article is tried again next run, up to
-    MAX_ATTEMPTS failures in all (#163). A rate limit stops tagging without counting."""
+    MAX_ATTEMPTS failures in all (#163). A rate limit, an account problem or Claude being down
+    stops tagging without counting."""
     # A retired source's judged articles are still counted, so they're tagged too. One that
     # isn't listed at all is skipped: the tagger needs to name the outlet.
     pending = [
