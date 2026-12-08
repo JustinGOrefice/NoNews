@@ -68,6 +68,9 @@ requests 13 seconds apart and asks each league at most once an hour, for yesterd
 attribution required. Other leagues cost $9.99 a month each (the NWSL isn't covered).
 
 Scores are written from the game data with no AI call, so they add nothing to the Claude bill.
+Each request asks for the regular season only, since by default MLB's includes spring training.
+The NBA's would also include its play-in and the NBA Cup final. A game marked as another season
+type is skipped as well ([#184](https://github.com/JustinGOrefice/NoNews/issues/184)).
 
 Put the keys in `backend/.env`, one `NAME=value` per line. `nonews` reads that file at startup, and
 git ignores it. A variable already set in your shell wins over the file.
