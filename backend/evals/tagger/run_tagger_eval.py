@@ -218,6 +218,11 @@ def classifier_topics(run: str) -> dict[str, list[str]]:
     return topics
 
 
+def share(right: int, asked: int) -> str:
+    """ "3/4 (75%)", or "n/a" for a field none of the chosen cases labels (#191)."""
+    return f"{right}/{asked} ({right / asked:.0%})" if asked else "n/a"
+
+
 def summarize(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]], against: str) -> str:
     lines = []
     sided = [r for r in rows if "tags" in cases[r["id"]]["expected"] and "decided_by" in r["tags"]]
@@ -237,10 +242,7 @@ def summarize(rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]], agai
                     misses.append(
                         f"  {r['id']} rep{r['rep']} {f}: {r['tags'][f]} (want {expected[f]})"
                     )
-        lines.append(
-            "Sides: "
-            + ", ".join(f"{f} {right[f]}/{asked[f]} ({right[f] / asked[f]:.0%})" for f in FIELDS)
-        )
+        lines.append("Sides: " + ", ".join(f"{f} {share(right[f], asked[f])}" for f in FIELDS))
         lines += misses or ["  no misses"]
         flips = defaultdict(set)
         for r in sided:
