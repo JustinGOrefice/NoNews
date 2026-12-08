@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from nonews import cli, pipeline
 from nonews.api import create_app
 from nonews.classify import Classifier, Verdict
+from nonews.documents import RETRY_FOR
 from nonews.fetch import RawArticle
 from tests.conftest import NOW
 from tests.fakes import FakeClient, verdict_json
@@ -248,3 +249,15 @@ def test_a_revised_story_gets_a_fresh_document_lookup(store, status):
     [job] = store.needing_documents(LATER)
     assert (job.item.id, job.ref) == ("a1", None)  # identified again from the new text
     assert api(store).get("/v1/articles/a1").json()["document"] is None
+
+
+def test_a_story_revised_after_a_week_keeps_its_document(store):
+    """Past RETRY_FOR it would never be looked up again: clearing would lose the link."""
+    published(store)
+    doc = {"kind": "us_bill", "title": "Old", "url": "https://example.org/old", "database": "D"}
+    store.save_document("a1", doc, NOW)
+    late = NOW + RETRY_FOR + timedelta(hours=1)
+    store.apply_source_updates([revised(desc="The council passed HB 12, 7-2.")], late)
+    reclassify(store)
+    assert store.needing_documents(late) == []
+    assert api(store).get("/v1/articles/a1").json()["document"] == doc
