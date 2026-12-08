@@ -147,10 +147,20 @@ CREATE TABLE IF NOT EXISTS batches (
 """
 
 MAX_ATTEMPTS = 3
-# An article we have: the same URL, or a headline already seen (syndication). Both halves
-# must be served by an index (the primary key, idx_title_lower), or every fetched article
-# scans the whole table.
-DUPLICATE = "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)"
+# An article we have: the same URL, or the same headline on a story published within
+# TITLE_WINDOW of it (syndication). Only a recent copy counts: an older story with the same
+# title is a different one, such as a state's "HB 1: General Appropriations" in a later
+# session (#161). Both halves must be served by an index (the primary key, idx_title_lower),
+# or every fetched article scans the whole table.
+DUPLICATE = (
+    "SELECT 1 FROM articles WHERE id = ? OR "
+    "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ?)"
+)
+DUPLICATE_ID = "SELECT 1 FROM articles WHERE id = ?"
+# A feed entry with no date: its stand-in date is the fetch time, so a window would let a copy
+# still in its feed a week on through. The headline matches at any age, as before #161.
+DUPLICATE_ANY_AGE = "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)"
+TITLE_WINDOW = timedelta(days=7)
 BUSY_TIMEOUT_S = 30
 ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
 
@@ -396,11 +406,21 @@ class Store:
         return revised
 
     def add_raw(self, articles: list[RawArticle], fetched_at: datetime) -> int:
-        """Insert new articles; skip URLs we have and headlines already seen (syndication)."""
+        """Insert new articles; skip URLs we have and, from feeds, a headline seen within
+        TITLE_WINDOW (syndication). State laws and council decisions are matched on their id
+        only: it comes from the government's own record, and their titles repeat."""
         added = 0
         with self._conn() as conn:
             for a in articles:
-                dup = conn.execute(DUPLICATE, (a.id, a.title)).fetchone()
+                source = SOURCES_BY_ID.get(a.source_id)
+                if source is not None and source.scope is not None:
+                    dup = conn.execute(DUPLICATE_ID, (a.id,)).fetchone()
+                elif not a.dated:
+                    dup = conn.execute(DUPLICATE_ANY_AGE, (a.id, a.title)).fetchone()
+                else:
+                    when = a.published_at.astimezone(UTC)
+                    window = ((when - TITLE_WINDOW).isoformat(), (when + TITLE_WINDOW).isoformat())
+                    dup = conn.execute(DUPLICATE, (a.id, a.title, *window)).fetchone()
                 if dup:
                     continue
                 conn.execute(

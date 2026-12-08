@@ -16,6 +16,7 @@ from nonews.api import create_app
 from nonews.sources import SOURCES_BY_ID
 from nonews.store import (
     DUPLICATE,
+    DUPLICATE_ANY_AGE,
     PRIMARY_SOURCE_IDS,
     STORIES,
     Store,
@@ -228,10 +229,14 @@ def plan(store, sql, params):
 
 
 def test_the_duplicate_check_never_scans_the_table(store, raw_articles):
-    steps = plan(store, DUPLICATE, ("x", "y"))
-    assert steps, steps
-    assert not any(step.startswith("SCAN") for step in steps), steps
-    assert any("idx_title_lower" in step for step in steps), steps
+    for sql, params in [
+        (DUPLICATE, ("x", "y", "2026-01-01", "2026-01-15")),
+        (DUPLICATE_ANY_AGE, ("x", "y")),
+    ]:
+        steps = plan(store, sql, params)
+        assert steps, steps
+        assert not any(step.startswith("SCAN") for step in steps), steps
+        assert any("idx_title_lower" in step for step in steps), steps
     # And it still matches a headline whatever its case.
     assert store.add_raw(raw_articles, NOW) == 2
     again = [type(a)(f"x{n}", a.source_id, a.url + "?x", a.title.upper(), "", NOW)

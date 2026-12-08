@@ -48,6 +48,9 @@ class RawArticle:
     title: str
     description: str
     published_at: datetime
+    # False for a feed entry with no date of its own: published_at is then the fetch time,
+    # which moves on each fetch, so the duplicate check can't use it (#161).
+    dated: bool = True
 
 
 def canonical_url(url: str) -> str:
@@ -68,12 +71,13 @@ def clean_text(raw: str | None, max_chars: int = 2000) -> str:
     return _WS_RE.sub(" ", text).strip()[:max_chars]
 
 
-def _published(entry: feedparser.FeedParserDict, fallback: datetime) -> datetime:
+def _published(entry: feedparser.FeedParserDict) -> datetime | None:
+    """The entry's own date, or None if it gives none."""
     for key in ("published_parsed", "updated_parsed"):
         value: struct_time | None = entry.get(key)
         if value:
             return datetime(*value[:6], tzinfo=UTC)
-    return fallback
+    return None
 
 
 def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle]:
@@ -87,6 +91,7 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
         if not url or not title:
             continue
         description = clean_text(entry.get("summary") or entry.get("description"))
+        published = _published(entry)
         articles.append(
             RawArticle(
                 id=article_id(url),
@@ -94,7 +99,8 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
                 url=canonical_url(url),
                 title=title,
                 description=description,
-                published_at=_published(entry, now),
+                published_at=published or now,
+                dated=published is not None,
             )
         )
     return articles
