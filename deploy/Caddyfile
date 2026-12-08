@@ -2,6 +2,11 @@
 # DNS points at this server and ports 80 and 443 are open.
 {$NONEWS_HOSTNAME} {
 	encode zstd gzip
+	# The largest thing a reader sends is a problem report with a 1,000-character note. A
+	# bigger body is refused here (413), before the API reads any of it into memory.
+	request_body {
+		max_size 16KB
+	}
 	reverse_proxy api:8000
 	header {
 		Strict-Transport-Security "max-age=31536000"
