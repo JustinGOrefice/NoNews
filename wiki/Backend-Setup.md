@@ -2,7 +2,8 @@
 
 Python 3.15 + [uv](https://docs.astral.sh/uv/). The Python version is pinned in
 `backend/.python-version`, and `uv sync` downloads it if it isn't installed. The backend is the ingest pipeline, the Claude
-classifier, and a read-only FastAPI API.
+classifier, and a FastAPI API. The API serves the feed and also takes problem reports,
+feedback, and weekly check-ins.
 
 ```bash
 cd backend
