@@ -459,3 +459,24 @@ def test_chicago_is_polled_under_its_own_key(store):
     assert store.last_polled("elms:chicago-council") == NOW
     assert store.last_polled("legistar:seattle-council") == NOW
     assert report.new == 1
+
+
+def test_an_unexpected_error_fails_that_city_only(store):
+    """#164: a minutes reader's error other than an HTTP one used to end the ingest."""
+
+    class BrokenMinutes(FakeCities):
+        def passed(self, source, since, today):
+            if source.id == "boston-council":
+                self.calls.append(source.id)
+                raise KeyError("Mover")
+            return super().passed(source, since, today)
+
+    cities = BrokenMinutes()
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, cities, report, NOW)
+    assert cities.calls == OPEN  # every city was still asked
+    assert list(report.source_errors) == ["boston-council"]
+    assert [f["source_id"] for f in store.failing_sources()] == ["boston-council"]
+    again = BrokenMinutes()
+    pipeline.fetch_city_decisions(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
+    assert again.calls == []  # waits its usual interval

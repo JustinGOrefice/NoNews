@@ -296,3 +296,23 @@ def test_backends_build_the_results_fetcher_only_with_a_key(monkeypatch):
     assert backends.make_results_fetcher() is None
     monkeypatch.setenv("BALLDONTLIE_API_KEY", "k")
     assert isinstance(backends.make_results_fetcher(), BallDontLie)
+
+
+def test_an_unexpected_answer_fails_that_league_only(store):
+    """#164: an unguarded .json() on a non-JSON answer used to end the ingest."""
+
+    class NotJson(FakeResults):
+        def finals(self, source, days):
+            if source.id == "results-nfl":
+                self.calls.append((source.id, days))
+                raise ValueError("not JSON")
+            return super().finals(source, days)
+
+    results = NotJson()
+    report = pipeline.IngestReport()
+    pipeline.fetch_results(store, results, report, NOW)
+    assert report.results == 1  # the NBA game, beside the NFL failure
+    assert list(report.source_errors) == ["results-nfl"]
+    results.calls.clear()
+    pipeline.fetch_results(store, results, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    assert results.calls == []  # waits its usual hour

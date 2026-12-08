@@ -135,7 +135,11 @@ stays empty is probably broken.
 Below the table, "Failing now" lists the sources whose latest fetch failed, longest first: since
 when, when each last worked, and the latest error
 ([#159](https://github.com/JustinGOrefice/NoNews/pull/159)). Every ingest records each source's
-outcome, so this outlasts the run's own report and Docker's logs. A source failing for 14 days or
+outcome, so this outlasts the run's own report and Docker's logs. One source failing never
+stops the run: the others are still fetched and everything is still classified. A state, city
+or scores source that answers with something unexpected (a maintenance page in place of JSON,
+a broken minutes file) waits its usual interval before it's asked again
+([#164](https://github.com/JustinGOrefice/NoNews/issues/164)). A source failing for 14 days or
 more is marked `!`: the source criteria drop a feed broken that long with no fix in sight. Two
 things don't count as a source failing:
 - **A rate limit (429).** NoNews used up its own quota, so the error is in that run's report
