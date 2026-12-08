@@ -130,6 +130,7 @@ uv run python evals/classifier/run_eval.py --backend anthropic --variant v7   # 
 uv run python evals/classifier/run_eval.py --pairs-only --reps 5 --variant v20  # balance check for the release rule
 uv run python evals/classifier/run_eval.py --rejudge v9 --variant v15         # re-grade a stored run, no classifier calls
 uv run python evals/classifier/report.py                            # writes .claude/hillclimb/classifier/report.md
+uv run python evals/classifier/triage_eval.py --model gpt-oss:20b --variant t5   # local keep/drop pre-filter, free
 ```
 
 - **Two kinds of call:**
@@ -184,6 +185,7 @@ subscription. The scores are comparable, but when the margin is small, re-judge 
 | --- | --- | --- | --- | --- | --- |
 | gpt-oss:20b (local) | v0.3 | 77% | 98% | 63% | n/a (no judge) |
 | gpt-oss:20b (local) | v0.4 | 83% | 98% | 74% | n/a (no judge) |
+| gpt-oss:20b (local) | v0.6.4 | 82% | 98% | 70% | n/a (no judge) |
 | Opus 5.5 | v0.4 | 97% | 93% | 100% | 94% |
 | Opus 5.5 | v0.5 | 92% | 84% | 100% | 97% |
 | Opus 5.5 | v0.5.1 | 97% | 93% | 100% | 98% |
@@ -197,6 +199,71 @@ The Opus, Sonnet and Haiku rows use the same Opus 5.5 judge. Earlier Opus runs u
 judge and aren't comparable. The v0.5.4 row is graded on today's labels with the judge on the
 subscription. Graded the same way, v0.5.1 scores 100% selection and 96% rewrites on the 84
 cases both runs share. The v0.5.8 rows are on the 106 cases before P16–P18 were added; their balance is in the sections below.
+
+### Local models on the desktop GPU (2026-12-08)
+
+Could any of the Claude work run on a desktop RTX 4080 SUPER (16 GB) instead? Claude itself
+can't: its weights aren't released. So these runs test gpt-oss:20b through Ollama, the
+strongest model that fits in 16 GB, on policy v0.6.4 and all 195 cases
+([#198](https://github.com/JustinGOrefice/NoNews/pull/198)). Neither makes a paid call.
+
+**As the classifier (v101-gptoss, no judge): no.**
+
+| Policy v0.6.4, 195 cases | gpt-oss:20b (v101) | Opus 5.5 (v90) |
+| --- | --- | --- |
+| Selection accuracy | 82% (95% CI 76–87%) | 99% |
+| Good stories kept | 98% (94/96) | 98% |
+| Bad stories rejected | **70%** (69/99) | 100% |
+| Cost per article | $0 | $0.0082 |
+
+- It misses the policy's explicit rulings: routine laws (2 of 13 right), postponements (0 of
+  2), notices and appointments (2 of 4), roundups (5 of 8).
+- It gave both sides of every mirrored pair the same verdict (18 of 18). Rewrites weren't
+  judged; 12 of its 94 headlines are over the length limit.
+- It's the same picture as on v0.4 (83%, 74% rejected). The longer policy hasn't closed the gap.
+
+**As a keep/drop pre-filter in front of Opus (triage t4): close, but not free.** The
+pre-filter answers only keep or drop, and is told "when in doubt, keep". Kept articles still
+go to Opus, so what matters is good stories lost against Opus calls saved. A reply it can't
+parse counts as keep.
+
+| | gpt-oss:20b, 4080 (t4, v0.6.4) | Qwen3-4B, laptop NPU (t3, v0.5.8) |
+| --- | --- | --- |
+| Good stories wrongly dropped | 1/100 | 1/66 |
+| Rejects dropped (Opus calls saved) | 59/95 (62%) | 25/46 (54%) |
+| Latency, median | 1.4 s | 6.6 s |
+
+- **What it lost:** r208, a deep dive, dropped as unverified claims. Every reject it let
+  through was a trivial one, which Opus still rejects, so nothing extra reaches readers.
+- **What it would save:** [[Monetization]] assumes about 400 articles a day reach Opus and
+  about three quarters are rejected. Dropping 62% of those skips about 185 Opus calls a day.
+  Rejected articles are the cheap ones (about $0.003 each), so that's about $0.55 a day, or
+  about $17 of the estimated $55 a month.
+- **What it would cost:** at about 100 included stories a day, losing 1 in 100 is about one
+  good story a day that readers never see, with nothing to flag it. One loss in 100 is also a
+  small sample: the true rate could be anywhere from about 0 to 5%.
+- **It needs the desktop:** the server has no GPU, so production would depend on this machine
+  being on and reachable, and would send everything to Opus whenever it isn't.
+
+**Not adopted.** Revisit once production has run: `nonews costs` will give the real reject
+share and cost, and the lost-story rate needs a bigger sample of good stories.
+
+**Earlier tries on a laptop's AMD NPU**
+([#40](https://github.com/JustinGOrefice/NoNews/pull/40),
+[#43](https://github.com/JustinGOrefice/NoNews/pull/43)): as the classifier, Qwen3-4B scored
+75.5% on selection (v0.5.8); gpt-oss-20b and Phi-4 don't fit in its memory. As a pre-filter,
+the full policy gave t3 above. A short prompt (t2) lost no good stories but dropped only 2 of
+46 rejects.
+
+**Running local models:**
+
+- `OllamaClassifier` and `triage_eval.py` ask Ollama for an 8K context (`num_ctx` 8192). At
+  Ollama's 4K default, gpt-oss runs out of room mid-reasoning and returns an empty reply.
+  `triage_eval.py` did that until #198.
+- Ollama keeps one context size loaded at a time. Two clients asking for different sizes
+  force a model reload at each switch (4–10 s for gpt-oss), which ruins both runs' latencies.
+  If other work shares the GPU, check `curl localhost:11434/api/ps` first and take turns.
+  Verdicts are unaffected; only timings are.
 
 ### Choosing the production model (2026-12-02)
 
@@ -730,9 +797,16 @@ What the eval has found:
   to the prompt cache, and none ever read it back. After the fix, 82 of 86 calls read the
   cache, and classification on Opus costs about $0.007 per article. See [[Monetization]].
 - **The local model** (gpt-oss:20b) lets in about a quarter of the stories that should be
-  rejected. It's fine for free development runs, but not for the public feed.
+  rejected (30% on policy v0.6.4). It's fine for free development runs, but not for the public
+  feed. See [Local models on the desktop GPU](#local-models-on-the-desktop-gpu-2026-12-08).
 
 ## Open items
+
+- **A local keep/drop pre-filter:** gpt-oss:20b on the desktop GPU would skip about 62% of
+  the Opus calls on rejected articles (about $17 a month), but loses about 1 good story in 100.
+  Revisit once production has run, with the real reject share from `nonews costs` and a bigger
+  sample of good stories. See
+  [Local models on the desktop GPU](#local-models-on-the-desktop-gpu-2026-12-08).
 
 - **Four consistent slants, known limits of the current policy** (see the balance baseline): the gun-ruling
   effect (P2), the EU and China fines (P7), the minimum wage finding (P8), and the religious
