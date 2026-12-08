@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol, cast, get_args, runtime_checkable
 
 import anthropic
+import httpx
 from anthropic.types import CacheControlEphemeralParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -55,6 +56,9 @@ REVIEW = flag("NONEWS_REVIEW", default=True)
 BATCH = flag("NONEWS_BATCH", default=True)
 BATCH_POLL_S = 30
 BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel; what didn't run waits for the next run
+# Failed polls in a row (about 5 minutes) before a run stops waiting for a batch. It stays
+# saved, and the next run collects it (#162). One failed poll is just tried again.
+POLL_FAILURES = 10
 # Polls to wait for a canceled batch to end (about 10 minutes), so its finished requests,
 # already paid for, are still read. A cancellation that hangs past this can't block ingest.
 CANCEL_POLLS = 20
@@ -148,6 +152,11 @@ def build_user_message(article: RawArticle, source: Source) -> str:
 
 class ClassifierUnavailable(Exception):  # noqa: N818 - reads naturally at raise sites
     """The model backend cannot serve any request right now; stop and retry next run."""
+
+
+class BatchUnreadable(Exception):  # noqa: N818 - reads naturally at raise sites
+    """A batch couldn't be polled or its results read this run, for a passing reason (a
+    network error, a 5xx). It stays saved, so the next run collects it without paying again."""
 
 
 class VerdictClassifier(Protocol):
@@ -504,13 +513,23 @@ class Classifier:
         requests that finished are billed, so their answers are used. The rest come back
         canceled and stay pending."""
         deadline = batch.submitted_at + timedelta(seconds=BATCH_TIMEOUT_S)
-        try:
-            status = self.client.messages.batches.retrieve(batch.id)
-        except anthropic.NotFoundError:  # a saved batch from another account, or long gone
-            log.warning("batch %s not found; its requests are sent again next run", batch.id)
-            return False
         cancel_polls: int | None = None  # polls since canceling
-        while status.processing_status != "ended":
+        failures = 0  # failed polls in a row
+        while True:
+            try:
+                status = self._retrieve(batch.id)
+            except anthropic.NotFoundError:  # a saved batch from another account, or long gone
+                log.warning("batch %s not found; its requests are sent again next run", batch.id)
+                return False
+            if status is None:
+                failures += 1
+                if failures >= POLL_FAILURES:
+                    raise BatchUnreadable(f"batch {batch.id} failed {failures} polls in a row")
+                self.sleep(BATCH_POLL_S)
+                continue
+            failures = 0
+            if status.processing_status == "ended":
+                return True
             if cancel_polls is None and datetime.now(UTC) > deadline:
                 log.warning(
                     "batch %s not done after %ss; canceling, keeping what finished",
@@ -532,15 +551,37 @@ class Classifier:
                     return False
                 cancel_polls += 1
             self.sleep(BATCH_POLL_S)
-            status = self.client.messages.batches.retrieve(batch.id)
-        return True
+
+    def _retrieve(self, batch_id: str) -> Any:
+        """One poll: the batch's status, or None if the poll failed for a passing reason."""
+        try:
+            return self.client.messages.batches.retrieve(batch_id)
+        except anthropic.NotFoundError, anthropic.RateLimitError:
+            raise
+        except ACCOUNT_ERRORS:
+            raise  # classify_batch stops the run
+        except (anthropic.APIError, httpx.HTTPError) as e:
+            log.warning("polling batch %s failed: %s", batch_id, e)
+            return None
 
     def _collect(self, batch: SavedBatch, ledger: BatchLedger | None) -> dict[str, Any]:
-        """Wait for one batch and read its results. Its cost is recorded the first time."""
+        """Wait for one batch and read its results. Its cost is recorded the first time.
+
+        Every result is read before any is used or priced: a stream that breaks partway
+        raises BatchUnreadable with nothing recorded, so the next run, reading the whole batch,
+        records its cost once."""
         if not self._wait(batch):
             return {}
+        try:
+            results = list(self.client.messages.batches.results(batch.id))
+        except anthropic.RateLimitError:
+            raise
+        except ACCOUNT_ERRORS:
+            raise  # classify_batch stops the run
+        except (anthropic.APIError, httpx.HTTPError) as e:
+            raise BatchUnreadable(f"batch {batch.id}'s results couldn't be read: {e}") from e
         out: dict[str, Any] = {}
-        for result in self.client.messages.batches.results(batch.id):
+        for result in results:
             if result.result.type == "succeeded":
                 out[result.custom_id] = result.result.message
                 if not batch.collected:

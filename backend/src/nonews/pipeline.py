@@ -16,7 +16,13 @@ import anthropic
 import httpx
 
 from .cities import Councils, city_of
-from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
+from .classify import (
+    BatchClassifier,
+    BatchUnreadable,
+    ClassifierUnavailable,
+    Verdict,
+    VerdictClassifier,
+)
 from .costs import ACCOUNT_ERRORS, account_problem
 from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
@@ -372,6 +378,8 @@ def _classify_as_batch(
         )
     except anthropic.RateLimitError:
         log.warning("rate limited; leaving the remaining articles for the next run")
+    except BatchUnreadable as e:
+        log.warning("%s; it stays saved, and the next run collects it", e)
     except ClassifierUnavailable as e:
         log.error("%s; leaving the remaining articles for the next run", e)
         report.classifier_error = str(e)

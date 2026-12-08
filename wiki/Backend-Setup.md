@@ -165,6 +165,10 @@ who's asking.
   instead of paying for it again. A batch still running 3 hours after it was sent is cancelled.
   The answers that already finished are still used, since they're paid for, and only the
   articles that didn't run are classified on the next run ([#88](https://github.com/JustinGOrefice/NoNews/pull/88)).
+  A failed poll is tried again on the next poll. If polling keeps failing (5 minutes), or the
+  results can't be read, classifying stops for that run and the rest of it carries on; the batch
+  stays saved, and the next run collects it and records its cost once
+  ([#162](https://github.com/JustinGOrefice/NoNews/issues/162)).
 - `NONEWS_MATCH_MODEL`, `NONEWS_DOC_MODEL`: the models for merging stories and finding
   documents (default `claude-haiku-5-5` for both).
 - `NONEWS_REVIEW=0`: skip the slant reviewer, a second call that checks each included rewrite
