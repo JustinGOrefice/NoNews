@@ -401,10 +401,14 @@ class Store:
                     kind = "source_update"
                     note = f"{name} revised its story; NoNews reclassified it from the new text."
                 self._record(conn, row, now, kind, note)
-                # Back through the classifier; merging and the document lookup follow.
+                # Back through the classifier; merging and the document lookup follow. The
+                # document was found for the old text, so it's looked up afresh (#177). The link
+                # stays until a new lookup replaces it: a story revised late in the lookup
+                # window (RETRY_FOR) may be reclassified only after it closes, and keeps it.
                 conn.execute(
                     "UPDATE articles SET status = 'pending', attempts = 0, story_id = NULL, "
-                    "match_attempts = 0 WHERE id = ?",
+                    "match_attempts = 0, doc_ref = NULL, doc_status = NULL, "
+                    "doc_checked_at = NULL, doc_attempts = 0 WHERE id = ?",
                     (a.id,),
                 )
         return revised
@@ -1247,9 +1251,11 @@ class Store:
 
     def save_doc_ref(self, article_id: str, ref: DocRef, status: str | None) -> None:
         with self._conn() as conn:
+            # A revised story now about nothing to link drops the link its old text had (#177).
             conn.execute(
-                "UPDATE articles SET doc_ref = ?, doc_status = ? WHERE id = ?",
-                (ref.model_dump_json(), status, article_id),
+                "UPDATE articles SET doc_ref = ?, doc_status = ?, "
+                "document = CASE WHEN ? = 'skipped' THEN NULL ELSE document END WHERE id = ?",
+                (ref.model_dump_json(), status, status, article_id),
             )
 
     def save_document(
