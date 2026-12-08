@@ -67,6 +67,7 @@ def test_request_shape(raw_articles, source):
         # #179: a proxy's HTML error page with status 200, and JSON that isn't an object.
         lambda request: httpx.Response(200, text="<html>Bad gateway</html>"),
         lambda request: httpx.Response(200, json=["not", "an", "object"]),
+        lambda request: httpx.Response(200, json={"done_reason": "stop", "message": "hi"}),
     ],
     ids=[
         "bad-json",
@@ -76,6 +77,7 @@ def test_request_shape(raw_articles, source):
         "read-timeout",
         "html-with-200",
         "json-list",
+        "message-not-an-object",
     ],
 )
 def test_unusable_output_returns_none(raw_articles, source, handler):

@@ -160,7 +160,8 @@ class OllamaClassifier:
         if body.get("done_reason") != "stop":
             log.info("ollama classify for %s stopped with %s", article.id, body.get("done_reason"))
             return None
-        content = (body.get("message") or {}).get("content")
+        message = body.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):
             log.warning("no message content from %s for %s", self.model, article.id)
             return None
