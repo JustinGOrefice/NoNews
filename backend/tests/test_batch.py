@@ -394,3 +394,83 @@ def test_a_database_from_before_fingerprints_gains_the_column(tmp_path):
         conn.commit()
     [saved] = Store(path).saved_batches("classify")
     assert (saved.custom_ids, saved.sent) == (["a"], {})
+
+
+# --- a failed poll or a broken results stream (#162) ---------------------------------------
+
+
+class FlakyBatchClient(FakeBatchClient):
+    """The first `failing_polls` retrieves raise a connection error; the first
+    `broken_reads` results streams break after one result."""
+
+    def __init__(self, failing_polls=0, broken_reads=0, **kwargs):
+        super().__init__(**kwargs)
+        self.failing_polls, self.broken_reads = failing_polls, broken_reads
+
+    def _retrieve(self, batch_id):
+        if self.failing_polls:
+            self.failing_polls -= 1
+            url = f"https://api.anthropic.com/v1/messages/batches/{batch_id}"
+            raise anthropic.APIConnectionError(request=httpx.Request("GET", url))
+        return super()._retrieve(batch_id)
+
+    def _results(self, batch_id):
+        results = super()._results(batch_id)
+        if self.broken_reads:
+            self.broken_reads -= 1
+            yield next(results)
+            raise httpx.RemoteProtocolError("peer closed connection")
+        yield from results
+
+
+def _usage_rows(store):
+    with store._conn() as conn:
+        return conn.execute("SELECT count(*) FROM api_usage").fetchone()[0]
+
+
+def test_a_failed_poll_is_tried_again(store, raw_articles):
+    """#162: one connection error while polling used to end the whole ingest."""
+    _two_pending(store, raw_articles)
+    client = FlakyBatchClient(failing_polls=1, polls=2)
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client), 50, report)
+    assert report.included == 1
+    assert store.saved_batches("classify") == []
+
+
+def test_polls_that_keep_failing_leave_the_batch_for_the_next_run(store, raw_articles):
+    kept, _ = _two_pending(store, raw_articles)
+    client = FlakyBatchClient(failing_polls=classify.POLL_FAILURES)
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client), 50, report)  # doesn't raise
+    assert (report.included, report.failed, report.classifier_error) == (0, 0, None)
+    assert [b.id for b in store.saved_batches("classify")] == ["b0"]  # still saved
+    assert [a.id for a in store.pending(50)] == [kept.id]
+
+    pipeline.classify_pending(store, _classifier(client), 50, report)
+    assert report.included == 1
+    assert len(client.batches) == 1  # collected, not sent again
+    assert store.saved_batches("classify") == []
+
+
+def test_a_broken_results_stream_records_the_batch_cost_once(store, source):
+    """#162: the results read before the break were priced, then priced again next run."""
+    from nonews.fetch import RawArticle
+
+    articles = [
+        RawArticle(f"a{n}", source.id, f"https://example.org/a{n}", f"Council vote {n}", "", NOW)
+        for n in range(3)
+    ]
+    store.add_raw(articles, NOW)
+    client = FlakyBatchClient(broken_reads=1)
+    meter = Meter(store)
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, _classifier(client, review=False, meter=meter), 50, report)
+    assert report.included == 0
+    assert _usage_rows(store) == 0  # nothing priced from a partial read
+    assert [b.id for b in store.saved_batches("classify")] == ["b0"]
+
+    pipeline.classify_pending(store, _classifier(client, review=False, meter=meter), 50, report)
+    assert report.included == 3
+    assert _usage_rows(store) == 3  # one per request, once
+    assert len(client.batches) == 1
