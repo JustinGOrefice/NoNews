@@ -1,10 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
-    <title>Federal Register Documents published on or after 11/04/2026, of type Rule, and whose Associated Unified Agenda Deemed Significant Under EO 12866</title>
+    <title>Federal Register Documents published on or after 11/08/2026, of type Rule, and whose Associated Unified Agenda Deemed Significant Under EO 12866</title>
     <link>https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bsignificant%5D=1&amp;conditions%5Btype%5D%5B%5D=RULE</link>
-    <pubDate>Fri, 04 Dec 2026 05:00:00 GMT</pubDate>
+    <pubDate>Tue, 08 Dec 2026 05:00:00 GMT</pubDate>
     <description>The documents in this feed originate from FederalRegister.gov which displays an unofficial web version of the daily Federal Register. The official electronic version in PDF format is also available as a link from the FederalRegister.gov website. For more information, please see https://www.federalregister.gov/reader-aids/policy/legal-status.</description>
+    <item>
+      <title>Sunlamp Products; Amendment to Performance Standard</title>
+      <link>https://www.federalregister.gov/documents/2026/12/08/2026-24834/sunlamp-products-amendment-to-performance-standard</link>
+      <description>The Food and Drug Administration (FDA, we, or the Agency) is issuing a final rule to amend the electronic product performance standard for sunlamp products and ultraviolet (UV) lamps intended for use in these products. The standard was last substantively amended in 1985, and this action will improve consumer safety by requiring more effective communication about the risks posed by these products. These amendments will also reduce risks to consumers by modernizing technical requirements to reflect current science and by adopting and incorporating by reference standards from the International Electrotechnical Commission (IEC).</description>
+      <pubDate>Tue, 08 Dec 2026 05:00:00 GMT</pubDate>
+      <guid>https://www.federalregister.gov/documents/2026/12/08/2026-24834/sunlamp-products-amendment-to-performance-standard</guid>
+      <dc:creator>Health and Human Services Department, Food and Drug Administration</dc:creator>
+      <category>Electronic products</category>
+      <category>Incorporation by reference</category>
+      <category>Labeling</category>
+      <category>Lasers</category>
+      <category>Medical devices</category>
+      <category>Radiation protection</category>
+      <category>Reporting and recordkeeping requirements</category>
+    </item>
     <item>
       <title>Water Quality Standards To Protect Human Health in Florida</title>
       <link>https://www.federalregister.gov/documents/2026/12/04/2026-24609/water-quality-standards-to-protect-human-health-in-florida</link>
@@ -184,45 +199,6 @@
       <category>Social security</category>
       <category>Unemployment compensation</category>
       <category>Wages</category>
-    </item>
-    <item>
-      <title>Prohibiting Illegal Discrimination in Registered Apprenticeship Programs</title>
-      <link>https://www.federalregister.gov/documents/2026/11/06/2026-22680/prohibiting-illegal-discrimination-in-registered-apprenticeship-programs</link>
-      <description>The Department of Labor (DOL or the Department) is issuing this final rule to remove the onerous and legally questionable affirmative action requirements that were previously imposed by the Department on Registered Apprenticeship program sponsors. This final rule also streamlines and simplifies nondiscrimination obligations for all program sponsors, while clarifying that sponsors are accountable for compliance with Federal and State nondiscrimination protections. It also makes conforming, technical changes to the Department&amp;#39;s regulation that addresses Labor Standards for the Registration of Apprenticeship Programs.</description>
-      <pubDate>Fri, 06 Nov 2026 05:00:00 GMT</pubDate>
-      <guid>https://www.federalregister.gov/documents/2026/11/06/2026-22680/prohibiting-illegal-discrimination-in-registered-apprenticeship-programs</guid>
-      <dc:creator>Labor Department</dc:creator>
-      <category>Administrative practice and procedure</category>
-      <category>Employment</category>
-      <category>Equal employment opportunity</category>
-      <category>Intergovernmental relations</category>
-      <category>Labor</category>
-      <category>Licensing and registration</category>
-      <category>Manpower training programs</category>
-      <category>Reporting and recordkeeping requirements</category>
-      <category>State and local governments</category>
-    </item>
-    <item>
-      <title>Special Supplemental Nutrition Program for Women, Infants, and Children (WIC): Online Ordering and Transactions and Food Delivery Revisions To Meet the Needs of a Modern, Data-Driven Program</title>
-      <link>https://www.federalregister.gov/documents/2026/11/06/2026-22679/special-supplemental-nutrition-program-for-women-infants-and-children-wic-online-ordering-and</link>
-      <description>This final rule considers public comments submitted in response to the proposed rule to remove barriers to online ordering and internet-based transactions in the Special Supplemental Nutrition Program for Women, Infants, and Children (WIC) published on February 23, 2023. USDA FNA is issuing this regulatory action to support State innovation and develop and implement modernized systems, while underscoring program integrity. It allows for the use of new technologies to improve the WIC shopping experience while increasing access to healthy foods for WIC participants. This final rule also complements the Program&amp;#39;s complete transition to electronic benefit transfer (EBT) by streamlining and modernizing certain WIC food delivery regulations to support current technology and future innovation, and introduces measures to support a modern, data-driven program that uses new technologies for food delivery.</description>
-      <pubDate>Fri, 06 Nov 2026 05:00:00 GMT</pubDate>
-      <guid>https://www.federalregister.gov/documents/2026/11/06/2026-22679/special-supplemental-nutrition-program-for-women-infants-and-children-wic-online-ordering-and</guid>
-      <dc:creator>Agriculture Department, Food and Nutrition Administration</dc:creator>
-      <category>Administrative practice and procedure</category>
-      <category>Civil rights</category>
-      <category>Food assistance programs</category>
-      <category>Foods</category>
-      <category>Grant programs-health</category>
-      <category>Grant programs-social programs</category>
-      <category>Indians</category>
-      <category>Infants and children</category>
-      <category>Maternal and child health</category>
-      <category>Nutrition</category>
-      <category>Penalties</category>
-      <category>Public health</category>
-      <category>Reporting and recordkeeping requirements</category>
-      <category>Women</category>
     </item>
   </channel>
 </rss>

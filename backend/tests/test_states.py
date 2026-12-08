@@ -1,7 +1,7 @@
 """Local decisions: state laws from Open States, the local screen, and scoped feeds."""
 
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import anthropic
 import httpx
@@ -14,11 +14,12 @@ from nonews.fetch import RawArticle
 from nonews.local_screen import HaikuScreen, routine_title
 from nonews.merge import group_stories
 from nonews.sources import SOURCES_BY_ID, STATE_SOURCES
-from nonews.states import OpenStates, jurisdiction
+from nonews.states import BULK_MARGIN, MAX_PAGES, OpenStates, Updates, jurisdiction
 from tests.conftest import NOW
 from tests.test_merge import FakeMatcher, FakeMessagesClient, add
 
 OHIO = SOURCES_BY_ID["oh-legislature"]
+SINCE = datetime(2026, 11, 30, 6, 0, tzinfo=UTC)
 
 
 def bill(identifier, title, actions, **extra):
@@ -30,6 +31,7 @@ def bill(identifier, title, actions, **extra):
         "abstracts": [{"abstract": f"<p>About {identifier}.</p>"}],
         "sources": [{"url": f"https://legislature.ohio.gov/{identifier.replace(' ', '')}"}],
         "classification": ["bill"],
+        "updated_at": "2026-12-03T10:00:00.123456+00:00",
         **extra,
     }
 
@@ -63,15 +65,15 @@ def test_enacted_bills_become_articles():
             [
                 bill("HB 96", "Caps insulin copays", [PASSED, signed("2026-12-02")]),
                 bill("SB 2", "Changes a filing date", [PASSED]),  # passed, not yet law
-                bill("HB 7", "Old law", [signed("2026-11-01")]),  # became law before `since`
+                bill("HB 7", "Old law", [signed("2026-11-01")]),  # over SIGNED_WITHIN ago
             ],
             [
                 bill("HB 8", "Law without signature", [signed("2026-12-01", "became-law")]),
-                # Signed before `since`; the later "became law" is only its effective date.
+                # Signed over SIGNED_WITHIN ago; the later "became law" is only its effective date.
                 bill(
                     "HB 9",
                     "Signed earlier",
-                    [signed("2026-11-24"), signed("2027-02-23", "became-law")],
+                    [signed("2026-10-24"), signed("2027-02-23", "became-law")],
                 ),
                 bill("HB 10", "Bad date", [signed("2028-03-27")]),  # in the future: a data error
                 bill(
@@ -80,7 +82,7 @@ def test_enacted_bills_become_articles():
             ],
         ]
     )
-    articles = client.enacted(OHIO, date(2026, 11, 30), today=date(2026, 12, 4))
+    articles = client.enacted(OHIO, SINCE, today=date(2026, 12, 4)).laws
     assert [a.title for a in articles] == [
         "Ohio HB 96: Caps insulin copays",
         "Ohio HB 8: Law without signature",
@@ -109,9 +111,10 @@ class FakeStates:
             response = httpx.Response(self.status, text=self.body, request=request)
             raise httpx.HTTPStatusError("failed", request=request, response=response)
         if source.id != "oh-legislature":
-            return []
+            return Updates([], None, done=True)
         url = "https://legislature.ohio.gov/hb96"
-        return [RawArticle("oh1", source.id, url, "Ohio HB 96: Caps insulin copays", "", NOW)]
+        law = RawArticle("oh1", source.id, url, "Ohio HB 96: Caps insulin copays", "", NOW)
+        return Updates([law], None, done=True)
 
 
 @pytest.mark.parametrize(
@@ -137,7 +140,7 @@ def test_a_law_links_to_a_page_not_an_api(sources, expected):
         return httpx.Response(200, json={"results": [b], "pagination": {"max_page": 1}})
 
     client = OpenStates("k", httpx.Client(transport=httpx.MockTransport(handler)), gap_s=0)
-    [law] = client.enacted(OHIO, date(2026, 11, 30), today=date(2026, 12, 4))
+    [law] = client.enacted(OHIO, SINCE, today=date(2026, 12, 4)).laws
     assert law.url == expected
 
 
@@ -394,10 +397,10 @@ def test_rate_limit_waits_once_then_fails():
     client = OpenStates(
         "k", httpx.Client(transport=httpx.MockTransport(handler)), gap_s=0, sleep=waits.append
     )
-    assert client.enacted(OHIO, date(2026, 11, 30)) == []  # 429, wait, then 200
+    assert client.enacted(OHIO, SINCE).laws == []  # 429, wait, then 200
     assert 60.0 in waits
     with pytest.raises(httpx.HTTPStatusError):
-        client.enacted(OHIO, date(2026, 11, 30))  # 429 twice: give up until the next run
+        client.enacted(OHIO, SINCE)  # 429 twice: give up until the next run
 
 
 def test_a_later_effective_date_is_kept():
@@ -412,7 +415,7 @@ def test_a_later_effective_date_is_kept():
             ]
         ]
     )
-    [law] = client.enacted(OHIO, date(2026, 11, 30), today=date(2026, 12, 4))
+    [law] = client.enacted(OHIO, SINCE, today=date(2026, 12, 4)).laws
     assert law.published_at.date() == date(2026, 12, 1)
     assert law.description.endswith(
         "Became law 2026-12-01 (Signed by the Governor). Takes effect 2027-02-23."
@@ -456,7 +459,7 @@ def test_a_daily_limit_answer_fails_without_waiting():
         "k", httpx.Client(transport=httpx.MockTransport(handler)), gap_s=0, sleep=waits.append
     )
     with pytest.raises(httpx.HTTPStatusError):
-        client.enacted(OHIO, date(2026, 11, 30))
+        client.enacted(OHIO, SINCE)
     assert 60.0 not in waits  # waiting a minute wouldn't help
 
 
@@ -479,3 +482,127 @@ def test_an_unexpected_answer_fails_that_state_only(store):
     states.calls.clear()
     pipeline.fetch_state_laws(store, states, pipeline.IngestReport(), NOW + timedelta(hours=1))
     assert states.calls == []  # waits its usual day, like the states that answered
+
+
+# --- reading by update time, from where the last poll stopped (#165, #183) ------------------
+
+
+def test_bills_are_read_by_update_time_from_the_given_point():
+    client, requests = open_states([[bill("HB 96", "Caps insulin copays", [signed("2026-12-02")])]])
+    updates = client.enacted(OHIO, SINCE, today=date(2026, 12, 4))
+    params = requests[0].url.params
+    assert params["updated_since"] == "2026-11-30T06:00:00"  # UTC, as Open States keeps it
+    assert params["sort"] == "updated_asc"
+    assert "action_since" not in params
+    assert updates.cursor == datetime(2026, 12, 3, 10, 0, 0, 123456, tzinfo=UTC)
+    assert updates.done
+
+
+def test_a_signing_recorded_late_is_still_a_law():
+    """#183: signed Friday, listed the next Wednesday dated Friday: five days back."""
+    client, _ = open_states([[bill("HB 12", "Late", [signed("2026-11-27")])]])
+    since = datetime(2026, 12, 1, tzinfo=UTC)  # the last poll was after the signing's date
+    [law] = client.enacted(OHIO, since, today=date(2026, 12, 2)).laws
+    assert law.published_at.date() == date(2026, 11, 27)
+
+
+def _pages(n):
+    """n full pages of bills, updated one minute apart, the last bill of each signed."""
+    pages = []
+    for p in range(n):
+        page = []
+        for i in range(20):
+            k = p * 20 + i
+            when = (SINCE + timedelta(minutes=k + 1)).isoformat()
+            actions = [signed("2026-12-02")] if i == 19 else [PASSED]
+            page.append(bill(f"HB {k}", f"Bill {k}", actions, updated_at=when))
+        pages.append(page)
+    return pages
+
+
+def test_a_busy_state_stops_at_the_page_cap_and_says_where():
+    """#165: newest-first, a signing behind 100 later actions was never read."""
+    client, requests = open_states(_pages(MAX_PAGES + 2))
+    updates = client.enacted(OHIO, SINCE, today=date(2026, 12, 4))
+    assert len(requests) == MAX_PAGES
+    assert not updates.done
+    assert len(updates.laws) == MAX_PAGES
+    assert updates.cursor == SINCE + timedelta(minutes=MAX_PAGES * 20)
+
+
+class CursorStates:
+    """Answers each state with set Updates, and records where each poll started."""
+
+    def __init__(self, updates):
+        self.updates, self.since = updates, {}
+
+    def enacted(self, source, since):
+        self.since[source.id] = since
+        return self.updates.get(source.id, Updates([], None, done=True))
+
+
+def test_a_poll_starts_where_the_last_one_stopped(store):
+    stopped = NOW - timedelta(hours=2)
+    first = CursorStates({"oh-legislature": Updates([], stopped, done=True)})
+    pipeline.fetch_state_laws(store, first, pipeline.IngestReport(), NOW)
+    assert first.since["oh-legislature"] == NOW - pipeline.STATE_LOOKBACK  # a first poll
+    assert first.since["al-legislature"] == NOW - pipeline.STATE_LOOKBACK
+    later = CursorStates({})
+    pipeline.fetch_state_laws(store, later, pipeline.IngestReport(), NOW + pipeline.STATE_EVERY)
+    assert later.since["oh-legislature"] == stopped
+    assert later.since["al-legislature"] == NOW - pipeline.STATE_LOOKBACK  # read nothing yet
+
+
+def test_a_state_with_more_updates_continues_next_run(store):
+    stopped = NOW - timedelta(hours=20)
+    busy = CursorStates({"oh-legislature": Updates([], stopped, done=False)})
+    pipeline.fetch_state_laws(store, busy, pipeline.IngestReport(), NOW)
+    rest = CursorStates({})
+    pipeline.fetch_state_laws(store, rest, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    assert list(rest.since) == ["oh-legislature"]  # the others were done for the day
+    assert rest.since["oh-legislature"] == stopped
+    again = CursorStates({})
+    pipeline.fetch_state_laws(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
+    assert again.since == {}  # read to the end: waits its day
+
+
+def test_a_page_cap_of_one_update_time_steps_past_it(store):
+    start = NOW - pipeline.STATE_LOOKBACK
+    stuck = CursorStates({"oh-legislature": Updates([], start, done=False)})
+    pipeline.fetch_state_laws(store, stuck, pipeline.IngestReport(), NOW)
+    after = CursorStates({})
+    pipeline.fetch_state_laws(store, after, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    assert after.since["oh-legislature"] == start + timedelta(seconds=1)
+
+
+def test_a_re_import_is_read_by_latest_action_instead():
+    """New York re-imported 10,265 bills in a week: about 500 requests by update time."""
+    requests = []
+    by_action = [bill("HB 96", "Caps insulin copays", [signed("2026-12-02")])]
+
+    def handler(request):
+        requests.append(request)
+        if "updated_since" in request.url.params:
+            body = {"results": [], "pagination": {"max_page": 514, "total_items": 10265}}
+        else:
+            body = {"results": by_action, "pagination": {"max_page": 1, "total_items": 1}}
+        return httpx.Response(200, json=body)
+
+    client = OpenStates(
+        "k", httpx.Client(transport=httpx.MockTransport(handler)), sleep=lambda s: None
+    )
+    before = datetime.now(UTC)
+    updates = client.enacted(OHIO, SINCE, today=date(2026, 12, 4))
+    assert len(requests) == 2  # one to see the count, one by latest action
+    params = requests[1].url.params
+    assert (params["action_since"], params["sort"]) == ("2026-11-30", "latest_action_desc")
+    assert [law.title for law in updates.laws] == ["Ohio HB 96: Caps insulin copays"]
+    assert updates.done
+    assert before - BULK_MARGIN <= updates.cursor <= datetime.now(UTC) - BULK_MARGIN
+
+
+def test_a_busy_day_is_not_a_re_import():
+    client, requests = open_states(_pages(3))
+    updates = client.enacted(OHIO, SINCE, today=date(2026, 12, 4))
+    assert all("action_since" not in r.url.params for r in requests)
+    assert updates.done
