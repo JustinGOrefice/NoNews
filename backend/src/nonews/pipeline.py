@@ -17,6 +17,7 @@ import httpx
 
 from .cities import Councils, city_of
 from .classify import BatchClassifier, ClassifierUnavailable, Verdict, VerdictClassifier
+from .costs import ACCOUNT_ERRORS, account_problem
 from .documents import DocumentFinder, link_documents
 from .fetch import RawArticle, fetch_source
 from .local_screen import (
@@ -249,8 +250,11 @@ def classify_pending(
 def _screen(
     store: Store, pending: list[RawArticle], report: IngestReport, screen: LocalScreen | None
 ) -> list[RawArticle]:
-    """Reject what needs no classifier call; return the rest."""
+    """Reject what needs no classifier call; return the rest. Once the screen is rate limited
+    or refused for the account, the local laws it would have screened wait for the next run
+    rather than all going to the classifier (#173); their free title rules still apply."""
     out = []
+    screen_stopped = False
     for article in pending:
         source = SOURCES_BY_ID.get(article.source_id)
         if source is None:  # source removed from the allowlist
@@ -261,7 +265,18 @@ def _screen(
             continue
         reason = prefilter_reason(article.title)
         if source.scope and not reason:
-            reason = _local_reason(article, screen)
+            try:
+                reason = _local_reason(article, None if screen_stopped else screen)
+            except anthropic.RateLimitError:
+                log.warning("local screen rate limited; local laws wait for the next run")
+                screen_stopped = True
+                continue
+            except ACCOUNT_ERRORS as e:
+                log.error("local screen: %s; local laws wait for the next run", account_problem(e))
+                screen_stopped = True
+                continue
+            if screen_stopped and screen is not None and not reason:
+                continue  # waits for the screen, next run
         if reason:
             store.reject_without_llm(article.id, reason)
             if reason == SCREENED_OUT:
@@ -274,14 +289,19 @@ def _screen(
 
 
 def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None:
-    """Local laws: free title rules, then the screen. A screen failure lets the law through to
-    the classifier, which decides anyway."""
+    """Local laws: free title rules, then the screen. A failed screen call lets the law through
+    to the classifier, which decides anyway. A rate limit or account error is raised: every
+    call after it would fail the same way."""
     if routine_title(article.title, city=article.source_id in CITY_SOURCE_IDS):
         return ROUTINE_TITLE
     if screen is None:
         return None
     try:
         return None if screen.significant(article) else SCREENED_OUT
+    except anthropic.RateLimitError:
+        raise
+    except ACCOUNT_ERRORS:
+        raise
     except (ValueError, anthropic.APIError) as e:
         log.warning("local screen failed for %s: %s", article.id, e)
         return None
