@@ -29,12 +29,14 @@ services:
     logging: *logging
 
   # The API. Its port isn't published: only Caddy reaches it, which is what makes trusting
-  # the proxy's forwarded address (--behind-proxy) safe.
+  # the proxy's forwarded address (--behind-proxy) safe. It is the one service readers reach,
+  # so it gets the settings it reads and none of the keys in .env.
   api:
     build: ../backend
     image: nonews-backend
     restart: unless-stopped
-    env_file: .env
+    environment:
+      NONEWS_PUBLISH_BALANCE: ${NONEWS_PUBLISH_BALANCE:-}
     command: ["nonews", "serve", "--host", "0.0.0.0", "--behind-proxy"]
     volumes:
       - data:/data
