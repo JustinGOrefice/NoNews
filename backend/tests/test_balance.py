@@ -290,3 +290,9 @@ def test_balance_route_is_off_until_the_editor_turns_it_on(store, monkeypatch):
     assert on.json()["national"]["decided_by"]["state"] == "review"
     forced_off = TestClient(create_app(store, publish_balance=False))
     assert forced_off.get("/v1/balance").status_code == 404
+
+
+def test_a_publish_balance_value_other_than_0_or_1_stops_the_api(store, monkeypatch):
+    monkeypatch.setenv("NONEWS_PUBLISH_BALANCE", "true")
+    with pytest.raises(ValueError, match="NONEWS_PUBLISH_BALANCE must be 0 or 1"):
+        create_app(store)

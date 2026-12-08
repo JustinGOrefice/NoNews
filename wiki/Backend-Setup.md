@@ -177,6 +177,10 @@ who's asking.
   change: on the server, `docker compose up -d api` ([[Hosting]]). See
   [#90](https://github.com/JustinGOrefice/NoNews/issues/90) for the check to do first.
 
+The on/off settings (`NONEWS_BATCH`, `NONEWS_REVIEW`, `NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
+Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
+start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
+
 If the API refuses the account itself (a bad or revoked key, a billing problem or spend limit,
 a key without access, an organization on hold), `ingest` stops calling Claude for that run and
 reports `classifier_error`. No article is marked failed for it, so nothing is lost once the

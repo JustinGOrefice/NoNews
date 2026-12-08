@@ -24,6 +24,7 @@ from anthropic.types import CacheControlEphemeralParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .costs import ACCOUNT_ERRORS, Meter, Task, account_problem
+from .env import flag
 from .fetch import RawArticle
 from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
 from .sources import Source
@@ -46,16 +47,12 @@ def _effort_from_env() -> Effort:
 EFFORT = _effort_from_env()
 
 
-def _flag(name: str, default: bool) -> bool:
-    return os.environ.get(name, "1" if default else "0") == "1"
-
-
 # The slant reviewer: a second call that checks each included rewrite against fixed balance
 # standards and corrects it. Set NONEWS_REVIEW=0 to skip it.
-REVIEW = _flag("NONEWS_REVIEW", default=True)
+REVIEW = flag("NONEWS_REVIEW", default=True)
 # Batches cost half as much; most finish in minutes, a few take up to an hour. Ingest isn't
 # time-critical. Set NONEWS_BATCH=0 for one call per article (results right away).
-BATCH = _flag("NONEWS_BATCH", default=True)
+BATCH = flag("NONEWS_BATCH", default=True)
 BATCH_POLL_S = 30
 BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel; what didn't run waits for the next run
 # Polls to wait for a canceled batch to end (about 10 minutes), so its finished requests,
