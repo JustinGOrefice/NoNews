@@ -21,7 +21,7 @@ import anthropic
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import Meter
+from .costs import ACCOUNT_ERRORS, Meter, account_problem
 from .fetch import http_client
 from .merge import Item
 from .sources import SOURCES_BY_ID, US_STATES
@@ -245,9 +245,9 @@ class Congress:
         # is a passage or signing, and an enacted bill's title can say little about it.
         searches = [f"collection:BILLS AND billversion:enr AND {dates}"]
         searches += [
-            f"collection:BILLS AND {dates} AND title:({q})"
+            f"collection:BILLS AND {dates} AND title:({terms})"
             for q in ref.search_queries[:MAX_QUERIES]
-            if q.strip()
+            if (terms := _terms(q))
         ]
         for query in searches:
             for package in self._govinfo(query):
@@ -257,7 +257,7 @@ class Congress:
         return [c for key in list(bills)[: self.MAX_BILLS] if (c := self._bill(*key))]
 
     def _govinfo(self, query: str) -> list[str]:
-        body = {"query": _quote(query), "pageSize": 20, "offsetMark": "*",
+        body = {"query": query, "pageSize": 20, "offsetMark": "*",
                 "sorts": [{"field": "score", "sortOrder": "DESC"}]}  # fmt: skip
         response = self.http.post(self.GOVINFO, json=body, headers=self.headers)
         response.raise_for_status()
@@ -286,9 +286,10 @@ class Congress:
         )
 
 
-def _quote(query: str) -> str:
-    """GovInfo's search breaks on stray quotes and brackets from a model's query."""
-    return re.sub(r"[\"\[\]{}]", " ", query)
+def _terms(query: str) -> str:
+    """A model's query as plain words for GovInfo's title:(...) search, which breaks on quotes,
+    brackets, parentheses and colons (a colon starts a field name): "H.R. 1: lower costs" (#180)."""
+    return " ".join(re.sub(r"[\"\[\]{}():]", " ", query).split())
 
 
 # --- court rulings: CourtListener -----------------------------------------------------------
@@ -516,6 +517,20 @@ class DocumentStore(Protocol):
     ) -> None:
         """Record a search: the document found, or None."""
 
+    def document_failed(self, article_id: str) -> bool:
+        """Count a failed lookup; True if the story gave up and is left without a link."""
+
+
+def _the_storys(e: Exception) -> bool:
+    """Whether a failed lookup counts against the story: not a network error, nor a database's
+    rate limit, which pass by themselves."""
+    if isinstance(e, (httpx.TransportError, anthropic.APIConnectionError)):
+        return False
+    return not (
+        isinstance(e, httpx.HTTPStatusError)
+        and e.response.status_code == httpx.codes.TOO_MANY_REQUESTS
+    )
+
 
 @dataclass
 class DocReport:
@@ -526,36 +541,60 @@ class DocReport:
 
 def link_documents(store: DocumentStore, finder: DocumentFinder, now: datetime) -> DocReport:
     """Find the primary document for each story that needs one. A failed call or search
-    leaves the story as it was, to retry next run."""
+    leaves the story as it was, to retry next run, until it has failed three times (#180). A
+    network error or a database's rate limit doesn't count against the story, and a rate limit
+    or an account problem with Claude stops the lookups for this run."""
     report = DocReport()
     for job in store.needing_documents(now):
         try:
-            if job.ref is None:
-                job.ref = finder.identify(job.item)
-                unlinkable = job.ref.kind in {"other", "none"}
-                store.save_doc_ref(job.item.id, job.ref, "skipped" if unlinkable else None)
-                if unlinkable:
-                    continue
-            resolver = finder.resolver_for(job.ref.kind)
-            if resolver is None:
-                continue  # no key for this database yet; the identification is kept
-            found = resolver.search(job.ref, job.item.published_at.date())
-            match = finder.pick(job.item, resolver, found) if found else None
-        except (anthropic.APIError, httpx.HTTPError, ValueError) as e:
-            log.warning("document lookup failed for %s: %s", job.item.id, e)
+            searched, document = _look_up(store, finder, job)
+        except anthropic.RateLimitError as e:
+            log.warning("document lookups rate limited (%s); the rest wait for next run", e)
+            break
+        except ACCOUNT_ERRORS as e:
+            log.warning("%s; document lookups wait for next run", account_problem(e))
+            break
+        except (anthropic.APIError, httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            # KeyError, TypeError: a response in a shape the reader didn't expect.
             report.failed += 1
+            then = "tried again next run"
+            if _the_storys(e) and store.document_failed(job.item.id):
+                then = "left without a link"
+            log.warning(
+                "document lookup failed for %s (%s): %s: %s", job.item.id, then, type(e).__name__, e
+            )
             continue
-        document = None
-        if match is not None:
-            document = {
-                "kind": job.ref.kind,
-                "title": match.title,
-                "url": match.url,
-                "database": match.database or resolver.name,
-            }
+        if not searched:
+            continue
         store.save_document(job.item.id, document, now)
         if document:
             report.linked += 1
         else:
             report.not_found += 1
     return report
+
+
+def _look_up(
+    store: DocumentStore, finder: DocumentFinder, job: DocJob
+) -> tuple[bool, dict[str, str] | None]:
+    """Whether the story was searched, and the document found. Not searched: there's nothing
+    to look up, or no key for its database yet (the identification is kept)."""
+    if job.ref is None:
+        job.ref = finder.identify(job.item)
+        unlinkable = job.ref.kind in {"other", "none"}
+        store.save_doc_ref(job.item.id, job.ref, "skipped" if unlinkable else None)
+        if unlinkable:
+            return False, None
+    resolver = finder.resolver_for(job.ref.kind)
+    if resolver is None:
+        return False, None
+    found = resolver.search(job.ref, job.item.published_at.date())
+    match = finder.pick(job.item, resolver, found) if found else None
+    if match is None:
+        return True, None
+    return True, {
+        "kind": job.ref.kind,
+        "title": match.title,
+        "url": match.url,
+        "database": match.database or resolver.name,
+    }

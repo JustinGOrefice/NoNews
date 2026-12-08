@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS articles (
     attempts        INTEGER NOT NULL DEFAULT 0,
     story_id        TEXT,  -- included articles: id of the story's first version (merge.py)
     doc_ref         TEXT,  -- Decisions: the identified document, JSON (documents.py)
-    doc_status      TEXT,  -- NULL to do | skipped | found | not_found
+    doc_status      TEXT,  -- NULL to do | skipped | found | not_found | failed
     doc_checked_at  TEXT,
     document        TEXT,  -- JSON: kind, title, url, database
     retracted_at    TEXT   -- set by the editor; the story leaves the feed, its page stays
@@ -188,6 +188,7 @@ ADDED_COLUMNS = {
     "tag_topics": "TEXT",  # topics for the silent-gap check, on included and rejected alike
     "tagged_by": "TEXT",  # the tagger's model; NULL until tagged, reset when reclassified
     "format": "TEXT",  # public, from the tagger: "quick" or "long"; NULL until tagged
+    "doc_attempts": "INTEGER NOT NULL DEFAULT 0",  # failed document lookups (#180)
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
@@ -1182,18 +1183,19 @@ class Store:
     # --- primary documents (documents.py) ----------------------------------------------------
 
     def needing_documents(self, now: datetime) -> list[DocJob]:
-        """Included Decisions stories from non-primary sources not yet looked up, and recent
-        ones whose document wasn't found a day or more ago."""
+        """Recent included Decisions stories from non-primary sources not yet looked up, and
+        ones whose document wasn't found a day or more ago. Recent: within RETRY_FOR, so a
+        story whose lookup keeps failing stops being tried (#180)."""
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT * FROM articles WHERE status = 'included' AND category = 'decisions' "  # noqa: S608
-                f"AND source_id NOT IN ({_PRIMARY}) AND (doc_status IS NULL OR "
-                "(doc_status = 'not_found' AND doc_checked_at < ? AND published_at > ?)) "
+                f"AND source_id NOT IN ({_PRIMARY}) AND published_at > ? AND (doc_status IS NULL "
+                "OR (doc_status = 'not_found' AND doc_checked_at < ?)) "
                 "ORDER BY published_at, id",
                 (
                     *PRIMARY_SOURCE_IDS,
-                    (now - RETRY_AFTER).isoformat(),
                     (now - RETRY_FOR).isoformat(),
+                    (now - RETRY_AFTER).isoformat(),
                 ),
             ).fetchall()
         return [
@@ -1244,6 +1246,21 @@ class Store:
                     article_id,
                 ),
             )
+
+    def document_failed(self, article_id: str) -> bool:
+        """Count a failed lookup. After MAX_ATTEMPTS the story is left without a link, as
+        "failed", and isn't looked up again (#180). True if it gave up."""
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE articles SET doc_attempts = doc_attempts + 1, "
+                "doc_status = CASE WHEN doc_attempts + 1 >= ? THEN 'failed' ELSE doc_status END "
+                "WHERE id = ? AND (doc_status IS NULL OR doc_status = 'not_found')",
+                (MAX_ATTEMPTS, article_id),
+            )
+            row = conn.execute(
+                "SELECT doc_status FROM articles WHERE id = ?", (article_id,)
+            ).fetchone()
+        return row is not None and row["doc_status"] == "failed"
 
     # --- balance tags and counts (tagger.py, balance.py) -------------------------------------
 
