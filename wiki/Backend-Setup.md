@@ -137,7 +137,7 @@ Decisions, and every topic's reject rate. The tags, costs and silent-gap flags s
 Turn it on only after the month-after-launch check of the tags in
 [#90](https://github.com/JustinGOrefice/NoNews/issues/90).
 
-Feedback and check-ins are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
+Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
 `backend/src/nonews/costs.py` (`PRICES`). Update those when Anthropic's prices change. Cost
 figures are private and never published or served by the API ([[Monetization]]). The Anthropic

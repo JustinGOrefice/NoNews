@@ -165,6 +165,9 @@ that turned news into outrage.
 - "NoNews never optimizes for engagement" is a public commitment, stated on the About tab.
 - NoNews measures weekly returning readers, story-level "this was useful" taps, and the
   "report a problem" rate. Never time in app.
+- To save money, local sources are classified only for regions someone reads (decided
+  2026-12-09, [#116](https://github.com/JustinGOrefice/NoNews/issues/116)). The server keeps which local regions were asked for on which day, and nothing
+  else: no count, no reader ID, no address, no time of day ([[Personalization]]).
 
 ### 2.5 Transparency is part of the product
 

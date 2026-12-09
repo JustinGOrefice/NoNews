@@ -280,7 +280,8 @@ def classify_pending(
     report: IngestReport,
     screen: LocalScreen | None = None,
 ) -> None:
-    to_classify = _screen(store, store.pending(limit), report, screen)
+    # Local items wait for a reader in their region (#116).
+    to_classify = _screen(store, store.pending(limit, datetime.now(UTC)), report, screen)
 
     def record(article: RawArticle, verdict: Verdict | None) -> None:
         if verdict is None:
