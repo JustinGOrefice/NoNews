@@ -94,7 +94,10 @@ rerun the current version too.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
   the [[Philosophy]] hard-cases table.
 
-Claude drafted the labels and the project owner checked every one on 2026-12-02. On
+Claude drafted the labels and the project owner checked every one on 2026-12-02. The 46 cases
+drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r208 (the Riemann
+hypothesis "appears solved") is to become a reject, `unverified_claims`, with the ruling in
+[#263](https://github.com/JustinGOrefice/NoNews/issues/263). On
 2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
 League panel's advisory view on a red card (trivial), NASA announcing its own AI model with
 only a possible benefit (insufficient information), and a nuclear-blast simulation framed as
