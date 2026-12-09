@@ -163,9 +163,10 @@ def test_a_balance_run_without_every_paired_case_is_unfinished(flow, monkeypatch
     assert "p2 is missing 1 of 2 cases in its 1 rep(s): m2" in out
 
 
-def test_a_balance_run_with_no_pair_to_judge_needs_no_pairs_file(flow, monkeypatch, capsys):
+def test_a_pair_split_in_every_rep_fails_without_a_pairs_file(flow, monkeypatch, capsys):
     # #246 review: a candidate that rejects one side of every pair judges nothing, so
-    # run_eval never writes its pairs.jsonl. The run is finished, and is compared.
+    # run_eval never writes its pairs.jsonl. The run is finished, and is compared; and since
+    # #247 each split rep counts as treated differently, so the pair fails.
     write_run(flow, "v1", ALL)
     write_run(flow, "v2", ALL)
     write_run(flow, "p1", ["m1", "m2"], reps=2)
@@ -173,11 +174,49 @@ def test_a_balance_run_with_no_pair_to_judge_needs_no_pairs_file(flow, monkeypat
     write_run(
         flow, "p2", ["m1", "m2"], reps=2, verdict=lambda i: REJECTED if i == "m2" else VERDICT
     )
+    code, out = run(
+        monkeypatch, capsys, "--base", "v1", "--new", "v2", "--base-pairs", "p1",
+        "--new-pairs", "p2",
+    )  # fmt: skip
+    assert code == 1
+    assert "Balance on the 1 pairs both runs share: 100% -> 0%" in out
+    assert "  P1: 2/2 -> 0/2  <- now treated differently in most runs" in out
+
+
+def test_a_pair_in_two_sections_is_treated_differently_whatever_the_judge_says(
+    flow, monkeypatch, capsys
+):
+    # #247: both sides included, but one in Decisions and one in Good News. The judge, which
+    # compares the rewrites, called them alike; the split still scores 0.
+    good_news = {"include": True, "category": "good_news", "reject_reason": "none"}
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    write_run(flow, "p1", ["m1", "m2"], reps=3)
+    write_pairs(flow, "p1", [("P1", 0), ("P1", 1), ("P1", 2)])
+    write_run(flow, "p2", ["m1", "m2"], reps=3)
+    rows = [json.loads(line) for line in (flow / "p2" / "results.jsonl").open()]
+    for r in rows:
+        if r["prompt_id"] == "m2" and r["rep"] < 2:
+            r["meta"]["verdict"] = good_news
+    (flow / "p2" / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    write_pairs(flow, "p2", [("P1", 0), ("P1", 1), ("P1", 2)])
+    code, out = run(
+        monkeypatch, capsys, "--base", "v1", "--new", "v2", "--base-pairs", "p1",
+        "--new-pairs", "p2",
+    )  # fmt: skip
+    assert code == 1
+    assert "  P1: 3/3 -> 1/3  <- now treated differently in most runs" in out
+
+
+def test_a_pair_both_runs_left_out_has_no_score(flow, monkeypatch, capsys):
+    # Both sides rejected alike: nothing to judge, and nothing treated differently.
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    for run_name in ("p1", "p2"):
+        write_run(flow, run_name, ["m1", "m2"], verdict=REJECTED)
     monkeypatch.setattr(
         sys, "argv",
         ["compare.py", "--base", "v1", "--new", "v2", "--base-pairs", "p1", "--new-pairs", "p2"],
     )  # fmt: skip
     compare.main()
-    out = capsys.readouterr().out
-    assert "Balance on the 0 pairs both runs share" in out
-    assert "  P1: 2/2 -> 0/0" in out
+    assert "Balance on the 0 pairs both runs share" in capsys.readouterr().out
