@@ -5,6 +5,8 @@ The assertions are invariants, computed from the recording itself, so a new reco
 new expectations.
 """
 
+import json
+import re
 from datetime import datetime, timedelta
 
 import httpx
@@ -15,8 +17,8 @@ from nonews import yields
 from nonews.api import create_app
 from nonews.sources import SOURCES_BY_ID, US_STATES
 from nonews.store import Store
-from tests.integration import scenario
-from tests.integration.recordings import Recordings
+from tests.integration import record, scenario
+from tests.integration.recordings import DIR, Recordings
 
 CATEGORIES = ("decisions", "good_news", "deep_dives", "sports")
 KEYS = {"OPENSTATES_API_KEY": "k", "CONGRESS_API_KEY": "k", "COURTLISTENER_TOKEN": "k"}
@@ -156,3 +158,32 @@ def test_a_second_run_changes_nothing_and_asks_less(run):
     assert (report.new, report.included, report.merged, report.documents_linked) == (0, 0, 0, 0)
     assert not [r for r in again if r.url.host == "v3.openstates.org"]  # states: once a day
     assert not again  # documents already found or not found today: nothing to look up
+
+
+def test_the_recording_holds_no_email_address():
+    """The fixtures are public: record.py removes addresses a document quotes."""
+    rec = Recordings.load()
+    texts = [json.dumps(rec.http)] + [
+        (DIR / "feeds" / name).read_text(errors="replace") for name in rec.feeds.values()
+    ]
+    assert not [m for t in texts for m in re.findall(record.EMAIL, t)]
+
+
+def test_scrub_removes_addresses_wherever_they_are():
+    body = {"text": "Via email only: a.b+c@example.org", "n": 3, "list": ["x@y.gov", None]}
+    assert record.scrub(body) == {
+        "text": "Via email only: [email removed]",
+        "n": 3,
+        "list": ["[email removed]", None],
+    }
+    assert record.scrub(b"<author>me@site.com</author>") == b"<author>[email removed]</author>"
+    image = "https://cdn.example.org/logo@2x.png and photo@3x.JPG"
+    assert record.scrub(image) == image
+
+
+def test_recording_sees_the_responses_as_they_will_be_replayed():
+    """A request built from a scrubbed field during recording is then one the recording has."""
+    recorder = record.Recorder()
+    recorder.live = httpx.MockTransport(lambda req: httpx.Response(200, json={"to": "me@x.org"}))
+    answer = httpx.Client(transport=recorder).get("https://api.example/x").json()
+    assert answer == {"to": "[email removed]"} == next(iter(recorder.saved.values()))["json"]

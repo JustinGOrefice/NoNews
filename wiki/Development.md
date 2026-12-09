@@ -31,7 +31,10 @@ profile may not find it.
 classify, merge, document links), then checks the API on the database it produced.
 
 - **Recorded, not live:** the tests replay responses recorded from the real feeds and APIs
-  (`tests/fixtures/recorded/`). Request headers, where the keys go, are never recorded.
+  (`tests/fixtures/recorded/`). Request headers, where the keys go, are never recorded, and
+  email addresses in responses are replaced with `[email removed]` before saving: the
+  fixtures are public, and a document can quote a private person's address. A test fails if
+  one gets in.
 - **Claude is scripted:** the classifier, screen, matcher and document finder get stand-ins
   that decide from a hash of the headline. No paid calls, and the same answer every time.
 - **The clock is frozen** at the recording time, so date windows match the recorded requests.
