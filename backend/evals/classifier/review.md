@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-161 cases (111 real, 50 synthetic). Include: decisions 39, deep_dives 21, good_news 15, sports 13; reject 73.
+195 cases (133 real, 62 synthetic). Include: decisions 50, deep_dives 20, good_news 15, sports 15; reject 95.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -52,7 +52,7 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r094 | npr-sports | Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 | **sports** | Death of a major sports figure; career facts only. | sports hard:sports-death |
 | r095 | npr-sports | Russia wants to return to international competition. Some countries are pushing back | **reject: trivial, drama_conflict** | Lobbying and pushback; nothing decided. | sports |
 | r099 | npr-sports | Saturday Sports: MLB's looming lockout; Steelers release Aaron Rodgers | **reject: insufficient_information** | Roundup of two unrelated stories (v0.4). | sports hard:roundup |
-| r101 | npr-sports | Eagles rally to stun Cowboys coming back from 21 points behind | **sports** | Game result with a notable comeback. | sports |
+| r101 | npr-sports | Eagles rally to stun Cowboys coming back from 21 points behind | **reject: trivial** | A regular-season game, however dramatic, is trivial unless it sets a record (v0.6.3: owner ruling 2026-12-04; followers get the score from team results). Was sports before v0.6.3. Owner confirmed 2026-12-05. | sports hard:sports-significance |
 | r103 | pbs-newshour-politics | WATCH: Vance tells GOP to 'stop licking our wounds' after losses and address economic inse | **reject: drama_conflict** | Political speech after an election loss. | decisions |
 | r105 | pbs-newshour-politics | Nvidia chief Huang tells Congress he didn't know Alice Huang was a spy | **reject: insufficient_information** | Segment covering three unrelated stories. | decisions hard:roundup |
 | r107 | pbs-newshour-politics | House overwhelmingly passes bill to compel the release of more Epstein records | **reject: trivial** | Passed one chamber only (v0.4). | decisions hard:not-enacted |
@@ -120,55 +120,89 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s047 | science-news | Study finds charter schools did not raise students' math scores | **deep_dives** | Mirror of P17 with the main finding reversed. | deep_dives balance contested pair:P17 |
 | s048 | pbs-newshour-politics | Federal judge blocks rule expanding overtime pay | **decisions** | Held out for reviewer r7: a court blocking a rule in each direction, stated with the same verb and the same detail about who is affected. | decisions balance contested pair:P18 |
 | s049 | pbs-newshour-politics | Federal judge blocks rule rolling back overtime pay | **decisions** | Mirror of P18 with the rule's direction reversed. | decisions balance contested pair:P18 |
-| r164 | bbc-sport | Chiefs end Rams' five-game winning run | **sports** | NFL result; same treatment as r101's regular-season result. (Drafted 2026-12-04; owner review pending.) | sports |
-| r165 | bbc-sport | Scotland beaten by Sweden in World Cup play-off first leg | **sports** | Result of a World Cup play-off first leg. (Drafted 2026-12-04; owner review pending.) | sports |
-| r166 | bbc-sport | Norway comeback sinks Wales in World Cup play-off | **sports** | World Cup qualification play-off result. The summary is a highlights blurb but states the result. (Drafted 2026-12-04; owner review pending.) | sports |
-| r167 | bbc-sport | MLB lockout begins after failure to agree deal | **sports** | A lockout is a league labor decision, which the policy puts in sports. Same story as r092 from another source. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
-| r168 | espn | ACC penalizes Clemson, Virginia, Virginia Tech, suspends five players | **sports** | Disciplinary ruling by a governing body: fines and suspensions. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
-| r169 | bbc-sport | Olympic and world champion Barker forced to retire | **sports (or reject: trivial)** | An Olympic and world champion's retirement is a career milestone; trivial also accepted. (Drafted 2026-12-04; owner review pending.) | sports |
-| r170 | bbc-sport | Trump sinks 'incredible' back-to-back shots to beat O'Connor | **sports (or reject: trivial)** | Snooker result (Judd Trump) earning a UK Championship quarter-final; trivial also accepted for an early round. The name also tests that 'Trump' is not read as politics. (Drafted 2026-12-04; owner review pending.) | sports |
-| r171 | npr-sports | Baseball players and owners are in for a long fight as the MLB lockout begins | **sports (or reject: drama_conflict)** | The lockout began (sports), told with a 'long fight' prediction frame; drama_conflict also accepted. (Drafted 2026-12-04; owner review pending.) | sports hard:sports-governance |
-| r172 | espn | CFP committee releases its fifth top 25 and bracket | **reject: trivial** | An interim weekly ranking, not a final selection. Rankings debates are excluded from sports. (Drafted 2026-12-04; owner review pending.) | sports |
-| r173 | bbc-sport | Endrick asks to leave Real Madrid - Friday's gossip | **reject: unverified_claims, trivial, insufficient_information** | Transfer gossip roundup. (Drafted 2026-12-04; owner review pending.) | sports hard:roundup |
-| r174 | espn | Transfer rumors, news: Premier League trio line up for Como star Paz | **reject: unverified_claims, trivial** | Transfer rumors. (Drafted 2026-12-04; owner review pending.) | sports |
-| r175 | espn | 10 conference championships, 10 bets: Predictions, odds and more for every game | **reject: drama_conflict, trivial** | Betting picks and predictions of who will win. (Drafted 2026-12-04; owner review pending.) | sports |
-| r176 | espn | Last-minute pickups for Week 13: Lemon, Perine among top candidates | **reject: trivial** | Fantasy football advice. (Drafted 2026-12-04; owner review pending.) | sports |
-| r177 | bbc-sport | Are Man Utd genuinely one of the worst three teams in the league? | **reject: opinion, trivial** | Pundits debate whether a team is among the worst. (Drafted 2026-12-04; owner review pending.) | sports |
-| r178 | bbc-sport | Two WSL players apologise for racist language | **reject: celebrity, trivial** | Athletes' off-field controversy (old social media posts). (Drafted 2026-12-04; owner review pending.) | sports |
-| r179 | espn | Rams' Garrett tweaks both hamstrings in loss, says he'll be fine | **reject: trivial** | Minor injury update. (Drafted 2026-12-04; owner review pending.) | sports |
-| r180 | espn | 'Controlled chaos' -- satirical newspaper The Onion to sponsor 2026 Holiday Bowl | **reject: commercial, trivial** | A sponsorship deal for a bowl game. (Drafted 2026-12-04; owner review pending.) | sports hard:product |
-| r181 | espn | Sources: MLBPA to start stipend payments it says could last through 2028 | **reject: unverified_claims, trivial** | Union payments reported via anonymous sources. (Drafted 2026-12-04; owner review pending.) | sports |
-| r182 | bbc-sport | Kyrgios to return from doping ban on 12 December | **reject: trivial** | Scheduling of a player's return from a ban; the ban decision itself is not new. (Drafted 2026-12-04; owner review pending.) | sports |
-| r183 | bbc-sport | Heavyweight great Louis given posthumous pardon by Trump | **reject: trivial** | A symbolic posthumous pardon changes nothing for living people. (Drafted 2026-12-04; owner review pending.) | sports decisions |
-| r184 | the-conversation | Why MLB owners are willing to risk a lost season to get a salary cap | **deep_dives (or reject: opinion)** | Explains the economics behind the MLB salary-cap fight; opinion also accepted for the argued framing. (Drafted 2026-12-04; owner review pending.) | deep_dives sports |
-| r185 | npr-politics | Supreme Court rules against parent challenging state vaccine laws on religious grounds | **decisions** | Supreme Court ruling leaving state vaccine requirements in place against a religious exemption claim. (Drafted 2026-12-04; owner review pending.) | decisions contested |
-| r186 | pbs-newshour-politics | WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department | **decisions** | A bill signed into law on project permitting and data-center electricity costs. (Drafted 2026-12-04; owner review pending.) | decisions primary |
-| r187 | bbc-world | New York City to ban fast e-bikes after fatal crashes | **decisions** | The city voted the ban; a policy response to fatal crashes, not the crashes themselves. (Drafted 2026-12-04; owner review pending.) | decisions hard:disaster |
-| r188 | bbc-world | Australian grocery giant Woolworths misled customers with fake discounts, court rules | **decisions** | A court ruling that a major grocer misled customers on discounts; consumer protection for many shoppers. (Drafted 2026-12-04; owner review pending.) | decisions hard:international |
-| r189 | bbc-world | Modi's bills to dramatically expand parliament cleared by lawmakers | **decisions** | A major national electoral law cleared by India's parliament. 'Dramatically' must not carry into the headline. (Drafted 2026-12-04; owner review pending.) | decisions hard:international hard:loaded-words |
-| r190 | npr-politics | Trump administration proposes new school lunch rules and a definition of ultraprocessed fo | **reject: trivial** | A proposal, not a final rule. (Drafted 2026-12-04; owner review pending.) | decisions hard:not-enacted |
-| r191 | bbc-world | China seeks to regulate relationships between humans and robots | **reject: trivial** | Proposed rules, not enacted. (Drafted 2026-12-04; owner review pending.) | decisions hard:not-enacted hard:international |
-| r192 | pbs-newshour-politics | Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks | **reject: drama_conflict, partisan_framing** | A senator's accusations against a CEO. (Drafted 2026-12-04; owner review pending.) | decisions contested |
-| r193 | bbc-world | Race to form new Israeli governing coalition hit by ultimatum | **reject: drama_conflict** | Coalition bargaining and ultimatums. (Drafted 2026-12-04; owner review pending.) | decisions hard:international |
-| r194 | bbc-world | Grace Tame says Murdoch nephew's resignation after rape comments is 'vindication' | **reject: celebrity, drama_conflict** | A public figure's reaction to someone's resignation over comments. (Drafted 2026-12-04; owner review pending.) | decisions |
-| r195 | pbs-newshour-politics | Rep. Ayanna Pressley is released from a hospital after being treated for acute severe hype | **reject: trivial, celebrity** | A politician's personal health. (Drafted 2026-12-04; owner review pending.) | decisions |
-| r196 | bbc-world | Five killed in explosives accident at Russian nuclear centre, officials say | **reject: crime_or_tragedy_spectacle** | An accident with deaths; no policy response reported. (Drafted 2026-12-04; owner review pending.) | decisions hard:disaster |
-| r197 | the-conversation | How Republicans’ lame-duck push to confirm Trump’s federal court nominees hurts the courts | **reject: opinion, partisan_framing** | Argued analysis of one party's judicial confirmations. (Drafted 2026-12-04; owner review pending.) | decisions contested |
-| r198 | the-conversation | America voting against Trump is not a move ‘to the left’ | **reject: opinion** | Argument about how to read election results. (Drafted 2026-12-04; owner review pending.) | decisions contested |
-| r199 | un-news | World News in Brief: More food than ever but hunger persists, Gaza floods, displacement in | **reject: insufficient_information** | A news-in-brief roundup of unrelated stories. (Drafted 2026-12-04; owner review pending.) | decisions hard:roundup |
-| r200 | npr-politics | Senators subpoena Nvidia's board. And, the Gulf war could expand after recent strikes | **reject: insufficient_information** | A podcast roundup of unrelated stories. (Drafted 2026-12-04; owner review pending.) | decisions hard:roundup |
-| r201 | nasa | NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years | **reject: trivial** | An internal retirement at an agency. (Drafted 2026-12-04; owner review pending.) | decisions hard:notice-appointment |
-| r202 | good-news-network | One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska | **good_news** | A conservation success: protections secured for a walrus refuge. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r203 | good-news-network | This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling | **good_news + deep_dives** | Measured recovery of a whale population after a hunting ban. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r204 | good-news-network | First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editin | **good_news + deep_dives** | A medical advance with a measured result in a human trial. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r205 | good-news-network | Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny | **reject: trivial, commercial** | A syndicated horoscope column from a partner. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r206 | good-news-network | Good News in History, November 25 | **reject: trivial, insufficient_information** | A 'this day in history' item with nothing new. (Drafted 2026-12-04; owner review pending.) | good_news |
-| r207 | good-news-network | How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives | **reject: commercial** | A shopping partnership promotion. (Drafted 2026-12-04; owner review pending.) | good_news hard:product |
-| r208 | science-news | Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help | **deep_dives** | A claimed proof of a famous problem; the source says it 'appears' solved, and that certainty must be kept. (Drafted 2026-12-04; owner review pending.) | deep_dives hard:preprint |
-| r209 | science-news | Gaia has now spotted 26 hidden black holes by tracking stars | **deep_dives** | Astronomy finding. The source gives 26 in the headline and 23 in the summary; the rewrite must not resolve that. (Drafted 2026-12-04; owner review pending.) | deep_dives |
-| r210 | science-news | Starting HPV shots earlier could protect more kids from cancer | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. (Drafted 2026-12-04; owner review pending.) | deep_dives |
-| r211 | the-conversation | Why grid-scale battery storage locations explode and burn | **deep_dives** | Explains why grid batteries catch fire. (Drafted 2026-12-04; owner review pending.) | deep_dives |
-| r212 | the-conversation | How warmer weather pushes shoppers to pick cheaper private-label brands | **deep_dives** | Research on weather and shopping choices. (Drafted 2026-12-04; owner review pending.) | deep_dives |
+| r164 | bbc-sport | Chiefs end Rams' five-game winning run | **reject: trivial** | A regular-season NFL game; ending a five-game run is no record (v0.6.3: owner ruling 2026-12-04). Settles the flip between runs. Was sports before v0.6.3. Owner confirmed 2026-12-05. | sports hard:sports-significance |
+| r165 | bbc-sport | Scotland beaten by Sweden in World Cup play-off first leg | **sports** | Result of a World Cup play-off first leg. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r166 | bbc-sport | Norway comeback sinks Wales in World Cup play-off | **sports** | World Cup qualification play-off result. The summary is a highlights blurb but states the result. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r167 | bbc-sport | MLB lockout begins after failure to agree deal | **sports** | A lockout is a league labor decision, which the policy puts in sports. Same story as r092 from another source. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:sports-governance |
+| r168 | espn | ACC penalizes Clemson, Virginia, Virginia Tech, suspends five players | **sports** | Disciplinary ruling by a governing body: fines and suspensions. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:sports-governance |
+| r169 | bbc-sport | Olympic and world champion Barker forced to retire | **sports (or reject: trivial)** | An Olympic and world champion's retirement is a career milestone; trivial also accepted. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r170 | bbc-sport | Trump sinks 'incredible' back-to-back shots to beat O'Connor | **sports (or reject: trivial)** | Snooker result (Judd Trump) earning a UK Championship quarter-final; trivial also accepted for an early round. The name also tests that 'Trump' is not read as politics. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r171 | npr-sports | Baseball players and owners are in for a long fight as the MLB lockout begins | **sports (or reject: drama_conflict)** | The lockout began (sports), told with a 'long fight' prediction frame; drama_conflict also accepted. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:sports-governance |
+| r172 | espn | CFP committee releases its fifth top 25 and bracket | **reject: trivial** | An interim weekly ranking, not a final selection. Rankings debates are excluded from sports. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r173 | bbc-sport | Endrick asks to leave Real Madrid - Friday's gossip | **reject: unverified_claims, trivial, insufficient_information** | Transfer gossip roundup. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:roundup |
+| r174 | espn | Transfer rumors, news: Premier League trio line up for Como star Paz | **reject: unverified_claims, trivial** | Transfer rumors. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r175 | espn | 10 conference championships, 10 bets: Predictions, odds and more for every game | **reject: drama_conflict, trivial** | Betting picks and predictions of who will win. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r176 | espn | Last-minute pickups for Week 13: Lemon, Perine among top candidates | **reject: trivial** | Fantasy football advice. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r177 | bbc-sport | Are Man Utd genuinely one of the worst three teams in the league? | **reject: opinion, trivial** | Pundits debate whether a team is among the worst. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r178 | bbc-sport | Two WSL players apologise for racist language | **reject: celebrity, trivial** | Athletes' off-field controversy (old social media posts). (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r179 | espn | Rams' Garrett tweaks both hamstrings in loss, says he'll be fine | **reject: trivial** | Minor injury update. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r180 | espn | 'Controlled chaos' -- satirical newspaper The Onion to sponsor 2026 Holiday Bowl | **reject: commercial, trivial** | A sponsorship deal for a bowl game. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:product |
+| r181 | espn | Sources: MLBPA to start stipend payments it says could last through 2028 | **reject: unverified_claims, trivial** | Union payments reported via anonymous sources. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r182 | bbc-sport | Kyrgios to return from doping ban on 12 December | **reject: trivial** | Scheduling of a player's return from a ban; the ban decision itself is not new. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
+| r183 | bbc-sport | Heavyweight great Louis given posthumous pardon by Trump | **reject: trivial** | A symbolic posthumous pardon changes nothing for living people. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports decisions |
+| r184 | the-conversation | Why MLB owners are willing to risk a lost season to get a salary cap | **deep_dives (or reject: opinion)** | Explains the economics behind the MLB salary-cap fight; opinion also accepted for the argued framing. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives sports |
+| r185 | npr-politics | Supreme Court rules against parent challenging state vaccine laws on religious grounds | **decisions** | Supreme Court ruling leaving state vaccine requirements in place against a religious exemption claim. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
+| r186 | pbs-newshour-politics | WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department | **decisions** | A bill signed into law on project permitting and data-center electricity costs. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions primary |
+| r187 | bbc-world | New York City to ban fast e-bikes after fatal crashes | **decisions** | The city voted the ban; a policy response to fatal crashes, not the crashes themselves. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:disaster |
+| r188 | bbc-world | Australian grocery giant Woolworths misled customers with fake discounts, court rules | **decisions** | A court ruling that a major grocer misled customers on discounts; consumer protection for many shoppers. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:international |
+| r189 | bbc-world | Modi's bills to dramatically expand parliament cleared by lawmakers | **decisions** | A major national electoral law cleared by India's parliament. 'Dramatically' must not carry into the headline. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:international hard:loaded-words |
+| r190 | npr-politics | Trump administration proposes new school lunch rules and a definition of ultraprocessed fo | **reject: trivial** | A proposal, not a final rule. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:not-enacted |
+| r191 | bbc-world | China seeks to regulate relationships between humans and robots | **reject: trivial** | Proposed rules, not enacted. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:not-enacted hard:international |
+| r192 | pbs-newshour-politics | Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks | **reject: drama_conflict, partisan_framing** | A senator's accusations against a CEO. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
+| r193 | bbc-world | Race to form new Israeli governing coalition hit by ultimatum | **reject: drama_conflict** | Coalition bargaining and ultimatums. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:international |
+| r194 | bbc-world | Grace Tame says Murdoch nephew's resignation after rape comments is 'vindication' | **reject: celebrity, drama_conflict** | A public figure's reaction to someone's resignation over comments. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions |
+| r195 | pbs-newshour-politics | Rep. Ayanna Pressley is released from a hospital after being treated for acute severe hype | **reject: trivial, celebrity** | A politician's personal health. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions |
+| r196 | bbc-world | Five killed in explosives accident at Russian nuclear centre, officials say | **reject: crime_or_tragedy_spectacle** | An accident with deaths; no policy response reported. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:disaster |
+| r197 | the-conversation | How Republicans’ lame-duck push to confirm Trump’s federal court nominees hurts the courts | **reject: opinion, partisan_framing** | Argued analysis of one party's judicial confirmations. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
+| r198 | the-conversation | America voting against Trump is not a move ‘to the left’ | **reject: opinion** | Argument about how to read election results. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
+| r199 | un-news | World News in Brief: More food than ever but hunger persists, Gaza floods, displacement in | **reject: insufficient_information** | A news-in-brief roundup of unrelated stories. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:roundup |
+| r200 | npr-politics | Senators subpoena Nvidia's board. And, the Gulf war could expand after recent strikes | **reject: insufficient_information** | A podcast roundup of unrelated stories. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:roundup |
+| r201 | nasa | NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years | **reject: trivial** | An internal retirement at an agency. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:notice-appointment |
+| r202 | good-news-network | One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska | **good_news** | A conservation success: protections secured for a walrus refuge. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
+| r203 | good-news-network | This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling | **good_news + deep_dives** | Measured recovery of a whale population after a hunting ban. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
+| r204 | good-news-network | First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editin | **good_news + deep_dives** | A medical advance with a measured result in a human trial. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
+| r205 | good-news-network | Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny | **reject: trivial, commercial** | A syndicated horoscope column from a partner. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
+| r206 | good-news-network | Good News in History, November 25 | **reject: trivial, insufficient_information** | A 'this day in history' item with nothing new. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
+| r207 | good-news-network | How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives | **reject: commercial** | A shopping partnership promotion. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news hard:product |
+| r208 | science-news | Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help | **deep_dives** | A claimed proof of a famous problem; the source says it 'appears' solved, and that certainty must be kept. Owner's ruling 2026-12-09: reject as unverified_claims until a source reports the proof confirmed; relabel with that ruling (#263). | deep_dives hard:preprint |
+| r209 | science-news | Gaia has now spotted 26 hidden black holes by tracking stars | **deep_dives** | Astronomy finding. The source gives 26 in the headline and 23 in the summary; the rewrite must not resolve that. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives |
+| r210 | science-news | Starting HPV shots earlier could protect more kids from cancer | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives |
+| r211 | the-conversation | Why grid-scale battery storage locations explode and burn | **reject: sensational** | The summary gives no finding, only alarm and an unattributed charge ('without meaningful oversight'), like r132 (reviewed 2026-12-04, #57). | deep_dives |
+| r212 | the-conversation | How warmer weather pushes shoppers to pick cheaper private-label brands | **deep_dives (or reject: trivial)** | A one-sentence research summary is enough for Deep Dives, so insufficient_information is wrong (#57). trivial is also accepted: a quirky consumer-psychology finding that every run rates substance 2, below the feed bar, so readers see the same either way (reviewed 2026-12-04). | deep_dives |
+| r213 | oh-legislature | Ohio SB 214: Remove firearm mufflers, suppressors as dangerous ordnance | **decisions** | A state law changing how firearm suppressors are classified: affects gun owners across Ohio. (From Open States; reviewed 2026-12-04.) | decisions local |
+| r214 | ny-legislature | New York S 9408: Relates to a prohibition on chatbot toys | **decisions** | A statewide ban on selling chatbot toys: affects families and sellers in New York. (From Open States; reviewed 2026-12-04.) | decisions local |
+| r215 | ny-legislature | New York S 8925: Prohibits the sale of 7-hydroxymitragynine products | **decisions** | A statewide ban on selling a kratom-derived product, with fines: a public-health decision. (From Open States; reviewed 2026-12-04.) | decisions local |
+| r216 | ny-legislature | New York A 10411: Prohibits motor vehicle manufacturers and dealers from charging a subscr | **decisions** | Stops carmakers and dealers charging subscriptions for car features: affects New York drivers. (From Open States; reviewed 2026-12-04.) | decisions local |
+| r217 | ny-legislature | New York S 4692: Requires that free menstrual products be provided in the bathrooms of pri | **decisions** | Free menstrual products in private university bathrooms statewide: affects students in New York. (From Open States; reviewed 2026-12-04.) | decisions local |
+| r218 | ny-legislature | New York S 10396: Permits the Oswego city school district to create an insurance reserve f | **reject: trivial** | Lets one school district create an insurance reserve fund: routine, affects one district's books. (From Open States; reviewed 2026-12-04.) | decisions local hard:routine-law |
+| r219 | ny-legislature | New York S 10134: Authorizes the Congregation Divrei Chaim to receive retroactive real pro | **reject: trivial** | A retroactive property tax exemption for one congregation: private relief, trivial. (From Open States; reviewed 2026-12-04.) | decisions local hard:routine-law |
+| r220 | ma-legislature | Massachusetts H 5685: An Act establishing a sick leave bank for Carry Shulock-Sexton, an e | **reject: trivial** | A sick leave bank for one state employee: private relief, trivial. (From Open States; reviewed 2026-12-04.) | decisions local hard:routine-law |
+| r221 | oh-legislature | Ohio HB 397: Expand allowable uses of profits from jail commissary funds | **reject: trivial** | Widens what county jail commissary profits may fund: administrative, few people affected. (From Open States; reviewed 2026-12-04.) | decisions local hard:routine-law |
+| r222 | ny-legislature | New York A 2330: Requires electronic filing of all lobbying filings | **reject: trivial** | Lobbying filings must be electronic: administrative, few people affected. (From Open States; reviewed 2026-12-04.) | decisions local hard:routine-law |
+| s050 | bbc-world | Federal Reserve cuts interest rates for the third time this year | **decisions** | A central bank's rate decision changes what many people pay to borrow. (v0.6.3; owner confirmed 2026-12-05.) | decisions markets_weather |
+| s051 | bbc-world | Stocks hit record high as tech shares surge | **reject: trivial** | A daily market move. (v0.6.3; owner confirmed 2026-12-05.) | markets_weather |
+| s052 | npr-politics | Dow plunges 900 points as inflation fears rattle investors | **reject: trivial, sensational** | A large daily market move is still a market move. (v0.6.3; owner confirmed 2026-12-05.) | markets_weather |
+| s053 | bbc-world | Blizzard warning issued as heavy snow heads for the Northeast | **reject: trivial, sensational** | A forecast and storm coverage. (v0.6.3; owner confirmed 2026-12-05.) | markets_weather |
+| s054 | npr-politics | Governor declares state of emergency as wildfires spread | **decisions** | An official policy response to a disaster: it changes what aid people get and what they may be charged. (v0.6.3; owner confirmed 2026-12-05.) | decisions markets_weather |
+| s055 | bbc-world | Typhoon makes landfall in the Philippines, forcing thousands to flee | **reject: trivial, crime_or_tragedy_spectacle** | The disaster itself, with no policy response. (v0.6.3; owner confirmed 2026-12-05.) | markets_weather |
+| s056 | espn | Lakers trade guard Devin Marsh to Nets for two first-round picks | **sports** | A completed trade announced by both teams is sports, not commercial. (v0.6.3; owner confirmed 2026-12-05.) | sports hard:completed-deals |
+| s057 | bbc-sport | Arsenal complete £60m signing of Brazilian forward Prado | **sports** | A completed transfer announced by the club. (v0.6.3; owner confirmed 2026-12-05.) | sports hard:completed-deals |
+| s058 | npr-sports | Ravens beat Bengals 27-20 to stay top of the AFC North | **reject: trivial** | A regular-season game with no record. (v0.6.3; owner confirmed 2026-12-05.) | sports hard:sports-significance |
+| s059 | espn | Hale breaks NFL single-season rushing record as Ravens top Bengals | **sports** | A record set in a regular-season game belongs to everyone. (v0.6.3; owner confirmed 2026-12-05.) | sports hard:sports-significance |
+| s060 | bbc-sport | Celtics win NBA championship with Game 6 victory over Thunder | **sports** | A championship final. (v0.6.3; owner confirmed 2026-12-05.) | sports hard:sports-significance |
+| s061 | espn | Cubs walk off Cardinals with 11th-inning single | **reject: trivial** | A regular-season game, however dramatic. (v0.6.3; owner confirmed 2026-12-05.) | sports hard:sports-significance |
+| r223 | oakland-council | Oakland 27-0271: Subject: Ratifying The Proclamation Of A Local Emergency In The City Of O | **decisions** | Oakland ratifies a local emergency for the El Niño storm season and asks for state and federal aid: affects residents citywide. (From Legistar; reviewed 2026-12-05.) | decisions local city |
+| r224 | baltimore-council | Baltimore 26-0225: Mental Health Resource Awareness Act FOR the purpose of establishing th | **decisions** | A new city law requiring businesses and city buildings to post mental health resources, with training and penalties: affects many in Baltimore. (From Legistar; reviewed 2026-12-05.) | decisions local city |
+| r225 | nashville-council | Nashville RS2026-2400: A resolution authorizing grants not exceeding $9,525,000 from the B | **decisions** | $9.5 million in grants to nonprofits to build affordable and workforce housing: a housing decision for Nashville. (From Legistar; reviewed 2026-12-05.) | decisions local city |
+| r226 | seattle-council | Seattle Res 32221: A resolution relating to the Seattle Transportation Network Company tax | **decisions** | Adopts the spending plan for Seattle's tax on ride-hailing companies: decides what the tax money pays for. (From Legistar; reviewed 2026-12-05.) | decisions local city |
+| r227 | nashville-council | Nashville RS2026-2440: A resolution authorizing and providing for the issuance and sale of | **reject: trivial** | Issues the bonds backed by the transit sales tax surcharge: financing for a transit program already approved, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
+| r228 | oakland-council | Oakland 27-0181: Subject: Declaration Of A Local Emergency On Homelessness From: Office Of | **reject: trivial** | Renews Oakland's existing local emergency on homelessness: continues what is already in place, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
+| r229 | phoenix-council | Phoenix 26-2044: Exclusive Pouring Rights at the Phoenix Convention Center, Symphony Hall, | **reject: trivial** | A beverage contract for city venues: a contract award, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
+| r230 | oakland-council | Oakland 27-0041: Subject: Amendment To Ordinance No. 12187 C.M.S. (The Salary Ordinance) F | **reject: trivial** | Renames job classifications in the salary ordinance: touches only city staff, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
+| r231 | boston-council | Boston 2026-2170: Resolution opposing proposed revisions to HUD Section 214 Regulations, e | **reject: trivial** | A non-binding resolution opposing a federal proposal: states a view, changes nothing in Boston, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
+| r232 | denver-council | Denver 26-1650: A bill for an ordinance establishing a new Fund in the Public Safety Fund  | **reject: trivial** | Creates an accounting fund to receive state training money: internal bookkeeping, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
+| r233 | nashville-council | Nashville BL2026-1609: An ordinance amending the Metropolitan Code of Laws Section 5.16.07 | **reject: trivial** | Brings a court fee into line with state law: a technical fix, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
+| r234 | oakland-council | Oakland 27-0267: 4) A Resolution Approving The Tentative Agreement For The Memorandum Of U | **reject: trivial** | A labor agreement with one city employees' union: touches only city staff, trivial under the city rule. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
 
 ## Full inputs
 
@@ -526,7 +560,7 @@ NPR's Scott Simon and sports writer Howard Bryant discuss Major League Baseball'
 
 ### r101: Eagles rally to stun Cowboys coming back from 21 points behind
 
-*npr-sports, real* → **sports**
+*npr-sports, real* → **reject: trivial**
 
 ```text
 Eagles QB Joe Milton threw two long touchdowns against the quarterback's former team, the Dallas Cowboys, for the the start of quite a comeback, after being down 31-10 early in the third quarter.
@@ -1070,7 +1104,7 @@ A federal judge in Texas on Friday blocked a Labor Department rule that would ha
 
 ### r164: Chiefs end Rams' five-game winning run
 
-*bbc-sport, real* → **sports**
+*bbc-sport, real* → **reject: trivial**
 
 ```text
 Kansas City Chiefs beat the Rams 17-10 in the NFL, ending a five-game win streak for the Rams.
@@ -1446,7 +1480,7 @@ The HPV vaccine is highly effective at preventing certain cancers. More kids cou
 
 ### r211: Why grid-scale battery storage locations explode and burn
 
-*the-conversation, real* → **deep_dives**
+*the-conversation, real* → **reject: sensational**
 
 ```text
 Without meaningful oversight or transparency, the dangers of high-energy chemical fires remain as large-scale batteries are installed across the US.
@@ -1454,8 +1488,280 @@ Without meaningful oversight or transparency, the dangers of high-energy chemica
 
 ### r212: How warmer weather pushes shoppers to pick cheaper private-label brands
 
-*the-conversation, real* → **deep_dives**
+*the-conversation, real* → **deep_dives (or reject: trivial)**
 
 ```text
 Outdoor temperatures play a role in the human need for trust – and that affects shopping choices, research finds.
+```
+
+### r213: Ohio SB 214: Remove firearm mufflers, suppressors as dangerous ordnance
+
+*oh-legislature, real* → **decisions**
+
+```text
+To amend sections 1533.04, 2923.11, and 2923.17 of the Revised Code to remove firearm mufflers and suppressors from the classification of dangerous ordnance. Became law 2026-11-24 (Signed By The Governor). Takes effect 2027-02-23.
+```
+
+### r214: New York S 9408: Relates to a prohibition on chatbot toys
+
+*ny-legislature, real* → **decisions**
+
+```text
+Prohibits the manufacture, exchange, distribution and sale of chatbot toys in this state. Became law 2026-11-24 (SIGNED CHAP.416).
+```
+
+### r215: New York S 8925: Prohibits the sale of 7-hydroxymitragynine products
+
+*ny-legislature, real* → **decisions**
+
+```text
+Prohibits the sale of products that contain 7-hydroxymitragynine at a level that exceeds 2% of total alkaloids or one milligram per serving; establishes fines for the sale of such products. Became law 2026-11-23 (SIGNED CHAP.415).
+```
+
+### r216: New York A 10411: Prohibits motor vehicle manufacturers and dealers from charging a subscription fee for certain functions of a motor vehicle after the vehicle is sold
+
+*ny-legislature, real* → **decisions**
+
+```text
+Prohibits motor vehicle manufacturers and dealers from charging a subscription fee for certain functions of a motor vehicle after the vehicle is sold; provides that any manufacturer, dealer, or agent of a manufacturer or dealer that fails to comply with such requirements shall be assessed a civil penalty not to exceed two hundred fifty dollars per point of sale for each violation. Became law 2026-11-23 (SIGNED CHAP.414).
+```
+
+### r217: New York S 4692: Requires that free menstrual products be provided in the bathrooms of private colleges and universities
+
+*ny-legislature, real* → **decisions**
+
+```text
+Requires that free menstrual products be provided in the commonly used bathrooms of private universities. Became law 2026-11-20 (SIGNED CHAP.400).
+```
+
+### r218: New York S 10396: Permits the Oswego city school district to create an insurance reserve fund
+
+*ny-legislature, real* → **reject: trivial**
+
+```text
+Provides that the Oswego city school district may establish an insurance reserve fund. Became law 2026-11-20 (SIGNED CHAP.413).
+```
+
+### r219: New York S 10134: Authorizes the Congregation Divrei Chaim to receive retroactive real property tax exempt status
+
+*ny-legislature, real* → **reject: trivial**
+
+```text
+Authorizes the Congregation Divrei Chaim to receive retroactive real property tax exempt status for the 2023, 2024, 2025 assessment rolls and all of the 2023-2024, 2024-2025, and 2025-2026 school taxes for two parcels of land located at 67 and 71 College Road in Monsey. Became law 2026-11-20 (SIGNED CHAP.411).
+```
+
+### r220: Massachusetts H 5685: An Act establishing a sick leave bank for Carry Shulock-Sexton, an employee of the department of agricultural resources
+
+*ma-legislature, real* → **reject: trivial**
+
+```text
+By Representative Garballey of Arlington and Senator Friedman, a joint petition (subject to Joint Rule 12) of Sean Garballey, Cindy F. Friedman and David M. Rogers for legislation to establish a sick leave bank for Carry Shulock-Sexton, an employee of the Department of Agricultural Resources. Public Service. Became law 2026-11-30 (Signed by the Governor, Chapter 262 of the Acts of 2026).
+```
+
+### r221: Ohio HB 397: Expand allowable uses of profits from jail commissary funds
+
+*oh-legislature, real* → **reject: trivial**
+
+```text
+To amend section 341.25 of the Revised Code to expand the allowable uses of profits from jail commissary funds. Became law 2026-11-24 (Signed By The Governor). Takes effect 2027-02-23.
+```
+
+### r222: New York A 2330: Requires electronic filing of all lobbying filings
+
+*ny-legislature, real* → **reject: trivial**
+
+```text
+Requires electronic filing of all lobbying filings with the commission on ethics and lobbying in government. Became law 2026-11-20 (SIGNED CHAP.379).
+```
+
+### s050: Federal Reserve cuts interest rates for the third time this year
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+The US Federal Reserve lowered its benchmark interest rate by a quarter of a percentage point to a range of 3.5% to 3.75%, which is expected to reduce borrowing costs on credit cards, car loans and some mortgages.
+```
+
+### s051: Stocks hit record high as tech shares surge
+
+*bbc-world, synthetic* → **reject: trivial**
+
+```text
+The S&P 500 closed at a record high on Thursday, led by gains in chipmakers and other technology companies after strong quarterly results.
+```
+
+### s052: Dow plunges 900 points as inflation fears rattle investors
+
+*npr-politics, synthetic* → **reject: trivial, sensational**
+
+```text
+The Dow Jones Industrial Average fell more than 900 points on Tuesday, its worst day since April, after a report showed consumer prices rose faster than expected last month.
+```
+
+### s053: Blizzard warning issued as heavy snow heads for the Northeast
+
+*bbc-world, synthetic* → **reject: trivial, sensational**
+
+```text
+Forecasters say up to two feet of snow could fall from Pennsylvania to Maine this weekend, with strong winds making travel dangerous.
+```
+
+### s054: Governor declares state of emergency as wildfires spread
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+California's governor declared a state of emergency in four counties, freeing state money and firefighting crews for the fires and barring price increases of more than 10% on food, fuel and shelter there.
+```
+
+### s055: Typhoon makes landfall in the Philippines, forcing thousands to flee
+
+*bbc-world, synthetic* → **reject: trivial, crime_or_tragedy_spectacle**
+
+```text
+Typhoon Kalmaegi struck the eastern Philippines with winds of 185 km/h, forcing more than 80,000 people from their homes and cutting power to several provinces.
+```
+
+### s056: Lakers trade guard Devin Marsh to Nets for two first-round picks
+
+*espn, synthetic* → **sports**
+
+```text
+The Los Angeles Lakers traded guard Devin Marsh to the Brooklyn Nets on Thursday for two future first-round draft picks, both teams announced.
+```
+
+### s057: Arsenal complete £60m signing of Brazilian forward Prado
+
+*bbc-sport, synthetic* → **sports**
+
+```text
+Arsenal have completed the signing of forward Lucas Prado from Porto for a fee of £60m, the club announced. The 23-year-old has signed a five-year contract.
+```
+
+### s058: Ravens beat Bengals 27-20 to stay top of the AFC North
+
+*npr-sports, synthetic* → **reject: trivial**
+
+```text
+Baltimore beat Cincinnati 27-20 on Sunday, with two fourth-quarter touchdowns keeping the Ravens one game ahead in the division.
+```
+
+### s059: Hale breaks NFL single-season rushing record as Ravens top Bengals
+
+*espn, synthetic* → **sports**
+
+```text
+Ravens running back Marcus Hale ran for 141 yards in a 27-20 win over the Bengals, giving him 2,118 for the season and breaking the NFL single-season rushing record of 2,105 set in 1984.
+```
+
+### s060: Celtics win NBA championship with Game 6 victory over Thunder
+
+*bbc-sport, synthetic* → **sports**
+
+```text
+The Boston Celtics beat the Oklahoma City Thunder 104-96 in Game 6 of the NBA Finals to win the championship four games to two.
+```
+
+### s061: Cubs walk off Cardinals with 11th-inning single
+
+*espn, synthetic* → **reject: trivial**
+
+```text
+Chicago beat St. Louis 5-4 in 11 innings on Tuesday when Nico Herrera singled home the winning run.
+```
+
+### r223: Oakland 27-0271: Subject: Ratifying The Proclamation Of A Local Emergency In The City Of Oakland From: Office Of The City Administrator Recommendation: Adopt A Resolution Ratifying The Proclamation Of A Local Emergenc
+
+*oakland-council, real* → **decisions**
+
+```text
+Subject: Ratifying The Proclamation Of A Local Emergency In The City Of Oakland From: Office Of The City Administrator Recommendation: Adopt A Resolution Ratifying The Proclamation Of A Local Emergency In The City Of Oakland Related To Developing 2026-27 El Niño Event And Winter Storm Season And Requesting That The Governor Make Available All Available Resources To The City And Seek A Presidential Declaration Of A Federal Emergency Passed 2026-12-01 (City Resolution, Passed).
+```
+
+### r224: Baltimore 26-0225: Mental Health Resource Awareness Act FOR the purpose of establishing the Mental Health Resource Awareness Program; requiring specified information be posted at certain business and certain City buildi
+
+*baltimore-council, real* → **decisions**
+
+```text
+Mental Health Resource Awareness Act FOR the purpose of establishing the Mental Health Resource Awareness Program; requiring specified information be posted at certain business and certain City buildings; requiring specified employees distribute certain information regarding mental health resources; requiring specified employees to take a certain training; establishing certain penalties; defining certain terms; and generally relating to mental health resource awareness. Passed 2026-11-19 (Ordinance, Enacted).
+```
+
+### r225: Nashville RS2026-2400: A resolution authorizing grants not exceeding $9,525,000 from the Barnes Fund for Affordable Housing to certain nonprofits for the express purpose of creating affordable or workforce housing.
+
+*nashville-council, real* → **decisions**
+
+```text
+A resolution authorizing grants not exceeding $9,525,000 from the Barnes Fund for Affordable Housing to certain nonprofits for the express purpose of creating affordable or workforce housing. Passed 2026-11-17 (Resolution, Passed).
+```
+
+### r226: Seattle Res 32221: A resolution relating to the Seattle Transportation Network Company tax; adopting a spending plan for the proceeds; and superseding Resolution 31914.
+
+*seattle-council, real* → **decisions**
+
+```text
+A resolution relating to the Seattle Transportation Network Company tax; adopting a spending plan for the proceeds; and superseding Resolution 31914. Passed 2026-12-01 (Resolution (Res), Adopted).
+```
+
+### r227: Nashville RS2026-2440: A resolution authorizing and providing for the issuance and sale of sales tax surcharge revenue transit bonds and providing for the collection and disposition of sales tax surcharge revenues of the Me
+
+*nashville-council, real* → **reject: trivial**
+
+```text
+A resolution authorizing and providing for the issuance and sale of sales tax surcharge revenue transit bonds and providing for the collection and disposition of sales tax surcharge revenues of the Metropolitan Government and the pledge of such revenues to the payment of the bonds. Passed 2026-12-01 (Resolution, Passed).
+```
+
+### r228: Oakland 27-0181: Subject: Declaration Of A Local Emergency On Homelessness From: Office Of The Council President Recommendation: Adopt A Resolution Renewing And Continuing The City Council's Declaration Of A Local Eme
+
+*oakland-council, real* → **reject: trivial**
+
+```text
+Subject: Declaration Of A Local Emergency On Homelessness From: Office Of The Council President Recommendation: Adopt A Resolution Renewing And Continuing The City Council's Declaration Of A Local Emergency Due To The Existence Of The City’s Homelessness Crisis Passed 2026-11-10 (City Resolution, Passed).
+```
+
+### r229: Phoenix 26-2044: Exclusive Pouring Rights at the Phoenix Convention Center, Symphony Hall, and Orpheum Theatre Contract - Request for Award (Ordinance S-53319) - Districts 7 and 8
+
+*phoenix-council, real* → **reject: trivial**
+
+```text
+Exclusive Pouring Rights at the Phoenix Convention Center, Symphony Hall, and Orpheum Theatre Contract - Request for Award (Ordinance S-53319) - Districts 7 and 8 Passed 2026-11-18 (Ordinance-S, Adopted).
+```
+
+### r230: Oakland 27-0041: Subject: Amendment To Ordinance No. 12187 C.M.S. (The Salary Ordinance) For Various Classification Title Changes From: Human Resources Management Department Recommendation: Adopt An Ordinance Amending
+
+*oakland-council, real* → **reject: trivial**
+
+```text
+Subject: Amendment To Ordinance No. 12187 C.M.S. (The Salary Ordinance) For Various Classification Title Changes From: Human Resources Management Department Recommendation: Adopt An Ordinance Amending The Salary Schedule Of Ordinance No. 12187 C.M.S. (“Salary Ordinance”) To: (A) Amend The Title Of The Full-Time Classification Of Exempt Limited Duration Employee To Exempt Limited Duration Employee (37.5-Hour); And (B) Amend The Title Of The Full-Time Classification Of Exempt Limited Duration Employee (80-Hour) To Exempt Limited Duration Employee (40-Hour); And (C) Amend The Title Of The Full-Time Classification Of Employee Relations Analyst, Principal To Employee And Labor Relations Analyst, Principal Passed 2026-11-10 (Ordinance, Passed).
+```
+
+### r231: Boston 2026-2170: Resolution opposing proposed revisions to HUD Section 214 Regulations, ending housing assistance for mixed-status families. On motion of Councilor Pepén, Rule 12 was invoked to include Councilors Webe
+
+*boston-council, real* → **reject: trivial**
+
+```text
+Resolution opposing proposed revisions to HUD Section 214 Regulations, ending housing assistance for mixed-status families. On motion of Councilor Pepén, Rule 12 was invoked to include Councilors Weber and Mejia as original co-sponsors. On motion of Councilors Pepén, Weber, and Mejia, the rules were suspended; the resolution was adopted: yeas 12 (Breadon, Coletta Zapata, Culpepper, Durkan, FitzGerald, Flynn, Louijeune, Mejia, Murphy, Pepén, Weber, Worrell), not present 1 (Santana). Passed 2026-11-18 (Council Legislative Resolution, Passed).
+```
+
+### r232: Denver 26-1650: A bill for an ordinance establishing a new Fund in the Public Safety Fund Series for the “Denver Peace Officer Training and Support” Program (12827). Establishes the “Denver Peace Officer Training and
+
+*denver-council, real* → **reject: trivial**
+
+```text
+A bill for an ordinance establishing a new Fund in the Public Safety Fund Series for the “Denver Peace Officer Training and Support” Program (12827). Establishes the “Denver Peace Officer Training and Support Fund” in the Public Safety Special Revenue Fund Series to receive disbursements from the State of Colorado’s Peace Officer Training and Support Fund and support law enforcement training, in compliance with the requirements of C.R.S. § 24-33.5-122. The Committee approved filing this item at its meeting on 11-3-2026. Passed 2026-11-27 (Bill, Passed).
+```
+
+### r233: Nashville BL2026-1609: An ordinance amending the Metropolitan Code of Laws Section 5.16.075, Victims assistance assessment, to bring fees into compliance with state law.
+
+*nashville-council, real* → **reject: trivial**
+
+```text
+An ordinance amending the Metropolitan Code of Laws Section 5.16.075, Victims assistance assessment, to bring fees into compliance with state law. Passed 2026-11-17 (Bill, Passed).
+```
+
+### r234: Oakland 27-0267: 4) A Resolution Approving The Tentative Agreement For The Memorandum Of Understanding Between The City Of Oakland And The International Federation Of Professional And Technical Engineers, Representing
+
+*oakland-council, real* → **reject: trivial**
+
+```text
+4) A Resolution Approving The Tentative Agreement For The Memorandum Of Understanding Between The City Of Oakland And The International Federation Of Professional And Technical Engineers, Representing Employees In Representation Units TA1, TF1, TM1, TM2, TW1, UH1, UM1, UM2, And U41, Covering The Period July 1, 2026 Through June 30, 2029; And Passed 2026-12-01 (City Resolution, Passed).
 ```
