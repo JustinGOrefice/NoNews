@@ -48,6 +48,14 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
 - **City decisions** ([#79](https://github.com/JustinGOrefice/NoNews/pull/79)): a reader in one of 19 covered cities can choose it under their state,
   and also gets what its council passes. The reason line names the closest place ("Because
   you're in Columbus"). Policy v0.6.4 judges their substance for that city.
+- **Only regions with readers are classified** ([#116](https://github.com/JustinGOrefice/NoNews/issues/116), [#227](https://github.com/JustinGOrefice/NoNews/issues/227), decided 2026-12-09): every
+  local source is still fetched and stored, but a state's laws, a city's decisions (and later a
+  country's own sources) go through the screen and the classifier only while a reader has asked
+  for that region in the last 30 days. A feed request with a region notes the local scopes it
+  covers (a Columbus reader: Columbus and Ohio) in `wanted_scopes`: **only the scope and the UTC
+  day**, at most once a day, with no count, reader ID, address or time of day. When a place gets
+  its first reader, its items from the last 30 days are classified at the next ingest; older ones
+  stay pending. The state and city pickers say the first stories can take a few hours.
 - **Team results** ([#69](https://github.com/JustinGOrefice/NoNews/pull/69)): a reader who follows an NBA, NFL, MLB or WNBA team
   gets its regular-season final scores in Sports, ranked up like any followed story. Everyone
   else's Sports section keeps only postseason games, records and other significant results

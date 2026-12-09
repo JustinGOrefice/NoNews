@@ -192,6 +192,8 @@ def run(  # noqa: PLR0913 - keyword-only settings
         client=ScriptedFinder(),  # type: ignore[arg-type]
     )
     state_sources = tuple(SOURCES_BY_ID[f"{code}-legislature"] for code in STATES)
+    # Readers in each state, so their laws are classified (#116).
+    store.want({f"us-{code}" for code in STATES}, now)
     with (
         frozen(now),
         mock.patch("urllib.request.urlopen", urlopen),

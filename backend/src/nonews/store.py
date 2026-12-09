@@ -102,6 +102,15 @@ CREATE TABLE IF NOT EXISTS checkins (
 );
 CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
 
+-- Local scopes readers asked for, by UTC day (#116, #227): a state's laws, a city's decisions or
+-- a country's own sources are classified only while someone reads them. Only the scope and the
+-- day are kept: no count, reader id, device, address or time of day. Kept for WANTED_FOR.
+CREATE TABLE IF NOT EXISTS wanted_scopes (
+    scope  TEXT NOT NULL,  -- a local source's scope: "us-oh", "us-wa-seattle", "gb"
+    day    TEXT NOT NULL,  -- UTC date
+    PRIMARY KEY (scope, day)
+);
+
 -- What each Claude call cost (costs.py), for the editor only: `nonews costs`. Never published.
 CREATE TABLE IF NOT EXISTS api_usage (
     id                  INTEGER PRIMARY KEY,
@@ -147,6 +156,11 @@ CREATE TABLE IF NOT EXISTS batches (
 """
 
 MAX_ATTEMPTS = 3
+# A local scope stays wanted this long after a reader last asked for it (#116).
+WANTED_FOR = timedelta(days=30)
+# When a scope becomes wanted, its local items listed within this long are classified; older
+# ones stay pending, unclassified.
+BACKLOG = timedelta(days=30)
 # An article we have: the same URL, or the same headline on a story published within
 # TITLE_WINDOW of it (syndication). Only a recent copy counts: an older story with the same
 # title is a different one, such as a state's "HB 1: General Appropriations" in a later
@@ -223,6 +237,7 @@ CORRECTION_MARK = re.compile(
 _WS = re.compile(r"\s+")
 PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.kind == "primary")
 LOCAL_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.scope)
+SCOPES = frozenset(s.scope for s in SOURCES_BY_ID.values() if s.scope)
 # Final scores (results.py): only for followers of the teams, never in the main feed, in a
 # story or in the counts of stories published.
 RESULTS_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league)
@@ -240,6 +255,12 @@ def _within(region: str | None) -> set[str]:
     """The reader's region and the larger ones it lies in: "us-wa-seattle" is also "us-wa"."""
     parts = region.split("-") if region else []
     return {"-".join(parts[:n]) for n in range(1, len(parts) + 1)}
+
+
+def local_scopes(region: str | None) -> set[str]:
+    """The local scopes a reader in `region` reads: "us-wa-seattle" reads Seattle's decisions
+    and Washington's laws. Empty for a region no local source covers."""
+    return _within(region) & SCOPES
 
 
 def _scope_of(source_id: str) -> str | None:
@@ -551,15 +572,46 @@ class Store:
             rows = conn.execute(sql, params).fetchall()
         return [{**_public(r), "corrected": False, "also": []} for r in rows]
 
-    def pending(self, limit: int) -> list[RawArticle]:
+    def want(self, scopes: set[str], now: datetime) -> None:
+        """Note that readers asked for these local scopes today (see `local_scopes`)."""
+        day = now.astimezone(UTC).date()
+        with self._conn() as conn:
+            conn.executemany(
+                "INSERT OR IGNORE INTO wanted_scopes (scope, day) VALUES (?, ?)",
+                [(scope, day.isoformat()) for scope in sorted(scopes & SCOPES)],
+            )
+            conn.execute(
+                "DELETE FROM wanted_scopes WHERE day < ?", ((day - WANTED_FOR).isoformat(),)
+            )
+
+    def wanted_scopes(self, now: datetime) -> set[str]:
+        """The local scopes a reader asked for within WANTED_FOR."""
+        since = (now.astimezone(UTC).date() - WANTED_FOR).isoformat()
         with self._conn() as conn:
             rows = conn.execute(
+                "SELECT DISTINCT scope FROM wanted_scopes WHERE day >= ?", (since,)
+            ).fetchall()
+        return {r["scope"] for r in rows}
+
+    def pending(self, limit: int, now: datetime | None = None) -> list[RawArticle]:
+        """Articles to classify, up to `limit`. A local item is one only while its scope is
+        wanted and it was listed within BACKLOG (#116): the others stay pending without an
+        attempt and take none of the places."""
+        now = now or datetime.now(UTC)
+        wanted = self.wanted_scopes(now)
+        ids = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope in wanted]
+        local = ", ".join("?" * len(LOCAL_SOURCE_IDS))
+        here = ", ".join("?" * len(ids))
+        in_batch = "id IN (SELECT j.value FROM batches, json_each(batches.custom_ids) j)"
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM articles WHERE status = 'pending' AND attempts < ? "  # noqa: S608
+                f"AND (source_id NOT IN ({local}) OR {in_batch} "
+                f"OR (source_id IN ({here}) AND listed_at >= ?)) "
                 # Articles in a batch an earlier run submitted come first, so all the
                 # answers already paid for have their article when that batch is collected.
-                "SELECT * FROM articles WHERE status = 'pending' AND attempts < ? "
-                "ORDER BY id IN (SELECT j.value FROM batches, json_each(batches.custom_ids) j) "
-                "DESC, published_at DESC LIMIT ?",
-                (MAX_ATTEMPTS, limit),
+                f"ORDER BY {in_batch} DESC, published_at DESC LIMIT ?",
+                (MAX_ATTEMPTS, *LOCAL_SOURCE_IDS, *ids, (now - BACKLOG).isoformat(), limit),
             ).fetchall()
         return [
             RawArticle(

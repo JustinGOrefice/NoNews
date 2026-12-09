@@ -1,0 +1,141 @@
+"""Local items are classified only while a reader asks for their region (#116, #227). What's
+noted is the scope and the day: nothing about the reader."""
+
+import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+
+from fastapi.testclient import TestClient
+
+from nonews import pipeline
+from nonews.api import create_app
+from nonews.classify import SavedBatch
+from nonews.fetch import RawArticle
+from nonews.store import BACKLOG, WANTED_FOR, local_scopes
+from tests.conftest import NOW
+
+
+def add(store, aid, source_id, when=NOW):
+    store.add_raw([RawArticle(aid, source_id, f"https://example.org/{aid}", aid, "", when)], when)
+
+
+def pending_ids(store, limit=50, now=NOW):
+    return [a.id for a in store.pending(limit, now)]
+
+
+def test_local_scopes_are_what_a_reader_in_the_region_reads():
+    assert local_scopes("us-oh-columbus") == {"us-oh", "us-oh-columbus"}
+    assert local_scopes("us-oh") == {"us-oh"}
+    # The nation and countries without their own sources yet unlock nothing; nor does nonsense.
+    for region in ("us", "gb", "zz-qq", None):
+        assert local_scopes(region) == set()
+
+
+def test_a_wanted_scope_lasts_its_window_and_then_is_forgotten(store):
+    store.want({"us-oh", "not-a-scope"}, NOW)
+    assert store.wanted_scopes(NOW) == {"us-oh"}  # only real scopes are kept
+    assert store.wanted_scopes(NOW + WANTED_FOR) == {"us-oh"}
+    assert store.wanted_scopes(NOW + WANTED_FOR + timedelta(days=1)) == set()
+    # A later note clears days past the window from the table, not only from the answer.
+    store.want({"us-tx"}, NOW + WANTED_FOR + timedelta(days=1))
+    with closing(sqlite3.connect(store.path)) as conn:
+        assert conn.execute("SELECT scope, day FROM wanted_scopes").fetchall() == [
+            ("us-tx", (NOW + WANTED_FOR + timedelta(days=1)).date().isoformat())
+        ]
+
+
+def test_the_table_holds_only_a_scope_and_a_day(store):
+    with closing(sqlite3.connect(store.path)) as conn:
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(wanted_scopes)")]
+    assert columns == ["scope", "day"]
+
+
+def test_a_law_no_one_reads_waits_and_takes_no_place(store):
+    add(store, "national", "npr-politics", NOW - timedelta(hours=1))
+    add(store, "ohio-law", "oh-legislature")  # newer, so it would come first
+    assert pending_ids(store, limit=1) == ["national"]
+    assert pending_ids(store) == ["national"]
+
+    store.want({"us-oh"}, NOW)
+    assert pending_ids(store) == ["ohio-law", "national"]
+
+
+def test_a_city_reader_also_wants_their_state(store):
+    add(store, "ohio-law", "oh-legislature")
+    add(store, "columbus", "columbus-council")
+    add(store, "texas-law", "tx-legislature")
+    store.want(local_scopes("us-oh-columbus"), NOW)
+    assert set(pending_ids(store)) == {"ohio-law", "columbus"}
+
+
+def test_a_new_reader_gets_only_the_backlog_window(store):
+    add(store, "recent", "oh-legislature", NOW - BACKLOG + timedelta(days=1))
+    add(store, "old", "oh-legislature", NOW - BACKLOG - timedelta(days=1))
+    store.want({"us-oh"}, NOW)
+    assert pending_ids(store) == ["recent"]  # "old" stays pending, unclassified
+
+
+def test_an_article_in_a_paid_batch_is_always_pending(store):
+    """A batch's answers are already paid for: their articles must be there to collect them."""
+    add(store, "ohio-law", "oh-legislature")
+    store.save_batch(SavedBatch("batch-1", "classify", ["ohio-law"], NOW))
+    assert pending_ids(store) == ["ohio-law"]
+
+
+class Classifier:
+    model = "fake"
+    workers = 1
+
+    def __init__(self):
+        self.seen = []
+
+    def classify(self, article, source):
+        self.seen.append(article.id)
+
+
+class Screen:
+    def __init__(self):
+        self.seen = []
+
+    def significant(self, article):
+        self.seen.append(article.id)
+        return True
+
+
+def test_ingest_neither_screens_nor_classifies_an_unread_law(store):
+    add(store, "ohio-law", "oh-legislature")
+    classifier, screen = Classifier(), Screen()
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, classifier, 50, report, screen)  # type: ignore[arg-type]
+    assert (classifier.seen, screen.seen) == ([], [])
+    assert store.stats() == {"pending": 1}
+    with closing(sqlite3.connect(store.path)) as conn:
+        assert conn.execute("SELECT attempts FROM articles").fetchone() == (0,)
+
+
+def test_the_feed_notes_the_reader_s_scopes_once_a_day(store, monkeypatch):
+    calls = []
+    real_want = store.want
+    monkeypatch.setattr(
+        store, "want", lambda scopes, now: (calls.append(scopes), real_want(scopes, now))
+    )
+    api = TestClient(create_app(store))
+    for params in ({}, {"region": "us"}, {"region": "gb"}):
+        assert api.get("/v1/feed/decisions", params=params).status_code == 200
+    assert calls == []  # no local scope asked for: nothing noted
+
+    for _ in range(3):
+        assert api.get("/v1/feed/decisions", params={"region": "us-oh-columbus"}).status_code == 200
+    assert calls == [{"us-oh", "us-oh-columbus"}]  # once, not per request
+    assert api.get("/v1/feed/sports", params={"region": "us-oh"}).status_code == 200
+    assert len(calls) == 1  # Ohio was already noted today
+    assert store.wanted_scopes(datetime.now(UTC)) == {"us-oh", "us-oh-columbus"}
+
+
+def test_the_feed_is_served_when_noting_fails(store, monkeypatch):
+    def locked(scopes, now):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(store, "want", locked)
+    api = TestClient(create_app(store))
+    assert api.get("/v1/feed/decisions", params={"region": "us-oh"}).status_code == 200

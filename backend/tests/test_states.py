@@ -221,8 +221,10 @@ class FakeScreen:
 
 
 def law(store, aid, title):
+    """An Ohio law, with a reader in Ohio so it is classified (#116)."""
     url = f"https://legislature.ohio.gov/{aid}"
     store.add_raw([RawArticle(aid, "oh-legislature", url, title, "", NOW)], NOW)
+    store.want({"us-oh"}, NOW)
 
 
 @pytest.mark.parametrize(
@@ -242,7 +244,7 @@ def test_local_screen(store, screen, kept):
         NOW,
     )
     report = pipeline.IngestReport()
-    remaining = pipeline._screen(store, store.pending(50), report, screen)
+    remaining = pipeline._screen(store, store.pending(50, NOW), report, screen)
     assert [a.id for a in remaining] == (["oh1", "n2"] if kept else ["n2"])
     assert screen.seen == ["oh1"]  # the bridge was dropped by its title, for free
     assert (report.prefiltered, report.screened_out) == (1, 0 if kept else 1)
@@ -285,18 +287,18 @@ def test_a_stopped_screen_leaves_local_laws_pending(store, error):
     store.add_raw([national], NOW)
     screen = StoppingScreen(error, ok=1)
     report = pipeline.IngestReport()
-    remaining = pipeline._screen(store, store.pending(50), report, screen)
+    remaining = pipeline._screen(store, store.pending(50, NOW), report, screen)
     assert [a.id for a in remaining] == ["oh1", "n1"]  # screened before the stop; national
     assert screen.seen == ["oh1", "oh2"]  # one failed call, then no more
     assert report.prefiltered == 1  # the bridge, by its free title rule
-    assert {a.id for a in store.pending(50)} >= {"oh2", "oh3"}  # still waiting, not rejected
+    assert {a.id for a in store.pending(50, NOW)} >= {"oh2", "oh3"}  # still waiting, not rejected
 
 
 def test_a_screen_without_a_stop_still_passes_each_failure_on(store):
     law(store, "oh1", "Ohio HB 96: Caps insulin copays")
     law(store, "oh2", "Ohio HB 97: Funds rural clinics")
     screen = FakeScreen(error=api_error(anthropic.InternalServerError, 500))
-    remaining = pipeline._screen(store, store.pending(50), pipeline.IngestReport(), screen)
+    remaining = pipeline._screen(store, store.pending(50, NOW), pipeline.IngestReport(), screen)
     assert [a.id for a in remaining] == ["oh1", "oh2"]
     assert screen.seen == ["oh1", "oh2"]
 

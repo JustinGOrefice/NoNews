@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ipaddress
+import logging
 import os
+import sqlite3
 import threading
 import time
 from collections import deque
@@ -17,7 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import balance
 from .env import flag
 from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
-from .store import CURSOR_SEP, Store, cursor_after
+from .store import CURSOR_SEP, Store, cursor_after, local_scopes
+
+log = logging.getLogger(__name__)
 
 FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
 ReportReason = Literal["factual_error", "slanted", "does_not_belong", "broken_link", "other"]
@@ -124,6 +128,35 @@ class RateLimit:
             if self.total is not None:
                 self.all_calls.append(now)
             return True
+
+
+class WantedScopes:
+    """Notes, once a day per scope, that a reader asked for a local scope's stories, so the
+    worker classifies them (#116). Only the scope and the day reach the store: nothing about
+    the reader. Remembers in memory which scopes it noted today, so a feed request rarely
+    writes."""
+
+    def __init__(self, store: Store) -> None:
+        self.store = store
+        self.day: str | None = None
+        self.noted: set[str] = set()  # scopes noted today; at most every local scope
+        self.lock = threading.Lock()
+
+    def note(self, region: str | None, now: datetime) -> None:
+        scopes = local_scopes(region)
+        day = now.astimezone(UTC).date().isoformat()
+        with self.lock:
+            if day != self.day:
+                self.day, self.noted = day, set()
+            new = scopes - self.noted
+            if not new:
+                return
+            try:
+                self.store.want(new, now)
+            except sqlite3.Error as e:  # the reader gets their feed anyway; tried again next time
+                log.warning("couldn't note wanted scopes %s: %s", sorted(new), e)
+                return
+            self.noted |= new
 
 
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
@@ -290,6 +323,7 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
         allow_headers=["Content-Type"],
     )
     limit = RateLimit(REPORTS_PER_HOUR, total=REPORTS_PER_HOUR_IN_ALL)
+    wanted = WantedScopes(store)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -324,6 +358,7 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
     ) -> dict[str, Any]:
         start = stored_time(since) if since else None
         until = stored_cursor(before) if before else None
+        wanted.note(region, datetime.now(UTC))
         items = [
             with_source(a)
             for a in store.feed(category, limit=limit, before=until, since=start, region=region)
