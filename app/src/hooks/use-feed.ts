@@ -41,6 +41,8 @@ type State = {
   refreshing: boolean;
   loadingEarlier: boolean;
   error: string | null;
+  /** When loading last failed, in ms: the kept-feed note gives the stories' age then. */
+  errorAt: number | null;
   /** Loading older stories failed; the stories already shown stay. */
   earlierFailed: boolean;
   /** Which feed the stories are, "category|region": another region's are never shown. */
@@ -61,6 +63,7 @@ const initial: State = {
   refreshing: false,
   loadingEarlier: false,
   error: null,
+  errorAt: null,
   earlierFailed: false,
   shownFor: '',
   updatedAt: null,
@@ -159,6 +162,7 @@ export function useFeed(category: Category) {
           // This load cancelled any earlier page loading: its link comes back (#185).
           loadingEarlier: false,
           error: e instanceof Error ? e.message : 'Something went wrong',
+          errorAt: Date.now(),
         }));
       }
     },
