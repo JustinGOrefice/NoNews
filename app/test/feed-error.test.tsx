@@ -8,6 +8,7 @@ import { FeedScreen } from '@/components/feed-screen';
 
 jest.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => children,
+  useFocusEffect: () => {},
 }));
 
 const dev = __DEV__;

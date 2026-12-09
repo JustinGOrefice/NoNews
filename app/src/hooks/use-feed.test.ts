@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import type { Article, FeedPage, RequestOptions } from '@/lib/api';
 import type { Interests } from '@/lib/interests';
@@ -149,6 +150,47 @@ describe('useFeed', () => {
       void result.current.showEarlier(); // and the link works again
     });
     expect(fetchFeed.mock.calls.filter(([, w]) => w.before)).toHaveLength(2);
+  });
+
+  it('reloads stories some minutes old when the reader comes back to the app (#169)', async () => {
+    const changes: ((state: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+      changes.push(handler);
+      return { remove: () => {} };
+    });
+    let answer = [article('monday')];
+    const { feed, fetchFeed } = load(async () => answer);
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const back = async (after: number) => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW + after);
+      await act(async () => changes.forEach((change) => change('active')));
+    };
+    await back(feed.STALE_AFTER_MS - 1000); // a few minutes away: nothing to do
+    expect(fetchFeed).toHaveBeenCalledTimes(1);
+    answer = [article('tuesday')];
+    await back(24 * 3600 * 1000); // the next day
+    await waitFor(() => expect(result.current.ranked[0]?.article.id).toBe('tuesday'));
+    expect(fetchFeed).toHaveBeenCalledTimes(2);
+    expect(fetchFeed.mock.calls[1][2]).toMatchObject({ fresh: true });
+  });
+
+  it('keeps the stories when that reload fails, and doesn’t try again by itself', async () => {
+    let fail = false;
+    const { feed, fetchFeed } = load(async () => {
+      if (fail) throw new Error('offline');
+      return [article('r1')];
+    });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const revalidate = result.current.revalidate;
+    fail = true;
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + feed.STALE_AFTER_MS + 1000);
+    await act(async () => result.current.revalidate());
+    await waitFor(() => expect(result.current.error).toBe('offline'));
+    expect(result.current.ranked).toHaveLength(1);
+    expect(result.current.revalidate).toBe(revalidate); // the same function: no effect reruns
+    expect(fetchFeed).toHaveBeenCalledTimes(2);
   });
 
   it('asks for the same window all hour, so a kept answer can be used again', async () => {

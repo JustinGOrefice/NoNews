@@ -16,6 +16,7 @@ let mockId = '';
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: mockId }),
   Link: ({ children }: { children: React.ReactNode }) => children,
+  useFocusEffect: () => {},
 }));
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn(),

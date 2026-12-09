@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import {
   type Article,
@@ -16,6 +17,8 @@ export const RECENT_DAYS = 3;
 const RECENT_LIMIT = 100;
 const EARLIER_PAGE = 20;
 const HOUR_MS = 3600 * 1000;
+/** Stories older than this reload when the reader comes back to the app or the section (#169). */
+export const STALE_AFTER_MS = 15 * 60 * 1000;
 
 /**
  * Where the recent window starts: three days ago, rounded down to the hour. Every load in the
@@ -176,6 +179,25 @@ export function useFeed(category: Category) {
     load(true);
   }, [load]);
 
+  // A section loads once, when first shown: one left in the background overnight would still
+  // show yesterday's stories (#169). Coming back to the app or to the section reloads stories
+  // more than STALE_AFTER_MS old, keeping them up meanwhile. Read through refs, so it's the same
+  // function every render: a failed reload doesn't set off another.
+  const current = useRef({ state, load });
+  current.current = { state, load };
+  const revalidate = useCallback(() => {
+    const { state: s, load: reload } = current.current;
+    const busy = s.loading || s.refreshing || s.loadingEarlier;
+    if (busy || s.updatedAt === null || Date.now() - s.updatedAt < STALE_AFTER_MS) return;
+    reload(true);
+  }, []);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') revalidate();
+    });
+    return () => sub.remove();
+  }, [revalidate]);
+
   /** One more page of older stories, on the reader's tap. Never loads by itself. */
   /**
    * A kept feed is shown and the server hasn't answered yet. Older pages wait: loading one would
@@ -216,5 +238,5 @@ export function useFeed(category: Category) {
     [state.recent, state.results, interests]
   );
 
-  return { ...state, checking, ranked, refresh, showEarlier };
+  return { ...state, checking, ranked, refresh, revalidate, showEarlier };
 }

@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Link } from 'expo-router';
+import { Link, useFocusEffect } from 'expo-router';
 
 import { ArticleCard } from '@/components/article-card';
 import { ThemedText } from '@/components/themed-text';
@@ -36,6 +36,8 @@ type Row =
 
 export function FeedScreen({ category }: { category: Category }) {
   const feed = useFeed(category);
+  // Coming back to the section reloads stories that are some minutes old (#169).
+  useFocusEffect(feed.revalidate);
   const info = CATEGORY_INFO[category];
   const interests = useInterests();
   // Stories to show: the server's, or the feed kept on the device while it answers or when it
