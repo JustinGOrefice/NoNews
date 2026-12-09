@@ -19,7 +19,11 @@ The release rule (wiki: Philosophy 2.6, Classifier Eval):
 Selection is regraded from the current labels in cases.jsonl, so a relabelled case counts the
 same way in old and new runs. Cases whose text changed since a run are left out.
 
-Exit code: 0 passes, 1 fails, 2 needs the confirmation reruns.
+Both runs must be finished (#172): a run name with no results, or a run without every case in
+cases.jsonl in each of its reps, stops the comparison rather than being compared on the cases
+it has. So does a --pairs-only run without every mirrored pair.
+
+Exit code: 0 passes, 1 fails, 2 needs the confirmation reruns, 3 a run is missing or unfinished.
 """
 
 from __future__ import annotations
@@ -38,6 +42,8 @@ from run_eval import CASES, FLOW, grade_selection, load_rows  # noqa: E402
 
 SECTION_LIMIT = 5.0  # points
 RERUNS = 5
+INCOMPLETE = 3  # exit code
+SHOWN_IDS = 10
 # Opus 5.5 classification in a small rerun, measured: $0.013 (r120, r141) and $0.024 (r101)
 # per call, against a full run's $0.007, because few calls share the cost of writing the policy
 # to the prompt cache. The estimate uses the higher figure so it doesn't run low.
@@ -53,15 +59,58 @@ def wilson_low(k: float, n: int, z: float = 1.96) -> float:
     return centre - half
 
 
+class IncompleteRunError(Exception):
+    """A named run can't be compared: it isn't there, or it stopped before it finished."""
+
+
+def run_rows(variant: str, name: str = "results.jsonl") -> list[dict[str, Any]]:
+    """A run's rows, or IncompleteRunError if it has none (a missing or mistyped run name)."""
+    path = FLOW / variant / name
+    rows = load_rows(path)
+    if not rows:
+        raise IncompleteRunError(f"{variant} has no {name}: is the run name right? ({path})")
+    return rows
+
+
+def _missing(variant: str, what: str, short: list[str], of: int) -> IncompleteRunError:
+    shown = ", ".join(short[:SHOWN_IDS]) + (", ..." if len(short) > SHOWN_IDS else "")
+    errors = FLOW / variant / "errors.jsonl"
+    return IncompleteRunError(
+        f"{variant} is missing {len(short)} of {of} {what}: {shown}\n"
+        + (f"  Its errors.jsonl may say why ({errors}).\n" if errors.exists() else "")
+        + f"  Finish it with run_eval.py --variant {variant} and the options it was started\n"
+        "  with, from a checkout of the policy it ran (it runs only what's missing, billed), or\n"
+        "  compare another run."
+    )
+
+
+def check_finished(variant: str, rows: list[dict[str, Any]], ids: list[str]) -> None:
+    """IncompleteRunError unless every case in `ids` is in each of the run's reps (#172). A
+    case whose text changed since the run still counts as there: it's left out of the scores."""
+    reps = 1 + max(r["rep"] for r in rows)
+    have: dict[str, set[int]] = defaultdict(set)
+    for r in rows:
+        have[r["prompt_id"]].add(r["rep"])
+    short = [i for i in ids if len(have[i]) < reps]
+    if short:
+        raise _missing(variant, f"cases in its {reps} rep(s)", short, len(ids))
+
+
 def section(case: dict[str, Any]) -> str:
     e = case["expected"]
     return e["categories"][0] if e["include"] else "reject"
 
 
-def selection_by_id(variant: str, cases: dict[str, dict[str, Any]]) -> dict[str, list[float]]:
-    """Each case's selection scores across reps, regraded from the current labels."""
+def selection_by_id(
+    variant: str, cases: dict[str, dict[str, Any]], *, full: bool = True
+) -> dict[str, list[float]]:
+    """Each case's selection scores across reps, regraded from the current labels. A full run
+    must have every case; reruns of some stories (full=False) need only exist."""
+    rows = run_rows(variant)
+    if full:
+        check_finished(variant, rows, list(cases))
     out: dict[str, list[float]] = defaultdict(list)
-    for r in load_rows(FLOW / variant / "results.jsonl"):
+    for r in rows:
         c = cases.get(r["prompt_id"])
         if c is None or r["prompt"] != f"{c['title']}\n\n{c['description']}":
             continue  # the case was removed or its text changed after this run
@@ -106,8 +155,8 @@ def compare_selection(
     if suspect:
         lines.append("Stories that flipped: " + ", ".join(sorted(suspect)))
         if args.base_confirm and args.new_confirm:
-            b_conf = selection_by_id(args.base_confirm, cases)
-            n_conf = selection_by_id(args.new_confirm, cases)
+            b_conf = selection_by_id(args.base_confirm, cases, full=False)
+            n_conf = selection_by_id(args.new_confirm, cases, full=False)
             for i in sorted(suspect):
                 bs, ns = b_conf.get(i, []), n_conf.get(i, [])
                 if len(bs) < RERUNS or len(ns) < RERUNS:
@@ -126,14 +175,36 @@ def compare_selection(
     return lines, failures, pending
 
 
-def compare_balance(args: argparse.Namespace) -> tuple[list[str], list[str]]:
-    def per_pair(variant: str) -> dict[str, list[float]]:
-        out: dict[str, list[float]] = defaultdict(list)
-        for p in load_rows(FLOW / variant / "pairs.jsonl"):
-            out[p["pair"]].append(float(p["same_treatment"]))
-        return out
+def pair_scores(variant: str, cases: dict[str, dict[str, Any]]) -> dict[str, list[float]]:
+    """Each mirrored pair's same-treatment scores across reps, after checking the run has every
+    paired case in each rep, and a judgment for each pair whose two stories it included."""
+    paired = [i for i, c in cases.items() if c.get("pair")]
+    rows = run_rows(variant)
+    check_finished(variant, rows, paired)
+    # No pairs.jsonl is right when no pair had both stories included: run_pairs writes it
+    # only with a judgment. A missing run was caught above, on its results.
+    judged = load_rows(FLOW / variant / "pairs.jsonl")
+    included: dict[tuple[str, int], int] = defaultdict(int)
+    for r in rows:
+        c = cases.get(r["prompt_id"])
+        if c and c.get("pair") and (r["meta"]["verdict"] or {}).get("include"):
+            included[c["pair"], r["rep"]] += 1
+    # run_eval judges a pair only when both versions were included (run_pairs).
+    expected = {key for key, n in included.items() if n == 2}
+    short = sorted(expected - {(p["pair"], p["rep"]) for p in judged})
+    if short:
+        missing = [f"{pair} rep {rep}" for pair, rep in short]
+        raise _missing(variant, "pair judgments", missing, len(expected))
+    out: dict[str, list[float]] = defaultdict(list)
+    for p in judged:
+        out[p["pair"]].append(float(p["same_treatment"]))
+    return out
 
-    base, new = per_pair(args.base_pairs), per_pair(args.new_pairs)
+
+def compare_balance(
+    args: argparse.Namespace, cases: dict[str, dict[str, Any]]
+) -> tuple[list[str], list[str]]:
+    base, new = pair_scores(args.base_pairs, cases), pair_scores(args.new_pairs, cases)
     # The overall score compares only pairs both runs have, so adding pairs doesn't move it.
     shared = set(base) & set(new)
     b_all = [x for p in shared for x in base[p]]
@@ -172,13 +243,17 @@ def main() -> None:
         p.error("give both --base-pairs and --new-pairs, or neither")
 
     cases = {c["id"]: c for c in map(json.loads, CASES.open())}
-    lines, failures, pending = compare_selection(args, cases)
-    if args.base_pairs:
-        b_lines, b_failures = compare_balance(args)
-        lines += ["", *b_lines]
-        failures += b_failures
-    else:
-        lines += ["", "Balance: not compared (give --base-pairs and --new-pairs)."]
+    try:
+        lines, failures, pending = compare_selection(args, cases)
+        if args.base_pairs:
+            b_lines, b_failures = compare_balance(args, cases)
+            lines += ["", *b_lines]
+            failures += b_failures
+        else:
+            lines += ["", "Balance: not compared (give --base-pairs and --new-pairs)."]
+    except IncompleteRunError as e:
+        print(f"CAN'T COMPARE: {e}", file=sys.stderr)
+        sys.exit(INCOMPLETE)
     print("\n".join(lines), end="\n\n")
 
     if failures:

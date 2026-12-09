@@ -24,7 +24,11 @@ only if a story fails in most reruns on the new version and not on the current o
 
 `compare.py` applies the whole rule. It regrades selection from the current labels, prints the
 rerun commands when a drop needs confirming, and exits 0 (passes), 1 (fails) or 2 (needs
-the reruns):
+the reruns). It exits 3 without comparing when a run name has no results, or a run is
+unfinished: a full run needs every case in `cases.jsonl` in each of its reps, and a balance
+run every mirrored pair. A run made before cases were added counts as unfinished too: finish
+it from a checkout of its policy, or compare a newer run
+([#172](https://github.com/JustinGOrefice/NoNews/issues/172)).
 
 ```bash
 uv run python evals/classifier/compare.py --base <current full run> --new <candidate full run> \
