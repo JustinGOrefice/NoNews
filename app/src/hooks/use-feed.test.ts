@@ -384,6 +384,19 @@ describe('useFeed with a kept feed (#108)', () => {
     expect(await keptIds('decisions')).toEqual(['n1', 'k1']); // kept for next time
   });
 
+  it('doesn’t restart the first check when the reader comes back during it (#169)', async () => {
+    const answer = later();
+    const { feed, fetchFeed } = load(() => answer.promise);
+    await keep('decisions', { recent: [article('k1')] });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.checking).toBe(true));
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + feed.STALE_AFTER_MS + 1000);
+    await act(async () => result.current.revalidate());
+    expect(fetchFeed).toHaveBeenCalledTimes(1);
+    await act(async () => answer.resolve([article('n1')]));
+    await waitFor(() => expect(ids(result.current)).toEqual(['n1']));
+  });
+
   it('waits for the server’s answer before loading older stories', async () => {
     const answer = later();
     const { feed, fetchFeed } = load((w) =>

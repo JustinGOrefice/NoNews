@@ -189,7 +189,10 @@ export function useFeed(category: Category) {
   const revalidating = useRef(false);
   const revalidate = useCallback(() => {
     const { state: s, load: reload } = current.current;
-    const busy = s.loading || s.refreshing || s.loadingEarlier || revalidating.current;
+    // Also while a kept feed is up and its first check hasn't answered (a failed one may retry).
+    const checkingKept = s.stale && s.error === null;
+    const busy =
+      s.loading || s.refreshing || s.loadingEarlier || checkingKept || revalidating.current;
     if (busy || s.updatedAt === null || Date.now() - s.updatedAt < STALE_AFTER_MS) return;
     revalidating.current = true;
     void reload(true).finally(() => {
