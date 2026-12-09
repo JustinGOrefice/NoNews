@@ -14,7 +14,9 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
 ## Decided (2026-12-04)
 - **Reorder, never hide.** Followed interests move stories up within a section, and "see less"
   moves them down. Nothing is removed, so there's no filter bubble, and the most significant
-  Decisions (substance 5) stay at the top. Cards say why: "Because you follow Climate".
+  Decisions (substance 5) stay at the top, except that readers outside the U.S. get those only
+  about the U.S. last (decided 2026-12-08, see "Readers outside the U.S." below). Cards say
+  why: "Because you follow Climate".
 - **A fixed topic list** in the editorial policy, chosen by the classifier. The free-form tags
   were too messy for a picker: 122 different tags on 87 eval stories.
 - **First version:** topics, sports leagues, teams, region (country, U.S. state), and following

@@ -15,7 +15,7 @@ The thinking behind these is in [[Philosophy]] (what a story is for) and [[Monet
    Local decisions, first step: laws enacted by state legislatures, shown to readers in that
    state ([#63](https://github.com/JustinGOrefice/NoNews/pull/63)). Second step: city council decisions from 19 cities, through Legistar ([#79](https://github.com/JustinGOrefice/NoNews/pull/79); New York and Philadelphia once their tokens are set). Chicago through the City Clerk's eLMS ([#99](https://github.com/JustinGOrefice/NoNews/pull/99)), Houston through the City Secretary's minutes ([#105](https://github.com/JustinGOrefice/NoNews/pull/105)), Mesa through the City Clerk's minutes ([#120](https://github.com/JustinGOrefice/NoNews/pull/120)), and San José and Sacramento through the minutes attached in their Legistar ([#121](https://github.com/JustinGOrefice/NoNews/pull/121), [#122](https://github.com/JustinGOrefice/NoNews/pull/122)). Los Angeles ([#100](https://github.com/JustinGOrefice/NoNews/issues/100)) waits on the City Clerk.
 3. ~~An eval set of labelled headlines, so policy changes can be measured.~~ **Done**
-   ([#13](https://github.com/JustinGOrefice/NoNews/pull/13)): 86 reviewed cases with a Claude judge (112 since the balance pairs were extended).
+   ([#13](https://github.com/JustinGOrefice/NoNews/pull/13)): 86 reviewed cases with a Claude judge (112 once the balance pairs were extended; 195 since local, city and sports cases were added).
    It measured policies v0.4, v0.5.1, v0.5.4 and v0.5.8 (with the slant reviewer) before they shipped. See [[Classifier Eval]]. Next steps:
    - ~~Test Sonnet 5.5 and Haiku 5.5 against Opus 5.5.~~ Done: Opus stays. Haiku failed
      selection. Sonnet, rechecked with the slant reviewer, failed selection too: it rejects both
