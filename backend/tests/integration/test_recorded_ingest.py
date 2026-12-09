@@ -177,3 +177,13 @@ def test_scrub_removes_addresses_wherever_they_are():
         "list": ["[email removed]", None],
     }
     assert record.scrub(b"<author>me@site.com</author>") == b"<author>[email removed]</author>"
+    image = "https://cdn.example.org/logo@2x.png and photo@3x.JPG"
+    assert record.scrub(image) == image
+
+
+def test_recording_sees_the_responses_as_they_will_be_replayed():
+    """A request built from a scrubbed field during recording is then one the recording has."""
+    recorder = record.Recorder()
+    recorder.live = httpx.MockTransport(lambda req: httpx.Response(200, json={"to": "me@x.org"}))
+    answer = httpx.Client(transport=recorder).get("https://api.example/x").json()
+    assert answer == {"to": "[email removed]"} == next(iter(recorder.saved.values()))["json"]
