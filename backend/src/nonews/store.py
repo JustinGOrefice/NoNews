@@ -595,8 +595,9 @@ class Store:
 
     def pending(self, limit: int, now: datetime | None = None) -> list[RawArticle]:
         """Articles to classify, up to `limit`. A local item is one only while its scope is
-        wanted and it was listed within BACKLOG (#116): the others stay pending without an
-        attempt and take none of the places."""
+        wanted and it was listed within BACKLOG (#116), unless it's in a saved batch or a
+        published story the source revised: the others stay pending without an attempt and take
+        none of the places."""
         now = now or datetime.now(UTC)
         wanted = self.wanted_scopes(now)
         ids = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope in wanted]
@@ -606,7 +607,10 @@ class Store:
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT * FROM articles WHERE status = 'pending' AND attempts < ? "  # noqa: S608
+                # A published story the source revised (it has a correction) is always
+                # reclassified: until then it's out of the feed and its page says "updating".
                 f"AND (source_id NOT IN ({local}) OR {in_batch} "
+                "OR id IN (SELECT article_id FROM corrections) "
                 f"OR (source_id IN ({here}) AND listed_at >= ?)) "
                 # Articles in a batch an earlier run submitted come first, so all the
                 # answers already paid for have their article when that batch is collected.

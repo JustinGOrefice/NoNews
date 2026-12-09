@@ -9,10 +9,11 @@ from fastapi.testclient import TestClient
 
 from nonews import pipeline
 from nonews.api import create_app
-from nonews.classify import SavedBatch
+from nonews.classify import SavedBatch, Verdict
 from nonews.fetch import RawArticle
 from nonews.store import BACKLOG, WANTED_FOR, local_scopes
 from tests.conftest import NOW
+from tests.fakes import verdict_json
 
 
 def add(store, aid, source_id, when=NOW):
@@ -79,6 +80,20 @@ def test_an_article_in_a_paid_batch_is_always_pending(store):
     """A batch's answers are already paid for: their articles must be there to collect them."""
     add(store, "ohio-law", "oh-legislature")
     store.save_batch(SavedBatch("batch-1", "classify", ["ohio-law"], NOW))
+    assert pending_ids(store) == ["ohio-law"]
+
+
+def test_a_published_local_story_the_source_revised_is_always_reclassified(store):
+    """Until it is, it's out of the feed and its page says "updating": no reader or age
+    condition may hold it back."""
+    then = NOW - BACKLOG - timedelta(days=10)
+    add(store, "ohio-law", "oh-legislature", then)
+    store.save_verdict("ohio-law", Verdict.model_validate_json(verdict_json()), "v1", "fake")
+    revised = RawArticle(
+        "ohio-law", "oh-legislature", "https://example.org/ohio-law", "Revised", "", then
+    )
+    assert store.apply_source_updates([revised], NOW) == 1
+    assert store.wanted_scopes(NOW) == set()  # no Ohio reader, and the law is long past BACKLOG
     assert pending_ids(store) == ["ohio-law"]
 
 
