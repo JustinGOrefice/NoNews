@@ -153,6 +153,8 @@ export function useFeed(category: Category) {
           ...s,
           loading: false,
           refreshing: false,
+          // This load cancelled any earlier page loading: its link comes back (#185).
+          loadingEarlier: false,
           error: e instanceof Error ? e.message : 'Something went wrong',
         }));
       }
