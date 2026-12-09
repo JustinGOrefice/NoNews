@@ -117,7 +117,4 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   viewpoints.~~ Done, see Feedback above. "More like this" was left out: following a chip does it.
 
 ## Open questions
-- On-device only (private, simple) or accounts (sync across devices)?
-- How much does the backend need to change? Topic tags exist already. Region and team
-  tags would need adding to the classifier's output.
 - How do we measure "interesting" without optimizing for engagement and outrage?
