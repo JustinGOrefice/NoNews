@@ -39,7 +39,7 @@ export default function SavedScreen() {
             {/* Outside the link: a story that can't be loaded can still be removed (#187). */}
             <View style={styles.actions}>
               <Pressable
-                onPress={() => void removeSaved(s.id)}
+                onPress={() => removeSaved(s.id).catch(() => {})}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove “${s.headline}” from Saved`}
                 hitSlop={8}>
