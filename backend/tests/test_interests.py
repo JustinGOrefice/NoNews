@@ -143,3 +143,28 @@ def test_stories_stored_before_listed_at_sit_at_their_own_time(tmp_path):
     with store._conn() as conn:
         row = conn.execute("SELECT published_at, listed_at FROM articles").fetchone()
     assert row["listed_at"] == row["published_at"]
+
+
+def test_before_is_read_as_a_time_in_any_zone(store):
+    """#175: `before` was compared as text, so 15:00-05:00 meant 15:00, not 20:00 UTC."""
+    for aid, hours in (("s22", -2), ("s18", -6), ("s14", -10)):  # 22:00, 18:00, 14:00 UTC
+        add(store, aid, "npr-politics", f"Council votes {aid}", hours=hours)
+    api = TestClient(create_app(store))
+
+    def ids(**params):
+        answer = api.get("/v1/feed/decisions", params=params)
+        assert answer.status_code == 200, answer.text
+        return [i["id"] for i in answer.json()["items"]]
+
+    eastern = "2026-12-01T15:00:00-05:00"  # 20:00 UTC
+    assert ids(before=eastern) == ids(before="2026-12-01T20:00:00Z") == ["s18", "s14"]
+    # In a cursor too: the stories after s18, its time written in another zone.
+    [s18] = [i for i in api.get("/v1/feed/decisions").json()["items"] if i["id"] == "s18"]
+    assert s18["listed_at"] == "2026-12-01T18:00:00+00:00"
+    assert ids(before="2026-12-01T13:00:00-05:00|s18") == ids(before=f"{s18['listed_at']}|s18")
+    assert ids(before="2026-12-01T13:00:00-05:00|s18") == ["s14"]
+    # A time with no zone is UTC, for `since` as for `before`.
+    assert ids(since="2026-12-01T17:00:00") == ["s22", "s18"]
+    assert ids(before="2026-12-01T20:00:00") == ["s18", "s14"]
+    for bad in ("yesterday", "soon|s18", "|s18"):
+        assert api.get("/v1/feed/decisions", params={"before": bad}).status_code == 422
