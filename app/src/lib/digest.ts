@@ -6,6 +6,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AndroidImportance,
   cancelAllScheduledNotificationsAsync,
+  cancelScheduledNotificationAsync,
+  getAllScheduledNotificationsAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
   SchedulableTriggerInputTypes,
@@ -30,23 +32,25 @@ export const DIGEST_TIMES: DigestTime[] = [
 ];
 
 let time: DigestTime | null = null;
-let loaded = false;
+let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((l) => l());
 }
 
-async function load() {
-  if (loaded) return;
-  loaded = true;
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    time = raw ? (JSON.parse(raw) as DigestTime) : null;
-  } catch {
-    time = null;
-  }
-  emit();
+/** Read the stored time, once; every caller waits for the same read. */
+function load(): Promise<void> {
+  loading ??= (async () => {
+    try {
+      const raw = await AsyncStorage.getItem(KEY);
+      time = raw ? (JSON.parse(raw) as DigestTime) : null;
+    } catch {
+      time = null;
+    }
+    emit();
+  })();
+  return loading;
 }
 
 async function persist(next: DigestTime | null) {
@@ -105,8 +109,9 @@ async function allowed(): Promise<boolean> {
  */
 export async function setDigest(next: DigestTime): Promise<boolean> {
   if (!(await allowed())) return false;
-  // The digest is the app's only notification, so clearing all of them clears the old time.
-  await cancelAllScheduledNotificationsAsync();
+  // The digest is the app's only notification: whatever is scheduled now is the old time. It
+  // goes only once the new one is scheduled, so a failure leaves the old one, still shown (#189).
+  const old = await getAllScheduledNotificationsAsync();
   await scheduleNotificationAsync({
     content: {
       title: 'Your daily NoNews',
@@ -118,7 +123,21 @@ export async function setDigest(next: DigestTime): Promise<boolean> {
         : { type: SchedulableTriggerInputTypes.DAILY, channelId: CHANNEL, ...next },
   });
   await persist(next);
+  await Promise.all(old.map((n) => cancelScheduledNotificationAsync(n.identifier)));
   return true;
+}
+
+/**
+ * Whether the digest shown is the digest the device will deliver, checked whenever the setting
+ * is shown (#189). A time with nothing scheduled behind it is off. "blocked": a time is set, but
+ * notifications are turned off for NoNews in the system settings, so it won't arrive.
+ */
+export async function checkDigest(): Promise<'ok' | 'blocked'> {
+  await load();
+  if (!time) return 'ok';
+  if (!(await getPermissionsAsync()).granted) return 'blocked';
+  if ((await getAllScheduledNotificationsAsync()).length === 0) await persist(null);
+  return 'ok';
 }
 
 export async function turnOffDigest(): Promise<void> {
