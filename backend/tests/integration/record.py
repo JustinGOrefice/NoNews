@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -33,6 +34,23 @@ from tests.integration.recordings import DIR, request_key
 
 KEYS = ("OPENSTATES_API_KEY", "CONGRESS_API_KEY", "COURTLISTENER_TOKEN")
 DECODED = {"content-encoding", "content-length", "transfer-encoding"}
+# Documents can quote a private person's address (an AG opinion's requester, say): the
+# fixtures are public, so no email address is saved.
+EMAIL = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+REMOVED = "[email removed]"
+
+
+def scrub(value: Any) -> Any:
+    """The value with every email address in its strings replaced."""
+    if isinstance(value, str):
+        return re.sub(EMAIL, REMOVED, value)
+    if isinstance(value, bytes):
+        return re.sub(EMAIL.encode(), REMOVED.encode(), value)
+    if isinstance(value, list):
+        return [scrub(v) for v in value]
+    if isinstance(value, dict):
+        return {k: scrub(v) for k, v in value.items()}
+    return value
 
 
 class Recorder(httpx.BaseTransport):
@@ -49,8 +67,8 @@ class Recorder(httpx.BaseTransport):
             body, text = None, content.decode(errors="replace")
         self.saved[request_key(request)] = {
             "status": response.status_code,
-            "json": body,
-            "text": text,
+            "json": scrub(body),
+            "text": scrub(text),
         }
         # The content is already decoded: don't let the client decode it again.
         headers = {k: v for k, v in response.headers.items() if k.lower() not in DECODED}
@@ -71,7 +89,7 @@ def main() -> int:
         with real_urlopen(req, timeout=timeout) as resp:
             payload: bytes = resp.read()
         if resp.status == 200:  # anything else is a source error, and nothing is saved
-            feeds[req.full_url] = payload
+            feeds[req.full_url] = scrub(payload)
         return addinfourl(io.BytesIO(payload), resp.headers, req.full_url, resp.status)
 
     recorder = Recorder()
