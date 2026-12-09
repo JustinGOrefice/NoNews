@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import balance
 from .env import flag
 from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
-from .store import Store, cursor_after
+from .store import CURSOR_SEP, Store, cursor_after
 
 FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
 ReportReason = Literal["factual_error", "slanted", "does_not_belong", "broken_link", "other"]
@@ -193,7 +193,7 @@ def add_results_routes(app: FastAPI, store: Store) -> None:
         for whole leagues and keeps its own teams' games, so the server never learns which
         teams a reader follows."""
         start = since or datetime.now(UTC) - timedelta(days=RESULTS_LOOKBACK_DAYS)
-        found = store.results(leagues, since=start.astimezone(UTC).isoformat(), limit=limit)
+        found = store.results(leagues, since=stored_time(start), limit=limit)
         return {"items": [with_source(a) for a in found]}
 
 
@@ -256,6 +256,29 @@ def add_balance_route(app: FastAPI, store: Store, *, published: bool | None) -> 
         return balance.public(balance.report(store, datetime.now(UTC)))
 
 
+def stored_time(when: datetime) -> str:
+    """A time as the database stores it, a UTC isoformat string, since times are compared as
+    text there. A time with no zone is taken as UTC. 422 for one that has no UTC time (the
+    first or last hours of the calendar, in another zone)."""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    try:
+        return when.astimezone(UTC).isoformat()
+    except OverflowError:
+        raise HTTPException(422, "a time out of range") from None
+
+
+def stored_cursor(before: str) -> str:
+    """A feed `before` (a cursor, "time|id", or a bare time) with its time as stored, so a time
+    written in another zone or format still means that time (#175). 422 if it isn't one."""
+    raw, sep, last_id = before.partition(CURSOR_SEP)
+    try:
+        when = datetime.fromisoformat(raw)
+    except ValueError:
+        raise HTTPException(422, "before: not a feed cursor or an ISO time") from None
+    return f"{stored_time(when)}{sep}{last_id}"
+
+
 def create_app(store: Store | None = None, *, publish_balance: bool | None = None) -> FastAPI:
     store = store or Store(os.environ.get("NONEWS_DB", "nonews.db"))
     app = FastAPI(title="NoNews API", version="0.1.0")
@@ -280,7 +303,7 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
             None,
             max_length=100,
             description="For the next page: the next_cursor of the page before. An ISO "
-            "timestamp also works: the stories listed before it.",
+            "timestamp also works, in any zone (none means UTC): the stories listed before it.",
         ),
         since: Annotated[
             datetime | None,
@@ -299,11 +322,11 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
             ),
         ] = None,
     ) -> dict[str, Any]:
-        # Stored times are UTC isoformat strings, compared as text: match that format.
-        start = since.astimezone(UTC).isoformat() if since else None
+        start = stored_time(since) if since else None
+        until = stored_cursor(before) if before else None
         items = [
             with_source(a)
-            for a in store.feed(category, limit=limit, before=before, since=start, region=region)
+            for a in store.feed(category, limit=limit, before=until, since=start, region=region)
         ]
         next_cursor = cursor_after(items[-1]) if len(items) == limit else None
         return {"items": items, "next_cursor": next_cursor}
