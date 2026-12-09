@@ -1,5 +1,5 @@
-import { Link } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -34,20 +34,36 @@ const PRINCIPLES = [
 
 export default function AboutScreen() {
   const [sources, setSources] = useState<Source[] | null>(null);
+  const [sourcesFailed, setSourcesFailed] = useState(false);
   // The link to the balance counts shows only once the editor has published them (#90).
   const [balancePublished, setBalancePublished] = useState(false);
   const saved = useSaved();
+  // What hasn't loaded yet. A tab is never mounted again, so it's asked for again whenever
+  // About is shown and on "Try again", not only once (#186).
+  const missing = useRef({ sources: true, balance: true });
 
-  useEffect(() => {
+  const load = useCallback(() => {
     const controller = new AbortController();
-    fetchSources(controller.signal)
-      .then(setSources)
-      .catch(() => setSources([]));
-    fetchBalance(controller.signal)
-      .then((report) => setBalancePublished(report !== null))
-      .catch(() => setBalancePublished(false));
+    if (missing.current.sources) {
+      setSourcesFailed(false);
+      fetchSources(controller.signal)
+        .then((list) => {
+          missing.current.sources = false;
+          setSources(list);
+        })
+        .catch(() => setSourcesFailed(!controller.signal.aborted));
+    }
+    if (missing.current.balance) {
+      fetchBalance(controller.signal)
+        .then((report) => {
+          missing.current.balance = false; // published or not (404): an answer either way
+          setBalancePublished(report !== null);
+        })
+        .catch(() => {}); // unknown: no link for now, and ask again next time
+    }
     return () => controller.abort();
   }, []);
+  useFocusEffect(load);
 
   return (
     <ThemedView style={styles.flex}>
@@ -138,15 +154,20 @@ export default function AboutScreen() {
           <ThemedText type="smallBold" style={styles.sourcesHeading}>
             Sources
           </ThemedText>
-          {sources === null && (
+          {sources === null && !sourcesFailed && (
             <ThemedText type="small" themeColor="textSecondary">
               Loading…
             </ThemedText>
           )}
-          {sources?.length === 0 && (
-            <ThemedText type="small" themeColor="textSecondary">
-              Couldn’t load the source list.
-            </ThemedText>
+          {sources === null && sourcesFailed && (
+            <View style={styles.row}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Couldn’t load the source list.
+              </ThemedText>
+              <Pressable onPress={() => load()} accessibilityRole="button">
+                <ThemedText type="linkPrimary">Try again</ThemedText>
+              </Pressable>
+            </View>
           )}
           {sources?.map((s) => (
             <ThemedView key={s.id} type="backgroundElement" style={styles.sourceRow}>
@@ -182,6 +203,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   commitment: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
   sourcesHeading: { marginTop: Spacing.two },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, alignItems: 'baseline' },
   sourceRow: {
     flexDirection: 'row',
     alignItems: 'center',
