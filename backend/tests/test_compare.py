@@ -161,3 +161,23 @@ def test_a_balance_run_without_every_paired_case_is_unfinished(flow, monkeypatch
     )  # fmt: skip
     assert code == compare.INCOMPLETE
     assert "p2 is missing 1 of 2 cases in its 1 rep(s): m2" in out
+
+
+def test_a_balance_run_with_no_pair_to_judge_needs_no_pairs_file(flow, monkeypatch, capsys):
+    # #246 review: a candidate that rejects one side of every pair judges nothing, so
+    # run_eval never writes its pairs.jsonl. The run is finished, and is compared.
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    write_run(flow, "p1", ["m1", "m2"], reps=2)
+    write_pairs(flow, "p1", [("P1", 0), ("P1", 1)])
+    write_run(
+        flow, "p2", ["m1", "m2"], reps=2, verdict=lambda i: REJECTED if i == "m2" else VERDICT
+    )
+    monkeypatch.setattr(
+        sys, "argv",
+        ["compare.py", "--base", "v1", "--new", "v2", "--base-pairs", "p1", "--new-pairs", "p2"],
+    )  # fmt: skip
+    compare.main()
+    out = capsys.readouterr().out
+    assert "Balance on the 0 pairs both runs share" in out
+    assert "  P1: 2/2 -> 0/0" in out

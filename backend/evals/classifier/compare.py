@@ -181,7 +181,9 @@ def pair_scores(variant: str, cases: dict[str, dict[str, Any]]) -> dict[str, lis
     paired = [i for i, c in cases.items() if c.get("pair")]
     rows = run_rows(variant)
     check_finished(variant, rows, paired)
-    judged = run_rows(variant, "pairs.jsonl")
+    # No pairs.jsonl is right when no pair had both stories included: run_pairs writes it
+    # only with a judgment. A missing run was caught above, on its results.
+    judged = load_rows(FLOW / variant / "pairs.jsonl")
     included: dict[tuple[str, int], int] = defaultdict(int)
     for r in rows:
         c = cases.get(r["prompt_id"])
