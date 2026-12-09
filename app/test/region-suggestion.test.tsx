@@ -68,6 +68,18 @@ const feedScreen = () => ({
     .FeedScreen,
 });
 
+it('waits until the stored interests are read', async () => {
+  const { mod } = await start(() => ({
+    Suggestion: (
+      require('@/components/region-suggestion') as typeof import('@/components/region-suggestion')
+    ).RegionSuggestion,
+  }));
+  // Nothing has read the stored interests yet, so `null` may not be the reader's region.
+  await render(<mod.Suggestion region={null} onUse={jest.fn()} />);
+  expect(mod.store.interestsReady()).toBe(false);
+  expect(screen.queryByText(/Your phone’s region/)).toBeNull();
+});
+
 describe('the intro card', () => {
   it('offers the phone’s region, and a tap sets it', async () => {
     const { mod, storage } = await start(feedScreen);
