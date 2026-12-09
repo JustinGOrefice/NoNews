@@ -175,7 +175,7 @@ def fetch_state_laws(
             unexpected(store, report, source.id, e, now, key=key)
             continue
         report.fetched += len(updates.laws)
-        report.new += store.add_raw(updates.laws, now)
+        report.new += store.add_raw(updates.laws, now, last_poll=last)
         store.fetch_ok(source.id, now)
         _state_read(store, source.id, updates, since, now)
 
@@ -235,7 +235,7 @@ def fetch_city_decisions(
             unexpected(store, report, source.id, e, now, key=key)
             continue
         report.fetched += len(articles)
-        report.new += store.add_raw(articles, now)
+        report.new += store.add_raw(articles, now, last_poll=last)
         store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
 

@@ -162,7 +162,7 @@ DUPLICATE_ID = "SELECT 1 FROM articles WHERE id = ?"
 DUPLICATE_ANY_AGE = "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)"
 TITLE_WINDOW = timedelta(days=7)
 # A local decision dated more than this before NoNews got it (minutes posted weeks after the
-# meeting, a signing recorded late) is listed in the feed at the time NoNews got it (#168).
+# meeting, a signing recorded late) may be listed in the feed when NoNews got it (#168).
 LATE = timedelta(days=1)
 BUSY_TIMEOUT_S = 30
 ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
@@ -313,14 +313,20 @@ class _Page:
     lead_params: list[Any]
 
 
-def listed_at(article: RawArticle, fetched_at: datetime) -> datetime:
-    """Where an article sits in the feed. Its publication time, except a local decision dated
-    more than LATE before NoNews got it: that is listed when NoNews got it, so it shows as new
-    instead of already older than a section's last three days (#168). Its date stays."""
+def listed_at(article: RawArticle, fetched_at: datetime, last_poll: datetime | None) -> datetime:
+    """Where an article sits in the feed: its publication time, or when NoNews got it for a
+    local decision the source posted late, so it shows as new instead of already older than a
+    section's last three days (#168). Its date stays.
+
+    Late means dated more than LATE ago and before the source's previous poll (`last_poll`):
+    it was there to be had then, and the source hadn't posted it. A first poll's backlog, and
+    decisions dated while the worker was down, keep their own times."""
     source = SOURCES_BY_ID.get(article.source_id)
-    if source is not None and source.scope is not None and fetched_at - article.published_at > LATE:
+    local = source is not None and source.scope is not None
+    when = article.published_at
+    if local and last_poll is not None and when < last_poll and fetched_at - when > LATE:
         return fetched_at
-    return article.published_at
+    return when
 
 
 def _page(
@@ -435,10 +441,13 @@ class Store:
                 )
         return revised
 
-    def add_raw(self, articles: list[RawArticle], fetched_at: datetime) -> int:
+    def add_raw(
+        self, articles: list[RawArticle], fetched_at: datetime, last_poll: datetime | None = None
+    ) -> int:
         """Insert new articles; skip URLs we have and, from feeds, a headline seen within
         TITLE_WINDOW (syndication). State laws and council decisions are matched on their id
-        only: it comes from the government's own record, and their titles repeat."""
+        only: it comes from the government's own record, and their titles repeat. `last_poll`
+        is when their source last finished a poll, if ever: see listed_at."""
         added = 0
         with self._conn() as conn:
             for a in articles:
@@ -464,7 +473,7 @@ class Store:
                         a.description,
                         a.published_at.isoformat(),
                         fetched_at.isoformat(),
-                        listed_at(a, fetched_at).isoformat(),
+                        listed_at(a, fetched_at, last_poll).isoformat(),
                     ),
                 )
                 added += 1

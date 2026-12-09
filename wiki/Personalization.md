@@ -63,7 +63,8 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   only from stories.
 - **Feeds end:** the last 3 days, then "You're caught up", then "Show earlier stories" one page
   per tap. "Last 3 days" counts from when a story is listed: a local decision NoNews got more
-  than a day late is listed when NoNews got it (#168).
+  than a day late, posted after NoNews last checked its source, is listed when NoNews got it
+  (#168).
 - **The app's lists** in `app/src/lib/interests.ts` must stay in step with `interests.py`.
 
 ## Feedback (decided 2026-12-04, shipped in #58)
