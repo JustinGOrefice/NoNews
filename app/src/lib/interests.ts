@@ -1,8 +1,8 @@
 /**
  * Personalization, kept on this device only. A reader follows topics, sports and teams, picks a
  * region, can see less of a topic, and can prefer quick updates or long reads. That only
- * reorders a section: nothing is ever hidden, and the most significant Decisions stay at the top
- * (wiki: Personalization).
+ * reorders a section: nothing is ever hidden, and the most significant Decisions stay at the top,
+ * except U.S.-only ones for a reader in another country (wiki: Personalization).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
@@ -397,12 +397,22 @@ function placeName(code: string): string {
   return WITH_THE.has(code) ? `the ${regionLabel(code)}` : regionLabel(code);
 }
 
+/**
+ * Whether a story is only about the United States: every region it has, and its source's scope,
+ * is "us" or a U.S. state or city. A story with no regions is about everywhere, so it isn't.
+ */
+function usOnly(a: Article): boolean {
+  const places = [...(a.regions ?? []), ...(a.source.scope ? [a.source.scope] : [])];
+  return places.length > 0 && places.every((p) => p === 'us' || p.startsWith('us-'));
+}
+
 export type Ranked = { article: Article; reason: string | null };
 
 /** How often a story from outside the reader's interests keeps a place among matched ones. */
 export const VARIETY_EVERY = 4;
 export const VARIETY_REASON = 'Outside your interests';
 export const LONG_READ_REASON = 'Because you prefer long reads';
+export const US_ONLY_REASON = 'About the United States';
 
 /** The preferred format first, keeping the order otherwise. Stories not tagged yet count as neither. */
 function preferred(group: Ranked[], prefer: Format | null): Ranked[] {
@@ -416,20 +426,28 @@ function preferred(group: Ranked[], prefer: Format | null): Ranked[] {
  * 1. the most significant Decisions (substance 5), for everyone;
  * 2. stories matching something the reader follows, or their region;
  * 3. everything else;
- * 4. stories only about things the reader sees less of.
+ * 4. stories only about things the reader sees less of, and, for a reader in another country,
+ *    stories only about the United States that match nothing they follow (#218).
  * Within groups 2 to 4, the reader's preferred format (quick updates or long reads) comes first.
  * Variety: while matched stories remain, every 4th place after group 1 goes to the newest story
  * from group 3, so following things can't push everything else out of sight. See-less stories
  * are never pulled up. Nothing is removed. `reason` says why a story is where it is.
  */
+/** Why a story matches the reader: something they follow, else their region; null if neither. */
+function matchReason(article: Article, tags: Interest[], i: Interests): string | null {
+  const followed = tags.find((t) => i.follow.includes(t));
+  if (followed) return `Because you follow ${interestLabel(followed)}`;
+  const place = regionMatch(article, i.region);
+  return place ? `Because you’re in ${placeName(place)}` : null;
+}
+
 /** Which group a story goes in (see `rank`), and why. */
 function placement(article: Article, i: Interests): { group: number; reason: string | null } {
   const tags = storyInterests(article);
-  const followed = tags.find((t) => i.follow.includes(t));
-  const place = regionMatch(article, i.region);
-  let reason: string | null = null;
-  if (followed) reason = `Because you follow ${interestLabel(followed)}`;
-  else if (place) reason = `Because you’re in ${placeName(place)}`;
+  const reason = matchReason(article, tags, i);
+  // A reader outside the U.S. gets U.S.-only stories last, even the most significant ones.
+  const abroad = i.region !== null && i.region.split('-')[0] !== 'us';
+  if (!reason && abroad && usOnly(article)) return { group: 3, reason: US_ONLY_REASON };
   if (article.category === 'decisions' && article.substance >= 5) return { group: 0, reason };
   if (reason) return { group: 1, reason };
   const group = tags.length > 0 && tags.every((t) => i.less.includes(t)) ? 3 : 2;

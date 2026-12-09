@@ -13,6 +13,7 @@ import {
   regionLabel,
   stateOf,
   storyInterests,
+  US_ONLY_REASON,
 } from './interests';
 
 const none: Interests = { follow: [], less: [], region: null, prefer: null, introDone: true };
@@ -208,6 +209,87 @@ describe('rank', () => {
       const ranked = rank(items, { ...none, region: 'gb' });
       expect(ids(ranked)).toEqual(['uk', 'national', 'ohio', 'texas']);
       expect(ranked[0].reason).toBe('Because you’re in the United Kingdom');
+    });
+
+    describe('a reader outside the United States (#218)', () => {
+      const abroad: Interests = { ...none, region: 'gb', less: ['topic:health'] };
+
+      it('puts U.S.-only stories last, with the see-less ones, and says why', () => {
+        const ranked = rank(
+          [
+            article('national', { regions: ['us'] }),
+            article('less', { topics: ['health'] }),
+            article('world'),
+            article('ohio', { regions: ['us-oh'] }),
+            article('eu', { regions: ['eu'] }),
+            article('uk', { regions: ['gb'] }),
+          ],
+          abroad
+        );
+        expect(ids(ranked)).toEqual(['uk', 'world', 'eu', 'national', 'less', 'ohio']);
+        expect(ranked.map((r) => r.reason).slice(3)).toEqual([
+          US_ONLY_REASON,
+          null,
+          US_ONLY_REASON,
+        ]);
+        expect(ranked).toHaveLength(6); // nothing is hidden
+      });
+
+      it('moves even a substance-5 Decision down when it is only about the U.S.', () => {
+        const items = [
+          article('plain'),
+          article('big-us', { substance: 5, regions: ['us'] }),
+          article('big-world', { substance: 5 }),
+        ];
+        const ranked = rank(items, abroad);
+        expect(ids(ranked)).toEqual(['big-world', 'plain', 'big-us']);
+        expect(ranked[2].reason).toBe(US_ONLY_REASON);
+      });
+
+      it('keeps U.S. stories that are also about the reader’s country, another place, or what they follow', () => {
+        const items = [
+          article('plain'),
+          article('us-uk', { regions: ['us', 'gb'] }),
+          article('us-canada', { regions: ['us', 'ca'] }),
+          article('followed', { regions: ['us'], topics: ['space'] }),
+          article('big-followed', { substance: 5, regions: ['us'], topics: ['space'] }),
+        ];
+        const ranked = rank(items, { ...abroad, follow: ['topic:space'] });
+        expect(ids(ranked)).toEqual(['big-followed', 'us-uk', 'followed', 'plain', 'us-canada']);
+        expect(ranked.every((r) => r.reason !== US_ONLY_REASON)).toBe(true);
+      });
+
+      it('counts a U.S. source’s scope as a region', () => {
+        const local = article('law', {
+          regions: [],
+          source: { id: 'openstates-oh', name: 'Ohio laws', kind: 'primary', scope: 'us-oh' },
+        });
+        expect(rank([local, article('world')], abroad).map((r) => r.reason)).toEqual([
+          null,
+          US_ONLY_REASON,
+        ]);
+      });
+
+      it('never gives a U.S.-only story a variety place', () => {
+        const items = [
+          article('f1', { topics: ['space'] }),
+          article('f2', { topics: ['space'] }),
+          article('f3', { topics: ['space'] }),
+          article('us', { regions: ['us'] }),
+          article('f4', { topics: ['space'] }),
+        ];
+        const ranked = rank(items, { ...abroad, follow: ['topic:space'] });
+        expect(ids(ranked)).toEqual(['f1', 'f2', 'f3', 'f4', 'us']);
+      });
+
+      it('changes nothing for readers in the U.S. or with no region', () => {
+        const items = [article('national', { regions: ['us'] }), article('world')];
+        for (const region of [null, 'us', 'us-oh', 'us-oh-columbus']) {
+          const ranked = rank(items, { ...none, region });
+          expect(ranked.every((r) => r.reason !== US_ONLY_REASON)).toBe(true);
+        }
+        expect(ids(rank(items, none))).toEqual(['national', 'world']);
+      });
     });
 
     it('gives a city reader their city, state and national stories, closest reason first', () => {
