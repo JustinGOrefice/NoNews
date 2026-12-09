@@ -80,7 +80,8 @@ def main() -> int:
         report, _ = scenario.run(
             Store(Path(tmp) / "record.db"),
             now=now,
-            http=httpx.Client(transport=recorder, timeout=30),
+            # Generous: a slow search (GovInfo, CourtListener) shouldn't cost a whole recording.
+            http=httpx.Client(transport=recorder, timeout=120),
             urlopen=urlopen,
             keys=keys,
             gap_s=12.0,
