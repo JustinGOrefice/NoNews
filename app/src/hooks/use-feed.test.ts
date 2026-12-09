@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import type { Article, FeedPage, RequestOptions } from '@/lib/api';
 import type { Interests } from '@/lib/interests';
@@ -149,6 +150,71 @@ describe('useFeed', () => {
       void result.current.showEarlier(); // and the link works again
     });
     expect(fetchFeed.mock.calls.filter(([, w]) => w.before)).toHaveLength(2);
+  });
+
+  it('reloads stories some minutes old when the reader comes back to the app (#169)', async () => {
+    const changes: ((state: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+      changes.push(handler);
+      return { remove: () => {} };
+    });
+    let answer = [article('monday')];
+    const { feed, fetchFeed } = load(async () => answer);
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const back = async (after: number) => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW + after);
+      await act(async () => changes.forEach((change) => change('active')));
+    };
+    await back(feed.STALE_AFTER_MS - 1000); // a few minutes away: nothing to do
+    expect(fetchFeed).toHaveBeenCalledTimes(1);
+    answer = [article('tuesday')];
+    await back(24 * 3600 * 1000); // the next day
+    await waitFor(() => expect(result.current.ranked[0]?.article.id).toBe('tuesday'));
+    expect(fetchFeed).toHaveBeenCalledTimes(2);
+    expect(fetchFeed.mock.calls[1][2]).toMatchObject({ fresh: true });
+  });
+
+  it('lets nothing cancel that reload: not older stories, nor coming back again', async () => {
+    let answerTuesday!: (items: Article[]) => void;
+    let reloading = false;
+    const { feed, fetchFeed } = load(async (w) => {
+      if (w.before) return page('p', 2);
+      if (!reloading) return [article('monday')];
+      return new Promise<Article[]>((resolve) => (answerTuesday = resolve));
+    });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    reloading = true;
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + 24 * 3600 * 1000);
+    await act(async () => result.current.revalidate());
+    await act(async () => {
+      await result.current.showEarlier(); // held back
+      result.current.revalidate(); // another tab: already on its way
+    });
+    expect(fetchFeed).toHaveBeenCalledTimes(2);
+    await act(async () => answerTuesday([article('tuesday')]));
+    await waitFor(() => expect(result.current.ranked[0]?.article.id).toBe('tuesday'));
+    await act(() => result.current.showEarlier()); // and then works
+    expect(fetchFeed.mock.calls.at(-1)![1].before).toBeDefined();
+  });
+
+  it('keeps the stories when that reload fails, and doesn’t try again by itself', async () => {
+    let fail = false;
+    const { feed, fetchFeed } = load(async () => {
+      if (fail) throw new Error('offline');
+      return [article('r1')];
+    });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const revalidate = result.current.revalidate;
+    fail = true;
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + feed.STALE_AFTER_MS + 1000);
+    await act(async () => result.current.revalidate());
+    await waitFor(() => expect(result.current.error).toBe('offline'));
+    expect(result.current.ranked).toHaveLength(1);
+    expect(result.current.revalidate).toBe(revalidate); // the same function: no effect reruns
+    expect(fetchFeed).toHaveBeenCalledTimes(2);
   });
 
   it('asks for the same window all hour, so a kept answer can be used again', async () => {
@@ -316,6 +382,19 @@ describe('useFeed with a kept feed (#108)', () => {
     expect(ids(result.current)).toEqual(['n1', 'k1']); // k2 left the feed, so it leaves
     expect(result.current.updatedAt).toBe(NOW);
     expect(await keptIds('decisions')).toEqual(['n1', 'k1']); // kept for next time
+  });
+
+  it('doesn’t restart the first check when the reader comes back during it (#169)', async () => {
+    const answer = later();
+    const { feed, fetchFeed } = load(() => answer.promise);
+    await keep('decisions', { recent: [article('k1')] });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.checking).toBe(true));
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + feed.STALE_AFTER_MS + 1000);
+    await act(async () => result.current.revalidate());
+    expect(fetchFeed).toHaveBeenCalledTimes(1);
+    await act(async () => answer.resolve([article('n1')]));
+    await waitFor(() => expect(ids(result.current)).toEqual(['n1']));
   });
 
   it('waits for the server’s answer before loading older stories', async () => {

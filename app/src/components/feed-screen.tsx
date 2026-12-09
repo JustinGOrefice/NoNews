@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Link } from 'expo-router';
+import { Link, useFocusEffect } from 'expo-router';
 
 import { ArticleCard } from '@/components/article-card';
 import { ThemedText } from '@/components/themed-text';
@@ -36,6 +36,8 @@ type Row =
 
 export function FeedScreen({ category }: { category: Category }) {
   const feed = useFeed(category);
+  // Coming back to the section reloads stories that are some minutes old (#169).
+  useFocusEffect(feed.revalidate);
   const info = CATEGORY_INFO[category];
   const interests = useInterests();
   // Stories to show: the server's, or the feed kept on the device while it answers or when it
@@ -49,7 +51,15 @@ export function FeedScreen({ category }: { category: Category }) {
         {info.blurb}
       </ThemedText>
       {interestsReady() && !interests.introDone && !hasInterests(interests) && <IntroCard />}
-      {shown && feed.error && <KeptNote updatedAt={feed.updatedAt!} onRetry={feed.refresh} />}
+      {shown && feed.error && feed.errorAt !== null && (
+        // A new note for each failure: a reload in the background can fail again much later.
+        <KeptNote
+          key={feed.errorAt}
+          updatedAt={feed.updatedAt!}
+          failedAt={feed.errorAt}
+          onRetry={feed.refresh}
+        />
+      )}
     </View>
   );
 
@@ -119,9 +129,17 @@ function FeedStatus({ feed }: { feed: ReturnType<typeof useFeed> }) {
 }
 
 /** Above stories the server couldn't refresh: when they're from, and a way to try again. */
-function KeptNote({ updatedAt, onRetry }: { updatedAt: number; onRetry: () => void }) {
-  // Their age when the refresh failed, which is when this appears.
-  const [age] = useState(() => formatAge(updatedAt, Date.now()));
+function KeptNote({
+  updatedAt,
+  failedAt,
+  onRetry,
+}: {
+  updatedAt: number;
+  failedAt: number;
+  onRetry: () => void;
+}) {
+  // Their age when loading failed: it stays put while the note is up, and is new each failure.
+  const age = formatAge(updatedAt, failedAt);
   return (
     <ThemedView type="backgroundElement" style={styles.intro}>
       <ThemedText type="smallBold">Couldn’t reach the NoNews server.</ThemedText>
