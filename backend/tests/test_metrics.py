@@ -94,3 +94,17 @@ def test_metrics_command(store, monkeypatch, capsys):
     out = capsys.readouterr().out.splitlines()
     assert len(out) == 1 + 2 + 2
     assert out[2].split()[:3] == [week_start(datetime.now(UTC)).isoformat(), "1", "0"]
+
+
+def test_stories_published_are_counted_as_the_feed_shows_them(store):
+    # #166: three outlets' versions of one decision are one story; one below the bar is none.
+    add(store, "a1", "npr-politics", "Council adopts water budget")
+    add(store, "a2", "bbc-world", "Council adopts water budget")
+    add(store, "a3", "pbs-newshour-politics", "Council adopts water budget")
+    for other in ("a2", "a3"):
+        store.set_story(other, "a1")
+    add(store, "thin", "npr-politics", "Board meets", substance=2)
+    since = NOW - timedelta(days=1)
+    assert store.report_rate(since) == (0, 1)
+    assert store.feedback_summary(since)["published"] == {"decisions": 1}
+    assert store.weekly_metrics(NOW, weeks=1)[0]["published"] == 1
