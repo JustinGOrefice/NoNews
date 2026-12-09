@@ -70,6 +70,11 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
 - **Where readers choose:** the Your interests screen (from About, and a one-time card at the top
   of the feeds), and the topic, sport and team chips on every story page. Teams are followed
   only from stories.
+- **Region from the phone** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)): while a reader has no region, the one-time card and
+  the Your region section offer the country the phone's Region setting names, if NoNews covers it
+  ("Your phone's region is the United Kingdom. Use it"). It is read on the device with
+  `expo-localization` and never sent; only a tap sets it. On the web it comes from the browser's
+  language, and may be missing.
 - **Feeds end:** the last 3 days, then "You're caught up", then "Show earlier stories" one page
   per tap. "Last 3 days" counts from when a story is listed: a local decision NoNews got more
   than a day late, posted after NoNews last checked its source, is listed when NoNews got it
