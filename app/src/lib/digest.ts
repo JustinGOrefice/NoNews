@@ -6,6 +6,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AndroidImportance,
   cancelAllScheduledNotificationsAsync,
+  cancelScheduledNotificationAsync,
+  getAllScheduledNotificationsAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
   SchedulableTriggerInputTypes,
@@ -30,23 +32,25 @@ export const DIGEST_TIMES: DigestTime[] = [
 ];
 
 let time: DigestTime | null = null;
-let loaded = false;
+let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((l) => l());
 }
 
-async function load() {
-  if (loaded) return;
-  loaded = true;
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    time = raw ? (JSON.parse(raw) as DigestTime) : null;
-  } catch {
-    time = null;
-  }
-  emit();
+/** Read the stored time, once; every caller waits for the same read. */
+function load(): Promise<void> {
+  loading ??= (async () => {
+    try {
+      const raw = await AsyncStorage.getItem(KEY);
+      time = raw ? (JSON.parse(raw) as DigestTime) : null;
+    } catch {
+      time = null;
+    }
+    emit();
+  })();
+  return loading;
 }
 
 async function persist(next: DigestTime | null) {
@@ -81,6 +85,17 @@ export function formatTime({ hour, minute }: DigestTime): string {
   });
 }
 
+/**
+ * Changes and checks run one at a time. Two quick taps would otherwise both read the same old
+ * reminder, and both new ones would stay; a check could clear a time just saved.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(step: () => Promise<T>): Promise<T> {
+  const run = queue.then(step, step);
+  queue = run.catch(() => {});
+  return run;
+}
+
 async function allowed(): Promise<boolean> {
   if (Platform.OS === 'android') {
     // Android 13+ shows the permission prompt only once a channel exists.
@@ -103,10 +118,15 @@ async function allowed(): Promise<boolean> {
  * Turn the digest on (or move it) to `next`. Resolves false when the reader has not allowed
  * notifications, so nothing was scheduled.
  */
-export async function setDigest(next: DigestTime): Promise<boolean> {
+export function setDigest(next: DigestTime): Promise<boolean> {
+  return serial(() => schedule(next));
+}
+
+async function schedule(next: DigestTime): Promise<boolean> {
   if (!(await allowed())) return false;
-  // The digest is the app's only notification, so clearing all of them clears the old time.
-  await cancelAllScheduledNotificationsAsync();
+  // The digest is the app's only notification: whatever is scheduled now is the old time. It
+  // goes only once the new one is scheduled, so a failure leaves the old one, still shown (#189).
+  const old = await getAllScheduledNotificationsAsync();
   await scheduleNotificationAsync({
     content: {
       title: 'Your daily NoNews',
@@ -118,10 +138,30 @@ export async function setDigest(next: DigestTime): Promise<boolean> {
         : { type: SchedulableTriggerInputTypes.DAILY, channelId: CHANNEL, ...next },
   });
   await persist(next);
+  await Promise.all(old.map((n) => cancelScheduledNotificationAsync(n.identifier)));
   return true;
 }
 
-export async function turnOffDigest(): Promise<void> {
-  await cancelAllScheduledNotificationsAsync();
-  await persist(null);
+/**
+ * Whether the digest shown is the digest the device will deliver, checked whenever the setting
+ * is shown (#189). A time with nothing scheduled behind it is off. "blocked": a time is set, but
+ * notifications are turned off for NoNews in the system settings, so it won't arrive.
+ */
+export function checkDigest(): Promise<'ok' | 'blocked'> {
+  return serial(check);
+}
+
+async function check(): Promise<'ok' | 'blocked'> {
+  await load();
+  if (!time) return 'ok';
+  if (!(await getPermissionsAsync()).granted) return 'blocked';
+  if ((await getAllScheduledNotificationsAsync()).length === 0) await persist(null);
+  return 'ok';
+}
+
+export function turnOffDigest(): Promise<void> {
+  return serial(async () => {
+    await cancelAllScheduledNotificationsAsync();
+    await persist(null);
+  });
 }
