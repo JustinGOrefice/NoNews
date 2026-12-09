@@ -98,7 +98,8 @@ export default function ArticleScreen() {
             {article.source.name} · {formatDate(article.published_at)}
           </ThemedText>
           <Pressable
-            onPress={() => void toggleSaved(article)}
+            // Refused if the saved list can't be read (#188): the star stays as it was.
+            onPress={() => toggleSaved(article).catch(() => {})}
             accessibilityRole="button"
             style={styles.save}>
             <ThemedText type="smallBold">
@@ -213,7 +214,7 @@ function Unavailable({
         {/* The copy keeps its address, and can always leave Saved (#187). */}
         <ReadTheOriginal article={copy} />
         <Pressable
-          onPress={() => void removeSaved(copy.id)}
+          onPress={() => removeSaved(copy.id).catch(() => {})}
           accessibilityRole="button"
           style={({ pressed }) => [
             styles.button,
