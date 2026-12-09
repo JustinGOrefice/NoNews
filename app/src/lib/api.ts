@@ -130,6 +130,11 @@ export type Article = {
   url: string;
   published_at: string;
   /**
+   * Where it sits in the feed: published_at, or for a local decision NoNews got more than a day
+   * late, when NoNews got it (#168). Missing from stories kept on the device before then.
+   */
+  listed_at?: string;
+  /**
    * The section it was published in: a Category, except on a story page the API has no section
    * for ("none": a story removed before the API kept its section) or that this build doesn't
    * know yet. Look it up with categoryInfo.
@@ -244,13 +249,18 @@ async function getJson<T>(
   return (await res.json()) as T;
 }
 
+/** Where a story sits in the feed, which is in order of this time (#168). */
+export function listedAt(story: Pick<Article, 'published_at' | 'listed_at'>): string {
+  return story.listed_at ?? story.published_at;
+}
+
 /**
- * The feed cursor for the stories after `story`: its time and its id (backend
+ * The feed cursor for the stories after `story`: its listed time and its id (backend
  * store.cursor_after). Stories often share a time (a day's laws are all stamped midnight), so
  * the time alone would skip the rest of them.
  */
-export function cursorAfter(story: Pick<Article, 'published_at' | 'id'>): string {
-  return `${story.published_at}|${story.id}`;
+export function cursorAfter(story: Pick<Article, 'published_at' | 'listed_at' | 'id'>): string {
+  return `${listedAt(story)}|${story.id}`;
 }
 
 /**

@@ -8,6 +8,7 @@ from nonews.api import create_app
 from nonews.classify import Verdict
 from nonews.fetch import RawArticle
 from nonews.interests import clean_names, clean_regions
+from nonews.store import Store
 from tests.conftest import NOW
 from tests.test_merge import add
 
@@ -69,3 +70,67 @@ def test_cleaning_region_codes_and_team_names():
         "fr",
     ]
     assert clean_names(["", "  ", "England", "ENGLAND"]) == ["England"]
+
+
+def _decision(store, aid, source_id, published, fetched, region):  # noqa: PLR0913, PLR0917
+    store.add_raw(
+        [RawArticle(aid, source_id, f"https://example.org/{aid}", aid, "", published)], fetched
+    )
+    verdict = Verdict(
+        include=True,
+        category="decisions",
+        reject_reason="none",
+        neutral_headline=f"Decision {aid}",
+        summary="It was decided.",
+        why_it_matters="It matters.",
+        substance=4,
+        sensationalism=1,
+        topics=[],
+        leagues=[],
+        teams=[],
+        regions=[region],
+    )
+    store.save_verdict(aid, verdict, "test", "test-model")
+
+
+def test_a_local_decision_learned_of_late_shows_as_new(store):
+    """Minutes posted three weeks after the meeting: listed when NoNews got them (#168)."""
+    meeting = NOW - timedelta(days=21)
+    _decision(store, "late", "houston-council", meeting, NOW, "us-tx-houston")
+    # Within a day is on time: it stays at its own date.
+    _decision(
+        store,
+        "on-time",
+        "houston-council",
+        NOW - timedelta(days=2),
+        NOW - timedelta(days=1, hours=12),
+        "us-tx-houston",
+    )
+    # National stories are always at their own time, however late they arrive.
+    _decision(store, "old-news", "npr-politics", meeting, NOW, "us")
+    api = TestClient(create_app(store))
+    since = (NOW - timedelta(days=3)).isoformat()
+    params = {"since": since, "region": "us-tx-houston"}
+    items = api.get("/v1/feed/decisions", params=params).json()["items"]
+    assert [i["id"] for i in items] == ["late", "on-time"]
+    late, on_time = items
+    assert (late["published_at"], late["listed_at"]) == (meeting.isoformat(), NOW.isoformat())
+    assert on_time["listed_at"] == on_time["published_at"]
+    # Older pages follow on from the oldest story shown, and skip nothing.
+    earlier = api.get(
+        "/v1/feed/decisions", params={"before": f"{since}", "region": "us-tx-houston"}
+    ).json()["items"]
+    assert [i["id"] for i in earlier] == ["old-news"]
+
+
+def test_stories_stored_before_listed_at_sit_at_their_own_time(tmp_path):
+    path = tmp_path / "old.db"
+    store = Store(path)
+    _decision(store, "late", "houston-council", NOW - timedelta(days=21), NOW, "us-tx-houston")
+    with store._conn() as conn:  # as a database from before #168 was
+        conn.execute("DROP INDEX idx_listed")
+        conn.execute("ALTER TABLE articles DROP COLUMN listed_at")
+    Store(path)
+    with store._conn() as conn:
+        row = conn.execute("SELECT published_at, listed_at FROM articles").fetchone()
+    assert row["listed_at"] == row["published_at"]

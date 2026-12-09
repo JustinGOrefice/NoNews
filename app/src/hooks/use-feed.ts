@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type Article, type Category, cursorAfter, fetchFeed, fetchResults } from '@/lib/api';
+import {
+  type Article,
+  type Category,
+  cursorAfter,
+  fetchFeed,
+  fetchResults,
+  listedAt,
+} from '@/lib/api';
 import { type Interests, interestsReady, rank, type Ranked, useInterests } from '@/lib/interests';
 import { keepFeed, readKeptFeed, remember } from '@/lib/kept-feeds';
 
@@ -57,12 +64,12 @@ const initial: State = {
   stale: false,
 };
 
-/** Followed teams' games, merged into a section's stories, newest first. */
+/** Followed teams' games, merged into a section's stories, in the feed's order (listed_at). */
 export function withTeamResults(recent: Article[], results: Article[], i: Interests): Article[] {
   const teams = new Set(i.follow.filter((x) => x.startsWith('team:')).map((x) => x.slice(5)));
   const games = results.filter((r) => (r.teams ?? []).some((t) => teams.has(t)));
   if (games.length === 0) return recent;
-  return [...recent, ...games].sort((a, b) => b.published_at.localeCompare(a.published_at));
+  return [...recent, ...games].sort((a, b) => listedAt(b).localeCompare(listedAt(a)));
 }
 
 const followsTeams = (i: Interests) => i.follow.some((x) => x.startsWith('team:'));

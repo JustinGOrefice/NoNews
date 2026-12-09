@@ -63,6 +63,14 @@ describe('fetchFeed', () => {
     expect(url(mock).searchParams.get('before')).toBe(before); // survives the query string
   });
 
+  it('pages from where a late story is listed, not its date (#168)', () => {
+    const late = { published_at: '2026-11-12T00:00:00+00:00', id: 'ab12' };
+    expect(cursorAfter({ ...late, listed_at: '2026-12-03T11:30:00+00:00' })).toBe(
+      '2026-12-03T11:30:00+00:00|ab12'
+    );
+    expect(cursorAfter(late)).toBe('2026-11-12T00:00:00+00:00|ab12'); // kept from before #168
+  });
+
   it('fails on an error status', async () => {
     respond(503);
     await expect(fetchFeed('decisions', { limit: 1 })).rejects.toThrow('Request failed (503)');

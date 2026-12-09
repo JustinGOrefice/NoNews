@@ -161,11 +161,14 @@ DUPLICATE_ID = "SELECT 1 FROM articles WHERE id = ?"
 # still in its feed a week on through. The headline matches at any age, as before #161.
 DUPLICATE_ANY_AGE = "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)"
 TITLE_WINDOW = timedelta(days=7)
+# A local decision dated more than this before NoNews got it (minutes posted weeks after the
+# meeting, a signing recorded late) is listed in the feed at the time NoNews got it (#168).
+LATE = timedelta(days=1)
 BUSY_TIMEOUT_S = 30
 ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
 
 PUBLIC_COLUMNS = (
-    "id, source_id, url, published_at, category, headline, summary, "
+    "id, source_id, url, published_at, listed_at, category, headline, summary, "
     "why_it_matters, substance, sensationalism, topics, leagues, teams, regions, document, "
     "format, policy_version, classified_by"
 )
@@ -192,6 +195,9 @@ ADDED_COLUMNS = {
     # Failed tagger and matcher calls: after MAX_ATTEMPTS the article is left alone (#163).
     "tag_attempts": "INTEGER NOT NULL DEFAULT 0",
     "match_attempts": "INTEGER NOT NULL DEFAULT 0",
+    # Where the story sits in the feed (#168): its publication time, or for a local decision
+    # NoNews learned of late, when NoNews got it. See listed_at().
+    "listed_at": "TEXT",
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
@@ -307,6 +313,16 @@ class _Page:
     lead_params: list[Any]
 
 
+def listed_at(article: RawArticle, fetched_at: datetime) -> datetime:
+    """Where an article sits in the feed. Its publication time, except a local decision dated
+    more than LATE before NoNews got it: that is listed when NoNews got it, so it shows as new
+    instead of already older than a section's last three days (#168). Its date stays."""
+    source = SOURCES_BY_ID.get(article.source_id)
+    if source is not None and source.scope is not None and fetched_at - article.published_at > LATE:
+        return fetched_at
+    return article.published_at
+
+
 def _page(
     category: str, bar: tuple[int, int], region: str | None, since: str | None, before: str | None
 ) -> _Page:
@@ -314,27 +330,27 @@ def _page(
     near, near_params = f"{VISIBLE} AND category = ? AND {scope}", [*bar, category, *scope_params]
     lead, lead_params = f"rank = 1 AND {scope}", [*scope_params]
     if since:
-        near, lead = f"{near} AND published_at >= ?", f"{lead} AND published_at >= ?"
+        near, lead = f"{near} AND listed_at >= ?", f"{lead} AND listed_at >= ?"
         near_params.append(since)
         lead_params.append(since)
     when, _, last_id = (before or "").partition(CURSOR_SEP)
     if when:
-        near += " AND published_at <= ?"
+        near += " AND listed_at <= ?"
         near_params.append(when)
     if last_id:  # a cursor: the stories after that one
-        lead += " AND (published_at < ? OR (published_at = ? AND id < ?))"
+        lead += " AND (listed_at < ? OR (listed_at = ? AND id < ?))"
         lead_params += [when, when, last_id]
-    elif when:  # a bare time: the stories published before it
-        lead += " AND published_at < ?"
+    elif when:  # a bare time: the stories listed before it
+        lead += " AND listed_at < ?"
         lead_params.append(when)
     return _Page(category, bar, near, near_params, lead, lead_params)
 
 
 def cursor_after(item: dict[str, Any]) -> str:
-    """The feed cursor for the stories after `item`: its publication time and its id. Stories
-    often share a time (a day's laws are all stamped midnight), so the time alone would skip
-    the rest of them."""
-    return f"{item['published_at']}{CURSOR_SEP}{item['id']}"
+    """The feed cursor for the stories after `item`: its listed time and its id. Stories often
+    share a time (a day's laws are all stamped midnight), so the time alone would skip the rest
+    of them."""
+    return f"{item['listed_at']}{CURSOR_SEP}{item['id']}"
 
 
 class Store:
@@ -349,6 +365,12 @@ class Store:
             for name, kind in ADDED_COLUMNS.items():
                 if name not in columns:
                     conn.execute(f"ALTER TABLE articles ADD COLUMN {name} {kind}")
+            if "listed_at" not in columns:  # before #168, everything sat at its own time
+                conn.execute("UPDATE articles SET listed_at = published_at")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_listed "
+                "ON articles (status, category, listed_at DESC)"
+            )
             if "sent" not in {r["name"] for r in conn.execute("PRAGMA table_info(batches)")}:
                 conn.execute("ALTER TABLE batches ADD COLUMN sent TEXT")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_story ON articles (story_id)")
@@ -433,7 +455,7 @@ class Store:
                     continue
                 conn.execute(
                     "INSERT INTO articles (id, source_id, url, original_title, description, "
-                    "published_at, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "published_at, fetched_at, listed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         a.id,
                         a.source_id,
@@ -442,6 +464,7 @@ class Store:
                         a.description,
                         a.published_at.isoformat(),
                         fetched_at.isoformat(),
+                        listed_at(a, fetched_at).isoformat(),
                     ),
                 )
                 added += 1
@@ -459,9 +482,9 @@ class Store:
                     "INSERT OR IGNORE INTO articles (id, source_id, url, original_title, "
                     "description, published_at, fetched_at, status, category, reject_reason, "
                     "headline, summary, why_it_matters, substance, sensationalism, topics, "
-                    "leagues, teams, regions, policy_version, classified_by, attempts, story_id) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'included', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                    "'results', ?, 1, ?)",
+                    "leagues, teams, regions, policy_version, classified_by, attempts, story_id, "
+                    "listed_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'included', ?, ?, ?, ?, ?, ?, ?, ?, "
+                    "?, ?, ?, 'results', ?, 1, ?, ?)",
                     (
                         a.id,
                         a.source_id,
@@ -483,6 +506,7 @@ class Store:
                         json.dumps(v.regions),
                         classified_by,
                         a.id,
+                        a.published_at.isoformat(),  # scores are never late
                     ),
                 )
                 added += cur.rowcount
@@ -606,9 +630,9 @@ class Store:
         max_sensationalism: int = 2,
     ) -> list[dict[str, Any]]:
         """One item per story: its lead version, with the others under "also", newest first.
-        `since` (inclusive) and `before` bound the lead's publication time. `before` is a cursor
-        from cursor_after: the stories after that one. A bare time also works: the stories
-        published before it. Local stories appear only for readers in their `region`."""
+        `since` (inclusive) and `before` bound the lead's listed time (listed_at). `before` is a
+        cursor from cursor_after: the stories after that one. A bare time also works: the
+        stories listed before it. Local stories appear only for readers in their `region`."""
         page = _page(category, (min_substance, max_sensationalism), region, since, before)
         with self._conn() as conn:
             leads = self._leads(conn, page, limit)
@@ -1106,18 +1130,18 @@ class Store:
         stories (all of each story's versions, so the lead is the one a full ranking picks),
         and keep the leads. If the versions were cut off at some time, only the leads newer
         than that are sure to be all there; when they don't fill the page, reach further."""
-        order = "ORDER BY published_at DESC, id DESC LIMIT ?"
+        order = "ORDER BY listed_at DESC, id DESC LIMIT ?"
         reach = limit * 2
         while reach <= MAX_REACH:
             newest = conn.execute(
-                "SELECT published_at, coalesce(story_id, id) FROM articles "  # noqa: S608
-                f"WHERE {page.near} ORDER BY published_at DESC LIMIT ?",
+                "SELECT listed_at, coalesce(story_id, id) FROM articles "  # noqa: S608
+                f"WHERE {page.near} ORDER BY listed_at DESC LIMIT ?",
                 [*page.near_params, reach + 1],
             ).fetchall()
             above = newest[-1][0] if len(newest) > reach else None  # cut off at this time
             stories = sorted({story for at, story in newest if above is None or at > above})
             their, their_params = _their(stories)
-            complete = " AND published_at > ?" if above else ""
+            complete = " AND listed_at > ?" if above else ""
             leads = conn.execute(
                 f"{their}SELECT {PUBLIC_COLUMNS}, story "  # noqa: S608 - constants only
                 f"FROM ({_ranked('their')} AND category = ?) WHERE {page.lead}{complete} {order}",
