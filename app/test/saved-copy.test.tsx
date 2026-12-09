@@ -3,7 +3,7 @@
  * That copy still links to its source and can leave Saved, as can any story in the list (#187).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 
 import ArticleScreen from '@/app/article/[id]';
@@ -12,10 +12,14 @@ import { toggleSaved } from '@/lib/saved';
 
 import { article } from './article';
 
-jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ id: 's1' }),
-  Link: ({ children }: { children: React.ReactNode }) => children,
-}));
+jest.mock('expo-router', () => {
+  const { View } = jest.requireActual('react-native');
+  return {
+    useLocalSearchParams: () => ({ id: 's1' }),
+    // Marked, so a test can tell what's inside a link: a press there would open the story.
+    Link: ({ children }: { children: React.ReactNode }) => <View testID="link">{children}</View>,
+  };
+});
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn(),
   WebBrowserPresentationStyle: { AUTOMATIC: 'automatic' },
@@ -49,6 +53,10 @@ it('links a saved copy to its source, and can remove it', async () => {
 it('removes a story from the Saved list without opening it', async () => {
   await render(<SavedScreen />);
   expect(await screen.findByText('Council adopts budget')).toBeTruthy();
+  // Remove sits beside the story's link, not in it: on web a press inside would open the story.
+  const link = screen.getByTestId('link');
+  expect(within(link).getByText('Council adopts budget')).toBeTruthy();
+  expect(within(link).queryByLabelText('Remove “Council adopts budget” from Saved')).toBeNull();
   await fireEvent.press(screen.getByLabelText('Remove “Council adopts budget” from Saved'));
   expect(await stored()).toEqual([]);
   expect(await screen.findByText(/Nothing saved yet/)).toBeTruthy();
