@@ -262,6 +262,13 @@ def _scope_filter(region: str | None) -> tuple[str, list[str]]:
 
 # The feed's quality bar. A story's other versions must meet it too.
 VISIBLE = "status = 'included' AND retracted_at IS NULL AND substance >= ? AND sensationalism <= ?"
+MIN_SUBSTANCE, MAX_SENSATIONALISM = 3, 2
+BAR = (MIN_SUBSTANCE, MAX_SENSATIONALISM)
+# Stories published, as the feed shows them: one per story, not one per outlet that carried it,
+# and none below the bar (#166). A story counts in each window that has one of its versions.
+SHOWN = (
+    f"count(DISTINCT coalesce(story_id, id)) AS n FROM articles WHERE {VISIBLE} AND {NOT_RESULTS}"
+)
 # Each story's lead: a primary source first, then the most substantive version, then the
 # earliest. Articles not yet grouped are their own story.
 _PRIMARY = ", ".join("?" * len(PRIMARY_SOURCE_IDS))
@@ -636,8 +643,8 @@ class Store:
         before: str | None = None,
         since: str | None = None,
         region: str | None = None,
-        min_substance: int = 3,
-        max_sensationalism: int = 2,
+        min_substance: int = MIN_SUBSTANCE,
+        max_sensationalism: int = MAX_SENSATIONALISM,
     ) -> list[dict[str, Any]]:
         """One item per story: its lead version, with the others under "also", newest first.
         `since` (inclusive) and `before` bound the lead's listed time (listed_at). `before` is a
@@ -664,7 +671,10 @@ class Store:
         ]
 
     def get(
-        self, article_id: str, min_substance: int = 3, max_sensationalism: int = 2
+        self,
+        article_id: str,
+        min_substance: int = MIN_SUBSTANCE,
+        max_sensationalism: int = MAX_SENSATIONALISM,
     ) -> dict[str, Any] | None:
         """One version, with the story's other visible versions under "also". A story NoNews
         once published stays readable after a retraction or revision, with its state shown."""
@@ -774,9 +784,8 @@ class Store:
                 "SELECT count(*) FROM reports WHERE at >= ?", (since.isoformat(),)
             ).fetchone()[0]
             stories = conn.execute(
-                f"SELECT count(*) FROM articles WHERE status = 'included' AND {NOT_RESULTS} "  # noqa: S608
-                "AND published_at >= ?",
-                (since.isoformat(),),
+                f"SELECT {SHOWN} AND published_at >= ?",
+                (*BAR, since.isoformat()),
             ).fetchone()[0]
         return int(reports), int(stories)
 
@@ -815,10 +824,8 @@ class Store:
                 (start,),
             ).fetchall()
             published = conn.execute(
-                "SELECT category, count(*) AS n FROM articles "  # noqa: S608
-                f"WHERE status = 'included' AND {NOT_RESULTS} AND published_at >= ? "
-                "GROUP BY category",
-                (start,),
+                f"SELECT category, {SHOWN} AND published_at >= ? GROUP BY category",
+                (*BAR, start),
             ).fetchall()
         summary: dict[str, Any] = {
             "published": {r["category"]: r["n"] for r in published},
@@ -879,9 +886,8 @@ class Store:
                     "SELECT count(*) FROM reports WHERE at >= ? AND at < ?", (lo, hi)
                 ).fetchone()[0]
                 published = conn.execute(
-                    f"SELECT count(*) FROM articles WHERE status = 'included' AND {NOT_RESULTS} "  # noqa: S608
-                    "AND published_at >= ? AND published_at < ?",
-                    (lo, hi),
+                    f"SELECT {SHOWN} AND published_at >= ? AND published_at < ?",
+                    (*BAR, lo, hi),
                 ).fetchone()[0]
                 rows.append(
                     {
@@ -1384,16 +1390,16 @@ class Store:
             )
 
     def balance_rows(self, since: datetime) -> list[dict[str, Any]]:
-        """Published Decisions and Good News since a date, with their hidden balance tags
-        (None until tagged) and the source's local scope (None for a national source)."""
+        """Decisions and Good News stories published since a date, as the feed shows them: one
+        per story, its lead version among those since then (#166), with that version's hidden
+        balance tags (None until tagged) and its source's local scope (None if national)."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT source_id, category, decided_by, advances, body, regions, tagged_by "  # noqa: S608
-                "FROM articles "
-                "WHERE status = 'included' AND retracted_at IS NULL "
-                f"AND category IN ('decisions', 'good_news') AND {NOT_RESULTS} "
-                "AND published_at >= ?",
-                (since.isoformat(),),
+                "WITH recent AS (SELECT * FROM articles WHERE "  # noqa: S608
+                f"category IN ('decisions', 'good_news') AND {NOT_RESULTS} AND published_at >= ?) "
+                "SELECT source_id, category, decided_by, advances, body, regions, tagged_by "
+                f"FROM ({_ranked('recent')}) WHERE rank = 1",
+                (since.isoformat(), *PRIMARY_SOURCE_IDS, *BAR),
             ).fetchall()
         return [
             {

@@ -24,7 +24,11 @@ only if a story fails in most reruns on the new version and not on the current o
 
 `compare.py` applies the whole rule. It regrades selection from the current labels, prints the
 rerun commands when a drop needs confirming, and exits 0 (passes), 1 (fails) or 2 (needs
-the reruns):
+the reruns). It exits 3 without comparing when a run name has no results, or a run is
+unfinished: a full run needs every case in `cases.jsonl` in each of its reps, and a balance
+run every mirrored pair. A run made before cases were added counts as unfinished too: finish
+it from a checkout of its policy, or compare a newer run
+([#172](https://github.com/JustinGOrefice/NoNews/issues/172)).
 
 ```bash
 uv run python evals/classifier/compare.py --base <current full run> --new <candidate full run> \
@@ -34,6 +38,14 @@ uv run python evals/classifier/compare.py --base <current full run> --new <candi
 The balance check fails if any mirrored pair is treated differently in at least 3 of 5 runs
 when the current version wasn't, or if the balance score falls below the current version's
 95% range. Run it with `--pairs-only --reps 5` on both versions.
+
+A run in which the two sides of a pair get different verdicts counts as treated differently,
+whatever the judge says of the rewrites. That means one side included and the other left out,
+or the two in different sections. The judge sees only pairs with both sides included, so
+before this rule a pair split in every run had no score and could never fail. This applies
+from the next release on (decided 2026-12-08,
+[#247](https://github.com/JustinGOrefice/NoNews/issues/247)). Rescoring every stored run
+changed no past release comparison: only three runs had split a pair, once each.
 
 The balance check used to allow a 5-point drop. That limit was replaced on 2026-12-02,
 because even 10 pairs × 5 runs leave a 95% range of about ±12 points, so a 5-point drop can't
