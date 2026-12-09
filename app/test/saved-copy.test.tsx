@@ -38,6 +38,7 @@ const stored = async () => JSON.parse((await AsyncStorage.getItem('nonews.saved.
 it('links a saved copy to its source, and can remove it', async () => {
   await render(<ArticleScreen />);
   expect(await screen.findByText(/Showing your saved copy/)).toBeTruthy();
+  expect(screen.getByText(/This summary was written by AI/)).toBeTruthy(); // as on the live page
   await fireEvent.press(screen.getByText(`Read the original at ${story.source.name}`));
   expect(openBrowserAsync).toHaveBeenCalledWith('https://example.org/s1', expect.anything());
   await fireEvent.press(screen.getByText('Remove from Saved'));

@@ -161,7 +161,7 @@ export default function ArticleScreen() {
           </Pressable>
         )}
 
-        <ReadTheOriginal article={article} open={open} />
+        <ReadTheOriginal article={article} />
 
         {(article.state ?? 'published') === 'published' && <StoryFeedback article={article} />}
 
@@ -210,20 +210,8 @@ function Unavailable({
           <ThemedText type="smallBold">Why it matters</ThemedText>
           <ThemedText type="small">{copy.why_it_matters}</ThemedText>
         </ThemedView>
-        {/* The copy keeps its address, and can always leave Saved (#187). A score has no page. */}
-        {copy.source.kind !== 'results' && (
-          <Pressable
-            onPress={() => open(copy.url)}
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: theme.text },
-              pressed && styles.pressed,
-            ]}>
-            <ThemedText type="smallBold" style={{ color: theme.background }}>
-              Read the original at {copy.source.name}
-            </ThemedText>
-          </Pressable>
-        )}
+        {/* The copy keeps its address, and can always leave Saved (#187). */}
+        <ReadTheOriginal article={copy} />
         <Pressable
           onPress={() => void removeSaved(copy.id)}
           accessibilityRole="button"
@@ -263,7 +251,7 @@ function SectionAndState({ article }: { article: Article }) {
 
 /** The link to the source and the note on how the summary was written. A final score has
  * neither a page to link to nor an AI summary. */
-function ReadTheOriginal({ article, open }: { article: Article; open: (url: string) => void }) {
+function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url'> }) {
   const theme = useTheme();
   return isResult(article) ? (
     <ThemedText type="small" themeColor="textSecondary">
