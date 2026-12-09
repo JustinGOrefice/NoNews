@@ -1,0 +1,69 @@
+"""Story team names, written as the final scores name them (#171)."""
+
+from nonews.classify import Verdict, _normalize
+from nonews.results import LEAGUES
+from nonews.teams import TEAMS, official_teams
+
+
+def test_a_team_is_written_as_the_scores_write_it():
+    # BALLDONTLIE says "LA Clippers"; a story says it in full, or by nickname.
+    for name in ("Los Angeles Clippers", "LA Clippers", "la clippers", "Clippers"):
+        assert official_teams([name], ["nba"]) == ["LA Clippers"]
+    assert official_teams(["St Louis Cardinals", "Saint Louis Cardinals"], ["mlb"]) == [
+        "St. Louis Cardinals"
+    ]
+    assert official_teams(["LA Sparks"], ["wnba"]) == ["Los Angeles Sparks"]
+
+
+def test_a_nickname_two_teams_share_needs_the_story_s_league():
+    assert official_teams(["Giants"], ["mlb"]) == ["San Francisco Giants"]
+    assert official_teams(["Giants"], ["nfl"]) == ["New York Giants"]
+    assert official_teams(["Giants"], []) == ["Giants"]  # which one? left as written
+    assert official_teams(["Cardinals"], ["nfl", "mlb"]) == ["Cardinals"]
+
+
+def test_a_nickname_on_a_story_from_another_league_is_left_as_written():
+    # #238 review: the LA Kings are an NHL team; "Tigers" on a college story is LSU.
+    nicknames = ["Kings", "Rangers", "Panthers", "Jets"]
+    assert official_teams(nicknames, ["nhl"]) == nicknames
+    assert official_teams(["Tigers"], ["college-football"]) == ["Tigers"]
+    assert official_teams(["Kings"], ["nba", "nhl"]) == ["Kings"]
+    # A full name still matches: it can only be the one team.
+    assert official_teams(["LA Clippers", "Texas Rangers"], ["nba", "nhl"]) == [
+        "LA Clippers",
+        "Texas Rangers",
+    ]
+    assert official_teams(["Los Angeles Kings"], ["nhl"]) == ["Los Angeles Kings"]
+
+
+def test_other_teams_are_kept_and_duplicates_dropped():
+    assert official_teams(["Manchester United", "Boston Celtics"], ["nba"]) == [
+        "Manchester United",
+        "Boston Celtics",
+    ]
+    assert official_teams(["Clippers", "Los Angeles Clippers"], ["nba"]) == ["LA Clippers"]
+
+
+def test_the_table_covers_every_results_league():
+    assert set(TEAMS) == set(LEAGUES)
+    assert {league: len(teams) >= 15 for league, teams in TEAMS.items()} == dict.fromkeys(
+        TEAMS, True
+    )
+
+
+def test_the_classifier_s_teams_come_out_official():
+    verdict = Verdict(
+        include=True,
+        category="sports",
+        reject_reason="none",
+        neutral_headline="Clippers beat Lakers",
+        summary="s",
+        why_it_matters="w",
+        substance=3,
+        sensationalism=1,
+        topics=[],
+        leagues=["nba"],
+        teams=["Los Angeles Clippers", "Los Angeles Lakers"],
+        regions=[],
+    )
+    assert _normalize(verdict).teams == ["LA Clippers", "Los Angeles Lakers"]

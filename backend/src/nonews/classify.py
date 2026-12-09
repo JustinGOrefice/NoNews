@@ -29,6 +29,7 @@ from .env import flag
 from .fetch import RawArticle
 from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
 from .sources import Source
+from .teams import official_teams
 
 log = logging.getLogger(__name__)
 
@@ -600,6 +601,7 @@ def _normalize(v: Verdict) -> Verdict:
     sensationalism = min(5, max(1, v.sensationalism))
     include = v.include and v.category != "none" and v.reject_reason == "none"
     sports = include and v.category == "sports"
+    leagues = list(dict.fromkeys(v.leagues))[:MAX_TAGS] if sports else []
     return v.model_copy(
         update={
             "substance": substance,
@@ -608,8 +610,9 @@ def _normalize(v: Verdict) -> Verdict:
             "category": v.category if include else "none",
             "topics": list(dict.fromkeys(v.topics))[:MAX_TAGS],
             # Leagues and teams only mean something on sports stories.
-            "leagues": list(dict.fromkeys(v.leagues))[:MAX_TAGS] if sports else [],
-            "teams": clean_names(v.teams) if sports else [],
+            "leagues": leagues,
+            # As the final scores name them, so following a team adds its scores (#171).
+            "teams": official_teams(clean_names(v.teams), leagues) if sports else [],
             "regions": clean_regions(v.regions),
         }
     )
