@@ -258,10 +258,14 @@ def add_balance_route(app: FastAPI, store: Store, *, published: bool | None) -> 
 
 def stored_time(when: datetime) -> str:
     """A time as the database stores it, a UTC isoformat string, since times are compared as
-    text there. A time with no zone is taken as UTC."""
+    text there. A time with no zone is taken as UTC. 422 for one that has no UTC time (the
+    first or last hours of the calendar, in another zone)."""
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
-    return when.astimezone(UTC).isoformat()
+    try:
+        return when.astimezone(UTC).isoformat()
+    except OverflowError:
+        raise HTTPException(422, "a time out of range") from None
 
 
 def stored_cursor(before: str) -> str:

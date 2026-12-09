@@ -166,5 +166,8 @@ def test_before_is_read_as_a_time_in_any_zone(store):
     # A time with no zone is UTC, for `since` as for `before`.
     assert ids(since="2026-12-01T17:00:00") == ["s22", "s18"]
     assert ids(before="2026-12-01T20:00:00") == ["s18", "s14"]
-    for bad in ("yesterday", "soon|s18", "|s18"):
+    for bad in ("yesterday", "soon|s18", "|s18", "0001-01-01T00:00:00+05:00"):
         assert api.get("/v1/feed/decisions", params={"before": bad}).status_code == 422
+    edge = "9999-12-31T23:00:00-05:00"  # parses, but has no UTC time
+    assert api.get("/v1/feed/decisions", params={"since": edge}).status_code == 422
+    assert api.get("/v1/feed/sports/results", params={"since": edge}).status_code == 422
