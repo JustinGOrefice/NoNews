@@ -145,11 +145,13 @@ def _key(name: str) -> str:
 
 def official_teams(names: list[str], leagues: Sequence[str]) -> list[str]:
     """Each name as the final scores write it, when it is one of TEAMS. A full name or place and
-    nickname always matches; a nickname alone ("Clippers") only when no other team has it in
-    the story's leagues (all four if it names none of them): "Giants" is two teams."""
+    nickname always matches. A nickname alone ("Clippers") matches only when every league on the
+    story is one of TEAMS (all four if it names no league) and no other team there has it:
+    "Giants" is two teams, and on an NHL story "Kings" is the LA Kings, not Sacramento's."""
     pool = [team for league in leagues if league in TEAMS for team in TEAMS[league]]
     if not pool:
         pool = [team for teams in TEAMS.values() for team in teams]
+    by_nickname = all(league in TEAMS for league in leagues)
     official: dict[str, str] = {}
     nicknames: dict[str, list[str]] = {}
     for full, place, nickname in pool:
@@ -157,7 +159,7 @@ def official_teams(names: list[str], leagues: Sequence[str]) -> list[str]:
         official[_key(f"{place} {nickname}")] = full
         nicknames.setdefault(_key(nickname), []).append(full)
     for nickname, teams in nicknames.items():
-        if len(set(teams)) == 1:
+        if by_nickname and len(set(teams)) == 1:
             official.setdefault(nickname, teams[0])
     out: list[str] = []
     for name in names:

@@ -51,7 +51,7 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   keeps that team's games on the device, so the server never learns which teams anyone follows.
   Teams match by full name. The classifier's team tags are rewritten to BALLDONTLIE's names for
   those four leagues (`backend/src/nonews/teams.py`): "Los Angeles Clippers" becomes "LA Clippers",
-  and a nickname alone counts only when one team in the story's leagues has it
+  and a nickname alone counts only on a story from those leagues, when only one of their teams has it
   ([#171](https://github.com/JustinGOrefice/NoNews/issues/171)).
 - **Format** ([#92](https://github.com/JustinGOrefice/NoNews/pull/92), decided 2026-12-05): a reader can prefer quick updates or long reads. A
   separate Haiku call judges each published story's format from the source's headline and summary

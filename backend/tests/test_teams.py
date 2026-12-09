@@ -22,6 +22,20 @@ def test_a_nickname_two_teams_share_needs_the_story_s_league():
     assert official_teams(["Cardinals"], ["nfl", "mlb"]) == ["Cardinals"]
 
 
+def test_a_nickname_on_a_story_from_another_league_is_left_as_written():
+    # #238 review: the LA Kings are an NHL team; "Tigers" on a college story is LSU.
+    nicknames = ["Kings", "Rangers", "Panthers", "Jets"]
+    assert official_teams(nicknames, ["nhl"]) == nicknames
+    assert official_teams(["Tigers"], ["college-football"]) == ["Tigers"]
+    assert official_teams(["Kings"], ["nba", "nhl"]) == ["Kings"]
+    # A full name still matches: it can only be the one team.
+    assert official_teams(["LA Clippers", "Texas Rangers"], ["nba", "nhl"]) == [
+        "LA Clippers",
+        "Texas Rangers",
+    ]
+    assert official_teams(["Los Angeles Kings"], ["nhl"]) == ["Los Angeles Kings"]
+
+
 def test_other_teams_are_kept_and_duplicates_dropped():
     assert official_teams(["Manchester United", "Boston Celtics"], ["nba"]) == [
         "Manchester United",
