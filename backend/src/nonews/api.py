@@ -144,19 +144,25 @@ class WantedScopes:
 
     def note(self, region: str | None, now: datetime) -> None:
         scopes = local_scopes(region)
+        if not scopes:
+            return
         day = now.astimezone(UTC).date().isoformat()
         with self.lock:
             if day != self.day:
                 self.day, self.noted = day, set()
             new = scopes - self.noted
-            if not new:
-                return
-            try:
-                self.store.want(new, now)
-            except sqlite3.Error as e:  # the reader gets their feed anyway; tried again next time
-                log.warning("couldn't note wanted scopes %s: %s", sorted(new), e)
-                return
             self.noted |= new
+        if not new:
+            return
+        # Written outside the lock: while ingest holds the database, this write may wait, and
+        # other feed requests must not wait with it.
+        try:
+            self.store.want(new, now)
+        except sqlite3.Error as e:  # the reader gets their feed anyway; tried again next time
+            log.warning("couldn't note wanted scopes %s: %s", sorted(new), e)
+            with self.lock:
+                if self.day == day:
+                    self.noted -= new
 
 
 def with_source(article: dict[str, Any]) -> dict[str, Any]:

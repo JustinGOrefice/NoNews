@@ -2,13 +2,14 @@
 noted is the scope and the day: nothing about the reader."""
 
 import sqlite3
+import threading
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
 
 from nonews import pipeline
-from nonews.api import create_app
+from nonews.api import WantedScopes, create_app
 from nonews.classify import SavedBatch, Verdict
 from nonews.fetch import RawArticle
 from nonews.store import BACKLOG, WANTED_FOR, local_scopes
@@ -154,3 +155,46 @@ def test_the_feed_is_served_when_noting_fails(store, monkeypatch):
     monkeypatch.setattr(store, "want", locked)
     api = TestClient(create_app(store))
     assert api.get("/v1/feed/decisions", params={"region": "us-oh"}).status_code == 200
+
+
+class SlowStore:
+    """A store whose write waits until released, as when ingest holds the database."""
+
+    def __init__(self, fail=False):
+        self.calls, self.fail = [], fail
+        self.started, self.release = threading.Event(), threading.Event()
+
+    def want(self, scopes, now):
+        self.calls.append(scopes)
+        self.started.set()
+        assert self.release.wait(5)
+        if self.fail:
+            raise sqlite3.OperationalError("database is locked")
+
+
+def test_a_slow_write_holds_up_no_other_feed_request():
+    store = SlowStore()
+    wanted = WantedScopes(store)  # type: ignore[arg-type]
+    first = threading.Thread(target=wanted.note, args=("us-oh", NOW))
+    first.start()
+    assert store.started.wait(5)
+    # While that write waits: a national reader and another Ohio reader go straight through.
+    others = [
+        threading.Thread(target=wanted.note, args=(region, NOW)) for region in ("us", "us-oh")
+    ]
+    for t in others:
+        t.start()
+        t.join(1)
+        assert not t.is_alive()
+    store.release.set()
+    first.join(5)
+    assert store.calls == [{"us-oh"}]
+
+
+def test_a_failed_write_is_tried_again_by_the_next_request():
+    store = SlowStore(fail=True)
+    store.release.set()
+    wanted = WantedScopes(store)  # type: ignore[arg-type]
+    wanted.note("us-oh", NOW)
+    wanted.note("us-oh", NOW)
+    assert store.calls == [{"us-oh"}, {"us-oh"}]
