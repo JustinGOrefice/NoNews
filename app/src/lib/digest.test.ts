@@ -86,6 +86,24 @@ describe('the daily digest', () => {
     expect(refused.notifications.requestPermissionsAsync).not.toHaveBeenCalled();
   });
 
+  it('leaves one reminder, the last time picked, after two quick taps', async () => {
+    const { mod, notifications } = load({ granted: true, canAskAgain: true });
+    // A device's scheduled list: scheduling adds, cancelling removes.
+    let scheduled = [{ identifier: 'old' }];
+    let n = 0;
+    notifications.getAllScheduledNotificationsAsync.mockImplementation(async () => [...scheduled]);
+    notifications.scheduleNotificationAsync.mockImplementation(async () => {
+      const identifier = `r${++n}`;
+      scheduled = [...scheduled, { identifier }];
+      return identifier;
+    });
+    notifications.cancelScheduledNotificationAsync.mockImplementation(async (id: string) => {
+      scheduled = scheduled.filter((r) => r.identifier !== id);
+    });
+    await Promise.all([mod.setDigest({ hour: 7, minute: 0 }), mod.setDigest(EIGHT)]);
+    expect(scheduled).toEqual([{ identifier: 'r2' }]);
+  });
+
   it('keeps the old reminder, and the time shown, when the new one can’t be scheduled', async () => {
     const { mod, storage, notifications } = load({ granted: true, canAskAgain: true }, false, [
       { identifier: 'seven' },

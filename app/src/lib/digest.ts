@@ -85,6 +85,17 @@ export function formatTime({ hour, minute }: DigestTime): string {
   });
 }
 
+/**
+ * Changes and checks run one at a time. Two quick taps would otherwise both read the same old
+ * reminder, and both new ones would stay; a check could clear a time just saved.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(step: () => Promise<T>): Promise<T> {
+  const run = queue.then(step, step);
+  queue = run.catch(() => {});
+  return run;
+}
+
 async function allowed(): Promise<boolean> {
   if (Platform.OS === 'android') {
     // Android 13+ shows the permission prompt only once a channel exists.
@@ -107,7 +118,11 @@ async function allowed(): Promise<boolean> {
  * Turn the digest on (or move it) to `next`. Resolves false when the reader has not allowed
  * notifications, so nothing was scheduled.
  */
-export async function setDigest(next: DigestTime): Promise<boolean> {
+export function setDigest(next: DigestTime): Promise<boolean> {
+  return serial(() => schedule(next));
+}
+
+async function schedule(next: DigestTime): Promise<boolean> {
   if (!(await allowed())) return false;
   // The digest is the app's only notification: whatever is scheduled now is the old time. It
   // goes only once the new one is scheduled, so a failure leaves the old one, still shown (#189).
@@ -132,7 +147,11 @@ export async function setDigest(next: DigestTime): Promise<boolean> {
  * is shown (#189). A time with nothing scheduled behind it is off. "blocked": a time is set, but
  * notifications are turned off for NoNews in the system settings, so it won't arrive.
  */
-export async function checkDigest(): Promise<'ok' | 'blocked'> {
+export function checkDigest(): Promise<'ok' | 'blocked'> {
+  return serial(check);
+}
+
+async function check(): Promise<'ok' | 'blocked'> {
   await load();
   if (!time) return 'ok';
   if (!(await getPermissionsAsync()).granted) return 'blocked';
@@ -140,7 +159,9 @@ export async function checkDigest(): Promise<'ok' | 'blocked'> {
   return 'ok';
 }
 
-export async function turnOffDigest(): Promise<void> {
-  await cancelAllScheduledNotificationsAsync();
-  await persist(null);
+export function turnOffDigest(): Promise<void> {
+  return serial(async () => {
+    await cancelAllScheduledNotificationsAsync();
+    await persist(null);
+  });
 }
