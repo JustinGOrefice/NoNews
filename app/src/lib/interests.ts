@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import type { Article, Format } from '@/lib/api';
+import { readOnce, readStored } from '@/lib/stored';
 
 // Keep in step with backend/src/nonews/interests.py, the lists the classifier picks from.
 export const TOPIC_LABELS: Record<string, string> = {
@@ -151,7 +152,6 @@ const pending = new Map<number, Interests>();
 let writes = 0;
 let storedWrite = 0;
 let shownWrite = 0;
-let loaded = false;
 /** Set once the stored interests are read: until then, `current` is empty, not the reader's. */
 let ready = false;
 const listeners = new Set<() => void>();
@@ -160,23 +160,29 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
-async function load() {
-  if (loaded) return;
-  loaded = true;
+/**
+ * Read once. If the device can't be read, the feeds go on with no interests (rather than wait),
+ * and a change reads again first (#188).
+ */
+const load = readOnce(async () => {
   try {
-    const raw = await AsyncStorage.getItem(KEY);
-    current = { ...EMPTY, ...(raw ? (JSON.parse(raw) as Partial<Interests>) : {}) };
-  } catch {
-    current = { ...EMPTY };
+    current = await readStored(KEY, (raw) => ({
+      ...EMPTY,
+      ...(raw ? (JSON.parse(raw) as Partial<Interests>) : {}),
+    }));
+    stored = current;
+  } finally {
+    // Always a new object, so screens re-render and see `ready`.
+    current = { ...current };
+    ready = true;
+    emit();
   }
-  stored = current;
-  // Always a new object, so screens re-render and see `ready`.
-  ready = true;
-  emit();
-}
+});
 
-function update(change: Partial<Interests>): Promise<void> {
-  const next = { ...current, ...change };
+/** Store a change built on what is stored: never on interests that couldn't be read (#188). */
+async function update(change: (i: Interests) => Partial<Interests>): Promise<void> {
+  await load();
+  const next = { ...current, ...change(current) };
   const write = ++writes;
   current = next;
   shownWrite = write;
@@ -220,7 +226,7 @@ function show(state: Interests, write: number) {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  void load();
+  load().catch(() => {});
   return () => listeners.delete(listener);
 }
 
@@ -248,28 +254,26 @@ const without = (list: Interest[], x: Interest) => list.filter((y) => y !== x);
 
 /** Follow an interest (and stop seeing less of it), or stop following it. */
 export function toggleFollow(x: Interest): Promise<void> {
-  const following = current.follow.includes(x);
-  return update({
-    follow: following ? without(current.follow, x) : [...current.follow, x],
-    less: without(current.less, x),
-  });
+  return update((i) => ({
+    follow: i.follow.includes(x) ? without(i.follow, x) : [...i.follow, x],
+    less: without(i.less, x),
+  }));
 }
 
 /** See less of an interest (and stop following it), or undo that. */
 export function toggleLess(x: Interest): Promise<void> {
-  const less = current.less.includes(x);
-  return update({
-    less: less ? without(current.less, x) : [...current.less, x],
-    follow: without(current.follow, x),
-  });
+  return update((i) => ({
+    less: i.less.includes(x) ? without(i.less, x) : [...i.less, x],
+    follow: without(i.follow, x),
+  }));
 }
 
 export function setRegion(region: string | null): Promise<void> {
-  return update({ region });
+  return update(() => ({ region }));
 }
 
 export function setPrefer(prefer: Format | null): Promise<void> {
-  return update({ prefer });
+  return update(() => ({ prefer }));
 }
 
 export const FORMAT_LABELS: Record<Format, string> = {
@@ -278,7 +282,7 @@ export const FORMAT_LABELS: Record<Format, string> = {
 };
 
 export function finishIntro(): Promise<void> {
-  return update({ introDone: true });
+  return update(() => ({ introDone: true }));
 }
 
 export function interestLabel(x: Interest): string {
