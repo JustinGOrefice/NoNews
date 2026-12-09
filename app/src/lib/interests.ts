@@ -393,7 +393,7 @@ function regionMatch(a: Article, region: string | null): string | null {
 /** Countries whose names read with "the": "you’re in the United States". */
 const WITH_THE = new Set(['us', 'gb']);
 
-function placeName(code: string): string {
+export function placeName(code: string): string {
   return WITH_THE.has(code) ? `the ${regionLabel(code)}` : regionLabel(code);
 }
 

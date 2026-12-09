@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useFocusEffect } from 'expo-router';
 
 import { ArticleCard } from '@/components/article-card';
+import { RegionSuggestion } from '@/components/region-suggestion';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -27,7 +28,13 @@ import {
   sendSectionFeedback,
 } from '@/lib/api';
 import { feedbackReady, rememberSection, shouldAskSection, useFeedback } from '@/lib/feedback';
-import { finishIntro, hasInterests, interestsReady, useInterests } from '@/lib/interests';
+import {
+  finishIntro,
+  hasInterests,
+  interestsReady,
+  setRegion,
+  useInterests,
+} from '@/lib/interests';
 import { formatAge } from '@/lib/kept-feeds';
 
 type Row =
@@ -247,7 +254,10 @@ function AmountQuestion({ category }: { category: Category }) {
   );
 }
 
-/** A one-time invitation to choose interests. Closing it is remembered. */
+/**
+ * A one-time invitation to choose interests. Closing it is remembered. It's shown only to a reader
+ * with nothing picked, so it can offer the phone's region (#218).
+ */
 function IntroCard() {
   return (
     <ThemedView type="backgroundElement" style={styles.intro}>
@@ -256,6 +266,13 @@ function IntroCard() {
         Follow topics, sports and your region to see them first in each section. Nothing is hidden,
         and the biggest decisions stay at the top.
       </ThemedText>
+      <RegionSuggestion
+        region={null}
+        onUse={(code) => {
+          // A change that couldn't be saved is undone, so the card and its link come back.
+          setRegion(code).catch(() => {});
+        }}
+      />
       <View style={styles.introActions}>
         <Link href="/interests" asChild>
           <Pressable accessibilityRole="link">
