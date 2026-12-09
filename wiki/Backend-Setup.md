@@ -38,6 +38,23 @@ run. After the day's limit, state laws stop until the next UTC day. If Open Stat
 run asks every state ([#182](https://github.com/JustinGOrefice/NoNews/issues/182)). A state that
 answers with another error waits its usual day, like one that answered.
 
+Each state's bills are read in the order Open States last updated them, from where its last poll
+stopped ([#165](https://github.com/JustinGOrefice/NoNews/issues/165),
+[#183](https://github.com/JustinGOrefice/NoNews/issues/183)). A signing recorded days late still
+updates its bill, so it's read, and counts if it's under 30 days old. A state with more than 100
+updated bills in a day (5 pages) continues on the next run, not the next day, so a busy session
+costs more requests but skips nothing. In December, California updated about 70 bills a day, Ohio
+26 and Massachusetts 12. If the day's limit stops the run, the states left wait, and start from
+where they stopped.
+
+Open States sometimes re-imports a whole state: New York updated 10,265 bills between November 25
+and December 3, 2026, about 500 requests' worth. When more than 400 bills changed since a state's
+last poll and at least three quarters of the first page had no action since then (New York's
+re-import: 19 of 20), that poll reads the bills with recent actions instead (the read used before
+#165), and the next poll starts from then. A backlog after days unpolled, or a real signing day,
+updates bills because they had actions, so it's read by update time over as many runs as it takes.
+A late-recorded signing that lands during a re-import can still be missed.
+
 Fetching state laws by hand, or recording test fixtures, uses the same daily allowance.
 
 ## Tokens for city councils (local decisions)

@@ -12,7 +12,8 @@
    defence against misinformation.
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
      each state legislature is a local source, read from Open States. Only bills that became
-     law (signed, or law without a signature) count. They are shown only to readers in that
+     law (signed, or law without a signature) count, read in the order Open States updated
+     them, so a signing recorded late or a busy day is never skipped. They are shown only to readers in that
      state, and never merge with national stories. A law is matched on its id, never its
      title: titles like "HB 1: General Appropriations" repeat each session. From feeds, a
      headline counts as a duplicate only within a week of the same headline, or at any age

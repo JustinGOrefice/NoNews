@@ -135,7 +135,12 @@ def test_documents_link_to_official_databases(run):
     assert report.documents_linked >= 1, "the recording has no linked document"
     linked = [i for i in run.feed("decisions") if i["document"]]
     hosts = {"www.federalregister.gov", "www.congress.gov", "www.courtlistener.com"}
-    assert len(linked) == report.documents_linked
+    # Two versions of one story can each find a document; the feed shows the story once.
+    with run.store._conn() as conn:
+        stories = conn.execute(
+            "SELECT count(DISTINCT coalesce(story_id, id)) FROM articles WHERE document IS NOT NULL"
+        ).fetchone()[0]
+    assert len(linked) == stories
     for item in linked:
         doc = item["document"]
         assert httpx.URL(doc["url"]).host in hosts

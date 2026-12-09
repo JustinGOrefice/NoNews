@@ -45,7 +45,7 @@ from .sources import (
     STATE_SOURCES,
     Source,
 )
-from .states import TOO_MANY, OpenStates, daily_limit
+from .states import TOO_MANY, OpenStates, Updates, daily_limit
 from .store import Store
 from .tagger import Format, Tagger, TaggerUnavailable, Tags, section_of
 
@@ -126,17 +126,18 @@ def fetch_all(
             store.fetch_ok(source.id, now)
 
 
-# State laws: look back a few days, so a missed run or a late-recorded signature still counts.
-# Laws seen before are skipped when stored.
+# State laws: a state's first poll reads the bills updated in the last few days. Later polls
+# start where the last one stopped (states.py). Laws seen before are skipped when stored.
 STATE_LOOKBACK = timedelta(days=3)
 # Each state at most once a day, however often ingest runs. Open States' free tier allows 250
 # requests a day: one pass over the states is 51 requests, plus extra pages for busy states.
-# A state skipped after a rate limit or a network error isn't marked, so the next run asks it.
+# A state skipped after a rate limit or a network error isn't marked, so the next run asks it,
+# and so is one with more updated bills than a run reads (states.MAX_PAGES).
 STATE_EVERY = timedelta(hours=24)
 DAILY_LIMIT_KEY = "openstates:daily-limit"
 # A revoked or mistyped key: stop at the first refusal, not after 51 requests 12 seconds apart.
-# A state that answers with any other error waits its usual day, like one that answered; the
-# look-back is longer than the interval, so nothing is missed (#182).
+# A state that answers with any other error waits its usual day, like one that answered; its
+# next poll starts where the last good one stopped, so nothing is missed (#182).
 KEY_REFUSED = frozenset({httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN})
 
 
@@ -147,14 +148,15 @@ def fetch_state_laws(
     hit = store.last_polled(DAILY_LIMIT_KEY)
     if hit is not None and hit.date() == now.date():
         return  # the day's requests are used up: wait for the next UTC day
-    since = (now - STATE_LOOKBACK).date()
     for source in STATE_SOURCES:
         key = f"openstates:{source.id}"
         last = store.last_polled(key)
         if last is not None and now - last < STATE_EVERY:
             continue  # asked today; laws are signed a few times a day at most
+        # Where the state's last poll stopped: the update time of the last bill it read.
+        since = store.last_polled(f"openstates-updated:{source.id}") or now - STATE_LOOKBACK
         try:
-            articles = states.enacted(source, since)
+            updates = states.enacted(source, since)
         except httpx.HTTPError as e:
             failed(store, report, source.id, e, now)
             log.warning("Open States failed for %s: %s", source.id, e)
@@ -172,10 +174,27 @@ def fetch_state_laws(
         except Exception as e:  # noqa: BLE001 - one broken state must not stop the run
             unexpected(store, report, source.id, e, now, key=key)
             continue
-        report.fetched += len(articles)
-        report.new += store.add_raw(articles, now)
+        report.fetched += len(updates.laws)
+        report.new += store.add_raw(updates.laws, now)
         store.fetch_ok(source.id, now)
-        store.mark_polled(key, now)
+        _state_read(store, source.id, updates, since, now)
+
+
+def _state_read(
+    store: Store, source_id: str, updates: Updates, since: datetime, now: datetime
+) -> None:
+    """Save where a state's next poll starts, and mark it asked if every update was read."""
+    # No bill updated since the start: the next poll starts there again, however long it waits.
+    cursor = updates.cursor or since
+    if not updates.done and cursor <= since:
+        # Every page held bills updated at the same instant: step past it, not loop.
+        log.warning("Open States: %s has a page cap of one update time", source_id)
+        cursor = since + timedelta(seconds=1)
+    store.mark_polled(f"openstates-updated:{source_id}", cursor)
+    if updates.done:
+        store.mark_polled(f"openstates:{source_id}", now)
+    else:  # more updated bills than one run reads: the rest next run, not tomorrow
+        log.warning("Open States: %s has more updated bills; the rest next run", source_id)
 
 
 # City councils: look back further than for states. Cities often record a vote days later,

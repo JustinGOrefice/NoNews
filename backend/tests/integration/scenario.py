@@ -95,13 +95,16 @@ class ScriptedClassifier:
 
 
 class ScriptedScreen:
-    """Passes about half of the local laws that the free title rules let through."""
+    """Passes every other local law that the free title rules let through, the first one
+    included: any recording with two such laws has one of each, whatever their titles."""
 
     def __init__(self) -> None:
         self.messages = SimpleNamespace(create=self._create)
+        self.calls = 0
 
     def _create(self, **kwargs: Any) -> SimpleNamespace:
-        return _message({"significant": score(_sent(kwargs)["title"]) % 2 == 0})
+        self.calls += 1
+        return _message({"significant": self.calls % 2 == 1})
 
 
 class ScriptedMatcher:
