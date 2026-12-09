@@ -1,6 +1,6 @@
 # The NoNews backend: the API (`nonews serve`) and the scheduled ingest (`nonews worker`) run
 # from this one image. See the wiki's Hosting page and deploy/compose.yaml.
-FROM ghcr.io/astral-sh/uv:0.13.12 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
 FROM python:3.15-slim
 COPY --from=uv /uv /usr/local/bin/uv
