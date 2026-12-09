@@ -121,8 +121,10 @@ Every push and pull request runs:
 - [Dependabot](https://github.com/JustinGOrefice/NoNews/blob/main/.github/dependabot.yml): weekly grouped update PRs for the Python and npm
   packages, the GitHub Actions, the backend image's base and uv (`backend/Dockerfile`), and the
   deploy's images (`deploy/compose.yaml`). Upgrade Expo SDK packages with `npx expo install --fix`,
-  not one at a time. Dependabot doesn't update gitleaks: bump it in `.pre-commit-config.yaml` and
-  in `ci.yml` with the release's checksum together, since CI fails when the two differ.
+  not one at a time: `npm run check` fails when a package the Expo SDK pins is at another minor
+  or major than the SDK expects, and Dependabot proposes only patches for those (#244).
+  Dependabot doesn't update gitleaks: bump it in `.pre-commit-config.yaml` and in `ci.yml`
+  with the release's checksum together, since CI fails when the two differ.
 
 Workflows may use only GitHub's own actions (`actions/*`, `github/*`), Claude's
 (`anthropics/claude-code-action`, with the `oven-sh/setup-bun` it runs), the owner's,
