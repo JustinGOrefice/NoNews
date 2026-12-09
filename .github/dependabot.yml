@@ -34,3 +34,21 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # The image's base and uv (backend/Dockerfile) and the deploy's images (deploy/compose.yaml).
+  # CI's Deploy job builds the image and checks the compose file on each of these PRs.
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      backend-image:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    groups:
+      deploy-images:
+        patterns: ["*"]
