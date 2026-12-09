@@ -59,6 +59,11 @@ export function isSaved(list: SavedStory[], id: string): boolean {
   return list.some((s) => s.id === id);
 }
 
+/** Take a story out of Saved, by id: works for a copy the server no longer has (#187). */
+export function removeSaved(id: string): Promise<void> {
+  return persist(saved.filter((s) => s.id !== id));
+}
+
 export function toggleSaved(article: Article): Promise<void> {
   if (isSaved(saved, article.id)) {
     return persist(saved.filter((s) => s.id !== article.id));
