@@ -248,7 +248,9 @@ each should become an eval-set entry with the agreed answer.
 | Election results | Certified results only. Projections, calls and election-night tallies stay out. |
 | A company's product that solves a real problem | Good News only if the source is independent of the company and reports a measured result. Otherwise reject as `commercial`. |
 | A government announcement, not yet in effect | Only final, enacted decisions. An announced plan is included when it takes legal effect. |
-| International decisions | US first for national decisions. Include international decisions that affect many people, such as treaties and major foreign laws. |
+| International decisions | US first for national decisions. Include international decisions that affect many people, such as treaties and major foreign laws. What gets in is unchanged, but since [#251](https://github.com/JustinGOrefice/NoNews/pull/251) readers outside the US get stories only about the US last, labelled "About the United States" (decided 2026-12-08, [#218](https://github.com/JustinGOrefice/NoNews/issues/218)). |
+| A law from a state legislature | Shown only to readers in that state, and judged for that state's people: a law that changes things for many people there is a Decision even when it wouldn't matter nationally. Laws that name or commemorate things, make technical fixes, or touch only a few officials are `trivial` (decided 2026-12-04, policy v0.6.1, [#63](https://github.com/JustinGOrefice/NoNews/pull/63)). |
+| A city council decision | Shown only to readers in that city, and judged for its residents: an ordinance, budget, tax, fee or rate change, citywide rule or new public program is a Decision. Contracts, grants, purchases, one claim, one property's zoning, appointments and honors are `trivial` (decided 2026-12-05, policy v0.6.4, [#79](https://github.com/JustinGOrefice/NoNews/pull/79)). |
 | A scientific preprint | Allowed in Deep Dives, labelled "not yet peer-reviewed" in the summary. |
 | A technical correction to a rule (Federal Register) | Always reject (`trivial`). |
 | A notice that a rule took effect, or a leadership election | Judge the change, not the document. Include the notice only if the rule itself changes things for many people. Leadership elections inside a party or chamber are internal appointments: reject. |
@@ -304,6 +306,12 @@ says the ruling only decides whether a teaser is too thin. Results are on [[Clas
 Policy v0.6.3 adds the rulings from the [[Editorial Policy Review]]: sports significance,
 completed deals, and markets and weather (rows in section 3). It got all 14 new and relabelled
 eval cases right and changed no other verdict. Results are on [[Classifier Eval]].
+
+Policy v0.6.1 ([#63](https://github.com/JustinGOrefice/NoNews/pull/63)) and v0.6.4 ([#79](https://github.com/JustinGOrefice/NoNews/pull/79)) add the Local decisions and
+City decisions rulings (rows in section 3). Items from a state legislature or a city council
+source are judged for the people of that place, and only readers there see them, so a law that
+matters to one state can be a Decision without mattering nationally. Results are on
+[[Classifier Eval]].
 
 The political-actor tags for balance counts (2.1) are not in the classifier: a separate tagger
 gives them ([#89](https://github.com/JustinGOrefice/NoNews/pull/89)). Putting them in the classifier (a v0.7.0 draft) failed the release rule;
