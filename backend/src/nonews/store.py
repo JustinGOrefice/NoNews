@@ -318,9 +318,10 @@ def listed_at(article: RawArticle, fetched_at: datetime, last_poll: datetime | N
     local decision the source posted late, so it shows as new instead of already older than a
     section's last three days (#168). Its date stays.
 
-    Late means dated more than LATE ago and before the source's previous poll (`last_poll`):
-    it was there to be had then, and the source hadn't posted it. A first poll's backlog, and
-    decisions dated while the worker was down, keep their own times."""
+    Late means dated more than LATE ago and before the source last answered a poll
+    (`last_poll`): it was there to be had then, and the source hadn't posted it. A first
+    poll's backlog (even after failed polls), and decisions dated while the worker was down or
+    the source failing, keep their own times."""
     source = SOURCES_BY_ID.get(article.source_id)
     local = source is not None and source.scope is not None
     when = article.published_at
@@ -447,7 +448,7 @@ class Store:
         """Insert new articles; skip URLs we have and, from feeds, a headline seen within
         TITLE_WINDOW (syndication). State laws and council decisions are matched on their id
         only: it comes from the government's own record, and their titles repeat. `last_poll`
-        is when their source last finished a poll, if ever: see listed_at."""
+        is when their source last answered a poll, if ever: see listed_at."""
         added = 0
         with self._conn() as conn:
             for a in articles:
@@ -927,6 +928,14 @@ class Store:
                 "failing_since = NULL, last_failed = NULL, last_error = NULL",
                 (source_id, now.isoformat()),
             )
+
+    def last_ok(self, source_id: str) -> datetime | None:
+        """When the source last answered a poll, or None if it never has."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT last_ok FROM source_health WHERE source_id = ?", (source_id,)
+            ).fetchone()
+        return datetime.fromisoformat(row["last_ok"]) if row and row["last_ok"] else None
 
     def fetch_failed(self, source_id: str, error: str, now: datetime) -> None:
         """Keeps the date it started failing; the date and error are the latest ones."""
