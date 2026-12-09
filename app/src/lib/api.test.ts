@@ -200,6 +200,17 @@ describe('listings', () => {
   it('formats dates for readers', () => {
     expect(formatDate('2026-12-04T12:00:00Z')).toMatch(/Dec 4, 2026|4 Dec 2026/);
   });
+
+  it.each([
+    ['America/Chicago', /Dec 3|3 Dec/],
+    ['Pacific/Auckland', /Dec 4|4 Dec/],
+    ['UTC', /Dec 4|4 Dec/],
+  ])('shows a date-only story on its own day, in %s (#167)', (zone, lateDay) => {
+    // Signed December 4: sent as midnight UTC.
+    expect(formatDate('2026-12-04T00:00:00+00:00', zone)).toMatch(/Dec 4, 2026|4 Dec 2026/);
+    // A real time stays in the reader's zone: 03:00 UTC is still December 3 in Chicago.
+    expect(formatDate('2026-12-04T03:00:00+00:00', zone)).toMatch(lateDay);
+  });
 });
 
 describe('categoryInfo', () => {

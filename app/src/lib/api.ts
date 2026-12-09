@@ -387,7 +387,19 @@ export async function fetchBalance(signal?: AbortSignal): Promise<BalanceReport 
   }
 }
 
-export function formatDate(iso: string): string {
+/**
+ * The day a story is from. Laws, council decisions and some scores come with a date only, which
+ * the backend sends as midnight UTC: shown in the reader's time zone, that is the day before in
+ * the Americas (#167). So a time of exactly midnight UTC is shown as the date it names.
+ * `zone` is the reader's time zone: the device's unless given.
+ */
+export function formatDate(iso: string, zone?: string): string {
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const dateOnly = d.getTime() % (24 * 3600 * 1000) === 0;
+  return d.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: dateOnly ? 'UTC' : zone,
+  });
 }
