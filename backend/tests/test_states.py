@@ -14,7 +14,7 @@ from nonews.fetch import RawArticle
 from nonews.local_screen import HaikuScreen, routine_title
 from nonews.merge import group_stories
 from nonews.sources import SOURCES_BY_ID, STATE_SOURCES
-from nonews.states import BULK_MARGIN, MAX_PAGES, OpenStates, Updates, jurisdiction
+from nonews.states import BULK_MARGIN, MAX_PAGES, OpenStates, Updates, _re_import, jurisdiction
 from tests.conftest import NOW
 from tests.test_merge import FakeMatcher, FakeMessagesClient, add
 
@@ -633,8 +633,11 @@ def test_a_re_import_is_read_by_latest_action_instead():
 
     def handler(request):
         requests.append(request)
-        if "updated_since" in request.url.params:
-            body = {"results": [], "pagination": {"max_page": 514, "total_items": 10265}}
+        if "updated_since" in request.url.params:  # bills with no action for months
+            stale = [
+                bill(f"HB {k}", f"Old {k}", [{**PASSED, "date": "2026-06-01"}]) for k in range(20)
+            ]
+            body = {"results": stale, "pagination": {"max_page": 514, "total_items": 10265}}
         else:
             body = {"results": by_action, "pagination": {"max_page": 1, "total_items": 1}}
         return httpx.Response(200, json=body)
@@ -657,3 +660,28 @@ def test_a_busy_day_is_not_a_re_import():
     updates = client.enacted(OHIO, SINCE, today=date(2026, 12, 4))
     assert all("action_since" not in r.url.params for r in requests)
     assert updates.done
+
+
+def test_a_backlog_is_not_a_re_import():
+    """Review of #217: a state unpolled for a week (or a signing day in session) also has more
+    than 400 updated bills, but each was updated because it had an action. Read by latest
+    action, the signings behind the newest 100 would be lost for good."""
+    bills = []
+    for k in range(500):  # seven days of real activity
+        when = SINCE + timedelta(minutes=20 * k)
+        acted = {**PASSED, "date": when.date().isoformat()}
+        bills.append(bill(f"HB {k}", f"Bill {k}", [acted], updated_at=when.isoformat()))
+    live = LiveStates(bills)
+    updates = live.client().enacted(OHIO, SINCE, today=date(2026, 12, 8))
+    assert all("action_since" not in r.url.params for r in live.requests)
+    assert len(live.requests) == MAX_PAGES
+    assert not updates.done  # the rest next run, from the last bill read
+    assert updates.cursor == SINCE + timedelta(minutes=20 * (20 + 19 * (MAX_PAGES - 1) - 1))
+
+
+@pytest.mark.parametrize(("stale", "re_import"), [(20, True), (15, True), (14, False), (1, False)])
+def test_a_re_import_is_told_by_bills_without_recent_actions(stale, re_import):
+    old = {**PASSED, "date": "2026-06-01"}
+    new = {**PASSED, "date": "2026-12-01"}
+    page = [bill(f"HB {k}", "T", [old if k < stale else new]) for k in range(20)]
+    assert _re_import(page, date(2026, 11, 30)) is re_import

@@ -33,10 +33,15 @@ MAX_PAGES = 5  # per state per run; a state with more updated bills continues ne
 # (the worker down, the daily limit reached). Accept one this old; add_raw skips laws already
 # stored (#183).
 SIGNED_WITHIN = timedelta(days=30)
-# More bills updated since a state's last poll than this (20 pages) means Open States is
-# re-importing the state: read by latest action for that poll instead (see enacted). A busy
-# session day updates far fewer: about 70 bills in California, 26 in Ohio (December 2026).
+# More bills updated since a state's last poll than this (20 pages), most of them with no action
+# since then, means Open States is re-importing the state: read by latest action for that poll
+# instead (see enacted). A backlog (a state unpolled for days) or a real signing day updates
+# bills because they had actions, and is read by update time however long it takes.
 BULK_UPDATES = 400
+# The share of the first page's bills with no action since the poll's start that marks a
+# re-import. Measured 2026-12-08: New York's re-import 19 of 20, Ohio's 20 of 20; ordinary
+# updates in Massachusetts 1 of 20, and 13 of 20 at most on a later page.
+STALE_SHARE = 0.75
 # After a re-import, the next poll starts this long before the re-import's poll began, so an
 # update made while it ran isn't skipped.
 BULK_MARGIN = timedelta(hours=1)
@@ -108,8 +113,10 @@ class OpenStates:
 
         Open States sometimes re-imports a whole state: New York updated 10,265 bills in a
         week (2026-11-25 to 12-03). Reading those would take about 500 requests, two days of
-        the daily limit. So when more than BULK_UPDATES bills changed since `since`, this poll
-        reads by latest action instead, and the next starts from now."""
+        the daily limit. So when more than BULK_UPDATES bills changed since `since` and most of
+        the first page had no action since then (STALE_SHARE), this poll reads by latest action
+        instead, and the next starts from now. A backlog or a signing day, whose bills did have
+        actions, is read by update time over as many runs as it takes."""
         started = datetime.now(UTC)
         today = today or started.date()
         code = source.id.removesuffix("-legislature")
@@ -127,7 +134,9 @@ class OpenStates:
             params = [("updated_since", updated.isoformat()), ("sort", "updated_asc")]
             body = self._bills(code, params, page)
             total = body.get("pagination", {}).get("total_items")
-            if request == 0 and isinstance(total, int) and total > BULK_UPDATES:
+            first = body.get("results", [])
+            bulk = isinstance(total, int) and total > BULK_UPDATES
+            if request == 0 and bulk and _re_import(first, since.date()):
                 log.warning(
                     "Open States updated %s bills in %s since %s: a re-import; reading by "
                     "latest action",
@@ -184,6 +193,27 @@ class OpenStates:
             )
         ).json()
         return body
+
+
+def _re_import(bills: list[dict[str, Any]], since: date) -> bool:
+    """Whether most of these bills were updated with no action since `since`: Open States
+    re-importing them, not a legislature acting on them (#165 review)."""
+    if not bills:
+        return False
+    stale = sum(1 for bill in bills if (_latest_action(bill) or date.min) < since)
+    return stale >= STALE_SHARE * len(bills)
+
+
+def _latest_action(bill: dict[str, Any]) -> date | None:
+    """The date of the bill's latest action, from the field or from its actions."""
+    days = [bill.get("latest_action_date")] + [a.get("date") for a in bill.get("actions", [])]
+    parsed = []
+    for day in days:
+        try:
+            parsed.append(date.fromisoformat(str(day or "")[:10]))
+        except ValueError:
+            continue
+    return max(parsed, default=None)
 
 
 def _updated(bill: dict[str, Any]) -> datetime | None:

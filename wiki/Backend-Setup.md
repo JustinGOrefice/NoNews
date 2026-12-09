@@ -49,9 +49,11 @@ where they stopped.
 
 Open States sometimes re-imports a whole state: New York updated 10,265 bills between November 25
 and December 3, 2026, about 500 requests' worth. When more than 400 bills changed since a state's
-last poll, that poll reads the bills with recent actions instead (the read used before #165), and
-the next poll starts from then. A late-recorded signing that lands during a re-import can still be
-missed.
+last poll and at least three quarters of the first page had no action since then (New York's
+re-import: 19 of 20), that poll reads the bills with recent actions instead (the read used before
+#165), and the next poll starts from then. A backlog after days unpolled, or a real signing day,
+updates bills because they had actions, so it's read by update time over as many runs as it takes.
+A late-recorded signing that lands during a re-import can still be missed.
 
 Fetching state laws by hand, or recording test fixtures, uses the same daily allowance.
 
