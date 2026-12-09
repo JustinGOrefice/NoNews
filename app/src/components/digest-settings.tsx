@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import {
+  checkDigest,
   DIGEST_TIMES,
   type DigestTime,
   formatTime,
@@ -19,10 +20,26 @@ export function DigestSettings() {
   const time = useDigestTime();
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState(false);
+  /** A time is set, but notifications are off for NoNews: it won't arrive. */
+  const [blocked, setBlocked] = useState(false);
+
+  // Show what's really scheduled: now, and on coming back to the app (from Settings, say).
+  useEffect(() => {
+    const check = () =>
+      checkDigest()
+        .then((status) => setBlocked(status === 'blocked'))
+        .catch(() => {});
+    void check();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void check();
+    });
+    return () => sub.remove();
+  }, []);
 
   const choose = (next: DigestTime | null) => {
     setDenied(false);
     setError(false);
+    setBlocked(false);
     const done = next ? setDigest(next).then((ok) => setDenied(!ok)) : turnOffDigest();
     done.catch((e: unknown) => {
       // The message says only that it failed: while developing, show why in the Expo terminal.
@@ -51,6 +68,14 @@ export function DigestSettings() {
         ))}
         <Chip label="Off" selected={time === null} onPress={() => choose(null)} />
       </View>
+      {time && blocked && !denied && (
+        <Pressable onPress={() => void Linking.openSettings()} accessibilityRole="link">
+          <ThemedText type="small" themeColor="textSecondary">
+            Notifications are turned off for NoNews, so this reminder won’t arrive.{' '}
+            <ThemedText type="linkPrimary">Open settings</ThemedText>
+          </ThemedText>
+        </Pressable>
+      )}
       {denied && (
         <Pressable onPress={() => void Linking.openSettings()} accessibilityRole="link">
           <ThemedText type="small" themeColor="textSecondary">
