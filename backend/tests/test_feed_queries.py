@@ -73,6 +73,8 @@ def make_archive(store, seed, size=150):
             story = aid
             stories.append((aid, category))
         at = rng.choice(TIMES)
+        # Some are listed later than their date: local decisions NoNews got late (#168).
+        listed = rng.choice([t for t in TIMES if t >= at]) if rng.random() < 0.2 else at
         rows.append(
             (
                 aid,
@@ -87,14 +89,16 @@ def make_archive(store, seed, size=150):
                 rng.choice([1, 1, 2, 3]),
                 story,
                 at if rng.random() < 0.08 else None,
+                listed,
             )
         )
     with store._conn() as conn:
         conn.executemany(
             "INSERT INTO articles (id, source_id, url, original_title, description, "
             "published_at, fetched_at, status, category, headline, summary, why_it_matters, "
-            "substance, sensationalism, topics, story_id, retracted_at) "
-            "VALUES (?1, ?2, ?3, ?4, '', ?5, ?5, ?6, ?7, ?8, 's', 'w', ?9, ?10, '[]', ?11, ?12)",
+            "substance, sensationalism, topics, story_id, retracted_at, listed_at) "
+            "VALUES (?1, ?2, ?3, ?4, '', ?5, ?5, ?6, ?7, ?8, 's', 'w', ?9, ?10, '[]', ?11, ?12, "
+            "?13)",
             rows,
         )
 
@@ -105,17 +109,17 @@ def full_ranking(store, category, *, limit, since=None, before=None, region=None
     sql = f"SELECT id FROM ({STORIES} AND category = ?) WHERE rank = 1 AND {scope}"  # noqa: S608
     params = [*PRIMARY_SOURCE_IDS, *BAR, category, *scope_params]
     if since:
-        sql += " AND published_at >= ?"
+        sql += " AND listed_at >= ?"
         params.append(since)
     when, _, last_id = (before or "").partition("|")
     if last_id:
-        sql += " AND (published_at < ? OR (published_at = ? AND id < ?))"
+        sql += " AND (listed_at < ? OR (listed_at = ? AND id < ?))"
         params += [when, when, last_id]
     elif when:
-        sql += " AND published_at < ?"
+        sql += " AND listed_at < ?"
         params.append(when)
     with store._conn() as conn:
-        rows = conn.execute(sql + " ORDER BY published_at DESC, id DESC LIMIT ?", [*params, limit])
+        rows = conn.execute(sql + " ORDER BY listed_at DESC, id DESC LIMIT ?", [*params, limit])
         return [r[0] for r in rows]
 
 
@@ -264,10 +268,10 @@ def test_feed_queries_look_stories_up_and_never_scan_the_table(store):
     page = _page("decisions", BAR, "us-oh", None, None)
     newest = plan(
         store,
-        f"SELECT published_at FROM articles WHERE {page.near} ORDER BY published_at DESC LIMIT ?",  # noqa: S608
+        f"SELECT listed_at FROM articles WHERE {page.near} ORDER BY listed_at DESC LIMIT ?",  # noqa: S608
         [*page.near_params, 10],
     )
-    assert any("idx_feed" in step for step in newest), newest
+    assert any("idx_listed" in step for step in newest), newest
     assert not any("TEMP B-TREE" in step for step in newest), newest  # read in index order
     their, params = _their(["a", "b"])
     lookups = plan(store, their + "SELECT count(*) FROM their", params)  # noqa: S608

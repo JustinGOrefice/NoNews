@@ -280,10 +280,15 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
             None,
             max_length=100,
             description="For the next page: the next_cursor of the page before. An ISO "
-            "timestamp also works: the stories published before it.",
+            "timestamp also works: the stories listed before it.",
         ),
         since: Annotated[
-            datetime | None, Query(description="ISO timestamp: only stories from then on")
+            datetime | None,
+            Query(
+                description="ISO timestamp: only stories listed from then on. A story is listed "
+                "at its publication time, or a local decision NoNews got more than a day late "
+                "at when NoNews got it (listed_at)"
+            ),
         ] = None,
         region: Annotated[
             str | None,

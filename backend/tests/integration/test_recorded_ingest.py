@@ -116,7 +116,7 @@ def test_state_laws_reach_only_readers_in_that_state(run):
 def test_feeds_keep_the_quality_bar_and_order(run):
     for items in run.every_feed().values():
         assert all(i["substance"] >= 3 and i["sensationalism"] <= 2 for i in items)
-        times = [i["published_at"] for i in items]
+        times = [i["listed_at"] for i in items]
         assert times == sorted(times, reverse=True)
 
 

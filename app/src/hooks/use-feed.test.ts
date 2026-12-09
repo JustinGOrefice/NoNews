@@ -30,6 +30,7 @@ function load(
   const { mod, storage } = fresh(() => {
     jest.doMock('@/lib/api', () => ({
       cursorAfter: jest.requireActual<typeof import('@/lib/api')>('@/lib/api').cursorAfter,
+      listedAt: jest.requireActual<typeof import('@/lib/api')>('@/lib/api').listedAt,
       fetchFeed,
       fetchResults,
     }));
@@ -396,5 +397,13 @@ describe('withTeamResults', () => {
     const merged = feed.withTeamResults([story], games, follows);
     expect(merged.map((a) => a.id)).toEqual(['g1', 's1', 'g3']);
     expect(feed.withTeamResults([story], [], follows)).toEqual([story]);
+
+    // A story NoNews got late sits where the feed lists it, not at its own date (#168).
+    const late = article('late', {
+      published_at: '2026-11-12T00:00:00+00:00',
+      listed_at: '2026-12-03T11:30:00+00:00',
+    });
+    const withLate = feed.withTeamResults([late, story], games, follows);
+    expect(withLate.map((a) => a.id)).toEqual(['g1', 'late', 's1', 'g3']);
   });
 });
