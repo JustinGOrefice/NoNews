@@ -185,11 +185,16 @@ export function useFeed(category: Category) {
   // function every render: a failed reload doesn't set off another.
   const current = useRef({ state, load });
   current.current = { state, load };
+  /** That reload is in flight. It sets no state while it runs: nothing else may cancel it. */
+  const revalidating = useRef(false);
   const revalidate = useCallback(() => {
     const { state: s, load: reload } = current.current;
-    const busy = s.loading || s.refreshing || s.loadingEarlier;
+    const busy = s.loading || s.refreshing || s.loadingEarlier || revalidating.current;
     if (busy || s.updatedAt === null || Date.now() - s.updatedAt < STALE_AFTER_MS) return;
-    reload(true);
+    revalidating.current = true;
+    void reload(true).finally(() => {
+      revalidating.current = false;
+    });
   }, []);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
@@ -206,7 +211,8 @@ export function useFeed(category: Category) {
   const checking = state.stale && state.error === null;
 
   const showEarlier = useCallback(async () => {
-    const busy = state.loadingEarlier || state.loading || state.refreshing || checking;
+    const busy =
+      state.loadingEarlier || state.loading || state.refreshing || checking || revalidating.current;
     if (busy || !state.hasEarlier) return;
     const oldest = state.earlier.at(-1) ?? state.recent.at(-1);
     // After the oldest story shown, or before the window's start when nothing is recent.

@@ -175,6 +175,30 @@ describe('useFeed', () => {
     expect(fetchFeed.mock.calls[1][2]).toMatchObject({ fresh: true });
   });
 
+  it('lets nothing cancel that reload: not older stories, nor coming back again', async () => {
+    let answerTuesday!: (items: Article[]) => void;
+    let reloading = false;
+    const { feed, fetchFeed } = load(async (w) => {
+      if (w.before) return page('p', 2);
+      if (!reloading) return [article('monday')];
+      return new Promise<Article[]>((resolve) => (answerTuesday = resolve));
+    });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    reloading = true;
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + 24 * 3600 * 1000);
+    await act(async () => result.current.revalidate());
+    await act(async () => {
+      await result.current.showEarlier(); // held back
+      result.current.revalidate(); // another tab: already on its way
+    });
+    expect(fetchFeed).toHaveBeenCalledTimes(2);
+    await act(async () => answerTuesday([article('tuesday')]));
+    await waitFor(() => expect(result.current.ranked[0]?.article.id).toBe('tuesday'));
+    await act(() => result.current.showEarlier()); // and then works
+    expect(fetchFeed.mock.calls.at(-1)![1].before).toBeDefined();
+  });
+
   it('keeps the stories when that reload fails, and doesn’t try again by itself', async () => {
     let fail = false;
     const { feed, fetchFeed } = load(async () => {
