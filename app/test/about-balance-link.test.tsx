@@ -8,6 +8,8 @@ import AboutScreen from '@/app/(tabs)/about';
 
 jest.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => children,
+  // Shown once: About's first focus.
+  useFocusEffect: (load: () => () => void) => jest.requireActual('react').useEffect(load, [load]),
 }));
 // Notifications aren't what this test is about.
 jest.mock('@/components/digest-settings', () => ({ DigestSettings: () => null }));
