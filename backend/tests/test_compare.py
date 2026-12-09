@@ -1,0 +1,163 @@
+"""The eval release check (evals/classifier/compare.py), which isn't a package: #172, a missing
+or unfinished run must stop the comparison, not pass it on the cases it has."""
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "evals" / "classifier" / "compare.py"
+_spec = importlib.util.spec_from_file_location("compare", SCRIPT)
+assert _spec is not None
+assert _spec.loader is not None
+compare = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(compare)
+
+INCLUDE = {"include": True, "categories": ["decisions"], "reject_reasons": []}
+CASES = [
+    {"id": "c1", "title": "One", "description": "1", "expected": INCLUDE, "pair": None},
+    {"id": "c2", "title": "Two", "description": "2", "expected": INCLUDE, "pair": None},
+    {"id": "m1", "title": "Left", "description": "l", "expected": INCLUDE, "pair": "P1"},
+    {"id": "m2", "title": "Right", "description": "r", "expected": INCLUDE, "pair": "P1"},
+]
+VERDICT = {"include": True, "category": "decisions", "reject_reason": "none"}
+REJECTED = {"include": False, "category": "none", "reject_reason": "trivial"}
+
+
+@pytest.fixture
+def flow(tmp_path, monkeypatch):
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text("".join(json.dumps(c) + "\n" for c in CASES))
+    monkeypatch.setattr(compare, "CASES", cases)
+    monkeypatch.setattr(compare, "FLOW", tmp_path / "runs")
+    return tmp_path / "runs"
+
+
+def write_run(flow, variant, ids, *, reps=1, verdict=VERDICT, prompts=None):  # noqa: PLR0913
+    by_id = {c["id"]: c for c in CASES}
+    rows = [
+        {
+            "prompt_id": i,
+            "rep": rep,
+            "prompt": (prompts or {}).get(i, f"{by_id[i]['title']}\n\n{by_id[i]['description']}"),
+            "meta": {"verdict": verdict(i) if callable(verdict) else verdict},
+        }
+        for rep in range(reps)
+        for i in ids
+    ]
+    (flow / variant).mkdir(parents=True, exist_ok=True)
+    (flow / variant / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def write_pairs(flow, variant, judged):
+    rows = [{"pair": p, "rep": rep, "same_treatment": 1.0} for p, rep in judged]
+    (flow / variant / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def run(monkeypatch, capsys, *args):
+    monkeypatch.setattr(sys, "argv", ["compare.py", *args])
+    with pytest.raises(SystemExit) as stop:
+        compare.main()
+    out = capsys.readouterr()
+    return stop.value.code, out.out + out.err
+
+
+ALL = [c["id"] for c in CASES]
+
+
+def test_finished_runs_are_compared(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    monkeypatch.setattr(sys, "argv", ["compare.py", "--base", "v1", "--new", "v2"])
+    compare.main()
+    out = capsys.readouterr().out
+    assert "Selection on the 4 cases both runs share" in out
+    assert "PASSES the release rule on selection" in out
+
+
+def test_a_mistyped_run_name_stops_the_comparison(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL)
+    code, out = run(monkeypatch, capsys, "--base", "v1", "--new", "v2l")
+    assert code == compare.INCOMPLETE
+    assert "CAN'T COMPARE: v2l has no results.jsonl" in out
+    assert "PASSES" not in out
+
+
+def test_an_unfinished_run_stops_the_comparison(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ["c1", "m1", "m2"])
+    code, out = run(monkeypatch, capsys, "--base", "v1", "--new", "v2")
+    assert code == compare.INCOMPLETE
+    assert "v2 is missing 1 of 4 cases in its 1 rep(s): c2" in out
+    assert "run_eval.py --variant v2" in out
+
+
+def test_a_run_short_of_a_rep_is_unfinished(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL, reps=2)
+    rows = (flow / "v1" / "results.jsonl").read_text().splitlines()
+    (flow / "v1" / "results.jsonl").write_text("\n".join(rows[:-1]) + "\n")  # m2, rep 1
+    write_run(flow, "v2", ALL)
+    code, out = run(monkeypatch, capsys, "--base", "v1", "--new", "v2")
+    assert code == compare.INCOMPLETE
+    assert "v1 is missing 1 of 4 cases in its 2 rep(s): m2" in out
+
+
+def test_a_case_whose_text_changed_is_left_out_but_not_missing(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL, prompts={"c2": "Old text\n\nof c2"})
+    write_run(flow, "v2", ALL)
+    monkeypatch.setattr(sys, "argv", ["compare.py", "--base", "v1", "--new", "v2"])
+    compare.main()
+    assert "Selection on the 3 cases both runs share" in capsys.readouterr().out
+
+
+def test_a_missing_rerun_folder_stops_the_comparison(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL, verdict=lambda i: REJECTED if i == "c1" else VERDICT)
+    code, out = run(monkeypatch, capsys, "--base", "v1", "--new", "v2")
+    assert code == 2  # c1 flipped: needs the reruns
+    write_run(flow, "vA", ["c1"], reps=compare.RERUNS)
+    code, out = run(
+        monkeypatch, capsys, "--base", "v1", "--new", "v2", "--base-confirm", "vA",
+        "--new-confirm", "vB",
+    )  # fmt: skip
+    assert code == compare.INCOMPLETE
+    assert "CAN'T COMPARE: vB has no results.jsonl" in out
+
+
+def test_balance_runs_must_judge_every_pair_they_included(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    pairs = ["--base", "v1", "--new", "v2", "--base-pairs", "p1", "--new-pairs", "p2"]
+    write_run(flow, "p1", ["m1", "m2"], reps=2)
+    write_pairs(flow, "p1", [("P1", 0), ("P1", 1)])
+    # p2 rejected one side in rep 1, so that rep has nothing to judge; rep 0 wasn't judged.
+    write_run(flow, "p2", ["m1", "m2"], reps=2)
+    rows = [json.loads(line) for line in (flow / "p2" / "results.jsonl").open()]
+    rows[3]["meta"]["verdict"] = REJECTED
+    (flow / "p2" / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    write_pairs(flow, "p2", [("P9", 0)])
+    code, out = run(monkeypatch, capsys, *pairs)
+    assert code == compare.INCOMPLETE
+    assert "p2 is missing 1 of 1 pair judgments: P1 rep 0" in out
+
+    write_pairs(flow, "p2", [("P1", 0)])
+    monkeypatch.setattr(sys, "argv", ["compare.py", *pairs])
+    compare.main()
+    assert "Balance on the 1 pairs both runs share" in capsys.readouterr().out
+
+
+def test_a_balance_run_without_every_paired_case_is_unfinished(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    write_run(flow, "p1", ["m1", "m2"])
+    write_pairs(flow, "p1", [("P1", 0)])
+    write_run(flow, "p2", ["m1"])
+    write_pairs(flow, "p2", [("P1", 0)])
+    code, out = run(
+        monkeypatch, capsys, "--base", "v1", "--new", "v2", "--base-pairs", "p1",
+        "--new-pairs", "p2",
+    )  # fmt: skip
+    assert code == compare.INCOMPLETE
+    assert "p2 is missing 1 of 2 cases in its 1 rep(s): m2" in out
