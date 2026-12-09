@@ -127,6 +127,30 @@ describe('useFeed', () => {
     expect(result.current.earlier).toHaveLength(2);
   });
 
+  it('brings "Show earlier stories" back when a refresh cancels it and then fails (#185)', async () => {
+    let refreshFails = false;
+    const { feed, fetchFeed } = load(async (w) => {
+      if (w.before) return new Promise<Article[]>(() => {}); // a slow connection
+      if (refreshFails) throw new Error('offline');
+      return [article('r1')];
+    });
+    const { result } = await renderHook(() => feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      void result.current.showEarlier(); // started, never answered
+    });
+    expect(result.current.loadingEarlier).toBe(true);
+    refreshFails = true;
+    await act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.error).toBe('offline'));
+    expect(result.current.loadingEarlier).toBe(false);
+    expect(result.current.ranked).toHaveLength(1); // the stories shown stay
+    await act(async () => {
+      void result.current.showEarlier(); // and the link works again
+    });
+    expect(fetchFeed.mock.calls.filter(([, w]) => w.before)).toHaveLength(2);
+  });
+
   it('asks for the same window all hour, so a kept answer can be used again', async () => {
     const { feed } = load(async () => []);
     expect(feed.recentSince(Date.parse('2026-12-04T12:00:00Z'))).toBe(THREE_DAYS_AGO);
