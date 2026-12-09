@@ -39,6 +39,14 @@ The balance check fails if any mirrored pair is treated differently in at least 
 when the current version wasn't, or if the balance score falls below the current version's
 95% range. Run it with `--pairs-only --reps 5` on both versions.
 
+A run in which the two sides of a pair get different verdicts counts as treated differently,
+whatever the judge says of the rewrites. That means one side included and the other left out,
+or the two in different sections. The judge sees only pairs with both sides included, so
+before this rule a pair split in every run had no score and could never fail. This applies
+from the next release on (decided 2026-12-08,
+[#247](https://github.com/JustinGOrefice/NoNews/issues/247)). Rescoring every stored run
+changed no past release comparison: only three runs had split a pair, once each.
+
 The balance check used to allow a 5-point drop. That limit was replaced on 2026-12-02,
 because even 10 pairs × 5 runs leave a 95% range of about ±12 points, so a 5-point drop can't
 be told apart from chance. The per-pair part catches a new slant that shows up run after run.

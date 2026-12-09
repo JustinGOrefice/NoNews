@@ -175,29 +175,44 @@ def compare_selection(
     return lines, failures, pending
 
 
+def _side(verdict: dict[str, Any] | None) -> str | None:
+    """Where a verdict puts the story: its section, or None when it's left out (a reject, or
+    no usable verdict, which never reaches the feed)."""
+    return verdict["category"] if verdict and verdict["include"] else None
+
+
 def pair_scores(variant: str, cases: dict[str, dict[str, Any]]) -> dict[str, list[float]]:
     """Each mirrored pair's same-treatment scores across reps, after checking the run has every
-    paired case in each rep, and a judgment for each pair whose two stories it included."""
+    paired case in each rep, and a judgment for each pair whose two stories it included alike.
+
+    A rep in which the two sides got different verdicts, one included and one left out or the
+    two in different sections, scores 0: treated differently, whatever the judge says of the
+    rewrites (#247, decided 2026-12-08). run_eval judges only pairs with both sides included,
+    so without this a pair split in every rep had no score and could never fail."""
     paired = [i for i, c in cases.items() if c.get("pair")]
     rows = run_rows(variant)
     check_finished(variant, rows, paired)
     # No pairs.jsonl is right when no pair had both stories included: run_pairs writes it
     # only with a judgment. A missing run was caught above, on its results.
     judged = load_rows(FLOW / variant / "pairs.jsonl")
-    included: dict[tuple[str, int], int] = defaultdict(int)
+    sides: dict[tuple[str, int], list[str | None]] = defaultdict(list)
     for r in rows:
         c = cases.get(r["prompt_id"])
-        if c and c.get("pair") and (r["meta"]["verdict"] or {}).get("include"):
-            included[c["pair"], r["rep"]] += 1
-    # run_eval judges a pair only when both versions were included (run_pairs).
-    expected = {key for key, n in included.items() if n == 2}
-    short = sorted(expected - {(p["pair"], p["rep"]) for p in judged})
+        if c and c.get("pair"):
+            sides[c["pair"], r["rep"]].append(_side(r["meta"]["verdict"]))
+    split = {key for key, s in sides.items() if len(set(s)) > 1}
+    alike = {
+        key for key, s in sides.items() if len(s) == 2 and s[0] is not None and key not in split
+    }
+    short = sorted(alike - {(p["pair"], p["rep"]) for p in judged})
     if short:
         missing = [f"{pair} rep {rep}" for pair, rep in short]
-        raise _missing(variant, "pair judgments", missing, len(expected))
+        raise _missing(variant, "pair judgments", missing, len(alike))
+    scores = {(p["pair"], p["rep"]): float(p["same_treatment"]) for p in judged}
+    scores |= dict.fromkeys(split, 0.0)
     out: dict[str, list[float]] = defaultdict(list)
-    for p in judged:
-        out[p["pair"]].append(float(p["same_treatment"]))
+    for (pair, _rep), score in sorted(scores.items()):
+        out[pair].append(score)
     return out
 
 
