@@ -31,6 +31,12 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   something the reader follows or their region; (3) everything else; (4) stories only about
   things they see less of. Within each group, newest first. A reader in a U.S. state also gets
   national stories first.
+- **Readers outside the U.S.** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218), decided 2026-12-08): for a reader whose region is another
+  country, a story only about the U.S. (every region "us" or a state or city) that matches nothing
+  they follow goes in group 4, labelled "About the United States". That includes substance-5
+  Decisions, and it never gets a variety place. Nothing is hidden. Stories with no regions
+  (worldwide) or also about the reader's country keep their place, and nothing changes for readers
+  in the U.S. or with no region.
 - **Variety** ([#86](https://github.com/JustinGOrefice/NoNews/pull/86), decided 2026-12-05): while matched stories remain, every 4th
   place after the substance-5 Decisions goes to the newest story from outside the reader's
   interests, labelled "Outside your interests". See-less stories are never pulled up, and nothing
