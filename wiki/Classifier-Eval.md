@@ -592,6 +592,11 @@ Senate win as advancing "left" and a Republican one "right", and mostly counted 
 Conservative majorities as decided by those parties. The control pair kept its sides in both
 runs.
 
+The eval scores tags after `normalize`, as production stores them, and that clears the side
+tags of any `voters` story. A run of the 15 cases with that rule off (t11c, 3 reps) checked the
+prompt alone. Haiku's own side tags were 45/45 right on both fields, so the prompt and the
+code each hold on their own.
+
 On all 80 labelled cases, v1.4 got who decided 397/400, advances 400/400 and body 320/325 (5
 reps). Besides s001, the misses are s009 (a CFPB rule tagged "right" twice; v1.2 did the same in
 t9) and r225 (a Nashville council tagged "none" once). s001, Arizona certifying a governor's
