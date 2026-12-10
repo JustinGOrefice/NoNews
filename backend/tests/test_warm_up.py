@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from nonews import classify, pipeline
-from nonews.classify import REVIEW_PROMPT, SYSTEM_PROMPT, Classifier, ClassifierUnavailable
+from nonews.classify import Classifier, ClassifierUnavailable
 from nonews.costs import Meter, Usage
 from nonews.fetch import RawArticle
 from tests.conftest import NOW
@@ -145,8 +145,8 @@ def test_the_review_batch_is_warmed_the_same_way(store, source):
         [(a, source) for a in _articles(source)]
     )
     classify_call, review_call = client.requests
-    assert classify_call["system"][0]["text"] == SYSTEM_PROMPT
-    assert review_call["system"][0]["text"] == REVIEW_PROMPT
+    assert classify_call["system"][0]["text"] == classify.SYSTEM_PROMPT
+    assert review_call["system"][0]["text"] == classify.REVIEW_PROMPT
     assert review_call["system"] == client.batches[1][0]["params"]["system"]
     assert review_call["output_config"] == client.batches[1][0]["params"]["output_config"]
     assert _batched(client) == [["a1", "a2"], ["a1", "a2"]]
