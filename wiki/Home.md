@@ -15,7 +15,9 @@ on this site ([[Contributing]]).
 - [[App Setup]]: run the Expo app.
 - [[Testing on a Phone]]: Expo Go, LAN access, and WSL2 networking.
 - [[Donate Button]]: the Support NoNews card and store rules.
-- [[Publishing]]: App Store and Google Play builds with EAS.
+- [[Publishing]]: App Store and Google Play builds with EAS, and the stores' privacy forms.
+- [[Privacy]]: the privacy policy: what stays on the phone, what the app sends, and what the
+  server keeps.
 
 ## Working on NoNews
 

@@ -170,6 +170,8 @@ export const POLICY_LINKS = {
   editorial: `${REPO}/blob/main/backend/src/nonews/editorial_policy.md`,
   review: `${REPO}/blob/main/backend/src/nonews/review_policy.md`,
   history: `${REPO}/commits/main/backend/src/nonews/editorial_policy.md`,
+  /** The privacy policy (wiki/Privacy.md), also the stores' privacy policy URL (#254). */
+  privacy: `${REPO}/wiki/Privacy`,
 } as const;
 
 /** The feed's quality bar (backend store.feed). */

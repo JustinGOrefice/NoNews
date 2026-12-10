@@ -125,12 +125,16 @@ def main() -> None:
 
         # Behind Caddy every request comes from the proxy: without the forwarded address, all
         # readers would share one rate limit. "*" is safe only because the port isn't public.
+        # No access log: it would keep each reader's address and path (with ?region=) in the
+        # container logs, and the privacy policy says the server keeps neither (wiki: Privacy).
+        # Errors and warnings are still logged.
         uvicorn.run(
             create_app(store),
             host=args.host,
             port=args.port,
             proxy_headers=args.behind_proxy,
             forwarded_allow_ips="*" if args.behind_proxy else None,
+            access_log=False,
         )
     elif args.command in {"backup", "worker"}:
         _server(store, args)
