@@ -1,6 +1,9 @@
 """Readers' "report a problem": the API, its limits, and the editor's commands."""
 
+import sqlite3
 import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi import Request
@@ -9,6 +12,7 @@ from fastapi.testclient import TestClient
 from nonews import api as api_module
 from nonews import cli
 from nonews.api import create_app
+from nonews.store import Store
 from tests.conftest import NOW
 from tests.test_merge import add
 
@@ -151,3 +155,124 @@ def test_editor_lists_and_resolves_reports(client, store, monkeypatch, capsys):
 def test_report_rate_counts_stories_published_since(client, store):
     report(client)
     assert store.report_rate(NOW) == (1, 1)
+
+
+def run_cli(monkeypatch, store, *args, answer=None):
+    monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, *args])
+    if answer is not None:
+        monkeypatch.setattr("builtins.input", lambda prompt: answer)
+    cli.main()
+
+
+def test_editor_finds_reports_by_days_story_and_note(client, store, monkeypatch, capsys):
+    add(store, "a2", "npr-politics", "Council adopts water budget, revised")
+    add(store, "b1", "npr-politics", "Senate passes farm bill")
+    with sqlite3.connect(store.path) as conn:
+        conn.execute("UPDATE articles SET story_id = 'a1' WHERE id = 'a2'")  # a later version
+    now = datetime.now(UTC)
+    store.add_report("a1", "slanted", "Old note", now - timedelta(days=10))
+    store.add_report("a2", "error", "Wrong VOTE count", now - timedelta(days=1))
+    store.add_report("b1", "slanted", "", now)
+
+    def ids(**filters):
+        return [r["id"] for r in store.reports(**filters)]
+
+    assert ids() == [1, 2, 3]
+    assert ids(since=now - timedelta(days=2)) == [2, 3]
+    assert ids(story="a1") == ids(story="a2") == [1, 2]  # any version of the story
+    assert ids(story="b1") == [3]
+    assert ids(note="vote") == [2]
+    store.resolve_report(2, "corrected", now)
+    assert ids(note="vote") == []
+    assert ids(include_resolved=True, note="vote") == [2]
+
+    run_cli(monkeypatch, store, "reports", "--all", "--days", "2", "--story", "a1")
+    out = capsys.readouterr().out
+    assert "#2 " in out
+    assert "[resolved: corrected]" in out
+    assert "note: Wrong VOTE count" in out
+    assert "#1 " not in out
+    assert "#3 " not in out
+
+
+def test_report_on_a_missing_article_is_still_listed(store):
+    store.add_report("gone", "slanted", "note", NOW)
+    [r] = store.reports()
+    assert (r["article_id"], r["headline"]) == ("gone", None)
+    assert store.report(1)["note"] == "note"
+    assert store.report(2) is None
+
+
+def test_delete_report_asks_first(client, store, monkeypatch, capsys):
+    report(client, note="My note")
+    run_cli(monkeypatch, store, "delete-report", "1", answer="n")
+    out = capsys.readouterr().out
+    assert "note: My note" in out
+    assert "not deleted" in out
+    assert len(store.reports()) == 1
+
+    def no_terminal(prompt):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_terminal)
+    run_cli(monkeypatch, store, "delete-report", "1")
+    assert "not deleted" in capsys.readouterr().out
+    assert len(store.reports()) == 1
+
+    run_cli(monkeypatch, store, "delete-report", "1", answer="y")
+    out = capsys.readouterr().out
+    assert "#1 " in out
+    assert "deleted #1" in out
+    assert "database compacted" in out
+    assert store.reports(include_resolved=True) == []
+
+
+def test_delete_report_with_yes_and_a_missing_id(client, store, monkeypatch, capsys):
+    report(client, note="one")
+    report(client, note="two")
+    monkeypatch.setattr("builtins.input", lambda prompt: pytest.fail("asked"))
+    run_cli(monkeypatch, store, "delete-report", "2", "--yes")
+    assert "deleted #2" in capsys.readouterr().out
+    assert [r["note"] for r in store.reports()] == ["one"]
+    with pytest.raises(SystemExit):
+        run_cli(monkeypatch, store, "delete-report", "2", "--yes")
+    assert "no report 2" in capsys.readouterr().err
+    with pytest.raises(LookupError):
+        store.delete_report(2)
+
+
+def database_bytes(store):
+    """Everything SQLite keeps on disk for the database: the file, its log and shared memory."""
+    return b"".join(
+        Path(store.path + suffix).read_bytes()
+        for suffix in ("", "-wal", "-shm")
+        if Path(store.path + suffix).exists()
+    )
+
+
+def test_deleted_report_leaves_no_copy_in_the_database(client, store, monkeypatch, capsys):
+    personal = "my neighbour Pat Example at 12 Elm Street"
+    report(client, note=personal)
+    report(client, note="keep me")
+    store.resolve_report(1, "no change", NOW)  # rewrites the row: the old copy is free space
+    assert database_bytes(store).count(personal.encode()) >= 1
+
+    run_cli(monkeypatch, store, "delete-report", "1", "--yes")
+    assert "no copy of deleted data is left" in capsys.readouterr().out
+    assert personal.encode() not in database_bytes(store)
+    assert [r["note"] for r in store.reports()] == ["keep me"]
+
+
+def test_compact_reports_a_busy_database(store, monkeypatch, capsys):
+    monkeypatch.setattr(Store, "compact", lambda self: False)
+    with pytest.raises(SystemExit):
+        run_cli(monkeypatch, store, "compact")
+    assert "run `nonews compact` again" in capsys.readouterr().out
+
+    def locked(self):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(Store, "compact", locked)
+    with pytest.raises(SystemExit):
+        run_cli(monkeypatch, store, "compact")
+    assert "couldn't compact the database (database is locked)" in capsys.readouterr().out

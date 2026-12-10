@@ -814,15 +814,66 @@ class Store:
             )
             return int(cur.lastrowid or 0)
 
-    def reports(self, include_resolved: bool = False) -> list[dict[str, Any]]:
-        """Reports, oldest first, with the story's current headline."""
-        where = "" if include_resolved else "WHERE r.resolved_at IS NULL "
+    def reports(
+        self,
+        include_resolved: bool = False,
+        since: datetime | None = None,
+        story: str | None = None,
+        note: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Reports, oldest first, with the story's current headline. `story` matches the article
+        reported or any version of its story; `note` is a case-insensitive part of the note."""
+        where, params = ["1"], []
+        if not include_resolved:
+            where.append("r.resolved_at IS NULL")
+        if since:
+            where.append("r.at >= ?")
+            params.append(since.isoformat())
+        if story:
+            where.append(
+                "(r.article_id = ? OR coalesce(a.story_id, a.id) = "
+                "(SELECT coalesce(story_id, id) FROM articles WHERE id = ?))"
+            )
+            params += [story, story]
+        if note:
+            where.append("instr(lower(r.note), lower(?)) > 0")
+            params.append(note)
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT r.*, a.headline, a.source_id, a.url FROM reports r "  # noqa: S608
-                f"JOIN articles a ON a.id = r.article_id {where}ORDER BY r.at, r.id"
+                "LEFT JOIN articles a ON a.id = r.article_id "
+                f"WHERE {' AND '.join(where)} ORDER BY r.at, r.id",
+                params,
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def report(self, report_id: int) -> dict[str, Any] | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT r.*, a.headline, a.source_id, a.url FROM reports r "
+                "LEFT JOIN articles a ON a.id = r.article_id WHERE r.id = ?",
+                (report_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def delete_report(self, report_id: int) -> None:
+        """Delete a report's whole row, at a reader's request (wiki: Privacy). Nothing else holds
+        it: metrics and the report rate count the table when asked. secure_delete zeroes the
+        row where it was stored; `compact` then removes older copies the file may still hold."""
+        with self._conn() as conn:
+            conn.execute("PRAGMA secure_delete = ON")  # this connection only
+            if conn.execute("DELETE FROM reports WHERE id = ?", (report_id,)).rowcount == 0:
+                raise LookupError(f"no report {report_id}")
+
+    def compact(self) -> bool:
+        """Rewrite the database so deleted data leaves no copy in it: VACUUM drops free pages and
+        the free space in pages (where an earlier version of a row can survive), then a
+        checkpoint copies the write-ahead log into the file and empties it. False if a reader
+        kept the log from being emptied; running it again finishes the job."""
+        with self._conn() as conn:
+            conn.execute("VACUUM")
+            busy, _, _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        return not busy
 
     def resolve_report(self, report_id: int, resolution: str, now: datetime) -> None:
         with self._conn() as conn:
