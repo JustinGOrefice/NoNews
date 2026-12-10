@@ -1,0 +1,55 @@
+{
+ "@odata.context": "http://api.prod.legislation.gov.au/v1/$metadata#Titles(id,name,makingDate,asMadeRegisteredAt,collection)",
+ "@odata.count": 7,
+ "value": [
+  {
+   "id": "C2026A00119",
+   "name": "Domestic Gas Reservation Act 2026",
+   "makingDate": "2026-12-02T00:00:00",
+   "collection": "Act",
+   "asMadeRegisteredAt": "2026-12-03T16:40:39.0453721"
+  },
+  {
+   "id": "C2026A00117",
+   "name": "Online Safety Amendment (Digital Duty of Care) Act 2026",
+   "makingDate": "2026-12-02T00:00:00",
+   "collection": "Act",
+   "asMadeRegisteredAt": "2026-12-03T15:32:34.7164234"
+  },
+  {
+   "id": "C2026A00120",
+   "name": "Domestic Gas Reservation Levy Act 2026",
+   "makingDate": "2026-12-02T00:00:00",
+   "collection": "Act",
+   "asMadeRegisteredAt": "2026-12-03T14:55:48.8680261"
+  },
+  {
+   "id": "C2026A00121",
+   "name": "Domestic Gas Reservation (Consequential Amendments) Act 2026",
+   "makingDate": "2026-12-02T00:00:00",
+   "collection": "Act",
+   "asMadeRegisteredAt": "2026-12-03T14:23:39.8658343"
+  },
+  {
+   "id": "C2026A00109",
+   "name": "Therapeutic Goods (Charges) Amendment Act 2026",
+   "makingDate": "2026-11-26T00:00:00",
+   "collection": "Act",
+   "asMadeRegisteredAt": "2026-11-30T13:45:35.7602426"
+  },
+  {
+   "id": "C2026A00108",
+   "name": "Private Health Insurance (National Joint Replacement Register Levy) Amendment Act 2026",
+   "makingDate": "2026-11-26T00:00:00",
+   "collection": "Act",
+   "asMadeRegisteredAt": "2026-11-30T10:47:08.7835380"
+  },
+  {
+   "id": "C2026A00105",
+   "name": "Counter-Terrorism Legislation Amendment Act 2026",
+   "makingDate": "2026-11-25T00:00:00",
+   "collection": "Act",
+   "asMadeRegisteredAt": "2026-11-27T12:21:12.1641783"
+  }
+ ]
+}
