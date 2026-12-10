@@ -42,9 +42,9 @@ What decides the answers:
 - **Sent and used, never tied to a reader:** the region in feed requests. For a region with
   local sources, the server stores that the region was asked for that day (scope and date only,
   for 30 days).
-- **Kept on the device only:** interests, followed teams, saved stories, what was answered, the
-  digest time, kept feeds, and the phone's Region setting. Both stores say data processed only
-  on the device isn't collected.
+- **Kept on the device only:** interests, followed teams, saved stories, opened stories, what
+  was answered, the digest time, kept feeds, and the phone's Region setting. Both stores say data
+  processed only on the device isn't collected.
 - **Not kept:** the client's address. The rate limits hold it (or its IPv6 /64) in memory for
   about an hour and never write it. uvicorn's access log is off, Caddy keeps none, and Caddy's
   error log drops the address, headers and region.
