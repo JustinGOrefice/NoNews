@@ -32,10 +32,17 @@
      passed in the last 60 days have been vetoed since. A vetoed story already published is
      retracted with a public note; one not yet judged is never sent to the classifier
      ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). Houston, Mesa, Sacramento
-     and San José have no mayoral veto. They are shown only to readers in that city, who
-     also get their state's laws. A law or council decision the source posted late (minutes
-     weeks after the meeting, a signing recorded late) is listed in the feed when NoNews got
-     it, so it shows as new, with its card still giving the signing or meeting date. Late means
+     and San José have no mayoral veto. A decision the mayor can still veto is published at
+     the vote all the same, and its card and page say "Waiting for the mayor" until the
+     mayor's time has passed: the mayor's days under the city's rules, plus five for the item
+     to reach the mayor, counted from the vote. The words are fixed, and no model writes them.
+     There's no note on a type of item the mayor can't veto (Seattle's resolutions), on an
+     item whose status says the mayor has signed, or in a city with no veto (Phoenix too, and
+     Oakland until its 2026 charter change takes effect)
+     ([#273](https://github.com/JustinGOrefice/NoNews/issues/273)). City decisions are shown
+     only to readers in that city, who also get their state's laws. A law or council decision
+     the source posted late (minutes weeks after the meeting, a signing recorded late) is
+     listed in the feed when NoNews got it, so it shows as new, with its card still giving the signing or meeting date. Late means
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or a gap while the worker was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)).
