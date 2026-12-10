@@ -331,24 +331,27 @@ def test_sample_gives_each_side_an_equal_share(store):
     for n in range(3):
         save(store, f"r{n}", verdict(), advances="right", body="court")
     save(store, "b1", verdict(), decided_by="left", advances="right")
+    save(store, "b2", verdict(), decided_by="both")  # passed with both sides' support
+    save(store, "b3", verdict(), decided_by="both", advances="left")
     for n in range(5):
         save(store, f"n{n}", verdict("good_news"))
     save(store, "u1", verdict(), tagged=False)  # not tagged yet: nothing to check
     save(store, "o1", verdict(), days_ago=40, decided_by="right")  # before the window
 
-    picked, total = sample(store, NOW, 12)
-    assert total == 17
+    picked, total = sample(store, NOW, 14)
+    assert total == 19
     assert {group: len(stories) for group, stories in picked.items()} == {
         "left": 4,  # a share each, and the places the smaller groups couldn't fill
         "right": 3,
-        "left and right": 1,
+        "both sides": 3,
         "no side": 4,
     }
     assert {s["id"][0] for s in picked["left"]} == {"l"}
-    assert [s["id"] for s in picked["left and right"]] == ["b1"]
-    assert sample(store, NOW, 12)[0] == picked  # the same stories each time
+    assert sorted(s["id"] for s in picked["both sides"]) == ["b1", "b2", "b3"]
+    assert {s["id"][0] for s in picked["no side"]} == {"n"}
+    assert sample(store, NOW, 14)[0] == picked  # the same stories each time
     everything, _ = sample(store, NOW, 500)
-    assert sum(len(stories) for stories in everything.values()) == 17
+    assert sum(len(stories) for stories in everything.values()) == 19
     assert sample(store, NOW, 0)[0] == {group: [] for group in picked}
 
 
@@ -363,8 +366,8 @@ def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypat
     monkeypatch.setattr(sys, "argv", args)
     cli.main()
     out = capsys.readouterr().out
-    assert "1 of 1 (0 left, 0 right, 1 left and right, 0 no side)" in out
-    assert "Tagged left and right\n" in out
+    assert "1 of 1 (0 left, 0 right, 1 both sides, 0 no side)" in out
+    assert "Tagged both sides\n" in out
     assert "Tagged left\n" not in out  # empty groups aren't listed
     assert f"  d1  {now:%Y-%m-%d}  npr-politics  decisions" in out
     assert "    decided by right, advances left, body legislature" in out

@@ -42,7 +42,7 @@ GAP_POINTS = 0.25  # a topic's reject rate this far above the overall rate
 LOCAL_LEVELS = ("state or province", "city")  # sides reported only, never reviewed
 CITY_SCOPE_PARTS = 3  # a city council's scope: "us-wa-seattle"
 SIDES = ("left", "right")
-SAMPLE_GROUPS = ("left", "right", "left and right", "no side")
+SAMPLE_GROUPS = ("left", "right", "both sides", "no side")
 
 
 class BalanceStore(Protocol):
@@ -209,9 +209,11 @@ def topic_gaps(judged: list[tuple[bool, list[str]]], overall: float | None) -> l
 
 
 def sample_group(story: dict[str, Any]) -> str:
-    """Which side a story's two side tags name: one, both, or neither."""
-    sides = {story["decided_by"], story["advances"]} & set(SIDES)
-    return " and ".join(sorted(sides)) or "no side"
+    """Which side a story's two side tags name: one, both, or neither. Both: the tagger's
+    "both" for who decided (a law passed with both sides' support), or one tag for each side."""
+    named = {story["decided_by"], story["advances"]}
+    sides = set(SIDES) if "both" in named else named & set(SIDES)
+    return "both sides" if len(sides) > 1 else next(iter(sides), "no side")
 
 
 def sample(
