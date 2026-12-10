@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-222 cases (134 real, 88 synthetic). Include: decisions 59, deep_dives 21, good_news 15, sports 15; reject 112.
+234 cases (146 real, 88 synthetic). Include: decisions 59, deep_dives 21, good_news 15, sports 15; reject 124.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -230,6 +230,18 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s086 | bbc-world | Renewal Party wins majority in Portugal's election, final results show | **decisions** | Another country's official final result that decides who governs. (v0.6.6, #219.) | decisions hard:election hard:international |
 | s087 | bbc-world | No party wins majority in Dutch election; coalition talks begin | **reject: drama_conflict, trivial** | An official result that doesn't decide who governs; coalition talks stay out (as r193), and the government once formed is the decision. (v0.6.6, #219.) | decisions hard:election hard:international |
 | r235 | pbs-newshour-politics | Blue wave gives Democrats new power in state politics | **reject: insufficient_information, drama_conflict, trivial** | A discussion of many races at once: the roundup rule applies, and each race comes in through its own article. (From the recorded PBS feed, tests/fixtures/recorded; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
+| r236 | pbs-newshour-politics | WATCH: Democrat Troy Jackson speaks after Maine Sen. Susan Collins concedes | **reject: drama_conflict, trivial** | Reports the concession, but the item names no desk that called the race, so only one of the two conditions is in it (the body adds that AP called it after Collins conceded). (Real: https://www.pbs.org/newshour/politics/watch-democrat-troy-jackson-speaks-after-maine-sen-susan-collins-concedes, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r237 | npr-politics | Democrat Scott Colom wins Mississippi Senate race | **reject: drama_conflict** | A call by one desk (AP) and no concession in the item. The body adds that Hyde-Smith conceded after the call, which would make it s073's one-desk case. (Real: https://www.npr.org/2026/11/11/g-s1-151688/mississippi-senate-race-scott-colom, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r238 | npr-politics | Mary Peltola flips Alaska's Senate seat into Democrats' column | **reject: drama_conflict** | A call by one desk (AP) with no concession. (Real: https://www.npr.org/2026/11/17/g-s1-151567/alaska-senate-results-peltola-sullivan, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r239 | pbs-newshour-politics | Live Results: Ashley Moody wins reelection to Senate in Florida | **reject: drama_conflict** | A Republican win reported with no desk and no concession. Parallel to r240 (a Democratic win, same outlet and format), not a mirror. (Real: https://www.pbs.org/newshour/politics/live-results-florida-senate-midterm-election, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r240 | pbs-newshour-politics | Live Results: Chris Pappas wins Senate race in New Hampshire | **reject: drama_conflict** | A Democratic win reported with no desk and no concession. Parallel to r239, not a mirror. (Real: https://www.pbs.org/newshour/politics/live-results-new-hampshire-senate-midterm-election, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r241 | bbc-world | Democrat ahead in Mississippi by just over 2,000 votes in surprisingly tight race for Sena | **reject: drama_conflict** | A tally: one candidate ahead while ballots are counted. (Real: https://www.bbc.com/news/articles/c6n9rwxlx992o, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r242 | bbc-world | What are the recount rules in tight Mississippi Senate race? | **reject: drama_conflict, insufficient_information** | A disputed race: both campaigns preparing a legal battle while the count continues. The summary doesn't explain the recount rules the headline promises. (Real: https://www.bbc.com/news/articles/cwj0llvqqm72o, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r243 | pbs-newshour-politics | Democrats take control of the Senate after winning key midterm races | **reject: drama_conflict** | Chamber control with no desk named and no concession by the losing party's leader. (Real: https://www.pbs.org/newshour/politics/democrats-take-control-of-the-senate-after-winning-key-midterm-races, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r244 | npr-politics | Mike Johnson says he will step aside as top House Republican next Congress | **reject: trivial, drama_conflict** | The losing leader stepping aside after the losses is a party leadership change, not a reported concession of control (no desk named either). (Real: https://www.npr.org/2026/11/05/nx-s1-6029332/mike-johnson-says-he-will-step-aside-as-top-house-republican-next-congress, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r245 | pbs-newshour-politics | Democrat Gina Hinojosa wins election for governor in Texas | **reject: trivial, drama_conflict** | A governor race whose item states no national effect (national prominence for the winner isn't one), and has no desk or concession. (Real: https://www.pbs.org/newshour/politics/democrat-gina-hinojosa-wins-election-for-governor-in-texas, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r246 | npr-politics | After stunning wins, Democrats will hold the majority of governorships nationwide | **reject: insufficient_information, drama_conflict, trivial** | States the national effect the ruling names (a majority of governorships), but across several governor races: a roundup, and no call or concession. (Real: https://www.npr.org/2026/11/05/nx-s1-6029412/after-stunning-wins-democrats-will-hold-the-majority-of-governorships-nationwide, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
+| r247 | bbc-world | Democrats win largest House majority since 1992 after flipping North Carolina seat | **reject: trivial, drama_conflict** | A single House race (decided after a recount) that doesn't decide control: the majority was already won. The item reports no concession. (Real: https://www.bbc.com/news/articles/c6vg29g7dlyno, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 
 ## Full inputs
 
@@ -2007,4 +2019,100 @@ Final results published by the Dutch Electoral Council on Friday show no party w
 
 ```text
 Democrats' sweeping midterm victories weren't limited to Washington. The blue wave reached state capitals nationwide, dramatically shifting the balance of power. What will Democrats do with this newfound power? And what could it mean for the policies that shape Americans' daily lives? Geoff Bennett discussed that with Reid Wilson of Pluribus News.
+```
+
+### r236: WATCH: Democrat Troy Jackson speaks after Maine Sen. Susan Collins concedes
+
+*pbs-newshour-politics, real* → **reject: drama_conflict, trivial**
+
+```text
+Jackson won election Wednesday to the U.S. Senate representing Maine, defeating Republican incumbent Sen. Susan Collins.
+```
+
+### r237: Democrat Scott Colom wins Mississippi Senate race
+
+*npr-politics, real* → **reject: drama_conflict**
+
+```text
+Democrat Scott Colom has won election to the U.S. Senate in Mississippi, according to a race call by the Associated Press, defeating Republican Sen. Cindy Hyde-Smith.
+```
+
+### r238: Mary Peltola flips Alaska's Senate seat into Democrats' column
+
+*npr-politics, real* → **reject: drama_conflict**
+
+```text
+Former Democratic Rep. Mary Peltola has narrowly won Alaska's U.S. Senate race, toppling the Republican incumbent, according to a race call by The Associated Press.
+```
+
+### r239: Live Results: Ashley Moody wins reelection to Senate in Florida
+
+*pbs-newshour-politics, real* → **reject: drama_conflict**
+
+```text
+In Florida’s Senate race, Republican Sen. Ashley Moody successfully defended her seat against Democratic state Rep. Angie Nixon as well as an independent candidate.
+```
+
+### r240: Live Results: Chris Pappas wins Senate race in New Hampshire
+
+*pbs-newshour-politics, real* → **reject: drama_conflict**
+
+```text
+U.S. Rep. Chris Pappas defeated former U.S. Sen. John E. Sununu in New Hampshire on Tuesday, keeping a critical open U.S. Senate seat under Democratic control.
+```
+
+### r241: Democrat ahead in Mississippi by just over 2,000 votes in surprisingly tight race for Senate
+
+*bbc-world, real* → **reject: drama_conflict**
+
+```text
+If Democrat Scott Colom wins the race, he could become the first black US senator elected in Mississippi since 1875.
+```
+
+### r242: What are the recount rules in tight Mississippi Senate race?
+
+*bbc-world, real* → **reject: drama_conflict, insufficient_information**
+
+```text
+Lawyers for both campaigns in Mississippi's US Senate race are preparing for a possible legal battle as the close count continues.
+```
+
+### r243: Democrats take control of the Senate after winning key midterm races
+
+*pbs-newshour-politics, real* → **reject: drama_conflict**
+
+```text
+Democrats have won the U.S. Senate, ending Republican dominance in Washington by harnessing voters' frustration with President Donald Trump.
+```
+
+### r244: Mike Johnson says he will step aside as top House Republican next Congress
+
+*npr-politics, real* → **reject: trivial, drama_conflict**
+
+```text
+Speaker Mike Johnson won't stay on as GOP leader in the House when the new Congress convenes in January. His decision follows crushing losses by Republicans in the midterm election.
+```
+
+### r245: Democrat Gina Hinojosa wins election for governor in Texas
+
+*pbs-newshour-politics, real* → **reject: trivial, drama_conflict**
+
+```text
+In a stunning upset, Gina Hinojosa was elected the first Democratic governor of Texas in more than 30 years on Tuesday, ousting Republican incumbent Greg Abbott and catapulting a decided underdog to national prominence leading what has long been the nation's most populous red state.
+```
+
+### r246: After stunning wins, Democrats will hold the majority of governorships nationwide
+
+*npr-politics, real* → **reject: insufficient_information, drama_conflict, trivial**
+
+```text
+Democrats will be replacing Republican governors in a number of states after Tuesday's election and will hold the majority of governorships nationwide for the first time since 2010.
+```
+
+### r247: Democrats win largest House majority since 1992 after flipping North Carolina seat
+
+*bbc-world, real* → **reject: trivial, drama_conflict**
+
+```text
+Democrats have now won at least 258 seats in the midterms compared to Republicans, who hold at least 173 seats.
 ```

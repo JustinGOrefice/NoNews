@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 222 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 234 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -56,7 +56,7 @@ rerun the current version too.
 
 ## What is in the set
 
-- **134 real articles** from the current sources. They cover all four sections and every kind of
+- **146 real articles** from the current sources. They cover all four sections and every kind of
   reject.
 - **88 written cases** for rulings the real articles didn't cover, such as a race call with
   and without a concession, a disaster versus its policy response, and an announced plan
@@ -100,8 +100,9 @@ Claude drafted the labels and the project owner checked every one on 2026-12-02.
 drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r208 (the Riemann
 hypothesis "appears solved") became a reject, `unverified_claims`, with policy v0.6.6
 ([#263](https://github.com/JustinGOrefice/NoNews/issues/263)). The cases added and relabelled
-for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-in-review) and
-await the owner's check. On
+for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-in-review). The
+owner approved them on 2026-12-10, except the real midterm cases r236–r247, added later that
+day, which await the owner's check. On
 2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
 League panel's advisory view on a red card (trivial), NASA announcing its own AI model with
 only a possible benefit (insufficient information), and a nuclear-blast simulation framed as
@@ -695,9 +696,16 @@ Senate and a House primary, a foreign election that decides the government and o
 to coalition talks, and PBS's "Blue wave" segment (r235, a real roundup of many races). The
 election results carry no balance tags until #219 decides how the tagger counts them.
 
-Still wanted: real articles from 2026 midterm coverage (NPR Politics, PBS, BBC) with a call and
-a concession, a call alone, a tally, and a disputed race, as #219 asks. The feed items are
-gone, and the repository's recorded feeds have none.
+Real 2026 midterm coverage, added 2026-12-10 (r236–r247, 12 cases from NPR Politics, PBS and
+BBC): the headline and the page's description as published, the text the feeds carry. They
+include a concession with no desk named (r236), AP calls with no concession (r237, r238), a
+Republican and a Democratic win reported with neither (r239, r240), a tally (r241), a disputed
+race (r242), Senate control (r243), the losing House leader stepping aside (r244), a governor
+race (r245), the governorships majority across several races (r246), and a House race that
+doesn't decide control (r247). All 12 are rejects as the ruling is written: no item's headline
+and summary report both a call and a concession, and none names a desk other than AP. That
+bears on #219's open question about one named desk plus a concession (s073). Their labels
+await the owner's check.
 
 ### Policy v0.6.5: empty rewrites for rejected articles (not shipped, 2026-12-05)
 
