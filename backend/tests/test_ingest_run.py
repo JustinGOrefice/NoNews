@@ -65,6 +65,7 @@ def test_rate_limit_leaves_articles_for_next_run(store, raw_articles):
 def test_cli_fetch_only_prints_report(tmp_path, raw_articles, monkeypatch, capsys):
     monkeypatch.setattr(pipeline, "fetch_source", _fake_fetch(raw_articles))
     monkeypatch.setattr(backends, "make_city_fetcher", lambda: None)  # no live Legistar calls
+    monkeypatch.setattr(backends, "make_national_law_fetcher", lambda: None)  # nor parliaments
     monkeypatch.setattr(
         sys, "argv", ["nonews", "--db", str(tmp_path / "cli.db"), "ingest", "--fetch-only"]
     )

@@ -34,6 +34,7 @@ def _parts_run(store, monkeypatch, capsys, argv=()):
     monkeypatch.setattr(pipeline, "fetch_new", lambda *a, **k: ran.append("fetch"))
     monkeypatch.setattr(pipeline, "judge_new", lambda *a, **k: ran.append("classify"))
     monkeypatch.setattr(backends, "make_city_fetcher", lambda: None)
+    monkeypatch.setattr(backends, "make_national_law_fetcher", lambda: None)
     monkeypatch.setattr(backends, "make_classifier", lambda meter: None)
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "ingest", *argv])
     cli.main()

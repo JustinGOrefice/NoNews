@@ -30,7 +30,7 @@ class Source:
     # Hint only; the classifier makes the final category decision.
     leaning_category: Literal["decisions", "good_news", "deep_dives", "sports"]
     # Local sources only: the region whose readers see these stories ("us-oh", or a city:
-    # "us-wa-seattle"). National sources (None) are shown to everyone.
+    # "us-wa-seattle"; or another country: "ca"). National sources (None) are shown to everyone.
     scope: str | None = None
     # Results sources only: the league of these final scores. They go only to readers who
     # follow one of the teams, through /v1/feed/sports/results, never the main feed.
@@ -373,6 +373,39 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
     for c in CITIES
 )
 
+# --- Other countries: Acts newly enacted by their national parliaments (national_laws.py),
+# shown only to readers in that country (#222, #223, #224). Each name says the country: the
+# classifier sees a source's name and kind, not its scope. ---
+NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
+    Source(
+        id="ca-parliament",
+        name="Parliament of Canada",
+        feed_url="",  # fetched through LEGISinfo's JSON list of bills, not a feed
+        homepage="https://www.parl.ca/legisinfo/en/bills",
+        kind="primary",
+        leaning_category="decisions",
+        scope="ca",
+    ),
+    Source(
+        id="au-legislation",
+        name="Federal Register of Legislation (Australia)",
+        feed_url="",  # fetched through the register's API, not a feed
+        homepage="https://www.legislation.gov.au",
+        kind="primary",
+        leaning_category="decisions",
+        scope="au",
+    ),
+    Source(
+        id="ie-oireachtas",
+        name="Houses of the Oireachtas (Ireland)",
+        feed_url="",  # fetched through the Oireachtas API, not a feed
+        homepage="https://www.oireachtas.ie/en/bills/",
+        kind="primary",
+        leaning_category="decisions",
+        scope="ie",
+    ),
+)
+
 # Regular-season final scores from BALLDONTLIE (results.py), for followers of the teams.
 # These four leagues are on its free tier; others need a paid plan per league.
 RESULTS_LEAGUES = {"nba": "NBA", "nfl": "NFL", "mlb": "MLB", "wnba": "WNBA"}
@@ -391,7 +424,8 @@ RESULTS_SOURCES: tuple[Source, ...] = tuple(
 )
 
 SOURCES_BY_ID: dict[str, Source] = {
-    s.id: s for s in (*SOURCES, *STATE_SOURCES, *CITY_SOURCES, *RESULTS_SOURCES)
+    s.id: s
+    for s in (*SOURCES, *STATE_SOURCES, *CITY_SOURCES, *NATIONAL_LAW_SOURCES, *RESULTS_SOURCES)
 }
 
 # Every source on the list or retired from it: for articles already stored, and eval cases,

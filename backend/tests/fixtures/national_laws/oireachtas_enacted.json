@@ -1,0 +1,90 @@
+{
+ "head": {
+  "counts": {
+   "billCount": 4,
+   "resultCount": 4
+  }
+ },
+ "results": [
+  {
+   "bill": {
+    "billNo": "101",
+    "billYear": "2026",
+    "status": "Enacted",
+    "shortTitleEn": "Short-Term Letting and Tourism Bill 2026",
+    "longTitleEn": "<p><span style=\"color:hsl(0,0%,0%);\">Bill entitled an Act to give full effect to Regulation (EU) 2024/1028 of the European Parliament and of the Council on data collection and sharing relating to short-term accommodation rental services and amending Regulation (EU) 2018/1724; and for that purpose, to appoint the National Tourism Development Authority to be the competent authority to manage and&nbsp;enforce registration procedures and to collect data on short-term accommodation rental services; to designate that Authority to establish, maintain and operate the single digital entry point required under Regulation (EU) 2024/1028 to receive and transfer data relating to short-term accommodation rental services; to provide for the Minister for Enterprise, Tourism and Employment to appoint the national coordinator in relation to that single digital entry point for the purpose of Article 11 of that Regulation; to designate the Minister for Enterprise, Tourism and Employment, for the purpose of Article 14 of that Regulation; to provide for enforcement of obligations of hosts when offering short-term accommodation rental services via online short-term rental platforms including by means of fixed payment notices; to provide for enforcement of obligations of online short-term rental platforms including by means of financial sanctions for contraventions; to repeal certain provisions of the Tourist Traffic Act 1939, the Tourist Traffic Act 1952 and the Tourist Traffic Act 1983; to provide for a register of limited stays in student-specific accommodation; to provide for exchange of information between public bodies; to provide for appointment of authorised officers, registration officers, registration appeals officers and adjudication officers; and for those purposes to amend the&nbsp;Tourist&nbsp;Traffic Act 1939&nbsp;and the&nbsp;National Tourism Development Authority Act 2003&nbsp;and certain other enactments; and to provide for matters connected therewith.</span></p>",
+    "lastUpdated": "2026-12-03T10:34:13.980000+00:00",
+    "uri": "https://data.oireachtas.ie/ie/oireachtas/bill/2026/101",
+    "act": {
+     "actNo": "40",
+     "actYear": "2026",
+     "dateSigned": "2026-11-29",
+     "shortTitleEn": "Short-Term Letting and Tourism Act 2026",
+     "longTitleEn": "<p><span style=\"color:hsl(0,0%,0%);\">Act to give full effect to Regulation (EU) 2024/1028 of the European Parliament and of the Council on data collection and sharing relating to short-term accommodation rental services and amending Regulation (EU) 2018/1724; and for that purpose, to appoint the National Tourism Development Authority to be the competent authority to manage and&nbsp;enforce registration procedures and to collect data on short-term accommodation rental services; to designate that Authority to establish, maintain and operate the single digital entry point required under Regulation (EU) 2024/1028 to receive and transfer data relating to short-term accommodation rental services; to provide for the Minister for Enterprise, Tourism and Employment to appoint the national coordinator in relation to that single digital entry point for the purpose of Article 11 of that Regulation; to designate the Minister for Enterprise, Tourism and Employment, for the purpose of Article 14 of that Regulation; to provide for enforcement of obligations of hosts when offering short-term accommodation rental services via online short-term rental platforms including by means of fixed payment notices; to provide for enforcement of obligations of online short-term rental platforms including by means of financial sanctions for contraventions; to repeal certain provisions of the Tourist Traffic Act 1939, the Tourist Traffic Act 1952 and the Tourist Traffic Act 1983; to provide for a register of limited stays in student-specific accommodation; to provide for exchange of information between public bodies; to provide for appointment of authorised officers, registration officers, registration appeals officers and adjudication officers; and for those purposes to amend the&nbsp;Tourist&nbsp;Traffic Act 1939&nbsp;and the&nbsp;National Tourism Development Authority Act 2003&nbsp;and certain other enactments; and to provide for matters connected therewith.</span></p>",
+     "statutebookURI": "http://www.irishstatutebook.ie/eli/2026/act/40",
+     "uri": "https://data.oireachtas.ie/ie/oireachtas/act/2026/40"
+    }
+   }
+  },
+  {
+   "bill": {
+    "billNo": "54",
+    "billYear": "2026",
+    "status": "Enacted",
+    "shortTitleEn": "Broadcasting (Amendment) Bill 2026",
+    "longTitleEn": "<p>Bill entitled an Act to provide for the disclosure and divestment by members of Coimisiún na Meán of relevant interests in certain providers; to give full effect to Articles 5 and 6(3) of Regulation (EU) 2024/1083 of the European Parliament and of the Council of 11 April 2024 establishing a common framework for media services in the internal market and amending Directive 2010/13/EU (European Media Freedom Act); to make further provision about committees of Coimisiún na Meán; to provide, for the purposes of its functions, for a power for Coimisiún na Meán to require certain information from certain providers; to extend the application of duties and codes, and provision about complaints, in relation to public service content published by the corporations; to make further provision about the appointment and functions of the board and the director general of a corporation and the appointment and functions of the audience council of a corporation; to provide for the auditing of the accounts of RTÉ by the Comptroller and Auditor General; to require the publication of information about the remuneration of staff and contractors of the corporations; to provide for appraisals and reviews of funding and performance of the corporations; to make further provision about the commissioning of independent programmes by the corporations; to provide for the renaming of the Broadcasting Fund and for public service content schemes to be funded from the Fund; to amend the provision relating to the European Works Levy; for those purposes to amend the Broadcasting Act 2009 and the Comptroller and Auditor General (Amendment) Act 1993; and to provide for related matters.</p>",
+    "lastUpdated": "2026-12-10T10:49:30.040000+00:00",
+    "uri": "https://data.oireachtas.ie/ie/oireachtas/bill/2026/54",
+    "act": {
+     "actNo": "41",
+     "actYear": "2026",
+     "dateSigned": "2026-12-04",
+     "shortTitleEn": "Broadcasting (Amendment) Act 2026",
+     "longTitleEn": "<p>Act to provide for the disclosure and divestment by members of Coimisiún na Meán of relevant interests in certain providers; to give full effect to Articles 5 and 6(3) of Regulation (EU) 2024/1083 of the European Parliament and of the Council of 11 April 2024 establishing a common framework for media services in the internal market and amending Directive 2010/13/EU (European Media Freedom Act); to make further provision about committees of Coimisiún na Meán; to provide, for the purposes of its functions, for a power for Coimisiún na Meán to require certain information from certain providers; to extend the application of duties and codes, and provision about complaints, in relation to public service content published by the corporations; to make further provision about the appointment and functions of the board and the director general of a corporation and the appointment and functions of the audience council of a corporation; to provide for the auditing of the accounts of RTÉ by the Comptroller and Auditor General; to require the publication of information about the remuneration of staff and contractors of the corporations; to provide for appraisals and reviews of funding and performance of the corporations; to make further provision about the commissioning of independent programmes by the corporations; to provide for the renaming of the Broadcasting Fund and for public service content schemes to be funded from the Fund; to amend the provision relating to the European Works Levy; for those purposes to amend the Broadcasting Act 2009 and the Comptroller and Auditor General (Amendment) Act 1993; and to provide for related matters.</p>",
+     "statutebookURI": "http://www.irishstatutebook.ie/eli/2026/act/41",
+     "uri": "https://data.oireachtas.ie/ie/oireachtas/act/2026/41"
+    }
+   }
+  },
+  {
+   "bill": {
+    "billNo": "36",
+    "billYear": "2026",
+    "status": "Enacted",
+    "shortTitleEn": "Public Health (Tobacco Products and Nicotine Inhaling Products) (Amendment) Bill 2026",
+    "longTitleEn": "<p>Bill entitled an Act to regulate the packaging and appearance of nicotine inhaling products and refill containers of such products; to provide for the prohibition on the sale of nicotine consumption products to a child; to provide for certain restrictions in relation to the signage, display and advertising of nicotine inhaling products and nicotine consumption products; to provide that the Minister for Health may, by order, regulate the flavour names of nicotine inhaling products; to provide for further enforcement measures and to provide for certain related offences; for those and other purposes to amend the Public Health (Tobacco) Act 2002 and the Public Health (Tobacco Products and Nicotine Inhaling Products) Act 2023; and to provide for related matters.</p>",
+    "lastUpdated": "2026-10-30T16:38:44.780000+00:00",
+    "uri": "https://data.oireachtas.ie/ie/oireachtas/bill/2026/36",
+    "act": {
+     "actNo": "38",
+     "actYear": "2026",
+     "dateSigned": "2026-10-27",
+     "shortTitleEn": "Public Health (Tobacco Products and Nicotine Inhaling Products) (Amendment) Act 2026",
+     "longTitleEn": "<p>Act to regulate the packaging and appearance of nicotine inhaling products and refill containers of such products; to provide for the prohibition on the sale of nicotine consumption products to a child; to provide for certain restrictions in relation to the signage, display and advertising of nicotine inhaling products and nicotine consumption products; to provide that the Minister for Health may, by order, regulate the flavour names of nicotine inhaling products; to provide for further enforcement measures and to provide for certain related offences; for those and other purposes to amend the Public Health (Tobacco) Act 2002 and the Public Health (Tobacco Products and Nicotine Inhaling Products) Act 2023; and to provide for related matters.</p>",
+     "statutebookURI": "http://www.irishstatutebook.ie/eli/2026/act/38",
+     "uri": "https://data.oireachtas.ie/ie/oireachtas/act/2026/38"
+    }
+   }
+  },
+  {
+   "bill": {
+    "billNo": "19",
+    "billYear": "2026",
+    "status": "Enacted",
+    "shortTitleEn": "Media Regulation Bill 2026",
+    "longTitleEn": "<p>Bill entitled an Act to give full effect to Articles 6(2) and 22 of Regulation (EU) 2024/1083 of the European Parliament and of the Council of 11 April 2024 establishing a common framework for media services in the internal market and amending Directive 2010/13/EU (European Media Freedom Act) and, for that purpose, to amend Part 3A of the Competition Act 2002; to give full effect to Article 24 of that Regulation and, for that purpose, to amend section 34 of the Broadcasting Act 2009; to give full effect to Article 25 of that Regulation and, for that purpose, to provide for detailed rules in relation to state advertising; to transfer certain functions conferred on the Minister for Culture, Communications and Sport under Part 3A of the Competition Act 2002 to Coimisiún na Meán; to enable Coimisiún na Meán to require notification of certain mergers or acquisitions involving a media business; to enable certain undertakings to inform Coimisiún na Meán of certain mergers or acquisitions involving a media business; to provide for consequential amendments of the Competition Act 2002; and to provide for related matters.</p>",
+    "lastUpdated": "2026-12-01T11:36:43.510000+00:00",
+    "uri": "https://data.oireachtas.ie/ie/oireachtas/bill/2026/19",
+    "act": {
+     "actNo": "39",
+     "actYear": "2026",
+     "dateSigned": "2026-11-25",
+     "shortTitleEn": "Media Regulation Act 2026",
+     "longTitleEn": "<p>Act to give full effect to Articles 6(2) and 22 of Regulation (EU) 2024/1083 of the European Parliament and of the Council of 11 April 2024 establishing a common framework for media services in the internal market and amending Directive 2010/13/EU (European Media Freedom Act) and, for that purpose, to amend Part 3A of the Competition Act 2002; to give full effect to Article 24 of that Regulation and, for that purpose, to amend section 34 of the Broadcasting Act 2009; to give full effect to Article 25 of that Regulation and, for that purpose, to provide for detailed rules in relation to state advertising; to transfer certain functions conferred on the Minister for Culture, Communications and Sport under Part 3A of the Competition Act 2002 to Coimisiún na Meán; to enable Coimisiún na Meán to require notification of certain mergers or acquisitions involving a media business; to enable certain undertakings to inform Coimisiún na Meán of certain mergers or acquisitions involving a media business; to provide for consequential amendments of the Competition Act 2002; and to provide for related matters.</p>",
+     "statutebookURI": "http://www.irishstatutebook.ie/eli/2026/act/39",
+     "uri": "https://data.oireachtas.ie/ie/oireachtas/act/2026/39"
+    }
+   }
+  }
+ ]
+}
