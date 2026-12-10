@@ -162,11 +162,12 @@ function KeptNote({
 
 /**
  * "No new stories since Tuesday." when no section has had a new story in days (#270), so a
- * reader can tell that from a quiet section. As of when the stories shown were loaded, or when
- * loading them last failed: offline, it's what the server said then.
+ * reader can tell that from a quiet section. Measured as of when the server last answered, never
+ * from a failed load: a failure says nothing about what the server has published since, and the
+ * error banner already covers being offline.
  */
 function NoNewStories({ feed }: { feed: ReturnType<typeof useFeed> }) {
-  const asOf = Math.max(feed.updatedAt ?? 0, feed.errorAt ?? 0);
+  const asOf = feed.updatedAt ?? 0;
   const line = noNewStories(feed.newest, asOf);
   if (!line) return null;
   return (

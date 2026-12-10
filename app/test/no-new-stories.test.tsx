@@ -67,6 +67,28 @@ describe('a section when no story has come in for days', () => {
     expect(await screen.findByText('These stories are from 2 hours ago.')).toBeTruthy();
     expect(screen.getByText(NO_NEW)).toBeTruthy();
   });
+
+  it('does not claim a stall because a later load failed', async () => {
+    // Kept 20 hours ago, when the newest story was 1.5 days old: no line then. Offline now,
+    // the newest story is over 2 days old, but only the device knows nothing newer.
+    globalThis.fetch = jest.fn(async () => {
+      throw new TypeError('Network request failed');
+    }) as unknown as typeof fetch;
+    await AsyncStorage.setItem(
+      keptFeedKey('decisions'),
+      JSON.stringify({
+        region: null,
+        at: Date.now() - 20 * HOUR,
+        since: ago(92),
+        recent: [article('kept2', { category: 'decisions', headline: 'An older kept story' })],
+        results: [],
+        newest: ago(20 + 36),
+      })
+    );
+    await render(<FeedScreen category="decisions" />);
+    expect(await screen.findByText('An older kept story')).toBeTruthy();
+    expect(screen.queryByText(NO_NEW)).toBeNull();
+  });
 });
 
 describe('a section that says nothing more', () => {
