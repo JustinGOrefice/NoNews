@@ -13,6 +13,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
 import { feedCopy } from '@/lib/kept-feeds';
+import { useMarkOpened } from '@/lib/opened';
 import { isSaved, removeSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -53,6 +54,7 @@ export default function ArticleScreen() {
   /** The server has no public story by this id any more: pulled since it was in the feed. */
   const [gone, setGone] = useState(false);
   const saved = useSaved();
+  useMarkOpened(id);
 
   useEffect(() => {
     const controller = new AbortController();
