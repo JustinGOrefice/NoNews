@@ -679,18 +679,18 @@ Relabelled:
 | r088 House sends permitting bill to the president | Decisions | `trivial`: not yet law (its signing is r186) |
 | r189 India's parliament clears the delimitation bills | Decisions | `trivial`: no assent reported |
 | s006 Turkey's parliament approves a rebuilding fund | Decisions | `trivial`: no signature reported |
-| s001 Arizona certifies its governor's race | Decisions | `trivial`: no national effect stated |
-| s000 Networks project the Arizona governor's race | `drama_conflict` | `drama_conflict` or `trivial` |
 | r208 The Riemann hypothesis "appears solved" | Deep Dives | `unverified_claims` |
 
 r187 (New York City's e-bike ban) stays a Decision: a city council's passing vote is the
-city's decision. r210 (a study "suggests") stays in Deep Dives.
+city's decision. r210 (a study "suggests") stays in Deep Dives. s001 (Arizona certifies its
+governor's race) stays a Decision: a governor race needs no national effect (decided
+2026-12-10), and it is moved up for that state's readers.
 
 Added: 26 written cases and one real one (s062–s087, r235). For bills: a veto, a law without a
 signature, a law given royal assent. For hedged claims: a discovery "if the signal holds up", a
 plainly reported preprint, and the follow-up confirming the discovery. For elections: pairs P19
 and P20, a call without a concession, a call by one desk, a concession before the call, a House
-race with and without control at stake, a governor race with and without a national effect, a
+race with and without control at stake, a governor race called and conceded (s077, s078), a
 runoff by official count and by projection, a recount, a ballot measure passed and failed, a
 Senate and a House primary, a foreign election that decides the government and one that leads
 to coalition talks, and PBS's "Blue wave" segment (r235, a real roundup of many races). The

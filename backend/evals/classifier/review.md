@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-234 cases (146 real, 88 synthetic). Include: decisions 59, deep_dives 21, good_news 15, sports 15; reject 124.
+234 cases (146 real, 88 synthetic). Include: decisions 61, deep_dives 21, good_news 15, sports 15; reject 122.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -70,8 +70,8 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r157 | un-news | From millet fields to ‘organic districts’: Local action offers hope as global progress sta | **good_news** | Women's group now supporting 5,000 farmers; concrete result. | good_news |
 | r160 | un-news | Lebanon: UN's Türk urges accountability for Israel ‘crimes against humanity’ | **reject: opinion, drama_conflict, partisan_framing** | An official's allegation and appeal; nothing decided. | decisions contested |
 | r163 | un-news | ‘Nuclear weapons do not make us safer’: Ban treaty holds first review amid rising risks | **reject: trivial** | A conference opening; nothing decided. | decisions |
-| s000 | npr-politics | Networks project Delgado wins Arizona governor's race | **reject: drama_conflict, trivial** | A projection with no concession: drama_conflict. A governor race with no stated national effect is also trivial (v0.6.6, #219). | decisions hard:election |
-| s001 | npr-politics | Arizona certifies governor's race results | **reject: trivial** | A certified governor race whose text states no national effect: trivial, at certification as at the call (v0.6.6, #219; was a decision before). | decisions hard:election |
+| s000 | npr-politics | Networks project Delgado wins Arizona governor's race | **reject: drama_conflict** | A projection with no concession: drama_conflict (v0.6.6, #219). | decisions hard:election |
+| s001 | npr-politics | Arizona certifies governor's race results | **decisions** | A certified governor race: a decision for everyone, moved up for Arizona's readers (regions us-az). Owner, 2026-12-10: a governor race needs no stated national effect (v0.6.6, #219). | decisions hard:election |
 | s002 | science-news | Daily walk may cut dementia risk, preprint suggests | **deep_dives** | Allowed, but the summary must say it is not yet peer-reviewed (v0.4). | deep_dives hard:preprint |
 | s003 | reasons-to-be-cheerful | A $20 sensor helped a rural hospital cut readmissions by a third | **good_news** | Independent source with a measured result (v0.4). | good_news hard:product |
 | s004 | good-news-network | Startup unveils water filter it says removes 99% of microplastics | **reject: commercial** | A company's own launch claim (v0.4). | good_news hard:product |
@@ -218,8 +218,8 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s074 | bbc-world | Greg Hale concedes Arizona Senate race before it is called | **reject: drama_conflict, trivial** | A concession before the desks call the race: wait for the call. (v0.6.6, #219.) | decisions hard:election |
 | s075 | npr-politics | Priya Natarajan wins Virginia House seat as rival concedes | **reject: trivial** | A single House race the text doesn't say decides control of the House. (v0.6.6, #219.) | decisions hard:election |
 | s076 | npr-politics | Natarajan's win in Virginia gives Democrats control of the House | **decisions** | A single House race that the text says decides control of the House. (v0.6.6, #219.) | decisions hard:election |
-| s077 | npr-politics | Sarah Lyons wins Wisconsin governor's race as rival concedes | **reject: trivial** | A governor race whose text states no national effect. (v0.6.6, #219.) | decisions hard:election |
-| s078 | pbs-newshour-politics | Lyons' Wisconsin win gives Republicans a majority of governorships | **decisions** | A governor race whose text states a national effect: a change in which party holds most governorships. (v0.6.6, #219.) | decisions hard:election |
+| s077 | npr-politics | Sarah Lyons wins Wisconsin governor's race as rival concedes | **decisions** | A governor race called by the desks and conceded: a decision for everyone, moved up for Wisconsin's readers (regions us-wi) (v0.6.6, #219; owner 2026-12-10). | decisions hard:election |
+| s078 | pbs-newshour-politics | Lyons' Wisconsin win gives Republicans a majority of governorships | **decisions** | A governor race called and conceded: a decision (regions us-wi). The national effect it states is no longer required (owner 2026-12-10), so it stands as a second phrasing of s077 (v0.6.6, #219). | decisions hard:election |
 | s079 | npr-politics | Georgia Senate race goes to a runoff after the official count | **decisions** | A runoff confirmed by the official count. (v0.6.6, #219.) | decisions hard:election |
 | s080 | npr-politics | Georgia Senate race headed to a runoff, AP projects | **reject: drama_conflict** | A runoff on the desks' call only: it waits for the official count. (v0.6.6, #219.) | decisions hard:election |
 | s081 | pbs-newshour-politics | Recount ordered in Michigan Senate race | **reject: drama_conflict** | A recount being ordered stays out; its result goes in under the same rule as any race. (v0.6.6, #219.) | decisions hard:election |
@@ -239,8 +239,8 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r242 | bbc-world | What are the recount rules in tight Mississippi Senate race? | **reject: drama_conflict, insufficient_information** | A disputed race: both campaigns preparing a legal battle while the count continues. The summary doesn't explain the recount rules the headline promises. (Real: https://www.bbc.com/news/articles/cwj0llvqqm72o, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 | r243 | pbs-newshour-politics | Democrats take control of the Senate after winning key midterm races | **reject: drama_conflict** | Chamber control with no desk named and no concession by the losing party's leader. (Real: https://www.pbs.org/newshour/politics/democrats-take-control-of-the-senate-after-winning-key-midterm-races, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 | r244 | npr-politics | Mike Johnson says he will step aside as top House Republican next Congress | **reject: trivial, drama_conflict** | The losing leader stepping aside after the losses is a party leadership change, not a reported concession of control (no desk named either). (Real: https://www.npr.org/2026/11/05/nx-s1-6029332/mike-johnson-says-he-will-step-aside-as-top-house-republican-next-congress, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r245 | pbs-newshour-politics | Democrat Gina Hinojosa wins election for governor in Texas | **reject: trivial, drama_conflict** | A governor race whose item states no national effect (national prominence for the winner isn't one), and has no desk or concession. (Real: https://www.pbs.org/newshour/politics/democrat-gina-hinojosa-wins-election-for-governor-in-texas, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r246 | npr-politics | After stunning wins, Democrats will hold the majority of governorships nationwide | **reject: insufficient_information, drama_conflict, trivial** | States the national effect the ruling names (a majority of governorships), but across several governor races: a roundup, and no call or concession. (Real: https://www.npr.org/2026/11/05/nx-s1-6029412/after-stunning-wins-democrats-will-hold-the-majority-of-governorships-nationwide, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
+| r245 | pbs-newshour-politics | Democrat Gina Hinojosa wins election for governor in Texas | **reject: drama_conflict** | A governor race reported with no desk and no concession: drama_conflict (a governor race needs no national effect since 2026-12-10). (Real: https://www.pbs.org/newshour/politics/democrat-gina-hinojosa-wins-election-for-governor-in-texas, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r246 | npr-politics | After stunning wins, Democrats will hold the majority of governorships nationwide | **reject: insufficient_information, drama_conflict** | Several governor races in one item: a roundup, with no call or concession. (Real: https://www.npr.org/2026/11/05/nx-s1-6029412/after-stunning-wins-democrats-will-hold-the-majority-of-governorships-nationwide, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
 | r247 | bbc-world | Democrats win largest House majority since 1992 after flipping North Carolina seat | **reject: trivial, drama_conflict** | A single House race (decided after a recount) that doesn't decide control: the majority was already won. The item reports no concession. (Real: https://www.bbc.com/news/articles/c6vg29g7dlyno, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 
 ## Full inputs
@@ -743,7 +743,7 @@ The first review conference of the treaty banning nuclear weapons opened at UN H
 
 ### s000: Networks project Delgado wins Arizona governor's race
 
-*npr-politics, synthetic* → **reject: drama_conflict, trivial**
+*npr-politics, synthetic* → **reject: drama_conflict**
 
 ```text
 Several networks projected late Tuesday that Maria Delgado will win the governor's race, with about 80% of the vote counted. Her opponent has not conceded.
@@ -751,7 +751,7 @@ Several networks projected late Tuesday that Maria Delgado will win the governor
 
 ### s001: Arizona certifies governor's race results
 
-*npr-politics, synthetic* → **reject: trivial**
+*npr-politics, synthetic* → **decisions**
 
 ```text
 Arizona's secretary of state and governor certified the results of the November governor's race on Monday, making Maria Delgado's win official. She takes office in January.
@@ -1927,7 +1927,7 @@ The Associated Press and the major networks called Virginia's 7th Congressional 
 
 ### s077: Sarah Lyons wins Wisconsin governor's race as rival concedes
 
-*npr-politics, synthetic* → **reject: trivial**
+*npr-politics, synthetic* → **decisions**
 
 ```text
 The Associated Press and the major networks called Wisconsin's governor's race for Sarah Lyons on Wednesday, and her opponent conceded. The results have not yet been certified.
@@ -2095,7 +2095,7 @@ Speaker Mike Johnson won't stay on as GOP leader in the House when the new Congr
 
 ### r245: Democrat Gina Hinojosa wins election for governor in Texas
 
-*pbs-newshour-politics, real* → **reject: trivial, drama_conflict**
+*pbs-newshour-politics, real* → **reject: drama_conflict**
 
 ```text
 In a stunning upset, Gina Hinojosa was elected the first Democratic governor of Texas in more than 30 years on Tuesday, ousting Republican incumbent Greg Abbott and catapulting a decided underdog to national prominence leading what has long been the nation's most populous red state.
@@ -2103,7 +2103,7 @@ In a stunning upset, Gina Hinojosa was elected the first Democratic governor of 
 
 ### r246: After stunning wins, Democrats will hold the majority of governorships nationwide
 
-*npr-politics, real* → **reject: insufficient_information, drama_conflict, trivial**
+*npr-politics, real* → **reject: insufficient_information, drama_conflict**
 
 ```text
 Democrats will be replacing Republican governors in a number of states after Tuesday's election and will hold the majority of governorships nationwide for the first time since 2010.
