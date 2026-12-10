@@ -89,6 +89,14 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   per tap. "Last 3 days" counts from when a story is listed: a local decision NoNews got more
   than a day late, posted after NoNews last checked its source, is listed when NoNews got it
   (#168).
+- **Stories already opened** ([#257](https://github.com/JustinGOrefice/NoNews/issues/257)): a story the reader has opened keeps its
+  place on its card, more quietly: the headline in the secondary text color and "Read" after the
+  date, which screen readers also say. It is never hidden or moved down. The device keeps only
+  the story ids and when each was opened (`nonews.opened.v1`), and drops ids opened more than 7
+  days ago (the feed's 3 days plus a margin). Nothing is sent to the server.
+- **Kept on the device only**, with no account: the reader's interests (topics, sports, teams,
+  region, format), saved stories, opened stories, the daily digest setting, feedback answers, the
+  last week the app checked in, and each section's last feed.
 - **The app's lists** in `app/src/lib/interests.ts` must stay in step with `interests.py`.
 
 ## Feedback (decided 2026-12-04, shipped in #58)

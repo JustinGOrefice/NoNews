@@ -15,6 +15,7 @@ These are kept on your phone only and never sent:
 - Your interests: the topics, sports and teams you follow, what you chose to see less of, your
   region, and whether you prefer quick updates or long reads.
 - Saved stories.
+- Which stories you opened in the last week, so the feed can show them as read.
 - Which stories and sections you already gave feedback on, so you aren't asked twice.
 - The daily digest time. The digest is a reminder your phone schedules itself; no server sends
   it, and it is off unless you turn it on.
