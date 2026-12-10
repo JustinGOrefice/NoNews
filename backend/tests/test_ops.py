@@ -269,4 +269,5 @@ def test_serve_trusts_the_proxy_only_when_asked(store, monkeypatch, flag, expect
     monkeypatch.setattr(uvicorn, "run", lambda app, host, port, **kw: seen.update(kw))
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "serve", *flag])
     cli.main()
-    assert seen == expected
+    # The access log stays off either way: the privacy policy says no addresses are kept.
+    assert seen == {**expected, "access_log": False}
