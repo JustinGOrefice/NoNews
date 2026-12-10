@@ -287,6 +287,13 @@ def _delete_report(store: Store, report_id: int, yes: bool) -> None:
 
 
 def _compact(store: Store) -> None:
+    free, needed = store.compact_room()
+    if free < needed:  # a VACUUM that fills the disk fails, and ingest's writes fail with it
+        print(
+            f"not compacted: it needs about {needed / 1e6:,.0f} MB of free disk and "
+            f"{free / 1e6:,.0f} MB is free. Free some space, then run `nonews compact` again"
+        )
+        raise SystemExit(1)
     try:
         done = store.compact()
     except sqlite3.OperationalError as e:  # e.g. locked by a long ingest write
