@@ -36,6 +36,7 @@ import {
   useInterests,
 } from '@/lib/interests';
 import { formatAge } from '@/lib/kept-feeds';
+import { noNewStories } from '@/lib/no-new-stories';
 
 type Row =
   | { kind: 'story'; article: Article; reason: string | null }
@@ -67,6 +68,7 @@ export function FeedScreen({ category }: { category: Category }) {
           onRetry={feed.refresh}
         />
       )}
+      {shown && <NoNewStories feed={feed} />}
     </View>
   );
 
@@ -155,6 +157,26 @@ function KeptNote({
         <ThemedText type="linkPrimary">Try again</ThemedText>
       </Pressable>
     </ThemedView>
+  );
+}
+
+/**
+ * "No new stories since Tuesday." when no section has had a new story in days (#270), so a
+ * reader can tell that from a quiet section. Measured as of when the server last answered, never
+ * from a failed load: a failure says nothing about what the server has published since, and the
+ * error banner already covers being offline.
+ */
+function NoNewStories({ feed }: { feed: ReturnType<typeof useFeed> }) {
+  const asOf = feed.updatedAt ?? 0;
+  const line = noNewStories(feed.newest, asOf);
+  if (!line) return null;
+  return (
+    <View style={styles.noNew}>
+      <ThemedText type="smallBold">{line}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        That’s in every section, not only this one.
+      </ThemedText>
+    </View>
   );
 }
 
@@ -310,6 +332,10 @@ const styles = StyleSheet.create({
   },
   retry: {
     marginTop: Spacing.one,
+  },
+  noNew: {
+    marginTop: Spacing.two,
+    gap: Spacing.one,
   },
   caughtUp: {
     paddingVertical: Spacing.three,

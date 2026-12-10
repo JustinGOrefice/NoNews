@@ -180,7 +180,15 @@ export const FEED_BAR = { minSubstance: 3, maxSensationalism: 2 } as const;
 /** Contact for the NoNews editor (Philosophy 2.6). Hidden until set. */
 export const EDITOR_EMAIL = process.env.EXPO_PUBLIC_EDITOR_EMAIL || null;
 
-export type FeedPage = { items: Article[]; next_cursor: string | null };
+export type FeedPage = {
+  items: Article[];
+  next_cursor: string | null;
+  /**
+   * When the newest story in any section was listed, null with none (backend api.py, like
+   * /health's last_story). Missing from an API before #270.
+   */
+  newest_story_at?: string | null;
+};
 
 export type SectionInfo = { title: string; blurb: string };
 

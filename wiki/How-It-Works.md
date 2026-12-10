@@ -107,6 +107,12 @@
    - **Other versions:** listed as "Also reported by", if they meet the same bar. That gives
      readers more sources' context without the model adding facts (see [[Philosophy]] 2.2).
    - **Records:** each version records which policy version and which model classified it.
+   - **Newest story anywhere:** every feed answer also carries `newest_story_at`, when the
+     newest story in any section was listed (the same time `/health` reports as `last_story`).
+     The app says "No new stories since Tuesday" from it when that is more than 2 days ago, so a
+     reader can tell a stall from a quiet section
+     ([#270](https://github.com/JustinGOrefice/NoNews/issues/270)). It is the same for every
+     reader, so the answer stays cacheable.
 
 ## Policy version
 
