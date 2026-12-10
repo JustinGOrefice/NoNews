@@ -73,14 +73,15 @@ crash-reporting services.
 
 ## Children
 
-NoNews is a general news app and isn't directed at children. It collects nothing that
-identifies anyone, of any age.
+NoNews is a general news app and isn't directed at children. It asks no one, of any age,
+for anything that identifies them.
 
 ## Your choices
 
 - Everything on your phone is yours to change or delete in the app, or by deleting the app.
 - If you wrote something in a problem report that you want removed, email the editor with the
-  story and what you wrote, and it will be deleted.
+  story and what you wrote, and it will be deleted (the backups that still hold it are gone
+  within 30 days).
 - Other answers can't be found or deleted one by one, because nothing ties them to you.
 
 ## Changes
