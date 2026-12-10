@@ -9,7 +9,8 @@ passed date, its type is one of the city's decision types, and its status isn't 
 filing. Docs: https://webapi.legistar.com/Help and https://api.chicityclerkelms.chicago.gov
 
 A mayor's veto often comes days or weeks after the vote that stored the item, so `vetoed` reads
-the items a council passed in the last VETO_LOOKBACK and names those vetoed since (#278).
+the items a council passed in the last VETO_LOOKBACK and names those vetoed since (#278). Until
+the mayor's time to veto has passed, the story says it's waiting for the mayor (#273).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
 import httpx
@@ -47,6 +48,13 @@ NOT_PASSED = re.compile(
 # A veto the council overrode ("Veto Overridden") means the item passed after all.
 VETO = re.compile(r"veto", re.IGNORECASE)
 OVERRIDDEN = re.compile(r"overrid", re.IGNORECASE)
+# Statuses that say the mayor has already acted, or no longer can: "Enacted" (New York,
+# Baltimore, Philadelphia; New York's "Enacted (Mayor's Desk for Signature)" is still waiting),
+# "Signed" (Chicago) and "Veto Overridden". Legistar's are from the #273 research, like VETO's.
+MAYOR_DONE = re.compile(r"^enacted$|\bsigned\b|overrid", re.IGNORECASE)
+# A council takes a few days to send the mayor what it passed, and the mayor's days run from
+# then (Seattle: within 5 days; Denver: 48 hours). The note stays this much longer.
+PRESENTED_WITHIN_DAYS = 5
 # How far back a poll looks for vetoes. A mayor has 5 to 30 days, and a veto can be recorded at
 # the council's next meeting or later (Baltimore: within three meetings). Chicago's eLMS records
 # one 2 to 4 weeks after the vote.
@@ -155,6 +163,20 @@ def is_veto(status: str) -> bool:
     return bool(VETO.search(status)) and not OVERRIDDEN.search(status)
 
 
+def mayor_until(city: City, kind: str, status: str, title: str, passed: date) -> date | None:
+    """The last day a decision the council passed on `passed` says it's waiting for the mayor
+    (#273): the mayor's days to sign or veto it, plus the days it takes to reach the mayor.
+    None when the mayor can't veto it (the city has no veto, or not for this type of item),
+    or the status says the mayor has acted."""
+    if city.veto_days is None or MAYOR_DONE.search(status):
+        return None
+    if city.veto_types is not None and kind not in city.veto_types:
+        return None
+    if city.veto_title and city.veto_title not in title.lower():
+        return None
+    return passed + timedelta(days=city.veto_days + PRESENTED_WITHIN_DAYS)
+
+
 def _page(city: City, matter: dict[str, Any]) -> str:
     """The item's public page, which is also its article's id."""
     if city.gateway:
@@ -207,6 +229,7 @@ def _article(
         title=title[:300],
         description=description,
         published_at=datetime(when.year, when.month, when.day, tzinfo=UTC),
+        mayor_until=mayor_until(city, kind, status, full, when),
     )
 
 
@@ -322,6 +345,7 @@ def _elms_article(
         title=title[:300],
         description=f"{full} Passed {when.isoformat()} ({kind}, {status}{filed}).",
         published_at=datetime(when.year, when.month, when.day, tzinfo=UTC),
+        mayor_until=mayor_until(city, kind, status, full, when),
     )
 
 

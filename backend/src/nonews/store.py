@@ -186,7 +186,7 @@ ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
 PUBLIC_COLUMNS = (
     "id, source_id, url, published_at, listed_at, category, headline, summary, "
     "why_it_matters, substance, sensationalism, topics, leagues, teams, regions, document, "
-    "format, policy_version, classified_by"
+    "format, policy_version, classified_by, mayor_until"
 )
 # Columns added after the first release, with their types, for databases created before them.
 ADDED_COLUMNS = {
@@ -214,6 +214,9 @@ ADDED_COLUMNS = {
     # Where the story sits in the feed (#168): its publication time, or for a local decision
     # NoNews learned of late, when NoNews got it. See listed_at().
     "listed_at": "TEXT",
+    # City decisions the mayor can still veto (#273): the last day (a date) the story says it's
+    # waiting for the mayor. Public: the app shows the note until then. NULL for the rest.
+    "mayor_until": "TEXT",
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 # The reject reason of a city decision vetoed before it was judged (withdraw_vetoed).
@@ -498,7 +501,8 @@ class Store:
                     continue
                 conn.execute(
                     "INSERT INTO articles (id, source_id, url, original_title, description, "
-                    "published_at, fetched_at, listed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "published_at, fetched_at, listed_at, mayor_until) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         a.id,
                         a.source_id,
@@ -508,6 +512,7 @@ class Store:
                         a.published_at.isoformat(),
                         fetched_at.isoformat(),
                         listed_at(a, fetched_at, last_poll).isoformat(),
+                        a.mayor_until.isoformat() if a.mayor_until else None,
                     ),
                 )
                 added += 1
@@ -763,6 +768,8 @@ class Store:
             # show the wording readers last saw, in the section they saw it in.
             found["state"] = "updating" if status == "pending" else "removed"
             found.update(history[-1]["before"])
+        if found["state"] != "published":
+            found["mayor_until"] = None  # only a story in the feed is waiting for the mayor
         found["corrections"] = [h for h in history if h["kind"] in PUBLIC_KINDS]
         return _with_versions(found, [o for o in others if o["id"] != article_id])
 

@@ -24,8 +24,10 @@ import {
   fetchArticle,
   formatDate,
   isResult,
+  MAYOR_NOTE,
   NotFoundError,
   type StoryState,
+  waitingForMayor,
 } from '@/lib/api';
 
 const STATE_BANNER: Partial<Record<StoryState, string>> = {
@@ -111,6 +113,13 @@ export default function ArticleScreen() {
           </Pressable>
           <ShareButton article={article} />
         </View>
+
+        {waitingForMayor(article) && (
+          <ThemedView type="backgroundSelected" style={styles.callout}>
+            <ThemedText type="smallBold">{MAYOR_NOTE.title}</ThemedText>
+            <ThemedText type="small">{MAYOR_NOTE.text}</ThemedText>
+          </ThemedView>
+        )}
 
         <ThemedText style={styles.body}>{article.summary}</ThemedText>
 

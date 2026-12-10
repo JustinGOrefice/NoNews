@@ -160,6 +160,12 @@ export type Article = {
   classified_by: string | null;
   /** Feed items only: whether the story has a public correction. */
   corrected?: boolean;
+  /**
+   * City decisions the mayor can still veto: the last day (a date, "2026-12-16") the story says
+   * it's waiting for the mayor (#273, backend cities.mayor_until). Null for everything else, and
+   * missing from stories kept on the device before then. Read it with waitingForMayor.
+   */
+  mayor_until?: string | null;
   /** Story pages only. */
   state?: StoryState;
   corrections?: Correction[];
@@ -210,6 +216,30 @@ export const CATEGORY_INFO: Record<Category, SectionInfo> = {
     blurb: 'Results, records, and real achievements. No rumors, hot takes, or drama.',
   },
 };
+
+/**
+ * The note on a city decision published at the council's vote, where the mayor can still veto
+ * it (#273). The words are the same for every city and story: no model writes them.
+ */
+export const MAYOR_NOTE = {
+  title: 'Waiting for the mayor',
+  text:
+    'The council passed this, and the mayor can still veto it. ' +
+    'If the mayor does, NoNews will retract this story and say why.',
+} as const;
+
+/**
+ * Whether a city decision still says it's waiting for the mayor: it's in the feed, and the last
+ * day of the mayor's time to veto it hasn't passed. Days are compared in UTC, the zone of the
+ * vote's own date.
+ */
+export function waitingForMayor(
+  article: Pick<Article, 'mayor_until' | 'state'>,
+  now: Date = new Date()
+): boolean {
+  if (!article.mayor_until || (article.state ?? 'published') !== 'published') return false;
+  return now.toISOString().slice(0, 10) <= article.mayor_until;
+}
 
 /** A story's section, or undefined when this build has none for its category. */
 export function categoryInfo(category: string): SectionInfo | undefined {
