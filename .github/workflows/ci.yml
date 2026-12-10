@@ -14,7 +14,7 @@ concurrency:
 
 # The job names below are required checks. "Lint, types, tests", "Audit dependencies",
 # "Secret scan" and "Review dependencies" are in .github/rulesets/protect-main.json, which
-# is the same file in every repository; the App and End-to-end jobs are in
+# is the same file in every repository; the App, End-to-end and Deploy jobs are in
 # .github/rulesets/repository-checks.json, which is NoNews's own. Rename a job there too,
 # or pull requests will wait forever for the old name.
 jobs:
