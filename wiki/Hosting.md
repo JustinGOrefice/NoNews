@@ -63,7 +63,7 @@ an estimated $55–60 a month ([[Monetization]]): `nonews costs` shows the real 
 8. **Start it:**
    ```bash
    docker compose up -d --build
-   curl https://api.<your-domain>/health      # {"ok":true,...}
+   curl https://api.<your-domain>/health      # {"ok":true,...}, see "Is it up?" below
    docker compose logs -f worker              # the first ingest starts right away
    ```
    Caddy gets the certificate on the first request. If it can't, check the DNS record and that
@@ -107,7 +107,29 @@ able to change them. Copies never overwrite: every backup has its own name.
   hours is canceled, restart or not. The answers that finished before the cancel are kept,
   [#88](https://github.com/JustinGOrefice/NoNews/pull/88).)
 - **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
-  emails you when it isn't.
+  emails you when it isn't. Besides the API not answering, it answers 503 when ingest has
+  stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)), so the same monitor
+  also catches:
+  - no source fetched for 3 hours (`last_fetch`): the `worker` container stopped or keeps
+    crashing, or every ingest fails (a full disk, a database error);
+  - no new story in the feed for 36 hours (`last_story`): fetching works but nothing is
+    published, for example because classifying keeps failing (a revoked Claude key).
+
+  The answer gives each check's time, age and limit. The limits allow for quiet days and for a
+  day that reaches `NONEWS_DAILY_BUDGET` early, which isn't a fault and isn't checked (`nonews
+  costs` shows it). To change them, set `NONEWS_HEALTH_FETCH_HOURS` or
+  `NONEWS_HEALTH_PUBLISH_HOURS` in `deploy/.env`, then `docker compose up -d api`. A new server
+  with nothing fetched yet counts from the API's start, so it is healthy for the first 3 hours
+  and a worker that never ran is caught too. When the monitor emails, check first:
+  ```bash
+  docker compose ps                          # is the worker running, or restarting?
+  docker compose logs --tail 200 worker      # the latest ingest reports and errors
+  docker compose exec api nonews sources     # which sources are failing, and since when
+  docker compose exec api nonews costs --days 3   # Claude calls by day: none lately means it stopped
+  ```
+  Docker's own healthcheck uses `/health/live`, which only checks that the API answers: a
+  stalled ingest never makes Docker see the API as unhealthy, and Caddy keeps serving the
+  stories already published.
 - **Disk:** logs rotate (10 MB × 5 per service); backups keep 7 days. `docker system prune`
   clears old images after updates.
 
