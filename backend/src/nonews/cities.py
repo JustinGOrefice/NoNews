@@ -10,7 +10,8 @@ filing. Docs: https://webapi.legistar.com/Help and https://api.chicityclerkelms.
 
 A mayor's veto often comes days or weeks after the vote that stored the item, so `vetoed` reads
 the items a council passed in the last VETO_LOOKBACK and names those vetoed since (#278). Until
-the mayor's time to veto has passed, the story says it's waiting for the mayor (#273).
+the mayor's time to veto has passed, the story says it's waiting for the mayor (#273). A
+council can override a veto, so `overridden` asks about the items NoNews took out for one (#285).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
@@ -59,6 +61,17 @@ PRESENTED_WITHIN_DAYS = 5
 # the council's next meeting or later (Baltimore: within three meetings). Chicago's eLMS records
 # one 2 to 4 weeks after the vote.
 VETO_LOOKBACK_DAYS = 60
+# An override (#285). A row of an item's history, or its status, that says the council overrode
+# the veto: "Veto Overridden" (Seattle), "COMMON COUNCIL VETO OVERRIDDEN" (Milwaukee),
+# "Overridden by Council" (New York). Madison's "Override Mayoral Veto" names the motion, which
+# can fail, so it counts only when its row says it passed. The names are from the research on
+# #273 and #285, and unchecked against Legistar until it answers again (#283).
+OVERRIDE_DONE = re.compile(r"overridden", re.IGNORECASE)
+OVERRIDE_FAILED = re.compile(r"fail|sustain|not overrid", re.IGNORECASE)
+# How long after a veto took a story out NoNews keeps asking whether the council overrode it.
+# Councils have from a week (Philadelphia) to their next few meetings (Baltimore: 5 to 20 days;
+# Fresno: 30 days).
+OVERRIDE_LOOKBACK_DAYS = 90
 # A Legistar item title can run to pages; the description keeps the start.
 DESCRIPTION_CHARS = 1200
 HEADLINE_CHARS = 200
@@ -130,6 +143,36 @@ class Legistar:
             and m.get("MatterGuid")
         ]
 
+    def overridden(self, source: Source, stories: Mapping[str, str]) -> list[str]:
+        """Of the source's decisions NoNews took out for a veto (`stories`: article id to the
+        item's page), the ids of those whose veto the council has overridden since (#285). Two
+        requests an item at most: its history, then the item itself for its status. Vetoes
+        are a few a year. Built from Legistar's documentation and unchecked against the
+        service, which refuses every request (#283). Raises httpx.HTTPError when it fails."""
+        city = city_of(source)
+        found = []
+        for story, page in stories.items():
+            matter_id = _query(page, "ID")
+            if not matter_id.isdigit():
+                continue
+            name = f"Legistar {city.client}"
+            history = _body(self._get(city, f"matters/{matter_id}/histories", {}), list, name)
+            if any(
+                is_override(
+                    str(row.get("MatterHistoryActionName") or ""),
+                    row.get("MatterHistoryPassedFlag"),
+                    str(row.get("MatterHistoryPassedFlagName") or ""),
+                )
+                for row in history
+                if isinstance(row, dict)
+            ):
+                found.append(story)
+                continue
+            matter = _body(self._get(city, f"matters/{matter_id}", {}), dict, name)
+            if is_override(str(matter.get("MatterStatusName") or "")):
+                found.append(story)
+        return found
+
     def _matters(self, city: City, since: date, today: date) -> list[Any]:
         params: dict[str, str | int] = {
             "$filter": f"MatterPassedDate ge datetime'{since.isoformat()}'"
@@ -137,10 +180,13 @@ class Legistar:
             "$orderby": "MatterPassedDate desc",
             "$top": TOP,
         }
+        return _body(self._get(city, "matters", params), list, f"Legistar {city.client}")
+
+    def _get(self, city: City, path: str, params: dict[str, str | int]) -> httpx.Response:
         if city.key_env:
-            params["token"] = self.tokens[city.slug]
+            params = {**params, "token": self.tokens[city.slug]}
         try:
-            resp = self.http.get(f"{API}/{city.client}/matters", params=params)
+            resp = self.http.get(f"{API}/{city.client}/{path}", params=params)
         except httpx.HTTPError as e:
             # Transport errors name no URL, but say so plainly rather than trust that.
             raise httpx.TransportError(f"Legistar {city.client}: {type(e).__name__}") from None
@@ -150,7 +196,7 @@ class Legistar:
                 request=resp.request,
                 response=resp,
             )
-        return _body(resp, list, f"Legistar {city.client}")
+        return resp
 
 
 def city_of(source: Source) -> City:
@@ -161,6 +207,22 @@ def city_of(source: Source) -> City:
 def is_veto(status: str) -> bool:
     """Whether a Legistar status says the mayor vetoed the item, and the veto stands."""
     return bool(VETO.search(status)) and not OVERRIDDEN.search(status)
+
+
+def is_override(action: str, passed: object = None, result: str = "") -> bool:
+    """Whether a row of an item's history says the council overrode the mayor's veto. `passed`
+    and `result` are the row's own verdict on a motion (Legistar's MatterHistoryPassedFlag, 1
+    or 0, and its name, "Pass" or "Fail"), where it gives one. Also reads a status."""
+    if not OVERRIDDEN.search(action) or OVERRIDE_FAILED.search(f"{action} {result}"):
+        return False
+    if passed is not None and passed == 0:
+        return False
+    return bool(OVERRIDE_DONE.search(action)) or passed == 1
+
+
+def _query(page: str, name: str) -> str:
+    """One value from an item page's query string, or "" when it has none."""
+    return (parse_qs(urlsplit(page).query).get(name) or [""])[0]
 
 
 def mayor_until(city: City, kind: str, status: str, title: str, passed: date) -> date | None:
@@ -235,6 +297,7 @@ def _article(
 
 ELMS_API = "https://api.chicityclerkelms.chicago.gov"
 ELMS_TOP = 500  # eLMS's largest page
+ELMS_ID = re.compile(r"[0-9A-Za-z-]+")  # an item's id, as it appears in its page's address
 # A regular Chicago council meeting finalizes 600 to 1,300 items, and a look-back can span two
 # meetings. Past this many pages, the rest wait for the next poll's look-back.
 ELMS_MAX_PAGES = 8
@@ -305,9 +368,30 @@ class Elms:
             if str(m.get("type") or "").strip() in city.types and m.get("matterId")
         ]
 
-    def _get(self, city: City, params: dict[str, str | int]) -> httpx.Response:
+    def overridden(self, source: Source, stories: Mapping[str, str]) -> list[str]:
+        """Of the source's decisions NoNews took out for a veto (`stories`: article id to the
+        item's page), the ids of those whose veto the council has overridden since (#285). One
+        request an item. No Chicago override had been recorded when #273 was researched, so
+        what one looks like is a guess: a sub-status or an action that says "overridden"."""
+        city = city_of(source)
+        found = []
+        for story, page in stories.items():
+            matter_id = _query(page, "matterId")
+            if not ELMS_ID.fullmatch(matter_id):
+                continue
+            matter = _body(self._get(city, {}, f"matter/{matter_id}"), dict, f"eLMS {city.slug}")
+            actions = [a for a in matter.get("actions") or [] if isinstance(a, dict)]
+            if is_override(str(matter.get("subStatus") or "")) or any(
+                is_override(str(a.get("actionName") or "")) for a in actions
+            ):
+                found.append(story)
+        return found
+
+    def _get(
+        self, city: City, params: dict[str, str | int], path: str = "matter"
+    ) -> httpx.Response:
         try:
-            resp = self.http.get(f"{ELMS_API}/matter", params=params)
+            resp = self.http.get(f"{ELMS_API}/{path}", params=params)
         except httpx.HTTPError as e:
             raise httpx.TransportError(f"eLMS {city.slug}: {type(e).__name__}") from None
         if resp.is_error:
@@ -396,6 +480,16 @@ class Councils:
             return self.elms.vetoed(source, since, today)
         if system == "legistar":
             return self.legistar.vetoed(source, since, today)
+        return []
+
+    def overridden(self, source: Source, stories: Mapping[str, str]) -> list[str]:
+        """Of the source's decisions NoNews took out for a veto (article id to the item's
+        page), the ids of those whose veto the council has overridden since (#285)."""
+        system = city_of(source).system
+        if system == "elms":
+            return self.elms.overridden(source, stories)
+        if system == "legistar":
+            return self.legistar.overridden(source, stories)
         return []
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:

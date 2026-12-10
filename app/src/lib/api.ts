@@ -68,10 +68,14 @@ export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   state_law: 'Read the law',
 };
 
-/** A change to a story NoNews published. `before` is the wording readers saw until then. */
+/**
+ * A change to a story NoNews published. `before` is the wording readers saw until then. A
+ * restoration brings a retracted story back: a city decision the mayor vetoed, once the council
+ * overrides the veto (#285).
+ */
 export type Correction = {
   at: string;
-  kind: 'source_correction' | 'editor_correction' | 'retraction';
+  kind: 'source_correction' | 'editor_correction' | 'retraction' | 'restoration';
   note: string;
   before: { headline: string; summary: string; why_it_matters: string };
 };

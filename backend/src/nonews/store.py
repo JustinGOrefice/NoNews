@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS articles (
     doc_checked_at  TEXT,
     document        TEXT,  -- JSON: kind, title, url, database
     retracted_at    TEXT   -- set by the editor, or by a mayor's veto (withdraw_vetoed); the
-                           -- story leaves the feed, its page stays
+                           -- story leaves the feed, its page stays. Cleared when the council
+                           -- overrides the veto (restore_overridden)
 );
 CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at DESC);
 -- For the duplicate check (DUPLICATE), which compares titles in lower case.
@@ -217,11 +218,18 @@ ADDED_COLUMNS = {
     # City decisions the mayor can still veto (#273): the last day (a date) the story says it's
     # waiting for the mayor. Public: the app shows the note until then. NULL for the rest.
     "mayor_until": "TEXT",
+    # A mayor's veto and its override (#278, #285). `vetoed_at` is when NoNews took the story
+    # out for a veto (withdraw_vetoed): the stories the override check asks about. Cleared,
+    # and `overridden_at` set, when the council overrode the veto and the story came back
+    # (restore_overridden); a veto is never applied to that story again.
+    "vetoed_at": "TEXT",
+    "overridden_at": "TEXT",
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 # The reject reason of a city decision vetoed before it was judged (withdraw_vetoed).
 VETOED = "vetoed"
-PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
+# "restoration": a retracted story back in the feed (restore_overridden).
+PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction", "restoration")
 REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
 # What a correction record keeps of the story as readers saw it. A revised story that is then
 # rejected has the rejecting verdict's fields on its row, so keep the published verdict too.
@@ -819,27 +827,75 @@ class Store:
     def withdraw_vetoed(self, article_ids: list[str], note: str, now: datetime) -> int:
         """City decisions a mayor vetoed after the council's vote (#278). A published one is
         retracted with the public note; one not yet judged is rejected without the classifier,
-        so it's never published. Returns how many changed."""
+        so it's never published. Not one whose veto the council has overridden: some records
+        keep saying "vetoed" after that (#285). Returns how many changed."""
         changed = 0
         with self._conn() as conn:
             for article_id in article_ids:
                 row = conn.execute("SELECT * FROM articles WHERE id = ?", (article_id,)).fetchone()
-                if row is None or row["retracted_at"]:
-                    continue  # never stored, or already out of the feed
+                if row is None or row["retracted_at"] or row["overridden_at"]:
+                    continue  # never stored, already out of the feed, or the veto was overridden
                 if row["status"] == "included":
                     self._record(conn, row, now, "retraction", note)
                     conn.execute(
-                        "UPDATE articles SET retracted_at = ? WHERE id = ?",
-                        (now.isoformat(), article_id),
+                        "UPDATE articles SET retracted_at = ?, vetoed_at = ? WHERE id = ?",
+                        (now.isoformat(), now.isoformat(), article_id),
                     )
                 elif row["status"] in ("pending", "failed"):
                     conn.execute(
                         "UPDATE articles SET status = 'rejected', category = 'none', "
-                        "reject_reason = ?, policy_version = 'prefilter' WHERE id = ?",
-                        (VETOED, article_id),
+                        "reject_reason = ?, policy_version = 'prefilter', vetoed_at = ? "
+                        "WHERE id = ?",
+                        (VETOED, now.isoformat(), article_id),
                     )
                 else:
                     continue  # rejected already
+                changed += 1
+        return changed
+
+    def vetoed_stories(self, source_id: str, since: datetime) -> dict[str, str]:
+        """The source's decisions NoNews took out for a mayor's veto since `since`, and that
+        are still out: article id to the item's page. The override check asks about these."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, url FROM articles WHERE source_id = ? AND vetoed_at >= ? "
+                "ORDER BY vetoed_at, id",
+                (source_id, since.isoformat()),
+            ).fetchall()
+        return {r["id"]: r["url"] for r in rows}
+
+    def restore_overridden(self, article_ids: list[str], note: str, now: datetime) -> int:
+        """City decisions whose veto the council overrode after NoNews took the story out
+        (#285). A retracted story comes back as it was, with the public note, at the top of
+        the feed (listed now), or readers would never see it: its date is still the vote's.
+        One the veto stopped before it was judged goes back to wait for the classifier. Only
+        stories taken out for a veto: the editor's own retractions stay. Returns how many
+        changed."""
+        changed = 0
+        with self._conn() as conn:
+            for article_id in article_ids:
+                row = conn.execute("SELECT * FROM articles WHERE id = ?", (article_id,)).fetchone()
+                if row is None or not row["vetoed_at"]:
+                    continue
+                if row["status"] == "included" and row["retracted_at"]:
+                    self._record(conn, row, now, "restoration", note)
+                    conn.execute(
+                        "UPDATE articles SET retracted_at = NULL WHERE id = ?", (article_id,)
+                    )
+                elif row["status"] == "rejected" and row["reject_reason"] == VETOED:
+                    conn.execute(
+                        "UPDATE articles SET status = 'pending', category = NULL, "
+                        "reject_reason = NULL, policy_version = NULL, attempts = 0 WHERE id = ?",
+                        (article_id,),
+                    )
+                else:
+                    continue
+                # The override is final: no veto left to wait for, and none applied again.
+                conn.execute(
+                    "UPDATE articles SET vetoed_at = NULL, overridden_at = ?, listed_at = ?, "
+                    "mayor_until = NULL WHERE id = ?",
+                    (now.isoformat(), now.isoformat(), article_id),
+                )
                 changed += 1
         return changed
 
