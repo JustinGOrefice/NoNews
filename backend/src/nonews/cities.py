@@ -72,6 +72,9 @@ OVERRIDE_FAILED = re.compile(r"fail|sustain|not overrid", re.IGNORECASE)
 # Councils have from a week (Philadelphia) to their next few meetings (Baltimore: 5 to 20 days;
 # Fresno: 30 days).
 OVERRIDE_LOOKBACK_DAYS = 90
+# Answers that mean the one item asked about is gone (a clerk deleted or renumbered it), not
+# that the service is failing: that item is passed over, and the city's others are still asked.
+GONE = frozenset({404, 410})
 # A Legistar item title can run to pages; the description keeps the start.
 DESCRIPTION_CHARS = 1200
 HEADLINE_CHARS = 200
@@ -148,30 +151,38 @@ class Legistar:
         item's page), the ids of those whose veto the council has overridden since (#285). Two
         requests an item at most: its history, then the item itself for its status. Vetoes
         are a few a year. Built from Legistar's documentation and unchecked against the
-        service, which refuses every request (#283). Raises httpx.HTTPError when it fails."""
+        service, which refuses every request (#283). An item the service no longer has is
+        passed over. Raises httpx.HTTPError when the service fails."""
         city = city_of(source)
         found = []
         for story, page in stories.items():
             matter_id = _query(page, "ID")
             if not matter_id.isdigit():
                 continue
-            name = f"Legistar {city.client}"
-            history = _body(self._get(city, f"matters/{matter_id}/histories", {}), list, name)
-            if any(
-                is_override(
-                    str(row.get("MatterHistoryActionName") or ""),
-                    row.get("MatterHistoryPassedFlag"),
-                    str(row.get("MatterHistoryPassedFlagName") or ""),
-                )
-                for row in history
-                if isinstance(row, dict)
-            ):
-                found.append(story)
-                continue
-            matter = _body(self._get(city, f"matters/{matter_id}", {}), dict, name)
-            if is_override(str(matter.get("MatterStatusName") or "")):
-                found.append(story)
+            try:
+                if self._overridden(city, matter_id):
+                    found.append(story)
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code not in GONE:
+                    raise
+                log.info("%s: item %s is gone; its override can't be checked", city.slug, matter_id)
         return found
+
+    def _overridden(self, city: City, matter_id: str) -> bool:
+        name = f"Legistar {city.client}"
+        history = _body(self._get(city, f"matters/{matter_id}/histories", {}), list, name)
+        if any(
+            is_override(
+                str(row.get("MatterHistoryActionName") or ""),
+                row.get("MatterHistoryPassedFlag"),
+                str(row.get("MatterHistoryPassedFlagName") or ""),
+            )
+            for row in history
+            if isinstance(row, dict)
+        ):
+            return True
+        matter = _body(self._get(city, f"matters/{matter_id}", {}), dict, name)
+        return is_override(str(matter.get("MatterStatusName") or ""))
 
     def _matters(self, city: City, since: date, today: date) -> list[Any]:
         params: dict[str, str | int] = {
@@ -372,14 +383,22 @@ class Elms:
         """Of the source's decisions NoNews took out for a veto (`stories`: article id to the
         item's page), the ids of those whose veto the council has overridden since (#285). One
         request an item. No Chicago override had been recorded when #273 was researched, so
-        what one looks like is a guess: a sub-status or an action that says "overridden"."""
+        what one looks like is a guess: a sub-status or an action that says "overridden". An
+        item the service no longer has is passed over."""
         city = city_of(source)
         found = []
         for story, page in stories.items():
             matter_id = _query(page, "matterId")
             if not ELMS_ID.fullmatch(matter_id):
                 continue
-            matter = _body(self._get(city, {}, f"matter/{matter_id}"), dict, f"eLMS {city.slug}")
+            try:
+                resp = self._get(city, {}, f"matter/{matter_id}")
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code not in GONE:
+                    raise
+                log.info("%s: item %s is gone; its override can't be checked", city.slug, matter_id)
+                continue
+            matter = _body(resp, dict, f"eLMS {city.slug}")
             actions = [a for a in matter.get("actions") or [] if isinstance(a, dict)]
             if is_override(str(matter.get("subStatus") or "")) or any(
                 is_override(str(a.get("actionName") or "")) for a in actions

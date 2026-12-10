@@ -123,6 +123,49 @@ def test_new_yorks_token_is_sent_and_never_in_an_error():
     assert "webapi" not in str(error.value)
 
 
+def by_item(answers):
+    """A transport that answers each item's requests with the value for its id (the path part
+    after "matters" or "matter"), or with an error status when that is an int."""
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        parts = request.url.path.split("/")
+        item = parts[parts.index("matters" if "matters" in parts else "matter") + 1]
+        answer = answers[item]
+        if isinstance(answer, int):
+            return httpx.Response(answer, json={"Message": "no"})
+        return httpx.Response(200, json=answer)
+
+    return httpx.Client(transport=httpx.MockTransport(handler)), requests
+
+
+def test_an_item_legistar_no_longer_has_doesnt_stop_the_citys_others():
+    """A clerk can delete or renumber an item: its 404 is that item's, not the service's."""
+    http, requests = by_item({"41": 404, "42": history("Veto Overridden"), "43": 410})
+    pages = {n: SEATTLE_PAGE.replace("42", n) for n in ("41", "42", "43")}
+    assert Legistar(None, http).overridden(SEATTLE, pages) == ["42"]
+    assert [r.url.path.split("/")[4] for r in requests] == ["41", "42", "43"]
+
+
+@pytest.mark.parametrize("status", [403, 429, 500])
+def test_a_failing_service_is_still_an_error(status):
+    http, _ = by_item({"41": status, "42": history("Veto Overridden")})
+    pages = {n: SEATTLE_PAGE.replace("42", n) for n in ("41", "42")}
+    with pytest.raises(httpx.HTTPStatusError):
+        Legistar(None, http).overridden(SEATTLE, pages)
+    chicago, _ = by_item({"ID-1": status})
+    with pytest.raises(httpx.HTTPStatusError):
+        Elms(chicago).overridden(CHICAGO, {"a": CHICAGO_PAGE})
+
+
+def test_an_item_chicago_no_longer_has_doesnt_stop_the_others():
+    http, requests = by_item({"ID-1": 404, "ID-2": elms_matter(2, status="Veto Overridden")})
+    pages = {"a": CHICAGO_PAGE, "b": CHICAGO_PAGE.replace("ID-1", "ID-2")}
+    assert Elms(http).overridden(CHICAGO, pages) == ["b"]
+    assert [r.url.path for r in requests] == ["/matter/ID-1", "/matter/ID-2"]
+
+
 def test_an_unexpected_history_is_an_error_not_an_override():
     client, _ = legistar_items({"histories": {"Message": "maintenance"}})
     with pytest.raises(httpx.DecodingError):
