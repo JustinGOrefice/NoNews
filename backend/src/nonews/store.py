@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -895,6 +896,18 @@ class Store:
             conn.execute("PRAGMA secure_delete = ON")  # this connection only
             if conn.execute("DELETE FROM reports WHERE id = ?", (report_id,)).rowcount == 0:
                 raise LookupError(f"no report {report_id}")
+
+    def compact_room(self) -> tuple[int, int]:
+        """(free bytes, bytes `compact` may need) on the database's disk. VACUUM writes a copy of
+        the database to a temporary file and then the rewritten pages to the log, so it can need
+        about twice the database's size free (#277). On the server, the temporary file and the
+        `data` volume are on the same disk."""
+        size = sum(
+            Path(self.path + suffix).stat().st_size
+            for suffix in ("", "-wal")
+            if Path(self.path + suffix).exists()
+        )
+        return shutil.disk_usage(Path(self.path).resolve().parent).free, 2 * size
 
     def compact(self) -> bool:
         """Rewrite the database so deleted data leaves no copy in it: VACUUM drops free pages and
