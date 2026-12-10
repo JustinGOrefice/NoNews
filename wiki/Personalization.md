@@ -47,6 +47,9 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   Decisions. No one else sees them in a feed, though a direct link works for anyone. They come
   from Open States, pass a cheap screen (title rules, then Haiku), then the classifier, which
   judges their substance for that state (policy v0.6.1).
+- **Other countries' new Acts** ([#222](https://github.com/JustinGOrefice/NoNews/issues/222), [#223](https://github.com/JustinGOrefice/NoNews/issues/223), [#224](https://github.com/JustinGOrefice/NoNews/issues/224)): a reader who chooses Canada, Australia or
+  Ireland also gets the Acts its parliament enacts, from the parliament's or register's own
+  records. No one else sees them in a feed.
 - **City decisions** ([#79](https://github.com/JustinGOrefice/NoNews/pull/79)): a reader in one of 19 covered cities can choose it under their state,
   and also gets what its council passes. The reason line names the closest place ("Because
   you're in Columbus"). Policy v0.6.4 judges their substance for that city.
