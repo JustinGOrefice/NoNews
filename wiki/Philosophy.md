@@ -77,6 +77,12 @@ How to get balanced counts without lowering the bar for one side:
 - **What is tagged:** both who decided (the side of whoever controls the deciding body) and
   whose cause the outcome advances, the latter only on issues that divide left and right.
 - **Countries:** all of them, with each country's parties mapped to left or right.
+- **Election results** ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)): a race
+  won, control of a chamber, a runoff or a ballot measure's result has no side: who decided is
+  none, whose cause it advances is neither, and the body is "voters". The voters chose the
+  outcome, not NoNews, so a wave election for one party doesn't trigger the 60/40 review.
+  Election results show in the spread of bodies. Laws about how elections are run (voter ID,
+  mail ballots) are still tagged like any law.
 - **Publishing:** an editor report first. The counts go public once hosting is live and a month
   of real counts looks sane.
 - **What is published** (decided 2026-12-07, [#90](https://github.com/JustinGOrefice/NoNews/issues/90)): a Balance page linked from About, like the
@@ -98,8 +104,11 @@ the classifier chose. It gives each published Decisions and Good News story:
   companies and charities are none. A government's agencies count as the governing party's side
   whichever way they rule. An officially nonpartisan council or mayor takes the party its
   members belong to (tagging policy v1.3, [#94](https://github.com/JustinGOrefice/NoNews/pull/94)).
-- `advances`: left, right, or neither.
-- for Decisions, the kind of body that decided.
+  Election results are none (v1.4, [#219](https://github.com/JustinGOrefice/NoNews/issues/219)).
+- `advances`: left, right, or neither. Election results are neither.
+- for Decisions, the kind of body that decided. An election result's body is "voters", and the
+  code clears the side tags of any story with that body, so one slip of the model can't put an
+  election result into the split.
 
 The tags live in hidden columns and are never served. They are kept out of the classifier on
 purpose: asking the classifier for them made its rewrites of mirrored stories drift apart
@@ -198,7 +207,11 @@ statistics and balance counts come after launch. The counts are measured from #8
   ([#177](https://github.com/JustinGOrefice/NoNews/issues/177)). The change is shown
   publicly when the source added a correction note.
 - **Editor corrections:** the editor can correct a rewrite (`nonews correct`) or withdraw a
-  story (`nonews retract`), with a public note and the earlier wording.
+  story (`nonews retract`), with a public note and the earlier wording. An election result that
+  later changes (a called race whose call is withdrawn or whose concession is taken back, or a
+  result overturned by a recount or a court) goes through the same two commands. There's no
+  separate rule and no automatic retraction
+  ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)).
 - **No silent removals:** a story that's retracted or no longer meets the policy keeps its page,
   with a banner.
 - **Corrections list:** every correction is listed on a Corrections page linked from About.

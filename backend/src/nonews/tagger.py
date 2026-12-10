@@ -40,7 +40,12 @@ log = logging.getLogger(__name__)
 
 Side = Literal["left", "right", "both", "none"]
 CauseSide = Literal["left", "right", "neither"]
-Body = Literal["government", "legislature", "court", "independent", "international", "other"]
+Body = Literal[
+    "government", "legislature", "court", "independent", "international", "voters", "other"
+]
+# An election result is the voters' decision, not a side's or NoNews's: it has no side and
+# advances no cause, so a wave election can't trigger the 60/40 review (issue #219).
+ELECTORATE: Body = "voters"
 Format = Literal["quick", "long"]
 # Where the classifier put the article: its section if published, otherwise "rejected".
 Section = Literal["decisions", "good_news", "deep_dives", "sports", "rejected"]
@@ -63,7 +68,7 @@ def _prompt(name: str) -> str:
 
 TAG_PROMPT = _prompt("tagging_policy.md")
 FORMAT_PROMPT = _prompt("format_policy.md")
-# The tagging policy (about 1,250 tokens) goes with every judged article, so it is cached for an
+# The tagging policy (about 1,500 tokens) goes with every judged article, so it is cached for an
 # hour, as the classifier's policies are (classify.CACHE): each run reads what the last one left.
 # The format policy is sent plain. At about 390 tokens it is under Haiku 5.5's minimum for
 # caching (512), and a marker on it would be ignored without an error.
@@ -108,8 +113,10 @@ def build_tag_message(article: RawArticle, source: Source, section: Section) -> 
 
 
 def normalize(tags: Tags, section: Section) -> Tags:
-    """Keep each tag only where it is counted."""
-    sided = section in SIDED_SECTIONS
+    """Keep each tag only where it is counted. A story the voters decided (an election result)
+    has no side whatever the side tags say: the policy asks for that too, and this holds it
+    when the model names the voters but slips on a side tag."""
+    sided = section in SIDED_SECTIONS and tags.body != ELECTORATE
     return Tags(
         topics=list(dict.fromkeys(tags.topics))[:MAX_TOPICS],
         decided_by=tags.decided_by if sided else "none",

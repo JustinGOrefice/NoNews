@@ -12,6 +12,10 @@ are tagged the same way (a council has the side of the party that controls it) b
 is reported only: it follows which party runs each place NoNews covers, most big cities being
 run by one party, so it is not a choice NoNews makes (issue #91).
 
+Election results have no side (issue #219): the voters decided them, so a wave election is not
+a choice NoNews makes. The tagger gives them the body "voters" and no side tags; they show in
+the spread of bodies and among the stories with no side.
+
 A topic may have a silent gap when its reject rate is 25 points or more above the overall rate,
 or when it has no published stories while its articles are still coming in.
 

@@ -11,6 +11,7 @@ export const BODY_LABELS: Record<string, string> = {
   court: 'Courts',
   independent: 'Independent bodies',
   international: 'International bodies',
+  voters: 'Voters (election results)',
   other: 'Other',
 };
 
