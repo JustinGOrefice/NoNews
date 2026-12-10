@@ -117,6 +117,15 @@ to be removed ([[Privacy]]); the steps are on [[Hosting]] ("A request to delete 
 wording; nothing is changed silently. See them at `/v1/corrections` or on the app's Corrections
 page.
 
+An election result that later changes uses the same two commands
+([#219](https://github.com/JustinGOrefice/NoNews/issues/219)). If the desks withdraw a race call,
+the loser takes back a concession, or a recount or court overturns a result, `retract` the story
+with a note saying what changed. Use `correct` when the story still stands but a detail was
+wrong, such as the margin or who called it. The new result goes in on its own once it meets the
+Elections ruling. Once race calls go in
+([#271](https://github.com/JustinGOrefice/NoNews/pull/271)), their concession condition should
+make this rare.
+
 ## Readers' feedback, weekly metrics, costs and balance (editor only)
 
 ```bash
