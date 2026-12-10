@@ -165,6 +165,10 @@ that turned news into outrage.
 - "NoNews never optimizes for engagement" is a public commitment, stated on the About tab.
 - NoNews measures weekly returning readers, story-level "this was useful" taps, and the
   "report a problem" rate. Never time in app.
+- Shares are not counted (decided 2026-12-09, [#255](https://github.com/JustinGOrefice/NoNews/issues/255)). Share on a story page passes its neutral
+  headline and the source's link ("… (via NoNews) https://…") to the system share sheet, or on
+  the web to the Web Share API or the clipboard. Nothing about it is sent to NoNews. Only
+  published stories with a source page have it; stories have no public NoNews page yet.
 - To save money, local sources are classified only for regions someone reads (decided
   2026-12-09, [#116](https://github.com/JustinGOrefice/NoNews/issues/116)). The server keeps which local regions were asked for on which day, and nothing
   else: no count, no reader ID, no address, no time of day ([[Personalization]]).
