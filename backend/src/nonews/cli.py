@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import os
+import sqlite3
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -53,11 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     retract.add_argument("article_id")
     retract.add_argument("--note", required=True, help="why, shown to readers")
-    reports = sub.add_parser("reports", help="readers' problem reports, oldest first")
-    reports.add_argument("--all", action="store_true", help="include resolved reports")
-    resolve = sub.add_parser("resolve", help="close a report, saying what was done")
-    resolve.add_argument("report_id", type=int)
-    resolve.add_argument("--note", required=True, help="e.g. 'corrected', 'no change: accurate'")
+    add_report_commands(sub)
     feedback = sub.add_parser(
         "feedback", help="readers' feedback: useful, not for me, and section length"
     )
@@ -102,6 +99,26 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--backup-dir", type=Path)
     worker.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
     return parser
+
+
+def add_report_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Readers' problem reports: list, resolve, and delete one at its writer's request."""
+    reports = sub.add_parser("reports", help="readers' problem reports, oldest first")
+    reports.add_argument("--all", action="store_true", help="include resolved reports")
+    reports.add_argument("--days", type=int, help="only reports from the last N days")
+    reports.add_argument("--story", help="only reports on this article or any version of it")
+    reports.add_argument("--note", help="only reports whose note contains this (any case)")
+    resolve = sub.add_parser("resolve", help="close a report, saying what was done")
+    resolve.add_argument("report_id", type=int)
+    resolve.add_argument("--note", required=True, help="e.g. 'corrected', 'no change: accurate'")
+    delete = sub.add_parser(
+        "delete-report", help="delete a report at its writer's request (wiki: Privacy)"
+    )
+    delete.add_argument("report_id", type=int)
+    delete.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+    sub.add_parser(
+        "compact", help="rewrite the database so deleted data leaves no copy (delete-report does)"
+    )
 
 
 def main() -> None:
@@ -222,19 +239,62 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
         store.retract(args.article_id, args.note, now)
         print(f"retracted {args.article_id}; it's listed at /v1/corrections")
     elif args.command == "reports":
-        for r in store.reports(include_resolved=args.all):
-            state = f"resolved: {r['resolution']}" if r["resolved_at"] else "open"
-            print(f"#{r['id']} {r['at'][:16]} {r['reason']} [{state}]")
-            print(f"    {r['article_id']} {r['source_id']}: {r['headline']}")
-            if r["note"]:
-                print(f"    note: {r['note']}")
+        since = now - timedelta(days=args.days) if args.days else None
+        for r in store.reports(args.all, since, args.story, args.note):
+            print_report(r)
         count, stories = store.report_rate(now - timedelta(days=7))
         print(f"last 7 days: {count} reports on {stories} stories published")
     elif args.command == "resolve":
         store.resolve_report(args.report_id, args.note, now)
         print(f"resolved #{args.report_id}")
+    elif args.command == "delete-report":
+        _delete_report(store, args.report_id, args.yes)
+    elif args.command == "compact":
+        _compact(store)
     else:
         _report(store, args, now)
+
+
+def print_report(r: dict[str, Any]) -> None:
+    state = f"resolved: {r['resolution']}" if r["resolved_at"] else "open"
+    print(f"#{r['id']} {r['at'][:16]} {r['reason']} [{state}]")
+    print(f"    {r['article_id']} {r['source_id']}: {r['headline']}")
+    if r["note"]:
+        print(f"    note: {r['note']}")
+
+
+def _delete_report(store: Store, report_id: int, yes: bool) -> None:
+    """A reader asked for their report to be deleted (wiki: Privacy): the whole row goes, then
+    the database is compacted so no copy of it stays in the file. Backups still hold it until
+    they age out."""
+    found = store.report(report_id)
+    if found is None:
+        raise LookupError(f"no report {report_id}")
+    print_report(found)
+    if not yes:
+        try:
+            answer = input("Delete this report? It can't be undone. [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in {"y", "yes"}:
+            print("not deleted")
+            return
+    store.delete_report(report_id)
+    print(f"deleted #{report_id}")
+    _compact(store)
+
+
+def _compact(store: Store) -> None:
+    try:
+        done = store.compact()
+    except sqlite3.OperationalError as e:  # e.g. locked by a long ingest write
+        print(f"couldn't compact the database ({e}): run `nonews compact` again")
+        raise SystemExit(1) from e
+    if done:
+        print("database compacted: no copy of deleted data is left in it")
+    else:
+        print("database compacted, but a reader kept its log busy: run `nonews compact` again")
+        raise SystemExit(1)
 
 
 def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:

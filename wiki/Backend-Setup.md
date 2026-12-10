@@ -103,8 +103,14 @@ Readers' problem reports (the app's "Report a problem" form):
 
 ```bash
 uv run nonews reports            # open reports, oldest first, and the last 7 days' report rate
+uv run nonews reports --all --days 30 --story ARTICLE_ID --note "vote"   # find one, resolved too
 uv run nonews resolve 12 --note "corrected"
+uv run nonews delete-report 12   # at its writer's request: asks first (--yes doesn't)
 ```
+
+`--story` finds reports on that article or on any other version of the same story; `--note`
+matches part of the note, in any case. `delete-report` is for a reader who asks for their report
+to be removed ([[Privacy]]); the steps are on [[Hosting]] ("A request to delete a report").
 
 `correct` changes NoNews's headline, summary or why-it-matters (`--headline`, `--summary`,
 `--why`); `retract` takes the story out of the feed. Both publish the note and keep the earlier

@@ -96,6 +96,32 @@ able to change them. Copies never overwrite: every backup has its own name.
   docker compose exec api nonews metrics
   docker compose exec api nonews costs
   ```
+- **A request to delete a report.** The privacy policy ([[Privacy]]) says a reader who emails
+  the editor about a problem report they sent gets it deleted. To do that:
+  1. Find it from what they wrote: the story and some words of the note. Include resolved
+     reports:
+     ```bash
+     docker compose exec api nonews reports --all --story ARTICLE_ID --note "some words"
+     docker compose exec api nonews reports --all --days 30 --note "some words"
+     ```
+     `--story` also finds reports on other versions of the same story. If more than one report
+     could be theirs, ask them before deleting.
+  2. Delete it: `docker compose exec api nonews delete-report 12`. It shows the report and asks
+     first. The whole row goes (story, reason, note, time, resolution), not only the note. No
+     other table holds a copy: metrics and the report rate count the reports table each time
+     they're asked.
+  3. The command then compacts the database (`VACUUM`, then a checkpoint that empties the
+     write-ahead log), because SQLite can keep old copies of a deleted row in free space, in
+     free pages and in the log. It needs free disk space of about twice the database's size,
+     and holds off ingest's writes while it runs (seconds). If it says the database was busy,
+     run `docker compose exec api nonews compact` again; the report is already deleted.
+  4. Reply to the reader that it's deleted, and that backups still hold it until they age out:
+     the server's nightly backups after 7 days, the off-server copies after 30 days (the
+     bucket's lifecycle rule). Backups aren't edited: the off-server copier can't change them.
+
+  Compacting removes copies from the database's own files. It can't reach disk blocks the
+  files no longer use until the disk reuses them, or a snapshot of the server's disk, if one
+  was taken.
 - **A manual ingest:** `docker compose exec worker nonews ingest`. If the scheduled one is
   fetching or classifying, the manual one skips that part and lists it in its report's `busy`.
 - **Updates:** `git pull && docker compose up -d --build`. If the update changed
