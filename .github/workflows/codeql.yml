@@ -27,3 +27,18 @@ jobs:
           languages: ${{ matrix.language }}
           queries: security-and-quality
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+
+  # The "Protect main" ruleset requires one check, by the name every repository uses. The
+  # analyses stay a matrix: code scanning knows each by its matrix value, and compares a pull
+  # request's alerts with main's only when it finds the same two on both.
+  analyzed:
+    name: Analyze code
+    needs: analyze
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Every analysis succeeded
+        env:
+          RESULT: ${{ needs.analyze.result }}
+        run: test "$RESULT" = "success"
