@@ -161,6 +161,9 @@ class UsageStore(Protocol):
     ) -> None:
         """Save one call's usage and its cost in dollars (None if the model has no price)."""
 
+    def used_since(self, task: str, since: datetime) -> bool:
+        """Whether a call of this task was recorded at or after `since`."""
+
 
 class Meter:
     """Records each Claude call's usage and cost in the store. Recording never fails a call."""
@@ -186,3 +189,12 @@ class Meter:
             self.store.add_usage(task, model, usage, dollars, datetime.now(UTC), batch=batch)
         except Exception:  # cost tracking must never break ingest
             log.exception("couldn't record usage for a %s call", task)
+
+    def used_since(self, task: Task, since: datetime) -> bool:
+        """Whether a call of this task was recorded at or after `since`. True if the record
+        can't be read: the caller then does what it would with a recent call."""
+        try:
+            return self.store.used_since(task, since)
+        except Exception:
+            log.exception("couldn't read when %s was last called", task)
+            return True

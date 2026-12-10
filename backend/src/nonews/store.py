@@ -1288,6 +1288,15 @@ class Store:
                 ),
             )
 
+    def used_since(self, task: str, since: datetime) -> bool:
+        """Whether a Claude call of this task was recorded at or after `since`."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM api_usage WHERE at >= ? AND task = ? LIMIT 1",
+                (since.astimezone(UTC).isoformat(), task),
+            ).fetchone()
+        return row is not None
+
     def spent_since(self, since: datetime) -> float:
         """Dollars recorded for Claude calls since `since`, for the daily budget. A call with no
         price counts at costs.CEILING, the highest listed rates, so it can't slip past the

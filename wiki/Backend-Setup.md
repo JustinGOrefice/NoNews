@@ -229,6 +229,16 @@ who's asking.
   results can't be read, classifying stops for that run and the rest of it carries on; the batch
   stays saved, and the next run collects it and records its cost once
   ([#162](https://github.com/JustinGOrefice/NoNews/issues/162)).
+- `NONEWS_WARM_CACHE=1`: warm the prompt cache before a batch (default: off). A batch's requests
+  run at once, so when the policy has left the cache most of them pay to write it and none
+  read it. With this on, when no classify call was recorded in the last 50 minutes, `ingest`
+  sends the batch's first article as a single call and submits the batch for the rest once it
+  has answered; the same for the review. The single call costs the full price, not the batch's
+  half (about $0.003 more each time), and shows in `nonews costs` as a single call. A batch of
+  one article isn't warmed, and a failed warm-up leaves the article in the batch. It is off
+  because it has only been tested against stand-ins for the API: turn it on if
+  `nonews costs --days 7` shows batches writing to the cache, then check that the writes drop
+  ([#114](https://github.com/JustinGOrefice/NoNews/issues/114)).
 - `NONEWS_MATCH_MODEL`, `NONEWS_DOC_MODEL`: the models for merging stories and finding
   documents (default `claude-haiku-5-5` for both).
 - `NONEWS_REVIEW=0`: skip the slant reviewer, a second call that checks each included rewrite
@@ -253,7 +263,8 @@ who's asking.
   A number of hours above 0; anything else stops the API at start. The API reads them at start,
   like `NONEWS_PUBLISH_BALANCE`.
 
-The on/off settings (`NONEWS_BATCH`, `NONEWS_REVIEW`, `NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
+The on/off settings (`NONEWS_BATCH`, `NONEWS_WARM_CACHE`, `NONEWS_REVIEW`,
+`NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
 Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
 start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
 
