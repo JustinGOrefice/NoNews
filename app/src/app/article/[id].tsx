@@ -6,6 +6,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 import { SourceKindPill } from '@/components/article-card';
 import { CorrectionNote } from '@/components/correction-note';
 import { ReportProblem } from '@/components/report-problem';
+import { ShareButton } from '@/components/share-button';
 import { StoryFeedback } from '@/components/story-feedback';
 import { StoryTags } from '@/components/story-tags';
 import { ThemedText } from '@/components/themed-text';
@@ -106,6 +107,7 @@ export default function ArticleScreen() {
               {isSaved(saved, article.id) ? '★ Saved' : '☆ Save'}
             </ThemedText>
           </Pressable>
+          <ShareButton article={article} />
         </View>
 
         <ThemedText style={styles.body}>{article.summary}</ThemedText>
