@@ -285,6 +285,7 @@ def _scope_filter(region: str | None) -> tuple[str, list[str]]:
 VISIBLE = "status = 'included' AND retracted_at IS NULL AND substance >= ? AND sensationalism <= ?"
 MIN_SUBSTANCE, MAX_SENSATIONALISM = 3, 2
 BAR = (MIN_SUBSTANCE, MAX_SENSATIONALISM)
+FEED_CATEGORIES = ("decisions", "good_news", "deep_dives", "sports")
 # Stories published, as the feed shows them: one per story, not one per outlet that carried it,
 # and none below the bar (#166). A story counts in each window that has one of its versions.
 SHOWN = (
@@ -1486,6 +1487,30 @@ class Store:
             else None
             for r in rows
         ]
+
+    # --- whether ingest is still running (the API's /health) -----------------------------------
+
+    def last_fetch(self) -> datetime | None:
+        """When any source last answered a poll, or None if none ever has."""
+        with self._conn() as conn:
+            row = conn.execute("SELECT max(last_ok) AS at FROM source_health").fetchone()
+        return datetime.fromisoformat(row["at"]) if row["at"] else None
+
+    def newest_listed(self, now: datetime) -> datetime | None:
+        """The listed time of the newest story in any section's feed, final scores aside, or None
+        if there is none. A story dated after `now` doesn't count: it would hide a stall until
+        then. One short index walk per section (idx_listed), so it's cheap to poll."""
+        sql = (
+            f"SELECT listed_at FROM articles WHERE {VISIBLE} AND category = ? "  # noqa: S608
+            f"AND listed_at <= ? AND {NOT_RESULTS} ORDER BY listed_at DESC LIMIT 1"
+        )
+        with self._conn() as conn:
+            found = [
+                row["listed_at"]
+                for category in FEED_CATEGORIES
+                if (row := conn.execute(sql, (*BAR, category, now.isoformat())).fetchone())
+            ]
+        return datetime.fromisoformat(max(found)) if found else None
 
     def stats(self) -> dict[str, int]:
         with self._conn() as conn:

@@ -211,6 +211,11 @@ who's asking.
   the app's Balance page (default: off, a 404). The API reads it at start, so restart it after a
   change: on the server, `docker compose up -d api` ([[Hosting]]). See
   [#90](https://github.com/JustinGOrefice/NoNews/issues/90) for the check to do first.
+- `NONEWS_HEALTH_FETCH_HOURS=3`, `NONEWS_HEALTH_PUBLISH_HOURS=36`: how long `/health` waits,
+  since any source last answered and since a story was last listed, before answering 503 for
+  the uptime monitor ([[Hosting]], [#256](https://github.com/JustinGOrefice/NoNews/issues/256)).
+  A number of hours above 0; anything else stops the API at start. The API reads them at start,
+  like `NONEWS_PUBLISH_BALANCE`.
 
 The on/off settings (`NONEWS_BATCH`, `NONEWS_REVIEW`, `NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
 Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
