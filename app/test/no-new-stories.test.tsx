@@ -22,12 +22,20 @@ jest.mock('expo-web-browser', () => ({
 const HOUR = 3600 * 1000;
 const NO_NEW = /^No new stories since \S+( \d+)?\.$/;
 const EVERY_SECTION = 'That’s in every section, not only this one.';
+const FILTER = 'NoNews only shows stories that pass its filter.';
+const QUIET = `${FILTER} Quiet days are a feature.`;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
 
-/** The server answers with one recent story and, if given, the newest story in any section. */
-function serve(newest?: string | null, headline = 'A story') {
+/**
+ * The server answers with one recent story (none when `headline` is null) and, if given, the
+ * newest story in any section.
+ */
+function serve(newest?: string | null, headline: string | null = 'A story') {
   const page = {
-    items: [article('s1', { category: 'good_news', headline, published_at: ago(1) })],
+    items:
+      headline === null
+        ? []
+        : [article('s1', { category: 'good_news', headline, published_at: ago(1) })],
     next_cursor: null,
     ...(newest === undefined ? {} : { newest_story_at: newest }),
   };
@@ -104,5 +112,24 @@ describe('a section that says nothing more', () => {
     expect(screen.getByText('You’re caught up.')).toBeTruthy();
     expect(screen.queryByText(NO_NEW)).toBeNull();
     expect(screen.queryByText(EVERY_SECTION)).toBeNull();
+  });
+});
+
+describe('an empty section', () => {
+  it('does not call it a quiet day under the no-new-stories line (#276)', async () => {
+    // Waits for the server's empty answer, not the feed a case before kept.
+    serve(ago(3 * 24), null);
+    await render(<FeedScreen category="good_news" />);
+    expect(await screen.findByText('Nothing new in the last 3 days.')).toBeTruthy();
+    expect(screen.getByText(NO_NEW)).toBeTruthy();
+    expect(screen.getByText(FILTER)).toBeTruthy();
+    expect(screen.queryByText(QUIET)).toBeNull();
+  });
+
+  it('says quiet days are a feature when stories came in elsewhere', async () => {
+    serve(ago(30), null);
+    await render(<FeedScreen category="sports" />);
+    expect(await screen.findByText(QUIET)).toBeTruthy();
+    expect(screen.queryByText(NO_NEW)).toBeNull();
   });
 });
