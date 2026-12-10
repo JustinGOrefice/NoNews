@@ -32,7 +32,7 @@ from typing import Any, Protocol
 
 from .local_screen import CITY_SOURCE_IDS, ROUTINE_TITLE, SCREENED_OUT
 from .prefilter import REASONS as PREFILTER_REASONS
-from .sources import SOURCES_BY_ID, Source
+from .sources import SOURCES_BY_ID, Source, us_local
 
 WINDOW = timedelta(days=30)
 LOW_RATE = 0.05  # the source criteria's "about 5%"
@@ -41,8 +41,13 @@ BROKEN_FOR = timedelta(days=14)  # the source criteria's "broken for two weeks"
 # A failure older than this means the source isn't being asked any more (its token or key was
 # removed), not that it's still failing: the slowest sources are asked once a day.
 STILL_ASKED = timedelta(days=2)
-GROUPS = ("national", "state", "city")
-GROUP_TITLES = {"national": "national", "state": "state legislatures", "city": "city councils"}
+GROUPS = ("national", "abroad", "state", "city")
+GROUP_TITLES = {
+    "national": "national",
+    "abroad": "other countries' national",
+    "state": "state legislatures",
+    "city": "city councils",
+}
 
 
 class YieldStore(Protocol):
@@ -61,11 +66,14 @@ class YieldStore(Protocol):
 
 
 def group(source_id: str) -> str:
-    """national, state or city. A source no longer on the allowlist counts as national."""
+    """national, abroad (another country's national news), state or city. A source no
+    longer on the allowlist counts as national."""
     if source_id in CITY_SOURCE_IDS:
         return "city"
     source: Source | None = SOURCES_BY_ID.get(source_id)
-    return "state" if source and source.scope else "national"
+    if source and us_local(source.scope):
+        return "state"
+    return "abroad" if source and source.scope else "national"
 
 
 @dataclass

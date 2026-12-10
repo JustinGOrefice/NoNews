@@ -62,8 +62,12 @@ def canonical_url(url: str) -> str:
     )
 
 
-def article_id(url: str) -> str:
-    return hashlib.sha256(canonical_url(url).encode()).hexdigest()[:16]
+def article_id(url: str, scope: str | None = None) -> str:
+    """An article's id, from its URL. A feed scoped to another country gets its own id for a
+    URL a national feed also carries (BBC News UK and BBC News World share links), so the
+    national copy is never taken for a duplicate of it (store.add_raw)."""
+    key = canonical_url(url) + (f"|{scope}" if scope else "")
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
 def clean_text(raw: str | None, max_chars: int = 2000) -> str:
@@ -94,7 +98,7 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
         published = _published(entry)
         articles.append(
             RawArticle(
-                id=article_id(url),
+                id=article_id(url, source.scope),
                 source_id=source.id,
                 url=canonical_url(url),
                 title=title,

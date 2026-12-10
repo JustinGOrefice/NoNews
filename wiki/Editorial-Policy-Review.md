@@ -27,6 +27,13 @@ item 1).
 
 ## Source criteria
 
+**Another country's sources (2026-12-10, [#218](https://github.com/JustinGOrefice/NoNews/issues/218), [#222](https://github.com/JustinGOrefice/NoNews/issues/222)–[#225](https://github.com/JustinGOrefice/NoNews/issues/225)):**
+the source checks are in each country's issue. CBC, ABC and RNZ publish a corrections policy and
+a record of corrections. RTÉ's guidelines could not be read from a script (about.rte.ie answers
+automated clients with a challenge), and no public corrections log was found; it was added on
+its statutory complaints route and record of on-air corrections, pending the owner's check of
+criterion 3. India waits for a source that meets the criteria ([#226](https://github.com/JustinGOrefice/NoNews/issues/226)).
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
    solutions journalism, or sports media.

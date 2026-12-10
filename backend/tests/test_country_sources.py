@@ -1,0 +1,114 @@
+"""Another country's national news (#218, #222-#225): its feeds are shown only to readers in
+that country, never go through the U.S. local-law screen, and never cost a national feed its
+copy of a story."""
+
+from datetime import timedelta
+
+from fastapi.testclient import TestClient
+
+from nonews import pipeline
+from nonews.api import create_app
+from nonews.fetch import RawArticle, article_id
+from nonews.sources import SOURCES, SOURCES_BY_ID, us_local
+from nonews.store import listed_at
+from nonews.yields import group
+from tests.conftest import NOW
+from tests.test_merge import add
+from tests.test_states import FakeScreen, law
+
+COUNTRIES = {
+    "bbc-news-uk": "gb",
+    "cbc-politics": "ca",
+    "abc-au-politics": "au",
+    "rte-politics": "ie",
+    "rnz-politics": "nz",
+}
+LINK = "https://www.bbc.co.uk/news/articles/c1?at_medium=RSS&at_campaign=rss"
+
+
+def test_each_country_has_its_public_broadcaster_feed():
+    scoped = {s.id: s for s in SOURCES if s.scope}
+    assert {i: s.scope for i, s in scoped.items()} == COUNTRIES
+    for source in scoped.values():
+        assert source.kind == "public_broadcaster"
+        assert source.feed_url.startswith("https://")
+        assert not us_local(source.scope)
+
+
+def test_us_local_tells_states_and_cities_from_countries():
+    assert us_local("us-oh")
+    assert us_local("us-wa-seattle")
+    for scope in ("us", "gb", "ca", None):
+        assert not us_local(scope)
+
+
+def test_a_country_s_stories_reach_only_its_readers(store):
+    add(store, "uk1", "bbc-news-uk", "Parliament passes the renters' rights bill")
+    add(store, "n1", "npr-politics", "Senate passes farm bill", hours=1)
+    api = TestClient(create_app(store))
+
+    def ids(**params):
+        return [i["id"] for i in api.get("/v1/feed/decisions", params=params).json()["items"]]
+
+    assert ids() == ["n1"]
+    assert ids(region="us") == ["n1"]
+    assert ids(region="ca") == ["n1"]  # another country's readers don't get it
+    assert ids(region="gb") == ["n1", "uk1"]
+    assert api.get("/v1/articles/uk1").json()["source"]["scope"] == "gb"
+
+
+def test_country_feeds_skip_the_local_law_screen(store):
+    law(store, "oh1", "Ohio HB 96: Caps insulin copays")
+    uk = RawArticle("uk1", "bbc-news-uk", "https://example.org/uk1", "MPs vote on X", "", NOW)
+    store.add_raw([uk], NOW)
+    store.want({"gb"}, NOW)
+    screen = FakeScreen(False)
+    report = pipeline.IngestReport()
+    remaining = pipeline._screen(store, store.pending(50, NOW), report, screen)
+    assert [a.id for a in remaining] == ["uk1"]  # straight to the classifier
+    assert screen.seen == ["oh1"]
+    assert report.screened_out == 1
+
+
+def feed_item(source_id, title="Life expectancy at record high", url=LINK, at=NOW):
+    scope = SOURCES_BY_ID[source_id].scope
+    return RawArticle(article_id(url, scope), source_id, url, title, "", at)
+
+
+def stored(store):
+    with store._conn() as conn:
+        return sorted(r[0] for r in conn.execute("SELECT source_id FROM articles"))
+
+
+def test_the_national_copy_is_kept_whichever_feed_has_it_first(store):
+    # The UK feed first: the World feed's copy (same link, same headline) is still stored.
+    assert store.add_raw([feed_item("bbc-news-uk")], NOW) == 1
+    assert store.add_raw([feed_item("bbc-world")], NOW) == 1
+    assert stored(store) == ["bbc-news-uk", "bbc-world"]
+
+
+def test_a_country_feed_s_copy_of_a_national_story_is_skipped(store):
+    assert store.add_raw([feed_item("bbc-world")], NOW) == 1
+    assert store.add_raw([feed_item("bbc-news-uk")], NOW) == 0  # same link
+    other = "https://www.bbc.co.uk/news/articles/c2"
+    assert store.add_raw([feed_item("bbc-news-uk", url=other)], NOW) == 0  # same headline
+    assert stored(store) == ["bbc-world"]
+    # Its own stories go in, and only once.
+    mine = feed_item("bbc-news-uk", "Councils get new housing powers", other)
+    assert store.add_raw([mine, mine], NOW) == 1
+
+
+def test_country_feed_ids_differ_only_for_scoped_feeds():
+    assert article_id(LINK) == article_id(LINK, None)
+    assert article_id(LINK, "gb") != article_id(LINK)
+
+
+def test_a_country_feed_s_late_entry_isn_t_listed_as_new():
+    old = feed_item("bbc-news-uk", at=NOW - timedelta(days=5))
+    assert listed_at(old, NOW, last_poll=NOW - timedelta(hours=1)) == old.published_at
+
+
+def test_yields_count_country_feeds_apart():
+    assert group("bbc-news-uk") == "abroad"
+    assert group("oh-legislature") == "state"
+    assert group("npr-politics") == "national"
