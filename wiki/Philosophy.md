@@ -245,15 +245,17 @@ each should become an eval-set entry with the agreed answer.
 | Death of a major sports figure | Include as Sports, for major figures only, written around career facts. Nothing about the cause of death beyond what the source states plainly, and no personal life. |
 | A court ruling on a culture-war issue | Include final rulings that affect everyday life, rewritten without framing (the 2.3 decision). |
 | A disaster with a policy response | Include the policy response as Decisions. The disaster itself stays out. |
-| Election results | Certified results only. Projections, calls and election-night tallies stay out. |
+| Election results | A race for President, Senate, House or governor, its primary, or control of a chamber goes in once the source reports both that the major decision desks agree (none disagreeing) and that the loser has conceded. The headline names the winner and the concession; the summary says who called it and that it isn't certified yet. A call alone, one desk, a concession before the call, tallies, projections, disputed races and a recount being ordered stay out. A single House race goes in only if the article says it decides control of the House, and a governor race only if the article states a national effect, at the call and at certification alike. A runoff goes in once the official count confirms it. Ballot measures and other offices: certified or official results only. Another country's national election: its official result when it decides who governs; coalition talks stay out. Several races in one article are a roundup (decided 2026-12-08 and 2026-12-09, policy v0.6.6, [#219](https://github.com/JustinGOrefice/NoNews/issues/219)). |
 | A company's product that solves a real problem | Good News only if the source is independent of the company and reports a measured result. Otherwise reject as `commercial`. |
 | A government announcement, not yet in effect | Only final, enacted decisions. An announced plan is included when it takes legal effect. |
+| A bill passed by a legislature | A Decision only once it becomes law: signed, given assent, law without a signature, or passed over a veto. Until then `trivial`, in every country, including where assent follows automatically. A veto is a Decision. A city council's passing vote stays the city's Decision (decided 2026-12-09, policy v0.6.6, [#262](https://github.com/JustinGOrefice/NoNews/issues/262)). |
 | International decisions | US first for national decisions. Include international decisions that affect many people, such as treaties and major foreign laws. What gets in is unchanged, but since [#251](https://github.com/JustinGOrefice/NoNews/pull/251) readers outside the US get stories only about the US last, labelled "About the United States" (decided 2026-12-08, [#218](https://github.com/JustinGOrefice/NoNews/issues/218)). |
 | A law from a state legislature | Shown only to readers in that state, and judged for that state's people: a law that changes things for many people there is a Decision even when it wouldn't matter nationally. Laws that name or commemorate things, make technical fixes, or touch only a few officials are `trivial` (decided 2026-12-04, policy v0.6.1, [#63](https://github.com/JustinGOrefice/NoNews/pull/63)). |
 | A city council decision | Shown only to readers in that city, and judged for its residents: an ordinance, budget, tax, fee or rate change, citywide rule or new public program is a Decision. Contracts, grants, purchases, one claim, one property's zoning, appointments and honors are `trivial` (decided 2026-12-05, policy v0.6.4, [#79](https://github.com/JustinGOrefice/NoNews/pull/79)). |
 | A scientific preprint | Allowed in Deep Dives, labelled "not yet peer-reviewed" in the summary. |
+| A claimed breakthrough the source itself hedges ("appears solved", "if confirmed") | `unverified_claims` until a source reports it confirmed: accepted by the field, peer-reviewed, or independently replicated. It applies when the source doubts whether the result is real, not how far it reaches: a study that "suggests" and a plainly reported preprint stay in. The same for every claimant, AI included (decided 2026-12-09, policy v0.6.6, [#263](https://github.com/JustinGOrefice/NoNews/issues/263)). |
 | A technical correction to a rule (Federal Register) | Always reject (`trivial`). |
-| A notice that a rule took effect, or a leadership election | Judge the change, not the document. Include the notice only if the rule itself changes things for many people. Leadership elections inside a party or chamber are internal appointments: reject. |
+| A notice that a rule took effect, or a leadership election | Judge the change, not the document. Include the notice only if the rule itself changes things for many people. Leadership elections inside a party or chamber are internal appointments: reject. Primaries are elections, under the elections ruling. |
 | A roundup covering several stories (e.g. a PBS segment) | Reject. A story must be about one thing. |
 | A regular-season game | Trivial for everyone, however close or dramatic, unless it sets a record or reaches a career milestone. Readers who follow a team get its regular-season final scores from team results. Postseason games, finals, major tournaments and international competitions are included (decided 2026-12-04, policy v0.6.3). |
 | A completed trade, transfer or signing | Sports, stated as fact, when the team, league or player announced it. Talks and anonymous reports stay out as `unverified_claims` (decided 2026-12-04, policy v0.6.3). |
@@ -312,6 +314,28 @@ City decisions rulings (rows in section 3). Items from a state legislature or a 
 source are judged for the people of that place, and only readers there see them, so a law that
 matters to one state can be a Decision without mattering nationally. Results are on
 [[Classifier Eval]].
+
+Policy v0.6.6 ([#219](https://github.com/JustinGOrefice/NoNews/issues/219), [#262](https://github.com/JustinGOrefice/NoNews/issues/262), [#263](https://github.com/JustinGOrefice/NoNews/issues/263)) asks for the same thing three
+times: a sign in the article that the outcome is final.
+
+- **Elections.** With certified results only, NoNews reported the result everyone was waiting
+  for weeks after readers had heard it elsewhere. A call alone isn't enough, because our feeds
+  don't confirm each other: NPR and PBS both report AP's calls, so "several sources say so"
+  usually means "AP said so". The loser's concession is the independent check, and since the
+  classifier judges one article at a time, both have to be in the article. Certification is
+  still its own Decision. A single House race or a governor race matters nationally only when
+  the article says so, and that test applies at the call and at certification alike, so a race
+  is never left out on election night and included weeks later. A call that's later withdrawn
+  goes through `nonews correct` or `nonews retract`, with no new rule.
+- **Bills.** A bill sent for signature can still be vetoed, and when it's signed the same law
+  would show up a second time. So a bill counts only once it's law. Assent counts the same way
+  in every country: the classifier can't know from one article whether a country's assent is a
+  formality, and the filter applies one rule to all countries. City councils are the exception:
+  a city's records are its council votes, and whether a mayor can veto varies by city.
+- **Claimed breakthroughs.** The classifier can't check a result; the source's own hedge is
+  the only signal it has. "Appears solved" is the source saying it might not be, so it waits
+  for a source that reports it confirmed. A finding stated with care ("suggests") is real but
+  limited, and keeps its certainty under the rewriting rules.
 
 The political-actor tags for balance counts (2.1) are not in the classifier: a separate tagger
 gives them ([#89](https://github.com/JustinGOrefice/NoNews/pull/89)). Putting them in the classifier (a v0.7.0 draft) failed the release rule;
