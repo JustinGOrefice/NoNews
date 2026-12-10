@@ -112,7 +112,7 @@ Every push and pull request runs:
   by name: `Lint, types, tests` (the backend), `Audit dependencies` (backend and app),
   `Secret scan`, `Review dependencies`, `Analyze code` (passes when both CodeQL analyses do)
   and Claude's `review`.
-  "Repository checks" is NoNews's own and requires the App and End-to-end jobs. Renaming a job
+  "Repository checks" is NoNews's own and requires the App, End-to-end and Deploy jobs. Renaming a job
   blocks merges until the ruleset is updated too. GitHub doesn't read these files: after
   changing one, apply it in the repository's settings under Rules, or with the REST API. Add a
   new required job to the ruleset only after it's on `main`.
