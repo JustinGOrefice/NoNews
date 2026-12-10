@@ -141,7 +141,9 @@ uv run nonews metrics --weeks 8    # readers, returning readers, useful taps, re
 uv run nonews costs --months 3     # what the Claude calls cost, by month, task and model
 uv run nonews costs --days 7       # the same by UTC day, to spot a run that missed the cache
 uv run nonews balance --days 30    # whose decisions and causes were published, and silent topics
+uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check the tagger
 uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
+uv run nonews documents --days 30  # document links found, and the countries with no database
 ```
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
@@ -157,7 +159,18 @@ split with the 60/40 and under-20 rules, state and city splits separately, the s
 Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
 `GET /v1/balance` answers 404 and About shows no link until `NONEWS_PUBLISH_BALANCE=1` (below).
 Turn it on only after the month-after-launch check of the tags in
-[#90](https://github.com/JustinGOrefice/NoNews/issues/90).
+[#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
+`nonews balance --sample 30` lists tagged stories from the window with the source's own headline
+and summary (what the tagger read) and the tags it gave, to compare with
+`backend/src/nonews/tagging_policy.md`. Stories tagged left, right, both and neither get equal
+shares, so both sides are read however lopsided the month was. The pick is by a hash of each
+story's id, so the same window gives the same stories. It's private, like the tags.
+
+`nonews documents` counts the Decisions articles the document finder covers by where their lookup
+stands: linked, searched and not found, waiting for a key, or skipped. Those skipped as `other`
+(a document with no database here) are also counted by country and by the issuer the finder
+named: the countries that come up most are where a new database would link the most stories
+([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in

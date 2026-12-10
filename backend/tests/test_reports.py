@@ -2,6 +2,7 @@
 
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -306,3 +307,69 @@ def test_compact_stops_when_the_disk_is_too_full(client, store, monkeypatch, cap
     assert "deleted #1" in out
     assert "not compacted" in out
     assert store.reports(include_resolved=True) == []
+
+
+def trial_files(store):
+    return sorted(p.name for p in Path(store.path).parent.glob("*.compact-trial*"))
+
+
+def query(store, statement):
+    with closing(sqlite3.connect(store.path)) as conn, conn:
+        return conn.execute(statement).fetchall()
+
+
+def free_pages(store):
+    return query(store, "PRAGMA freelist_count")[0][0]
+
+
+def test_compact_trial_times_a_copy_and_leaves_the_database_alone(store, monkeypatch, capsys):
+    for n in range(300):
+        add(store, f"a{n}", "npr-politics", f"Council adopts budget {n}", desc="x" * 2000)
+    query(store, "DELETE FROM articles WHERE id != 'a0'")  # leaves free pages to compact
+    before = free_pages(store)
+    assert before > 0
+    Path(store.path + ".compact-trial").write_bytes(b"left by a trial that was killed")
+
+    run_cli(monkeypatch, store, "compact", "--trial")
+    out = capsys.readouterr().out
+    assert "Compact trial on a copy of the database" in out
+    assert "That's within the 30 s an ingest write waits" in out
+    assert free_pages(store) == before  # the database itself wasn't compacted
+    assert trial_files(store) == []
+    assert query(store, "SELECT id FROM articles") == [("a0",)]
+
+    seconds, after = store.compact_trial()
+    assert seconds > 0
+    assert after < Path(store.path).stat().st_size  # the copy had the free pages, and lost them
+
+
+def test_compact_trial_needs_room_for_the_copy_too(store, monkeypatch, capsys):
+    monkeypatch.setattr(Store, "compact_room", lambda self: (29_000_000, 20_000_000))
+    monkeypatch.setattr(Store, "compact_trial", lambda self: pytest.fail("ran"))
+    with pytest.raises(SystemExit):
+        run_cli(monkeypatch, store, "compact", "--trial")
+    out = capsys.readouterr().out
+    assert "not run: the trial needs about 30 MB of free disk and 29 MB is free" in out
+
+
+def test_compact_trial_says_when_ingest_would_have_to_be_held(store, monkeypatch, capsys):
+    monkeypatch.setattr(Store, "compact_room", lambda self: (90_000_000, 20_000_000))
+    monkeypatch.setattr(Store, "compact_trial", lambda self: (41.26, 8_000_000))
+    monkeypatch.setattr(Store, "compact", lambda self: pytest.fail("compacted"))
+    run_cli(monkeypatch, store, "compact", "--trial")
+    out = capsys.readouterr().out
+    assert "database with its log: 10.0 MB (8.0 MB compacted)" in out
+    assert "free disk: 90 MB (a compact needs about 20 MB)" in out
+    assert "time: 41.3 s" in out
+    assert "longer than the 30 s an ingest write waits" in out
+    assert "Hold ingest during one (#277)" in out
+
+
+def test_compact_trial_removes_the_copy_when_it_fails(store, monkeypatch):
+    def broken():
+        raise RuntimeError("clock")
+
+    monkeypatch.setattr("nonews.store.time.perf_counter", broken)
+    with pytest.raises(RuntimeError):
+        store.compact_trial()
+    assert trial_files(store) == []

@@ -121,8 +121,18 @@ able to change them. Copies never overwrite: every backup has its own name.
 
      How long it holds off ingest, measured on the development container (not the server) on
      a made-up archive with a scattering of deleted rows: 3.4 s for 438,000 articles (700 MB),
-     8 s for twice that. Ingest waits up to 30 s for the lock. Time it on a copy of the
-     production database after the first start (#277).
+     8 s for twice that. Ingest waits up to 30 s for the lock.
+
+     To measure it on the server without holding off ingest, after the first start (#277):
+     ```bash
+     docker compose exec api nonews compact --trial
+     ```
+     It copies the database beside itself, compacts the copy, prints the database's size, the
+     free disk and the seconds it took, then deletes the copy. The database itself isn't
+     changed. It needs free disk of about three times the database's size (the copy, and room
+     to compact it) and stops before starting if there's less. If the time comes out longer
+     than the 30 s ingest waits, ingest has to be held during a compact; write the numbers
+     here either way.
   4. Reply to the reader that it's deleted, and that backups still hold it until they age out:
      the server's nightly backups after 7 days, the off-server copies after 30 days (the
      bucket's lifecycle rule). Backups aren't edited: the off-server copier can't change them.

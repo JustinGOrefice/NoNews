@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
@@ -182,6 +183,7 @@ TITLE_WINDOW = timedelta(days=7)
 # meeting, a signing recorded late) may be listed in the feed when NoNews got it (#168).
 LATE = timedelta(days=1)
 BUSY_TIMEOUT_S = 30
+TRIAL_SUFFIX = ".compact-trial"  # the copy `compact_trial` times, beside the database
 ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
 
 PUBLIC_COLUMNS = (
@@ -309,6 +311,8 @@ SHOWN = (
 # Each story's lead: a primary source first, then the most substantive version, then the
 # earliest. Articles not yet grouped are their own story.
 _PRIMARY = ", ".join("?" * len(PRIMARY_SOURCE_IDS))
+# A story's hidden balance tags (tagger.py): never in PUBLIC_COLUMNS.
+_TAG_COLUMNS = "source_id, category, decided_by, advances, body, tagged_by"
 
 
 def _ranked(source: str) -> str:
@@ -982,6 +986,31 @@ class Store:
             busy, _, _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
         return not busy
 
+    def compact_trial(self) -> tuple[float, int]:
+        """(seconds, bytes afterwards) for `compact` run on a copy of the database, to learn how
+        long the real one would hold off ingest's writes without holding them off (#277). The
+        copy is made beside the database, so on the same disk, with SQLite's backup API, which
+        copies free pages too: it is as uncompacted as the database. It is deleted afterwards.
+        Needs room for the copy and for compacting it: about three times the database's size."""
+        copy = Path(self.path + TRIAL_SUFFIX)
+        files = [copy.with_name(copy.name + suffix) for suffix in ("", "-wal", "-shm")]
+        for file in files:  # left behind if an earlier trial was killed
+            file.unlink(missing_ok=True)
+        try:
+            with self._conn() as conn, closing(sqlite3.connect(copy)) as target:
+                conn.backup(target)
+                # As on the server, where VACUUM writes the rebuilt pages through the log.
+                target.execute("PRAGMA journal_mode=WAL")
+            with closing(sqlite3.connect(copy)) as conn:
+                start = time.perf_counter()
+                conn.execute("VACUUM")
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                seconds = time.perf_counter() - start
+            return seconds, copy.stat().st_size
+        finally:
+            for file in files:
+                file.unlink(missing_ok=True)
+
     def resolve_report(self, report_id: int, resolution: str, now: datetime) -> None:
         with self._conn() as conn:
             cur = conn.execute(
@@ -1489,6 +1518,26 @@ class Store:
             for r in rows
         ]
 
+    def document_rows(self, since: datetime) -> list[dict[str, Any]]:
+        """Every article the document finder covers that was published since a date (included
+        Decisions from sources that aren't primary), with where its lookup stands, the finder's
+        identification (None before it has one) and the classifier's regions."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT doc_status, doc_ref, regions FROM articles "  # noqa: S608
+                "WHERE status = 'included' AND category = 'decisions' "
+                f"AND source_id NOT IN ({_PRIMARY}) AND published_at >= ?",
+                (*PRIMARY_SOURCE_IDS, since.isoformat()),
+            ).fetchall()
+        return [
+            {
+                "status": r["doc_status"],
+                "ref": json.loads(r["doc_ref"]) if r["doc_ref"] else None,
+                "regions": json.loads(r["regions"] or "[]"),
+            }
+            for r in rows
+        ]
+
     def state_laws(self, code: str, since: date, until: date) -> list[StoredLaw]:
         """Laws stored from one state's legislature source that became law between two days,
         whatever the classifier made of them: a story about a law can still link to it."""
@@ -1604,18 +1653,21 @@ class Store:
                 ),
             )
 
-    def balance_rows(self, since: datetime) -> list[dict[str, Any]]:
-        """Decisions and Good News stories published since a date, as the feed shows them: one
-        per story, its lead version among those since then (#166), with that version's hidden
-        balance tags (None until tagged) and its source's local scope (None if national)."""
+    def _leads_since(self, since: datetime, columns: str) -> list[sqlite3.Row]:
+        """Columns of the Decisions and Good News stories published since a date, as the feed
+        shows them: one per story, its lead version among those since then (#166)."""
         with self._conn() as conn:
-            rows = conn.execute(
+            return conn.execute(
                 "WITH recent AS (SELECT * FROM articles WHERE "  # noqa: S608
                 f"category IN ('decisions', 'good_news') AND {NOT_RESULTS} AND published_at >= ?) "
-                "SELECT source_id, category, decided_by, advances, body, regions, tagged_by "
-                f"FROM ({_ranked('recent')}) WHERE rank = 1",
+                f"SELECT {columns} FROM ({_ranked('recent')}) WHERE rank = 1",
                 (since.isoformat(), *PRIMARY_SOURCE_IDS, *BAR),
             ).fetchall()
+
+    def balance_rows(self, since: datetime) -> list[dict[str, Any]]:
+        """Decisions and Good News stories published since a date (one per story: its lead
+        version), with that version's hidden balance tags (None until tagged) and its source's
+        local scope (None if national)."""
         return [
             {
                 "category": r["category"],
@@ -1626,7 +1678,29 @@ class Store:
                 "scope": _scope_of(r["source_id"]),
                 "tagged": r["tagged_by"] is not None,
             }
-            for r in rows
+            for r in self._leads_since(since, f"{_TAG_COLUMNS}, regions")
+        ]
+
+    def tagged_stories(self, since: datetime) -> list[dict[str, Any]]:
+        """The tagged stories `balance_rows` counts, each with what the tagger read (the
+        source's own headline and summary) and the tags it gave: for the editor to check a
+        sample against the tagging policy (#90). Private, like the tags."""
+        return [
+            {
+                "id": r["id"],
+                "source_id": r["source_id"],
+                "published_at": r["published_at"],
+                "category": r["category"],
+                "title": r["original_title"],
+                "description": r["description"] or "",
+                "decided_by": r["decided_by"],
+                "advances": r["advances"],
+                "body": r["body"],
+            }
+            for r in self._leads_since(
+                since, f"{_TAG_COLUMNS}, id, published_at, original_title, description"
+            )
+            if r["tagged_by"] is not None
         ]
 
     def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]] | None]:

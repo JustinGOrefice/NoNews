@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .store import Store
+from .store import BUSY_TIMEOUT_S, Store
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"  # backend/.env
 
@@ -71,6 +71,17 @@ def build_parser() -> argparse.ArgumentParser:
         "balance", help="who decided and whose cause it advances, plus silent topics (private)"
     )
     balance.add_argument("--days", type=int, default=30)
+    balance.add_argument(
+        "--sample",
+        type=int,
+        metavar="N",
+        help="instead of the counts, list N tagged stories with their tags, to check them (#90)",
+    )
+    documents = sub.add_parser(
+        "documents",
+        help="where the document finder stands, and which countries it has no database for",
+    )
+    documents.add_argument("--days", type=int, default=30)
     sources = sub.add_parser(
         "sources", help="what each source yields for its classifier cost, worst first (private)"
     )
@@ -116,8 +127,13 @@ def add_report_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     )
     delete.add_argument("report_id", type=int)
     delete.add_argument("--yes", action="store_true", help="don't ask for confirmation")
-    sub.add_parser(
+    compact = sub.add_parser(
         "compact", help="rewrite the database so deleted data leaves no copy (delete-report does)"
+    )
+    compact.add_argument(
+        "--trial",
+        action="store_true",
+        help="time it on a copy instead, and leave the database alone (wiki: Hosting)",
     )
 
 
@@ -252,7 +268,10 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
     elif args.command == "delete-report":
         _delete_report(store, args.report_id, args.yes)
     elif args.command == "compact":
-        _compact(store)
+        if args.trial:
+            _compact_trial(store)
+        else:
+            _compact(store)
     else:
         _report(store, args, now)
 
@@ -306,6 +325,30 @@ def _compact(store: Store) -> None:
         raise SystemExit(1)
 
 
+def _compact_trial(store: Store) -> None:
+    """How long `compact` would hold off ingest's writes, measured on a copy (#277)."""
+    free, needed = store.compact_room()
+    size = needed // 2
+    if free < 3 * size:  # the copy, and the room a compact of it needs
+        print(
+            f"not run: the trial needs about {3 * size / 1e6:,.0f} MB of free disk and "
+            f"{free / 1e6:,.0f} MB is free"
+        )
+        raise SystemExit(1)
+    seconds, after = store.compact_trial()
+    print("Compact trial on a copy of the database. The database wasn't changed; the copy is gone.")
+    print(f"    database with its log: {size / 1e6:,.1f} MB ({after / 1e6:,.1f} MB compacted)")
+    print(f"    free disk: {free / 1e6:,.0f} MB (a compact needs about {needed / 1e6:,.0f} MB)")
+    print(f"    time: {seconds:.1f} s")
+    if seconds < BUSY_TIMEOUT_S:
+        print(f"That's within the {BUSY_TIMEOUT_S} s an ingest write waits for the database.")
+    else:
+        print(
+            f"That's longer than the {BUSY_TIMEOUT_S} s an ingest write waits for the database: "
+            "a write that starts during a compact would fail. Hold ingest during one (#277)."
+        )
+
+
 def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
     """The editor's read-only reports."""
     if args.command == "feedback":
@@ -318,9 +361,18 @@ def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
         else:
             print_costs(store.monthly_costs(args.months, now))
     elif args.command == "balance":
-        from .balance import format_report, report
+        from . import balance
 
-        print(format_report(report(store, now, timedelta(days=args.days))))
+        window = timedelta(days=args.days)
+        if args.sample is None:
+            print(balance.format_report(balance.report(store, now, window)))
+        else:
+            picked, total = balance.sample(store, now, args.sample, window)
+            print(balance.format_sample(picked, total, now - window))
+    elif args.command == "documents":
+        from . import doc_report
+
+        print(doc_report.format_report(doc_report.report(store, now, timedelta(days=args.days))))
     elif args.command == "sources":
         from . import yields
 
