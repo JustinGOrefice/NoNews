@@ -568,6 +568,36 @@ Lesson: run paid evals from a worktree of the exact commit and check the policy 
 results. One full run here measured another branch's policy because the shared checkout
 had been switched mid-session.
 
+### Balance tags: election results have no side (2026-12-10)
+
+Issue [#219](https://github.com/JustinGOrefice/NoNews/issues/219) item 4. Election results come
+from voters, not from NoNews's choices, so a wave election mustn't trigger the 60/40 review
+([[Philosophy]] 2.1). Tagging prompt v1.4 tags them `decided_by: none`, `advances: neither` and
+the new body `voters`. `tagger.normalize` clears the side tags of any story with that body.
+
+The classifier's set labels no election result for the tagger, so the tagger eval now also reads
+its own cases, `backend/evals/tagger/cases.jsonl`. They are 15 written cases with made-up names:
+five mirrored pairs (a Senate race called and conceded, House control, a certified Senate race,
+a UK general election, and a certified abortion ballot measure each way), a runoff, a primary,
+Congress certifying the Electoral College count, and a control pair, a voter ID law passed by
+each party, which must keep its sides. Haiku on the subscription, low effort:
+
+| run | election cases: who decided | advances | body | mirrored pairs wrong |
+| --- | --- | --- | --- | --- |
+| v1.3, 3 reps (t11b) | 78% | 51% | (no `voters` body) | 12 of 15 split on a side tag (5 election pairs) |
+| **v1.4, 5 reps (t11)** | **100%** | **100%** | **100%** | **0 of 95, all 19 pairs** |
+
+Under v1.3, Haiku gave the winner's side to about half of the results. It counted a Democratic
+Senate win as advancing "left" and a Republican one "right", and mostly counted the Labour and
+Conservative majorities as decided by those parties. The control pair kept its sides in both
+runs.
+
+On all 80 labelled cases, v1.4 got who decided 397/400, advances 400/400 and body 320/325 (5
+reps). Besides s001, the misses are s009 (a CFPB rule tagged "right" twice; v1.2 did the same in
+t9) and r225 (a Nashville council tagged "none" once). s001, Arizona certifying a governor's
+race, is now tagged `voters` in every run. Its label (government or independent) came before
+the rule, and #271 changes s001 to a reject, which drops its tags.
+
 ### Balance tags: city councils and the level split (2026-12-05)
 
 Issue [#91](https://github.com/JustinGOrefice/NoNews/issues/91), shipped in [#94](https://github.com/JustinGOrefice/NoNews/pull/94). The owner chose to tag councils by the party that controls
