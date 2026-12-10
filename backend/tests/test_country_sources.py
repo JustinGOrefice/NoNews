@@ -109,6 +109,6 @@ def test_a_country_feed_s_late_entry_isn_t_listed_as_new():
 
 
 def test_yields_count_country_feeds_apart():
-    assert group("bbc-news-uk") == "abroad"
+    assert group("bbc-news-uk") == "country"
     assert group("oh-legislature") == "state"
     assert group("npr-politics") == "national"

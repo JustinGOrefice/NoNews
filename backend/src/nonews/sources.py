@@ -399,6 +399,39 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
     for c in CITIES
 )
 
+# --- Other countries: Acts newly enacted by their national parliaments (national_laws.py),
+# shown only to readers in that country (#222, #223, #224). Each name says the country: the
+# classifier sees a source's name and kind, not its scope. ---
+NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
+    Source(
+        id="ca-parliament",
+        name="Parliament of Canada",
+        feed_url="",  # fetched through LEGISinfo's JSON list of bills, not a feed
+        homepage="https://www.parl.ca/legisinfo/en/bills",
+        kind="primary",
+        leaning_category="decisions",
+        scope="ca",
+    ),
+    Source(
+        id="au-legislation",
+        name="Federal Register of Legislation (Australia)",
+        feed_url="",  # fetched through the register's API, not a feed
+        homepage="https://www.legislation.gov.au",
+        kind="primary",
+        leaning_category="decisions",
+        scope="au",
+    ),
+    Source(
+        id="ie-oireachtas",
+        name="Houses of the Oireachtas (Ireland)",
+        feed_url="",  # fetched through the Oireachtas API, not a feed
+        homepage="https://www.oireachtas.ie/en/bills/",
+        kind="primary",
+        leaning_category="decisions",
+        scope="ie",
+    ),
+)
+
 # Regular-season final scores from BALLDONTLIE (results.py), for followers of the teams.
 # These four leagues are on its free tier; others need a paid plan per league.
 RESULTS_LEAGUES = {"nba": "NBA", "nfl": "NFL", "mlb": "MLB", "wnba": "WNBA"}
@@ -423,7 +456,8 @@ def us_local(scope: str | None) -> bool:
 
 
 SOURCES_BY_ID: dict[str, Source] = {
-    s.id: s for s in (*SOURCES, *STATE_SOURCES, *CITY_SOURCES, *RESULTS_SOURCES)
+    s.id: s
+    for s in (*SOURCES, *STATE_SOURCES, *CITY_SOURCES, *NATIONAL_LAW_SOURCES, *RESULTS_SOURCES)
 }
 
 # Every source on the list or retired from it: for articles already stored, and eval cases,

@@ -188,6 +188,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_document_finder,
         make_local_screen,
         make_matcher,
+        make_national_law_fetcher,
         make_results_fetcher,
         make_state_fetcher,
         make_tagger,
@@ -205,6 +206,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
                 args.per_source,
                 states=make_state_fetcher(),
                 cities=make_city_fetcher(),
+                laws=make_national_law_fetcher(),
                 results=make_results_fetcher(),
             )
         else:
@@ -285,6 +287,13 @@ def _delete_report(store: Store, report_id: int, yes: bool) -> None:
 
 
 def _compact(store: Store) -> None:
+    free, needed = store.compact_room()
+    if free < needed:  # a VACUUM that fills the disk fails, and ingest's writes fail with it
+        print(
+            f"not compacted: it needs about {needed / 1e6:,.0f} MB of free disk and "
+            f"{free / 1e6:,.0f} MB is free. Free some space, then run `nonews compact` again"
+        )
+        raise SystemExit(1)
     try:
         done = store.compact()
     except sqlite3.OperationalError as e:  # e.g. locked by a long ingest write

@@ -276,3 +276,33 @@ def test_compact_reports_a_busy_database(store, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         run_cli(monkeypatch, store, "compact")
     assert "couldn't compact the database (database is locked)" in capsys.readouterr().out
+
+
+def test_compact_room_is_twice_the_database(store):
+    free, needed = store.compact_room()
+    size = sum(
+        Path(store.path + suffix).stat().st_size
+        for suffix in ("", "-wal")
+        if Path(store.path + suffix).exists()
+    )
+    assert needed == 2 * size > 0
+    assert free > 0
+
+
+def test_compact_stops_when_the_disk_is_too_full(client, store, monkeypatch, capsys):
+    report(client, note="My note")
+    monkeypatch.setattr(Store, "compact_room", lambda self: (5_000_000, 12_000_000))
+    monkeypatch.setattr(Store, "compact", lambda self: pytest.fail("compacted"))
+    with pytest.raises(SystemExit):
+        run_cli(monkeypatch, store, "compact")
+    out = capsys.readouterr().out
+    assert "needs about 12 MB of free disk and 5 MB is free" in out
+    assert "run `nonews compact` again" in out
+
+    # A deletion still deletes; only the compaction waits for room.
+    with pytest.raises(SystemExit):
+        run_cli(monkeypatch, store, "delete-report", "1", "--yes")
+    out = capsys.readouterr().out
+    assert "deleted #1" in out
+    assert "not compacted" in out
+    assert store.reports(include_resolved=True) == []

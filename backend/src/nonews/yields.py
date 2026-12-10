@@ -41,12 +41,12 @@ BROKEN_FOR = timedelta(days=14)  # the source criteria's "broken for two weeks"
 # A failure older than this means the source isn't being asked any more (its token or key was
 # removed), not that it's still failing: the slowest sources are asked once a day.
 STILL_ASKED = timedelta(days=2)
-GROUPS = ("national", "abroad", "state", "city")
+GROUPS = ("national", "state", "city", "country")
 GROUP_TITLES = {
     "national": "national",
-    "abroad": "other countries' national",
     "state": "state legislatures",
     "city": "city councils",
+    "country": "other countries",
 }
 
 
@@ -66,14 +66,14 @@ class YieldStore(Protocol):
 
 
 def group(source_id: str) -> str:
-    """national, abroad (another country's national news), state or city. A source no
-    longer on the allowlist counts as national."""
+    """national, state, city, or country: a source shown only to readers in another country.
+    A source no longer on the allowlist counts as national."""
     if source_id in CITY_SOURCE_IDS:
         return "city"
     source: Source | None = SOURCES_BY_ID.get(source_id)
-    if source and us_local(source.scope):
-        return "state"
-    return "abroad" if source and source.scope else "national"
+    if not source or not source.scope:
+        return "national"
+    return "state" if us_local(source.scope) else "country"
 
 
 @dataclass
@@ -283,12 +283,13 @@ def _failing_now(failing: list[Failing]) -> list[str]:
 
 def _idle(idle: dict[str, list[str]]) -> str:
     """Sources that fetched nothing, by group. National ones by name: a national feed that
-    stays empty is probably broken. A quiet legislature or council is often just out of session."""
+    stays empty is probably broken. A quiet legislature or council is often just out of session.
+    Other countries' by name too: there are few of them."""
     parts = []
     for g in GROUPS:
         ids = sorted(idle.get(g, []))
         if ids:
-            names = f" ({', '.join(ids)})" if g == "national" else ""
+            names = f" ({', '.join(ids)})" if g in ("national", "country") else ""
             parts.append(f"{len(ids)} {GROUP_TITLES[g]}{names}")
     return "; ".join(parts)
 

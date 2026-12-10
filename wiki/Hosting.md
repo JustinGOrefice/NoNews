@@ -114,7 +114,15 @@ able to change them. Copies never overwrite: every backup has its own name.
      write-ahead log), because SQLite can keep old copies of a deleted row in free space, in
      free pages and in the log. It needs free disk space of about twice the database's size,
      and holds off ingest's writes while it runs (seconds). If it says the database was busy,
-     run `docker compose exec api nonews compact` again; the report is already deleted.
+     run `docker compose exec api nonews compact` again; the report is already deleted. If
+     there isn't twice the database's size free (`df -h`), it stops before starting, since a
+     compaction that fills the disk fails and ingest's writes fail with it: free some space,
+     then run it again.
+
+     How long it holds off ingest, measured on the development container (not the server) on
+     a made-up archive with a scattering of deleted rows: 3.4 s for 438,000 articles (700 MB),
+     8 s for twice that. Ingest waits up to 30 s for the lock. Time it on a copy of the
+     production database after the first start (#277).
   4. Reply to the reader that it's deleted, and that backups still hold it until they age out:
      the server's nightly backups after 7 days, the off-server copies after 30 days (the
      bucket's lifecycle rule). Backups aren't edited: the off-server copier can't change them.

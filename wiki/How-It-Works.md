@@ -48,6 +48,18 @@
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or a gap while the worker was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)).
+   - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
+     the Acts newly enacted by the parliaments of Canada, Australia and Ireland, each a source
+     shown only to readers in that country. Canada's bills that received Royal Assent come from
+     LEGISinfo, Australia's Acts from the Federal Register of Legislation, and Ireland's from
+     the Houses of the Oireachtas API, whose long titles say what each Act does (Canada's and
+     Australia's give only the title and the assent date). Australia's companion Acts (a levy,
+     a charge or a tax imposed in its own Act, or consequential amendments) are left out: each
+     comes with a main Act that is sent. Each country is asked at most every 6 hours, one
+     request, for the Acts enacted in the last 30 days; a country that answers with an error
+     waits the same 6 hours ([#222](https://github.com/JustinGOrefice/NoNews/issues/222),
+     [#223](https://github.com/JustinGOrefice/NoNews/issues/223),
+     [#224](https://github.com/JustinGOrefice/NoNews/issues/224)).
    - **Local screen** ([`local_screen.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/local_screen.py)):
      states enact thousands of routine laws (naming roads, designating days), and city
      councils pass even more routine items (contracts, grants accepted, easements, honors).
@@ -106,8 +118,8 @@
        a later retry.
 
      Congress.gov and CourtListener need keys (see [[Backend Setup]]). Stories from a primary source (the
-     Federal Register, Congress.gov, Open States, city councils) are skipped, because they
-     already link to the official record. Other countries' documents ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)) get no link
+     Federal Register, Congress.gov, Open States, city councils, other countries' parliaments)
+     are skipped, because they already link to the official record. Other countries' documents ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)) get no link
      for now. A state law links to the legislature's page, never an API address some states
      list first.
    - **Retries:** a rule is often published days after the news, so a story not found is

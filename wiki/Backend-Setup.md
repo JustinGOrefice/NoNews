@@ -72,6 +72,13 @@ Legistar takes the token only in the URL. NoNews never logs or stores that URL: 
 leave it out, and the CLI turns off httpx's request log. Each city is asked at most every
 6 hours, about 76 requests a day in all.
 
+## Other countries' new Acts (no key)
+
+Readers in Canada, Australia and Ireland see the Acts their parliament enacts (see
+[[How It Works]]). LEGISinfo, the Federal Register of Legislation's API and the Oireachtas API
+need no key. Each is asked at most every 6 hours, one request each: 12 requests a day in all.
+LEGISinfo answers with every bill of the session at once, about 1 MB.
+
 ## Key for team results (final scores)
 
 Readers who follow an NBA, NFL, MLB or WNBA team get its regular-season final scores in Sports
