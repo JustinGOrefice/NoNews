@@ -1,4 +1,5 @@
-"""Ingest pipeline: fetch feeds, state laws, city council decisions and final scores -> dedupe
+"""Ingest pipeline: fetch feeds, state laws, city council decisions, other countries' new Acts
+and final scores -> dedupe
 -> prefilter (and the local screen) -> classify -> store -> merge -> link primary documents ->
 hidden balance tags. Final scores are stored written up, with no classifier call."""
 
@@ -34,11 +35,13 @@ from .local_screen import (
     routine_title,
 )
 from .merge import Matcher, group_stories
+from .national_laws import NationalLaws
 from .prefilter import prefilter_reason
 from .results import BallDontLie
 from .sources import (
     ALL_SOURCES_BY_ID,
     CITY_SOURCES,
+    NATIONAL_LAW_SOURCES,
     RESULTS_SOURCES,
     SOURCES,
     SOURCES_BY_ID,
@@ -308,6 +311,39 @@ def restore_overridden(
     store.mark_polled(key, now)
 
 
+# Other countries' new Acts: each country at most this often, one request each. A country
+# passes a few Acts a month, and each read looks back national_laws.LOOKBACK (30 days).
+NATIONAL_LAWS_EVERY = timedelta(hours=6)
+
+
+def fetch_national_laws(
+    store: Store, laws: NationalLaws, report: IngestReport, now: datetime | None = None
+) -> None:
+    now = now or datetime.now(UTC)
+    for source in NATIONAL_LAW_SOURCES:
+        key = f"national-laws:{source.id}"
+        last = store.last_polled(key)
+        if last is not None and now - last < NATIONAL_LAWS_EVERY:
+            continue
+        try:
+            acts = laws.enacted(source, now.date())
+        except httpx.HTTPError as e:
+            failed(store, report, source.id, e, now)
+            log.warning("National laws fetch failed for %s: %s", source.id, e)
+            if isinstance(e, httpx.HTTPStatusError):
+                # An error answer, a block or a rate limit included: ask again only after the
+                # usual interval, never around it. A network error is asked again next run.
+                store.mark_polled(key, now)
+            continue
+        except Exception as e:  # noqa: BLE001 - one broken country must not stop the others
+            unexpected(store, report, source.id, e, now, key=key)
+            continue
+        report.fetched += len(acts)
+        report.new += store.add_raw(acts, now, last_poll=store.last_ok(source.id))
+        store.fetch_ok(source.id, now)
+        store.mark_polled(key, now)
+
+
 # Final scores: each league at most this often, for yesterday and today (UTC), which covers
 # evening games in the Americas that end after midnight UTC. Four requests an hour in all.
 RESULTS_EVERY = timedelta(hours=1)
@@ -521,6 +557,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     documents: DocumentFinder | None = None,
     states: OpenStates | None = None,
     cities: Councils | None = None,
+    laws: NationalLaws | None = None,
     screen: LocalScreen | None = None,
     results: BallDontLie | None = None,
     tagger: Tagger | None = None,
@@ -531,7 +568,14 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     itself, each under its own lock, so fetching carries on while another run is judging."""
     report = IngestReport()
     fetch_new(
-        store, report, per_source, sources=sources, states=states, cities=cities, results=results
+        store,
+        report,
+        per_source,
+        sources=sources,
+        states=states,
+        cities=cities,
+        laws=laws,
+        results=results,
     )
     if classifier is not None:
         judge_new(
@@ -556,15 +600,18 @@ def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
     sources: tuple[Source, ...] = SOURCES,
     states: OpenStates | None = None,
     cities: Councils | None = None,
+    laws: NationalLaws | None = None,
     results: BallDontLie | None = None,
 ) -> None:
-    """The fetching part: feeds, state laws, council decisions and final scores. No Claude
-    calls. Final scores are published here, already written up."""
+    """The fetching part: feeds, state laws, council decisions, other countries' new Acts and
+    final scores. No Claude calls. Final scores are published here, already written up."""
     fetch_all(store, sources, per_source, report)
     if states is not None:
         fetch_state_laws(store, states, report)
     if cities is not None:
         fetch_city_decisions(store, cities, report)
+    if laws is not None:
+        fetch_national_laws(store, laws, report)
     if results is not None:
         fetch_results(store, results, report)
 
