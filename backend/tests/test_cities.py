@@ -191,6 +191,9 @@ class FakeCities:
         url = f"https://{source.id}.legistar.com/LegislationDetail.aspx?ID=1&GUID=g"
         return [RawArticle(f"{source.id}-1", source.id, url, f"{source.name}: t", "", NOW)]
 
+    def vetoed(self, source, since, today):
+        return []
+
 
 OPEN = [s.id for s in CITY_SOURCES if s.id not in {"nyc-council", "philadelphia-council"}]
 
@@ -444,7 +447,7 @@ def test_councils_ask_each_city_through_its_own_system():
 
 
 def test_chicago_is_polled_under_its_own_key(store):
-    chicago, _ = elms([[elms_matter(1)]])
+    chicago, _ = elms([[elms_matter(1)], []])  # its decisions, then its vetoes
     seattle, _ = legistar([])
     report = pipeline.IngestReport()
     nothing = httpx.MockTransport(lambda request: httpx.Response(200, text=""))

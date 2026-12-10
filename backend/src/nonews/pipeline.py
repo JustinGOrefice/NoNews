@@ -15,7 +15,7 @@ from pathlib import Path
 import anthropic
 import httpx
 
-from .cities import Councils, city_of
+from .cities import VETO_LOOKBACK_DAYS, Councils, city_of
 from .classify import (
     BatchClassifier,
     BatchUnreadable,
@@ -69,6 +69,7 @@ class IngestReport:
     included: int = 0
     rejected: int = 0
     failed: int = 0
+    vetoed: int = 0  # city decisions a mayor vetoed after the vote: retracted or never judged
     merged: int = 0  # included versions added to a story already in the feed
     merge_failed: int = 0  # matcher call failed; retried next run, up to MAX_ATTEMPTS
     documents_linked: int = 0
@@ -209,6 +210,15 @@ CITY_LOOKBACK = timedelta(days=10)
 # each minutes file (about fifteen); Sacramento its minutes items, then the one or two minutes
 # files that changed in the last 90 days.
 CITY_EVERY = timedelta(hours=6)
+# Vetoes (#278): each Legistar and eLMS city once a day, one request, over the items passed in
+# the last VETO_LOOKBACK_DAYS. The minutes cities have no mayoral veto.
+VETO_EVERY = timedelta(days=1)
+VETO_SYSTEMS = frozenset({"legistar", "elms"})
+# Shown to readers on the story's page and the Corrections page.
+VETO_NOTE = (
+    "The mayor vetoed this after the council passed it, so it hasn't taken effect. "
+    "NoNews had published it at the council's vote."
+)
 
 
 def fetch_city_decisions(
@@ -221,24 +231,47 @@ def fetch_city_decisions(
         city = city_of(source)
         key = f"{city.system}:{source.id}"
         last = store.last_polled(key)
-        if last is not None and now - last < (city.every or CITY_EVERY):
-            continue
-        since = (now - (city.lookback or CITY_LOOKBACK)).date()
-        try:
-            articles = cities.passed(source, since, now.date())
-        except httpx.HTTPError as e:
-            failed(store, report, source.id, e, now)
-            log.warning("City council fetch failed for %s: %s", source.id, e)
-            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
-                break  # over a rate limit: the other cities wait for a later run
-            continue
-        except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
-            unexpected(store, report, source.id, e, now, key=key)
-            continue
-        report.fetched += len(articles)
-        report.new += store.add_raw(articles, now, last_poll=store.last_ok(source.id))
-        store.fetch_ok(source.id, now)
-        store.mark_polled(key, now)
+        if last is None or now - last >= (city.every or CITY_EVERY):
+            since = (now - (city.lookback or CITY_LOOKBACK)).date()
+            try:
+                articles = cities.passed(source, since, now.date())
+            except httpx.HTTPError as e:
+                failed(store, report, source.id, e, now)
+                log.warning("City council fetch failed for %s: %s", source.id, e)
+                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+                    break  # over a rate limit: the other cities wait for a later run
+                continue  # nor its vetoes: the service is failing
+            except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
+                unexpected(store, report, source.id, e, now, key=key)
+                continue
+            report.fetched += len(articles)
+            report.new += store.add_raw(articles, now, last_poll=store.last_ok(source.id))
+            store.fetch_ok(source.id, now)
+            store.mark_polled(key, now)
+        if city.system in VETO_SYSTEMS:  # on its own schedule
+            withdraw_vetoed(store, cities, source, report, now)
+
+
+def withdraw_vetoed(
+    store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
+) -> None:
+    """Take out the source's decisions the mayor vetoed after the vote, once a day."""
+    key = f"veto:{source.id}"
+    last = store.last_polled(key)
+    if last is not None and now - last < VETO_EVERY:
+        return
+    since = (now - timedelta(days=VETO_LOOKBACK_DAYS)).date()
+    try:
+        ids = cities.vetoed(source, since, now.date())
+    except httpx.HTTPError as e:
+        failed(store, report, source.id, e, now)
+        log.warning("City veto check failed for %s: %s", source.id, e)
+        return  # tried again next run
+    except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
+        unexpected(store, report, source.id, e, now, key=key)
+        return
+    report.vetoed += store.withdraw_vetoed(ids, VETO_NOTE, now)
+    store.mark_polled(key, now)
 
 
 # Final scores: each league at most this often, for yesterday and today (UTC), which covers
@@ -293,6 +326,7 @@ def classify_pending(
         ):
             # A fetch took in a revision while a batch was awaited (#110): the answer is for
             # text the source no longer stands by. The article stays pending for the next run.
+            # (Or the mayor vetoed it meanwhile, #278: it stays out.)
             report.revised_meanwhile += 1
             return
         if verdict.include:

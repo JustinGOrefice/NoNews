@@ -228,6 +228,9 @@ class Recorder:
         self.asked[source.id] = since
         return []
 
+    def vetoed(self, source, since, today):
+        return []
+
 
 def test_houston_looks_back_45_days_once_a_day(store):
     first = Recorder()

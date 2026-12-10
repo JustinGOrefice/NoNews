@@ -212,6 +212,13 @@ statistics and balance counts come after launch. The counts are measured from #8
   result overturned by a recount or a court) goes through the same two commands. There's no
   separate rule and no automatic retraction
   ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)).
+- **A mayor's veto** ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)): a city
+  decision is published at the council's vote, and a mayor can veto it days or weeks later. When
+  the city's own record shows the veto, the story is retracted automatically with a public note,
+  so readers see what changed. This is the one automatic retraction: the source is the
+  government's record, not a judgment call. A veto the council overrides isn't treated as a veto.
+  Waiting for the mayor's signature instead is
+  [#273](https://github.com/JustinGOrefice/NoNews/issues/273).
 - **No silent removals:** a story that's retracted or no longer meets the policy keeps its page,
   with a banner.
 - **Corrections list:** every correction is listed on a Corrections page linked from About.

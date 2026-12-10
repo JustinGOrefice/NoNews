@@ -7,6 +7,9 @@ Each city council is its own local source ("Seattle City Council"), scoped to th
 readers (sources.CITY_SOURCES). An item becomes an article when the council passed it: it has a
 passed date, its type is one of the city's decision types, and its status isn't a failure or a
 filing. Docs: https://webapi.legistar.com/Help and https://api.chicityclerkelms.chicago.gov
+
+A mayor's veto often comes days or weeks after the vote that stored the item, so `vetoed` reads
+the items a council passed in the last VETO_LOOKBACK and names those vetoed since (#278).
 """
 
 from __future__ import annotations
@@ -35,10 +38,19 @@ TOP = 1000  # Legistar's largest page; a city passes a few hundred items a month
 # Statuses that mean the item didn't pass, or was only received: a passed date alone isn't
 # enough (Boston files committee reports with one; Baltimore records failed bills with one).
 NOT_PASSED = re.compile(
-    r"fail|did not pass|withdrawn|denied|dead|expired|filed|file$|vetoed|agenda ready|"
+    r"fail|did not pass|withdrawn|denied|dead|expired|filed|file$|agenda ready|"
     r"committee|referred|introduced|returned|settled|historical|presentation|minutes|vacancy",
     re.IGNORECASE,
 )
+# A mayor's veto, by status: "Vetoed" (New York, Madison), "Mayoral Veto" (Denver), "Veto
+# Sustained". From the #273 research, not checked against the API: Legistar answered 403 (#283).
+# A veto the council overrode ("Veto Overridden") means the item passed after all.
+VETO = re.compile(r"veto", re.IGNORECASE)
+OVERRIDDEN = re.compile(r"overrid", re.IGNORECASE)
+# How far back a poll looks for vetoes. A mayor has 5 to 30 days, and a veto can be recorded at
+# the council's next meeting or later (Baltimore: within three meetings). Chicago's eLMS records
+# one 2 to 4 weeks after the vote.
+VETO_LOOKBACK_DAYS = 60
 # A Legistar item title can run to pages; the description keeps the start.
 DESCRIPTION_CHARS = 1200
 HEADLINE_CHARS = 200
@@ -82,6 +94,35 @@ class Legistar:
         httpx.HTTPError when the service fails."""
         today = today or datetime.now(UTC).date()
         city = city_of(source)
+        matters = self._matters(city, since, today)
+        articles = [a for m in matters if (a := _article(source, city, m, since, today))]
+        if matters and not articles:
+            # Usually routine; if it persists, the city may have renamed its types.
+            seen = Counter(
+                f"{m.get('MatterTypeName')}/{m.get('MatterStatusName')}" for m in matters
+            )
+            log.info("%s: none of %d passed items count: %s", city.slug, len(matters), seen)
+        return articles
+
+    def vetoed(self, source: Source, since: date, today: date | None = None) -> list[str]:
+        """Article ids of the source's decisions passed between `since` and today that the
+        mayor has vetoed since. Assumes a vetoed item keeps its passed date, as Chicago's do.
+        Raises httpx.HTTPError when the service fails."""
+        today = today or datetime.now(UTC).date()
+        city = city_of(source)
+        matters = self._matters(city, since, today)
+        if len(matters) >= TOP:
+            log.warning("%s: %d items passed since %s; older vetoes missed", city.slug, TOP, since)
+        return [
+            article_id(_page(city, m))
+            for m in matters
+            if str(m.get("MatterTypeName") or "").strip() in city.types
+            and is_veto(str(m.get("MatterStatusName") or ""))
+            and m.get("MatterId")
+            and m.get("MatterGuid")
+        ]
+
+    def _matters(self, city: City, since: date, today: date) -> list[Any]:
         params: dict[str, str | int] = {
             "$filter": f"MatterPassedDate ge datetime'{since.isoformat()}'"
             f" and MatterPassedDate le datetime'{today.isoformat()}'",
@@ -101,20 +142,27 @@ class Legistar:
                 request=resp.request,
                 response=resp,
             )
-        matters = _body(resp, list, f"Legistar {city.client}")
-        articles = [a for m in matters if (a := _article(source, city, m, since, today))]
-        if matters and not articles:
-            # Usually routine; if it persists, the city may have renamed its types.
-            seen = Counter(
-                f"{m.get('MatterTypeName')}/{m.get('MatterStatusName')}" for m in matters
-            )
-            log.info("%s: none of %d passed items count: %s", city.slug, len(matters), seen)
-        return articles
+        return _body(resp, list, f"Legistar {city.client}")
 
 
 def city_of(source: Source) -> City:
     """The city behind a city council source."""
     return CITIES_BY_SLUG[source.id.removesuffix("-council")]
+
+
+def is_veto(status: str) -> bool:
+    """Whether a Legistar status says the mayor vetoed the item, and the veto stands."""
+    return bool(VETO.search(status)) and not OVERRIDDEN.search(status)
+
+
+def _page(city: City, matter: dict[str, Any]) -> str:
+    """The item's public page, which is also its article's id."""
+    if city.gateway:
+        return f"{city.homepage}/gateway.aspx?M=L&ID={matter['MatterId']}"
+    return (
+        f"{city.homepage}/LegislationDetail.aspx"
+        f"?ID={matter['MatterId']}&GUID={matter['MatterGuid']}"
+    )
 
 
 def _passed_on(matter: dict[str, Any]) -> date | None:
@@ -131,16 +179,11 @@ def _article(
     status = str(matter.get("MatterStatusName") or "").strip()
     when = _passed_on(matter)
     # Test records carry future dates (Denver's 2030 "Historical" votes): only up to today.
-    if kind not in city.types or NOT_PASSED.search(status) or not when:
+    if kind not in city.types or NOT_PASSED.search(status) or is_veto(status) or not when:
         return None
     if not since <= when <= today or not matter.get("MatterId") or not matter.get("MatterGuid"):
         return None
-    page = (
-        f"{city.homepage}/gateway.aspx?M=L&ID={matter['MatterId']}"
-        if city.gateway
-        else f"{city.homepage}/LegislationDetail.aspx"
-        f"?ID={matter['MatterId']}&GUID={matter['MatterGuid']}"
-    )
+    page = _page(city, matter)
     file = clean_text(matter.get("MatterFile"), 40)
     full = clean_text(matter.get("MatterTitle"), DESCRIPTION_CHARS)
     name = clean_text(matter.get("MatterName"), HEADLINE_CHARS)
@@ -208,17 +251,7 @@ class Elms:
                 "top": ELMS_TOP,
                 "skip": page * ELMS_TOP,
             }
-            try:
-                resp = self.http.get(f"{ELMS_API}/matter", params=params)
-            except httpx.HTTPError as e:
-                raise httpx.TransportError(f"eLMS {city.slug}: {type(e).__name__}") from None
-            if resp.is_error:
-                raise httpx.HTTPStatusError(
-                    f"eLMS {city.slug} answered {resp.status_code}",
-                    request=resp.request,
-                    response=resp,
-                )
-            body = _body(resp, dict, f"eLMS {city.slug}")
+            body = _body(self._get(city, params), dict, f"eLMS {city.slug}")
             matters += body.get("data") or []
             if len(matters) >= int((body.get("meta") or {}).get("count") or 0):
                 break
@@ -229,6 +262,38 @@ class Elms:
             seen = Counter(f"{m.get('type')}/{m.get('subStatus')}" for m in matters)
             log.info("%s: none of %d final items count: %s", city.slug, len(matters), seen)
         return articles
+
+    def vetoed(self, source: Source, since: date, today: date | None = None) -> list[str]:
+        """Article ids of the source's decisions passed between `since` and today that the
+        mayor has vetoed since. A vetoed item keeps its vote as its final action date, and
+        its sub-status becomes "Vetoed" (checked 2026-12-10). One request: a few a year."""
+        today = today or datetime.now(UTC).date()
+        city = city_of(source)
+        params: dict[str, str | int] = {
+            "filter": f"subStatus eq 'Vetoed' and finalActionDate ge {since.isoformat()}T00:00:00Z"
+            f" and finalActionDate le {today.isoformat()}T23:59:59Z",
+            "top": ELMS_TOP,
+        }
+        resp = self._get(city, params)
+        matters = _body(resp, dict, f"eLMS {city.slug}").get("data") or []
+        return [
+            article_id(f"{city.homepage}/Matter/?matterId={m['matterId']}")
+            for m in matters
+            if str(m.get("type") or "").strip() in city.types and m.get("matterId")
+        ]
+
+    def _get(self, city: City, params: dict[str, str | int]) -> httpx.Response:
+        try:
+            resp = self.http.get(f"{ELMS_API}/matter", params=params)
+        except httpx.HTTPError as e:
+            raise httpx.TransportError(f"eLMS {city.slug}: {type(e).__name__}") from None
+        if resp.is_error:
+            raise httpx.HTTPStatusError(
+                f"eLMS {city.slug} answered {resp.status_code}",
+                request=resp.request,
+                response=resp,
+            )
+        return resp
 
 
 def _elms_article(
@@ -297,6 +362,17 @@ class Councils:
         """Whether the source's city can be asked: eLMS and minutes always; Legistar when it
         needs no token or its token is set."""
         return city_of(source).system != "legistar" or self.legistar.ready(source)
+
+    def vetoed(self, source: Source, since: date, today: date | None = None) -> list[str]:
+        """Article ids of the source's decisions passed since `since` that the mayor has
+        vetoed since. The minutes cities (Houston, Mesa, Sacramento, San José) have no mayoral
+        veto (#273), so they're never asked."""
+        system = city_of(source).system
+        if system == "elms":
+            return self.elms.vetoed(source, since, today)
+        if system == "legistar":
+            return self.legistar.vetoed(source, since, today)
+        return []
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         system = city_of(source).system

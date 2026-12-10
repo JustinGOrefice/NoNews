@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS articles (
     doc_status      TEXT,  -- NULL to do | skipped | found | not_found | failed
     doc_checked_at  TEXT,
     document        TEXT,  -- JSON: kind, title, url, database
-    retracted_at    TEXT   -- set by the editor; the story leaves the feed, its page stays
+    retracted_at    TEXT   -- set by the editor, or by a mayor's veto (withdraw_vetoed); the
+                           -- story leaves the feed, its page stays
 );
 CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at DESC);
 -- For the duplicate check (DUPLICATE), which compares titles in lower case.
@@ -214,6 +215,8 @@ ADDED_COLUMNS = {
     "listed_at": "TEXT",
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
+# The reject reason of a city decision vetoed before it was judged (withdraw_vetoed).
+VETOED = "vetoed"
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction")
 REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
 # What a correction record keeps of the story as readers saw it. A revised story that is then
@@ -641,7 +644,8 @@ class Store:
     ) -> bool:
         """Store a verdict. With `judged`, the article as it was sent to the classifier, the
         verdict is stored only if the source text is still that one: a fetch can take in a
-        revision while a batch is awaited. Returns whether it was stored."""
+        revision while a batch is awaited. Never over a mayor's veto that came in meanwhile
+        (withdraw_vetoed). Returns whether it was stored."""
         any_text = judged is None
         text = (None, None) if judged is None else (judged.title, judged.description)
         with self._conn() as conn:
@@ -652,7 +656,7 @@ class Store:
                 # A new verdict needs new tags.
                 "decided_by = NULL, advances = NULL, body = NULL, tag_topics = NULL, "
                 "format = NULL, tagged_by = NULL, tag_attempts = 0, attempts = attempts + 1 "
-                "WHERE id = ? "
+                "WHERE id = ? AND reject_reason IS NOT 'vetoed' "
                 "AND (? OR (original_title IS ? AND description IS ?))",
                 (
                     "included" if verdict.include else "rejected",
@@ -803,6 +807,33 @@ class Store:
             conn.execute(
                 "UPDATE articles SET retracted_at = ? WHERE id = ?", (now.isoformat(), article_id)
             )
+
+    def withdraw_vetoed(self, article_ids: list[str], note: str, now: datetime) -> int:
+        """City decisions a mayor vetoed after the council's vote (#278). A published one is
+        retracted with the public note; one not yet judged is rejected without the classifier,
+        so it's never published. Returns how many changed."""
+        changed = 0
+        with self._conn() as conn:
+            for article_id in article_ids:
+                row = conn.execute("SELECT * FROM articles WHERE id = ?", (article_id,)).fetchone()
+                if row is None or row["retracted_at"]:
+                    continue  # never stored, or already out of the feed
+                if row["status"] == "included":
+                    self._record(conn, row, now, "retraction", note)
+                    conn.execute(
+                        "UPDATE articles SET retracted_at = ? WHERE id = ?",
+                        (now.isoformat(), article_id),
+                    )
+                elif row["status"] in ("pending", "failed"):
+                    conn.execute(
+                        "UPDATE articles SET status = 'rejected', category = 'none', "
+                        "reject_reason = ?, policy_version = 'prefilter' WHERE id = ?",
+                        (VETOED, article_id),
+                    )
+                else:
+                    continue  # rejected already
+                changed += 1
+        return changed
 
     # --- readers' reports ----------------------------------------------------------------------
 
