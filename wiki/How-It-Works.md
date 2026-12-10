@@ -27,7 +27,12 @@
      weeks, 90) and are checked daily. Only items the council passed count, and only the item types that city
      uses for decisions (ordinances, resolutions, bills). Chicago's types are broad, so its
      routine bulk (parking permits, stop signs, sign permits, commendations, honorary street
-     names) is also left out by eLMS category. They are shown only to readers in that city, who
+     names) is also left out by eLMS category. A mayor's veto usually comes days or weeks
+     after the vote, so once a day each Legistar city and Chicago is also asked which items it
+     passed in the last 60 days have been vetoed since. A vetoed story already published is
+     retracted with a public note; one not yet judged is never sent to the classifier
+     ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). Houston, Mesa, Sacramento
+     and San José have no mayoral veto. They are shown only to readers in that city, who
      also get their state's laws. A law or council decision the source posted late (minutes
      weeks after the meeting, a signing recorded late) is listed in the feed when NoNews got
      it, so it shows as new, with its card still giving the signing or meeting date. Late means
