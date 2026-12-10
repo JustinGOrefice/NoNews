@@ -88,7 +88,11 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
 - **Feeds end:** the last 3 days, then "You're caught up", then "Show earlier stories" one page
   per tap. "Last 3 days" counts from when a story is listed: a local decision NoNews got more
   than a day late, posted after NoNews last checked its source, is listed when NoNews got it
-  (#168).
+  (#168). When no section has had a new story for more than 2 days, the top of every section
+  also says "No new stories since Tuesday" (the date instead, a week or more back), so a quiet
+  section isn't mistaken for a stalled NoNews, or the other way round. Offline, it goes by what
+  the server said when the kept feed was loaded
+  ([#270](https://github.com/JustinGOrefice/NoNews/issues/270)).
 - **Stories already opened** ([#257](https://github.com/JustinGOrefice/NoNews/issues/257)): a story the reader has opened keeps its
   place on its card, more quietly: the headline in the secondary text color and "Read" after the
   date, which screen readers also say. It is never hidden or moved down. The device keeps only

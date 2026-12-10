@@ -1,4 +1,5 @@
-"""/health reports a stalled ingest, not only whether the API answers (#256)."""
+"""/health reports a stalled ingest, not only whether the API answers (#256), and the feeds
+carry the newest story so the app can say so too (#270)."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -137,3 +138,29 @@ def test_a_mistyped_limit_stops_the_api_at_start(monkeypatch, value):
     monkeypatch.setenv("NONEWS_HEALTH_FETCH_HOURS", value)
     with pytest.raises(ValueError, match="NONEWS_HEALTH_FETCH_HOURS"):
         hours("NONEWS_HEALTH_FETCH_HOURS", default=3)
+
+
+def test_feeds_carry_the_newest_story_in_any_section(store):
+    """The app says "No new stories since …" from this (#270): a quiet section alone can't
+    tell a stall, so every section's feed carries the newest story of all of them."""
+    now = datetime.now(UTC)
+    _publish(store, "law", now - timedelta(days=3))
+    _publish(store, "study", now - timedelta(hours=30), category="deep_dives")
+    _publish(store, "minor", now - timedelta(hours=1), category="good_news", substance=2)
+    api = TestClient(create_app(store, health_limits=LIMITS))
+
+    newest = (now - timedelta(hours=30)).isoformat()
+    for path in ("/v1/feed/decisions", "/v1/feed/good_news", "/v1/feed/sports"):
+        answer = api.get(path, params={"region": "us-oh"})
+        assert answer.json()["newest_story_at"] == newest
+        # The same for every reader: the answer may still be reused.
+        assert answer.headers["cache-control"] == "public, max-age=60"
+    # On an earlier page too.
+    earlier = api.get("/v1/feed/decisions", params={"before": now.isoformat()}).json()
+    assert earlier["newest_story_at"] == newest
+    assert api.get("/health").json()["last_story"]["at"] == newest
+
+
+def test_a_feed_with_no_stories_anywhere_says_null(store):
+    answer = TestClient(create_app(store)).get("/v1/feed/good_news").json()
+    assert answer == {"items": [], "next_cursor": None, "newest_story_at": None}

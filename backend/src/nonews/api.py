@@ -432,15 +432,25 @@ def create_app(
             ),
         ] = None,
     ) -> dict[str, Any]:
+        """A page of a section's stories, newest first. `newest_story_at` is the listed time of
+        the newest story in any section (as /health's last_story), or null with none: the app
+        says "No new stories since …" when it's days old, which a quiet section alone can't
+        tell (#270). It's the same for every reader, so the answer stays cacheable."""
+        now = datetime.now(UTC)
         start = stored_time(since) if since else None
         until = stored_cursor(before) if before else None
-        wanted.note(region, datetime.now(UTC))
+        wanted.note(region, now)
         items = [
             with_source(a)
             for a in store.feed(category, limit=limit, before=until, since=start, region=region)
         ]
         next_cursor = cursor_after(items[-1]) if len(items) == limit else None
-        return {"items": items, "next_cursor": next_cursor}
+        newest = store.newest_listed(now)
+        return {
+            "items": items,
+            "next_cursor": next_cursor,
+            "newest_story_at": newest.isoformat() if newest else None,
+        }
 
     @app.get("/v1/articles/{article_id}", dependencies=[cache_for(FRESH_FOR_S)])
     def article(article_id: str) -> dict[str, Any]:

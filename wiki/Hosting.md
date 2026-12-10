@@ -155,7 +155,9 @@ able to change them. Copies never overwrite: every backup has its own name.
   ```
   Docker's own healthcheck uses `/health/live`, which only checks that the API answers: a
   stalled ingest never makes Docker see the API as unhealthy, and Caddy keeps serving the
-  stories already published.
+  stories already published. Readers find out too: after 2 days with no new story in any
+  section, the app says "No new stories since …" at the top of each section
+  ([#270](https://github.com/JustinGOrefice/NoNews/issues/270)).
 - **Disk:** logs rotate (10 MB × 5 per service); backups keep 7 days. `docker system prune`
   clears old images after updates.
 
