@@ -7,6 +7,9 @@ order) or `none`, and skips them. This report counts the articles the finder cov
 their lookup stands, and the `other` ones by country and by the issuer the finder named: which
 databases would link the most stories if they were added.
 
+The finder only looks up stories from the last 7 days (RETRY_FOR). An older article it never
+got to, or identified while its database had no key, is counted apart: it won't be looked up.
+
 Countries come from the classifier's regions, as in `nonews balance`. Issuers are the finder's
 own words for them, so one body can appear under more than one name.
 """
@@ -17,6 +20,8 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
+
+from .documents import RETRY_FOR
 
 WINDOW = timedelta(days=30)
 MAX_ISSUERS = 20  # listed by name; the rest are counted
@@ -29,13 +34,16 @@ STATES = {
     (None, True): "identified, waiting for a key to its database",
     (None, False): "not looked at yet",
 }
+# No lookup, and published too long ago for the finder to pick it up again (#180).
+TOO_OLD = f"never looked up: past the {RETRY_FOR.days} days the finder tries"
 
 
 class DocumentStore(Protocol):
     """What the report needs from the store."""
 
     def document_rows(self, since: datetime) -> list[dict[str, Any]]:
-        """The finder's articles published since a date: status, identification and regions."""
+        """The finder's articles published since a date: when each was published, its status,
+        identification and regions."""
 
 
 @dataclass
@@ -47,24 +55,27 @@ class Report:
     issuers: Counter[str]  # of the `other` ones
 
 
-def state(row: dict[str, Any]) -> str:
+def state(row: dict[str, Any], now: datetime) -> str:
     kind = (row["ref"] or {}).get("kind")
     if row["status"] == "skipped":
         return "skipped as none" if kind == "none" else "skipped as other"
+    if row["status"] is None and row["published_at"] <= now - RETRY_FOR:
+        return TOO_OLD
     return STATES.get((row["status"], row["ref"] is not None), str(row["status"]))
 
 
 def report(store: DocumentStore, now: datetime, window: timedelta = WINDOW) -> Report:
     since = now - window
     rows = store.document_rows(since)
-    other = [r for r in rows if state(r) == "skipped as other"]
+    states = [state(r, now) for r in rows]
+    other = [r for r, s in zip(rows, states, strict=True) if s == "skipped as other"]
     countries: Counter[str] = Counter()
     for r in other:
         countries.update({region.split("-")[0] for region in r["regions"]} or {"not stated"})
     return Report(
         since=since,
         articles=len(rows),
-        states=Counter(state(r) for r in rows),
+        states=Counter(states),
         countries=countries,
         issuers=Counter(
             ((r["ref"] or {}).get("issuer") or "").strip() or "(not named)" for r in other

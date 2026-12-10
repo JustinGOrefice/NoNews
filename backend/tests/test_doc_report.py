@@ -83,6 +83,24 @@ def test_a_lookup_that_gave_up_and_a_long_list_of_issuers(store):
     assert "Body 19 1, and 2 more" in text
 
 
+def test_an_article_the_finder_no_longer_tries_is_not_counted_as_waiting(store):
+    decision(store, "new", hours=-24 * 6)  # still within the 7 days the finder looks back
+    decision(store, "late", hours=-24 * 10)  # never looked at, and it won't be
+    decision(store, "nokey", hours=-24 * 10)
+    store.save_doc_ref("nokey", ref("federal_court_ruling"), None)  # nor searched, with no key
+    decision(store, "missed", hours=-24 * 10)
+    store.save_doc_ref("missed", ref("us_bill"), None)
+    store.save_document("missed", None, NOW - timedelta(days=9))  # searched: that stands
+    assert [job.item.id for job in store.needing_documents(NOW)] == ["new"]
+
+    r = report(store, NOW)
+    assert dict(r.states) == {
+        "not looked at yet": 1,
+        "never looked up: past the 7 days the finder tries": 2,
+        "searched, not found": 1,
+    }
+
+
 def test_documents_command(store, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "documents", "--days", "7"])
     cli.main()

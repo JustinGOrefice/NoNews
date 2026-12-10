@@ -167,7 +167,8 @@ shares, so both sides are read however lopsided the month was. The pick is by a 
 story's id, so the same window gives the same stories. It's private, like the tags.
 
 `nonews documents` counts the Decisions articles the document finder covers by where their lookup
-stands: linked, searched and not found, waiting for a key, or skipped. Those skipped as `other`
+stands: linked, searched and not found, waiting for a key, skipped, or never looked up and now
+past the 7 days the finder tries. Those skipped as `other`
 (a document with no database here) are also counted by country and by the issuer the finder
 named: the countries that come up most are where a new database would link the most stories
 ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).

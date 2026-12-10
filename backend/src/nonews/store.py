@@ -1520,17 +1520,19 @@ class Store:
 
     def document_rows(self, since: datetime) -> list[dict[str, Any]]:
         """Every article the document finder covers that was published since a date (included
-        Decisions from sources that aren't primary), with where its lookup stands, the finder's
-        identification (None before it has one) and the classifier's regions."""
+        Decisions from sources that aren't primary), with when it was published, where its
+        lookup stands, the finder's identification (None before it has one) and the
+        classifier's regions."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT doc_status, doc_ref, regions FROM articles "  # noqa: S608
+                "SELECT published_at, doc_status, doc_ref, regions FROM articles "  # noqa: S608
                 "WHERE status = 'included' AND category = 'decisions' "
                 f"AND source_id NOT IN ({_PRIMARY}) AND published_at >= ?",
                 (*PRIMARY_SOURCE_IDS, since.isoformat()),
             ).fetchall()
         return [
             {
+                "published_at": datetime.fromisoformat(r["published_at"]),
                 "status": r["doc_status"],
                 "ref": json.loads(r["doc_ref"]) if r["doc_ref"] else None,
                 "regions": json.loads(r["regions"] or "[]"),
