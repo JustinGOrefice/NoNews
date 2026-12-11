@@ -24,6 +24,128 @@ both stores require for every upload: EAS keeps the number (`"appVersionSource":
 ([#190](https://github.com/JustinGOrefice/NoNews/issues/190)). The version readers see,
 `version` in `app/app.json`, is still raised by hand for each release.
 
+## Store listing
+
+A draft of what both stores show on the app's page, for the owner to edit before the first
+submission. It says only what the app does today; change it when the app changes, as with the
+privacy forms below. The character limits are the stores' own, and each field is within them.
+
+### Text
+
+**App name** (both stores, 30 characters): `NoNews`
+
+**Subtitle** (App Store, 30 characters): `News that matters, no noise`
+
+**Short description** (Google Play, 80 characters):
+
+> Decisions, good news, deep dives and sports. No outrage, no ads, no tracking.
+
+**Promotional text** (App Store, 170 characters; it can change without a new build):
+
+> Fewer stories, chosen with care: laws and rulings that were actually decided, good news
+> with real results, ideas worth understanding, and sports told straight.
+
+**Description** (both stores, 4,000 characters):
+
+> NoNews keeps only the news that changes something, and leaves out the rest.
+>
+> Every story is one of four kinds:
+>
+> • Decisions: laws, court rulings, regulations and treaties that were actually decided, not
+> proposals or predictions.
+> • Good News: people and communities doing constructive things with real results.
+> • Deep Dives: science, technology and ideas worth understanding.
+> • Sports: results, records and league decisions, without rumors or hot takes.
+>
+> What stays out: celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors,
+> betting and clickbait.
+>
+> NO SIDES
+> Headlines and summaries are rewritten in plain, neutral language, using only facts from the
+> source. NoNews describes what was decided, not whether it was good. Every story links to the
+> original, and "Why is this here?" shows why it was chosen.
+>
+> TRUSTED SOURCES ONLY
+> Stories come from a short, published list of sources: primary documents such as the Federal
+> Register and court rulings, public broadcasters, and science outlets. The About tab lists
+> every one.
+>
+> NEWS THAT ENDS
+> Each section ends with "You're caught up". There is no endless feed: quiet days are a
+> feature. NoNews never optimizes for engagement.
+>
+> MADE FOR YOU, WITHOUT A BUBBLE
+> • Follow topics such as health, housing, courts or the environment, and teams in the NBA,
+> NFL, MLB and WNBA for their final scores.
+> • Pick your state for the laws it signs, and your city for its council's decisions, where
+> NoNews covers it.
+> • Prefer quick updates or long reads.
+> • A few stories from outside your interests always stay near the top, so following topics
+> can't narrow what you see.
+>
+> ALSO
+> • Save stories to read later, and share them.
+> • An optional daily reminder at a time you choose.
+> • Published corrections, and a "Report a problem" button on every story.
+>
+> PRIVATE BY DESIGN
+> No account, no ads, no tracking. Your interests, saved stories and settings stay on your
+> phone. Nothing NoNews keeps is tied to you.
+
+**Keywords** (App Store, 100 characters, commas without spaces; words already in the name and
+subtitle are counted anyway, so they're left out):
+
+`calm,neutral,unbiased,laws,court,rulings,good,science,sports,scores,local,digest,headlines,politics`
+
+### Other fields
+
+| Field | Answer |
+| --- | --- |
+| Category | App Store: **News** (no secondary). Google Play: **News & Magazines**. |
+| Support URL (App Store, required) | `https://github.com/JustinGOrefice/NoNews/wiki`, or a page on `nonews.dev` once there is a site. It must name a way to reach the editor: `editor@nonews.dev`. |
+| Marketing URL (optional) | Leave empty until there is a site. |
+| Contact email (Google Play, required, shown publicly) | `editor@nonews.dev` |
+| Privacy policy URL | See [the section below](#privacy-policy-and-the-stores-privacy-forms). |
+| Price | Free, no in-app purchases. |
+| Copyright (App Store) | The year and the owner's name or "NoNews". |
+
+### Age rating and content declarations
+
+**Owner decisions.** These are suggestions, so check them against the current questionnaires:
+both stores have changed theirs recently.
+
+- **App Store age rating.** The app has no user-generated content that others see (a problem
+  report goes only to the editor), no chat, no ads, no purchases and no gambling. But real news
+  appears: wars, court rulings about crimes, public-safety decisions. The stories are text only,
+  in plain language, with no images. Answer the violence and mature-theme questions for that
+  ("infrequent" and "mild" is the honest level), rather than "none".
+- **Unrestricted web access (App Store).** A story's link opens the source's article in
+  Safari's in-app view, where the reader can browse on. The app itself opens only links to
+  articles from its published sources. The suggested answer is **No**, since the app doesn't
+  offer open browsing, but a reviewer may see Safari's view as web access. Answering Yes raises
+  the rating.
+- **Google Play content rating (IARC).** The same answers: no user interaction or sharing of
+  personal data, no location sharing (the region is chosen and stays general), news content
+  with mild real-world violence.
+- **Google Play News apps declaration** (App content). Google asks whether the app is a news
+  app. Answer **Yes**: News & Magazines apps must say who publishes them and how to reach the
+  publisher, which the About tab and the contact email above do.
+- **Google Play target audience:** adults (18 and over), so the Families policy doesn't apply.
+  The privacy policy already says NoNews isn't directed at children ([[Privacy]]).
+
+### Screenshots
+
+Not made yet. They should show real stories, so they wait until the server is running
+([[Hosting]], step 8):
+
+- **App Store:** iPhone screenshots at one of the sizes App Store Connect asks for (6.9" or
+  6.5"); it scales them for the other iPhones. The app is iPhone-only, so no iPad screenshots
+  (see above).
+- **Google Play:** at least two phone screenshots, plus a 1024 × 500 feature graphic.
+- A sensible set: the Decisions feed, a story with "Why is this here?" open, "You're caught
+  up" at the end of a section, the Interests screen, and the About tab's sources and
+  commitment.
+
 ## Privacy policy and the stores' privacy forms
 
 Both stores need a privacy policy URL and a privacy form before the first release

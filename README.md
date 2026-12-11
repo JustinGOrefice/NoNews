@@ -12,8 +12,8 @@ It leaves out celebrities, feuds, outrage, horse-race politics, opinion pieces, 
 clickbait. It aims to be apolitical: headlines and summaries are rewritten in neutral language
 using only facts from the source, and every story links to the original.
 
-> **Status: MVP.** The editorial policy is a first draft and needs a full review before launch.
-> See [Editorial Policy Review](https://github.com/JustinGOrefice/NoNews/wiki/Editorial-Policy-Review) in the wiki.
+> The editorial policy has been reviewed: the owner's decisions are on
+> [Editorial Policy Review](https://github.com/JustinGOrefice/NoNews/wiki/Editorial-Policy-Review) in the wiki.
 
 ## How it works
 
