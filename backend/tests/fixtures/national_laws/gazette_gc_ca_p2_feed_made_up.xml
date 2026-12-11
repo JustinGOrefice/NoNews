@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made up: gazette.gc.ca couldn't be reached from where the reader was written. One item per
+     issue, as #222's source check reported; the items' wording and fields are guesses. -->
+<rss version="2.0">
+  <channel>
+    <title>Canada Gazette, Part II: Official Regulations</title>
+    <link>https://gazette.gc.ca/rp-pr/publications-eng.html</link>
+    <description>Made-up feed of the issues of Part II</description>
+    <item>
+      <title>Canada Gazette, Part II, Volume 160, Number 25: December 2, 2026</title>
+      <link>https://gazette.gc.ca/rp-pr/p2/2026/2026-12-02/html/index-eng.html</link>
+      <pubDate>Wed, 02 Dec 2026 05:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Canada Gazette, Part II, Volume 160, Extra Number 4: November 20, 2026</title>
+      <link>https://gazette.gc.ca/rp-pr/p2/2026/2026-11-20-x4/html/index-eng.html</link>
+      <pubDate>Fri, 20 Nov 2026 05:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Canada Gazette, Part II, Volume 160, Number 24: November 18, 2026</title>
+      <link>https://gazette.gc.ca/rp-pr/p2/2026/2026-11-18/html/index-eng.html</link>
+      <pubDate>Wed, 18 Nov 2026 05:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Canada Gazette, Part II, Volume 160, Number 23: November 4, 2026</title>
+      <link>https://gazette.gc.ca/rp-pr/p2/2026/2026-11-04/html/index-eng.html</link>
+      <pubDate>Wed, 04 Nov 2026 05:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
