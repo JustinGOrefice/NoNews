@@ -59,6 +59,7 @@ export default function BalanceScreen() {
 
 function Counts({ report: r }: { report: BalanceReport }) {
   const rule = ruleLabel(r.rules.max_share);
+  const otherCountries = r.other_countries ?? [];
   return (
     <>
       <ThemedText type="small" themeColor="textSecondary">
@@ -103,6 +104,24 @@ function Counts({ report: r }: { report: BalanceReport }) {
               <ThemedText type="smallBold">{levelLabel(l.level)}</ThemedText>
               <ThemedText type="small">Who decided: {splitLine(l.decided_by)}</ThemedText>
               <ThemedText type="small">Whose cause it advances: {splitLine(l.advances)}</ThemedText>
+            </View>
+          ))}
+        </ThemedView>
+      )}
+
+      {otherCountries.length > 0 && (
+        <ThemedView type="backgroundElement" style={styles.card}>
+          <ThemedText type="smallBold">Other countries’ own sources</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Some sources, such as a parliament’s new laws, are shown only to readers in that
+            country. These splits are shown but never acted on: they follow who governs each
+            country, and they aren’t part of the split above.
+          </ThemedText>
+          {otherCountries.map((c) => (
+            <View key={c.country} style={styles.split}>
+              <ThemedText type="smallBold">{countryLabel(c.country)}</ThemedText>
+              <ThemedText type="small">Who decided: {splitLine(c.decided_by)}</ThemedText>
+              <ThemedText type="small">Whose cause it advances: {splitLine(c.advances)}</ThemedText>
             </View>
           ))}
         </ThemedView>

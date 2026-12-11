@@ -11,6 +11,7 @@ from nonews import cli
 from nonews.api import create_app
 from nonews.balance import (
     Split,
+    country_only,
     format_report,
     level,
     public,
@@ -374,3 +375,46 @@ def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypat
     assert f"    headline: {title}" in out
     assert f"    summary: {summary}" in out
     assert "Who decided" not in out  # the sample replaces the counts
+
+
+def test_a_country_only_source_stays_out_of_the_reviewed_split(store):
+    """Canada's Acts are shown only to readers in Canada, and their side follows who governs
+    Canada: they are counted with Canada, never in the split every reader's stories are
+    reviewed by (#218). A Canadian decision from a source everyone reads still counts there."""
+    for i in range(25):
+        save(
+            store,
+            f"ca{i}",
+            verdict(regions=["ca"]),
+            source="ca-parliament",
+            decided_by="left",
+            advances="left",
+            body="legislature",
+        )
+    save(store, "world", verdict(regions=["ca"]), decided_by="left", body="government")
+    r = report(store, NOW)
+    assert r.decided_by.counts == Counter(left=1)
+    assert r.decided_by.state == "reported_only"
+    assert list(r.other_countries) == ["ca"]
+    decided, advanced = r.other_countries["ca"]
+    assert decided.counts == Counter(left=25)
+    assert advanced.counts == Counter(left=25)
+    assert not r.local
+    # The spread still counts them: 26 national decisions in Canada.
+    assert r.levels == Counter({"national": 26})
+    assert r.countries == Counter({"ca": 26})
+    text = format_report(r)
+    assert "REVIEW" not in text
+    assert "ca: who decided left 25, right 0 (100% left / 0% right); no others" in text
+    [canada] = public(r)["other_countries"]
+    assert canada["country"] == "ca"
+    assert canada["decided_by"]["counts"] == {"left": 25}
+    assert public(r)["national"]["decided_by"]["counts"] == {"left": 1}
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [("ca", "ca"), ("gb", "gb"), (None, None), ("us-oh", None), ("us-wa-seattle", None)],
+)
+def test_country_only(scope, expected):
+    assert country_only(scope) == expected
