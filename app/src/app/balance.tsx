@@ -18,6 +18,9 @@ import {
   topicLines,
 } from '@/lib/balance';
 
+/** A country's own sources: what its review looks at (#218). */
+const COUNTRY_SOURCES = 'NoNews’s sources for this country';
+
 /**
  * The 30-day balance counts and each topic's reject rate (Philosophy 2.1 and 2.3). About links
  * here only once the editor has published them; until then the server answers 404.
@@ -114,14 +117,25 @@ function Counts({ report: r }: { report: BalanceReport }) {
           <ThemedText type="smallBold">Other countries’ own sources</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             Some sources, such as a parliament’s new laws, are shown only to readers in that
-            country. These splits are shown but never acted on: they follow who governs each
-            country, and they aren’t part of the split above.
+            country. They aren’t part of the split above. Each country’s split is held to the same{' '}
+            {rule} rule on its own: past it, the editor reviews that country’s sources. A country’s
+            split also follows who governs it.
           </ThemedText>
           {otherCountries.map((c) => (
             <View key={c.country} style={styles.split}>
               <ThemedText type="smallBold">{countryLabel(c.country)}</ThemedText>
-              <ThemedText type="small">Who decided: {splitLine(c.decided_by)}</ThemedText>
-              <ThemedText type="small">Whose cause it advances: {splitLine(c.advances)}</ThemedText>
+              <Split
+                title="Who decided"
+                split={c.decided_by}
+                rules={r.rules}
+                sources={COUNTRY_SOURCES}
+              />
+              <Split
+                title="Whose cause it advances"
+                split={c.advances}
+                rules={r.rules}
+                sources={COUNTRY_SOURCES}
+              />
             </View>
           ))}
         </ThemedView>
@@ -169,10 +183,13 @@ function Split({
   title,
   split,
   rules,
+  sources,
 }: {
   title: string;
   split: BalanceSplit;
   rules: BalanceReport['rules'];
+  /** What a review looks at, when it isn't all of NoNews's sources. */
+  sources?: string;
 }) {
   return (
     <View style={styles.split}>
@@ -180,7 +197,7 @@ function Split({
         {title}: {splitLine(split)}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        {stateNote(split, rules)}
+        {stateNote(split, rules, sources)}
       </ThemedText>
     </View>
   );

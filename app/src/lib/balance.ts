@@ -45,13 +45,20 @@ export function splitLine(s: BalanceSplit): string {
   return `Left ${left} · Right ${right}${share}${rest}`;
 }
 
-/** What the split means under the rules: too few to act on, within them, or under review. */
-export function stateNote(s: BalanceSplit, rules: BalanceReport['rules']): string {
+/**
+ * What the split means under the rules: too few to act on, within them, or under review.
+ * `sources` names what the review looks at: all of NoNews's sources, or one country's (#218).
+ */
+export function stateNote(
+  s: BalanceSplit,
+  rules: BalanceReport['rules'],
+  sources = 'NoNews’s sources'
+): string {
   if (s.state === 'reported_only') {
     return `Fewer than ${rules.min_sided} stories with a side: shown, but too few to act on.`;
   }
   if (s.state === 'review') {
-    return `Past ${ruleLabel(rules.max_share)}: the editor is reviewing NoNews’s sources.`;
+    return `Past ${ruleLabel(rules.max_share)}: the editor is reviewing ${sources}.`;
   }
   return `Within ${ruleLabel(rules.max_share)}.`;
 }

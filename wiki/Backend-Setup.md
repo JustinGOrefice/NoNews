@@ -150,7 +150,10 @@ uv run nonews regulation-titles --days 90  # Australia's regulation titles, cand
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
 classification (`tag` in `nonews costs`, about $0.0002 a story). Stories still waiting for tags
-are counted separately. See [[Philosophy]] 2.1 and 2.3. The tagger's models can be changed with
+are counted separately. Stories from a source shown only to one country's readers are listed
+by country, and each country's split is marked `REVIEW` on its own once it is past 60/40 with
+20 or more stories with a side. See [[Philosophy]] 2.1 and 2.3. The tagger's models can be
+changed with
 `NONEWS_TAG_SIDE_MODEL` and `NONEWS_TAG_TOPIC_MODEL` (both `claude-haiku-5-5`). A second Haiku
 call gives each published story its format, quick update or long read, for the app's format
 preference (`format` in `nonews costs`; model `NONEWS_FORMAT_MODEL`, default `claude-haiku-5-5`).
@@ -158,8 +161,9 @@ preference (`format` in `nonews costs`; model `NONEWS_FORMAT_MODEL`, default `cl
 The public version of these counts, the app's Balance page, is built but off
 ([#155](https://github.com/JustinGOrefice/NoNews/pull/155)). It serves only totals: the national
 split with the 60/40 and under-20 rules, state and city splits separately, the splits of
-sources shown only to one country's readers (Canada's Acts, for example) by country, the spread
-of Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
+sources shown only to one country's readers (Canada's Acts, for example) by country, each under
+the same two rules on its own, the spread of Decisions, and every topic's reject rate. The
+tags, costs and silent-gap flags stay private.
 `GET /v1/balance` answers 404 and About shows no link until `NONEWS_PUBLISH_BALANCE=1` (below).
 Turn it on only after the month-after-launch check of the tags in
 [#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
