@@ -408,20 +408,39 @@ def test_overrides_are_checked_once_a_day_and_for_ninety_days(store):
     assert too_late.asked == []
 
 
+def answered(status):
+    request = httpx.Request("GET", "https://webapi.legistar.com/v1/seattle/matters/42/histories")
+    return httpx.HTTPStatusError(
+        f"Legistar seattle answered {status}",
+        request=request,
+        response=httpx.Response(status, request=request),
+    )
+
+
 def test_a_failed_override_check_is_reported_and_tried_next_run(store):
     publish(store, decision("a"))
     run(store, Overrides(vetoed=["a"]), NOW)
-    request = httpx.Request("GET", "https://webapi.legistar.com/v1/seattle/matters/42/histories")
-    error = httpx.HTTPStatusError(
-        "Legistar seattle answered 403",
-        request=request,
-        response=httpx.Response(403, request=request),
-    )
+    error = answered(500)
     report = run(store, Overrides(error=error), NOW + DAY)
     assert report.source_errors == {SEATTLE.id: f"HTTPStatusError: {error}"}
     assert store.get("a")["state"] == "retracted"
     again = Overrides(overridden=["a"])
     assert run(store, again, NOW + DAY + timedelta(hours=1)).restored == 1
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_override_check_waits_a_day(store, status):
+    """#305: a city that says no isn't asked again every run."""
+    publish(store, decision("a"))
+    run(store, Overrides(vetoed=["a"]), NOW)
+    error = answered(status)
+    report = run(store, Overrides(error=error), NOW + DAY)
+    assert report.source_errors == {SEATTLE.id: f"HTTPStatusError: {error}"}
+    assert store.get("a")["state"] == "retracted"
+    again = Overrides(overridden=["a"])
+    assert run(store, again, NOW + DAY + timedelta(hours=1)).restored == 0
+    assert again.asked == []  # marked as checked
+    assert run(store, Overrides(overridden=["a"]), NOW + 2 * DAY).restored == 1
 
 
 def test_an_unexpected_override_answer_fails_that_city_only(store):
