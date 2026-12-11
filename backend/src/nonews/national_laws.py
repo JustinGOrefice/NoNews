@@ -19,10 +19,12 @@ stored. Each country passes a few Acts a month (#222, #223, #224, #218).
   (https://www.legislation.gov.uk/ukpga/data.feed), newest first. Acts only (owner decision
   2026-12-10): no statutory instruments, and no Acts of the Scottish Parliament, the Senedd
   or the Northern Ireland Assembly, which apply to one nation. The feed gives when the Act
-  was published on the site, not its Royal Assent date. NOT YET SEEN ANSWERING: the site
-  could not be reached where this reader was written, so the address and the fields read
-  (each entry's id, title, summary, published and updated) are from the site's documented
-  feed format and the tests use made-up records. Check its first real fetch.
+  was published on the site, not its Royal Assent date. Written where the site couldn't be
+  reached, and tested on made-up records. Seen answering on 2026-12-10, from a development
+  machine (not the server): an Atom feed of 20 Acts, newest chapter first, each with the id
+  (".../id/ukpga/2026/28"), title, summary (the long title), published and updated read here.
+  No Act fell in the 30 days then (the newest, the Sovereign Grant Act 2026, was published on
+  2026-11-02), so no real Act has reached the classifier yet.
 """
 
 from __future__ import annotations
