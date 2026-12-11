@@ -143,6 +143,7 @@ uv run nonews costs --days 7       # the same by UTC day, to spot a run that mis
 uv run nonews balance --days 30    # whose decisions and causes were published, and silent topics
 uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check the tagger
 uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
+uv run nonews sources --verdicts au-legislation  # one source: each article and its verdict
 uv run nonews documents --days 30  # document links found, and the countries with no database
 uv run nonews regulation-titles --days 90  # Australia's regulation titles, candidate rules counted
 ```
@@ -193,6 +194,14 @@ the lowest include rate, which is the highest cost per published story. One unde
 least 20 verdicts is marked, the starting point of the source criteria
 ([[Editorial Policy Review]]). National sources that fetched nothing are named: a feed that
 stays empty is probably broken.
+
+`nonews sources --verdicts <source id>` lists one source's articles from the window instead,
+newest first ([#288](https://github.com/JustinGOrefice/NoNews/issues/288)). Each has the
+source's own title and the description the classifier read with it, and what became of it:
+included (with its category and substance), rejected and why, rejected before the classifier by
+a free rule, waiting, or failed. It is how a new source's trial is read: whether a thin
+description is enough to judge an item by, and which titles a rule could reject for free. The
+ids are those in the table. `--days` works with it.
 
 `nonews regulation-titles` is a look before a source is added, not a reading of NoNews's own
 articles: it asks Australia's Federal Register of Legislation for the titles of the legislative

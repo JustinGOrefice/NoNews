@@ -18,6 +18,11 @@ The source criteria (wiki: Editorial Policy Review) look again at a source whose
 under about 5% for a month: those are marked. Final scores aren't listed: they're never
 classified.
 
+`nonews sources --verdicts <source id>` lists one source's articles instead, newest first: what
+the classifier read (the source's own title and description) and what became of each. It is how
+a trial of a new source is read (#288): whether a thin description, such as an Act's date of
+Royal Assent, is enough to judge it by, and which titles a rule could reject for free.
+
 Sources whose latest fetch failed are listed apart, with the date they started failing and the
 error: the criteria also drop a feed broken for two weeks with no fix in sight, marked here.
 Private, like `nonews costs`: never published.
@@ -25,6 +30,7 @@ Private, like `nonews costs`: never published.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -63,6 +69,14 @@ class YieldStore(Protocol):
     def failing_sources(self) -> list[dict[str, Any]]:
         """Sources whose latest fetch failed: source_id, last_ok (or None), failing_since,
         last_failed and last_error, longest failing first."""
+
+
+class VerdictStore(Protocol):
+    """What the list of one source's verdicts needs from the store."""
+
+    def source_verdicts(self, source_id: str, since: datetime) -> list[dict[str, Any]]:
+        """One source's articles fetched since a date, newest first, with what the classifier
+        read and what became of each."""
 
 
 def group(source_id: str) -> str:
@@ -334,3 +348,93 @@ def _notes(r: Report) -> list[str]:
             "month."
         )
     return notes
+
+
+@dataclass
+class Judged:
+    """One article of a source, and what became of it."""
+
+    id: str
+    published: str  # ISO date and time
+    title: str  # the source's own, as the classifier read it
+    description: str
+    outcome: str  # included | rejected | unclassified | waiting | failed
+    detail: str  # for included: the category and substance; for a rejection: its reason
+
+
+@dataclass
+class Verdicts:
+    source_id: str
+    since: datetime
+    days: int
+    articles: list[Judged]  # newest first
+
+    def count(self, outcome: str) -> int:
+        return sum(a.outcome == outcome for a in self.articles)
+
+    def reasons(self, outcome: str) -> str:
+        """ "routine 4, trivial 3": why the articles with this outcome were rejected."""
+        why = Counter(a.detail for a in self.articles if a.outcome == outcome)
+        return ", ".join(f"{reason} {n}" for reason, n in why.most_common())
+
+
+def _judged(row: dict[str, Any]) -> Judged:
+    if row["status"] == "included":
+        withdrawn = ", since withdrawn" if row["retracted"] else ""
+        outcome, detail = "included", f"{row['category']}, substance {row['substance']}{withdrawn}"
+    elif row["status"] == "rejected":
+        outcome = "unclassified" if row["unclassified"] else "rejected"
+        detail = row["reject_reason"] or "no reason recorded"
+    else:
+        outcome, detail = ("failed" if row["status"] == "failed" else "waiting"), ""
+    return Judged(row["id"], row["published_at"], row["title"], row["description"], outcome, detail)
+
+
+def verdicts(
+    store: VerdictStore, source_id: str, now: datetime, window: timedelta = WINDOW
+) -> Verdicts:
+    since = now - window
+    rows = store.source_verdicts(source_id, since)
+    return Verdicts(source_id, since, window.days, [_judged(r) for r in rows])
+
+
+_OUTCOME = {
+    "included": "included",
+    "rejected": "rejected",
+    "unclassified": "rejected before the classifier",
+    "waiting": "waiting for the classifier",
+    "failed": "failed: the classifier gave no usable answer",
+}
+
+
+def format_verdicts(v: Verdicts) -> str:
+    if not v.articles:
+        known = "" if v.source_id in SOURCES_BY_ID else " It is not a source id NoNews reads."
+        return f"No articles fetched from {v.source_id} in the last {v.days} days.{known}"
+    included, rejected = v.count("included"), v.count("rejected")
+    summary = [f"classified {included + rejected}: included {included}, rejected {rejected}"]
+    if rejected:
+        summary[0] += f" ({v.reasons('rejected')})"
+    if v.count("unclassified"):
+        summary.append(
+            f"rejected before the classifier {v.count('unclassified')} "
+            f"({v.reasons('unclassified')})"
+        )
+    summary += [f"{name} {v.count(name)}" for name in ("waiting", "failed") if v.count(name)]
+    bare = sum(not a.description.strip() for a in v.articles)
+    lines = [
+        f"Verdicts for {v.source_id} since {v.since:%Y-%m-%d}: {len(v.articles)} fetched in "
+        f"the last {v.days} days, newest first",
+        *(f"  {line}" for line in summary),
+        "  Under each: the source's own title, then the description the classifier read with "
+        f"it ({bare} of {len(v.articles)} have none).",
+    ]
+    for a in v.articles:
+        detail = f": {a.detail}" if a.detail else ""
+        lines += [
+            "",
+            f"{a.published[:10]}  {_OUTCOME[a.outcome]}{detail}  [{a.id}]",
+            f"  {a.title}",
+            f"  {a.description.strip() or '(no description)'}",
+        ]
+    return "\n".join(lines)

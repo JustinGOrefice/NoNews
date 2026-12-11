@@ -86,6 +86,11 @@ def build_parser() -> argparse.ArgumentParser:
         "sources", help="what each source yields for its classifier cost, worst first (private)"
     )
     sources.add_argument("--days", type=int, default=30, help="articles fetched in the last N days")
+    sources.add_argument(
+        "--verdicts",
+        metavar="SOURCE_ID",
+        help="list this source's articles instead, each with what the classifier read and decided",
+    )
 
     titles = sub.add_parser(
         "regulation-titles",
@@ -408,7 +413,11 @@ def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
     elif args.command == "sources":
         from . import yields
 
-        print(yields.format_report(yields.report(store, now, timedelta(days=args.days))))
+        window = timedelta(days=args.days)
+        if args.verdicts:
+            print(yields.format_verdicts(yields.verdicts(store, args.verdicts, now, window)))
+        else:
+            print(yields.format_report(yields.report(store, now, window)))
 
 
 def print_costs(rows: list[dict[str, Any]]) -> None:
