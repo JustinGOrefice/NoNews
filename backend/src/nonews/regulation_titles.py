@@ -27,8 +27,8 @@ import httpx
 from .fetch import clean_text, http_client
 from .national_laws import AUSTRALIA_TITLES, HTTP_TIMEOUT_S, UnexpectedAnswerError, get_json
 
-PAGE = 100  # titles a request
-MAX_PAGES = 50  # 5,000 titles: about two years of instruments
+PAGE = 100  # titles asked for in a request
+MAX_PAGES = 100  # requests: two years of instruments, if the register caps a page at 50
 
 # A title can match more than one. Names are for the report.
 CANDIDATES: dict[str, re.Pattern[str]] = {
@@ -82,14 +82,20 @@ def rules_matching(name: str) -> list[str]:
 def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
     """The legislative instruments registered since `since`, a page at a time. Raises
     httpx.HTTPError when the register fails, and UnexpectedAnswerError for an answer it can't
-    read."""
+    read.
+
+    A page shorter than was asked for isn't taken as the last: a service may cap its pages
+    below $top. The sample is whole when the register's own count has been received, or, where
+    it gives no count, when a page comes back empty."""
     http = http or http_client(HTTP_TIMEOUT_S)
     # The register keeps Canberra times with no offset, and answers 400 to a time with one.
     start = f"{since.isoformat()}T00:00:00"
-    seen: dict[str, Instrument] = {}
+    instruments: dict[str, Instrument] = {}
+    received: set[str] = set()  # every record's id, readable or not
+    rows = 0
     counted: int | None = None
     complete = False
-    for page in range(MAX_PAGES):
+    for _ in range(MAX_PAGES):
         body = get_json(
             http,
             AUSTRALIA_TITLES,
@@ -101,7 +107,7 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
                 "$orderby": "asMadeRegisteredAt desc",
                 "$count": "true",
                 "$top": str(PAGE),
-                "$skip": str(page * PAGE),
+                "$skip": str(rows),
             },
         )
         titles = body.get("value") if isinstance(body, dict) else None
@@ -111,14 +117,19 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
             )
         if isinstance(body.get("@odata.count"), int):
             counted = body["@odata.count"]
-        new = [i for t in titles if (i := _instrument(t)) and i.id not in seen]
-        seen.update((i.id, i) for i in new)
-        if len(titles) < PAGE:
-            complete = True
+        ids = {str(t.get("id")) if isinstance(t, dict) else repr(t) for t in titles}
+        fresh = ids - received
+        received |= ids
+        rows += len(titles)
+        for t in titles:
+            if (i := _instrument(t)) and i.id not in instruments:
+                instruments[i.id] = i
+        if not titles or (counted is not None and len(received) >= counted):
+            complete = counted is None or len(received) >= counted
             break
-        if not new:  # the same page again: the register ignored $skip
+        if not fresh:  # the same page again: the register ignored $skip
             break
-    return Sample(since, today, list(seen.values()), complete, counted)
+    return Sample(since, today, list(instruments.values()), complete, counted)
 
 
 def _instrument(title: object) -> Instrument | None:
