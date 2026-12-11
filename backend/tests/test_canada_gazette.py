@@ -95,10 +95,14 @@ def test_each_candidate_rule_matches_its_kind_of_title_and_leaves_the_rest():
     assert [i.name for i in sample.unmatched] == [
         "Regulations Amending the Employment Insurance Regulations (Seasonal Workers)",
         "Regulations Amending the Firearms Licences Regulations",
-        "Regulations Amending the Marine Mammal Regulations "
-        "(Southern Resident Killer Whale Approach Distance)",
-        "Regulations Amending the Motor Vehicle Restraint Systems and Booster Seats "
-        "Safety Regulations",
+        (
+            "Regulations Amending the Marine Mammal Regulations "
+            "(Southern Resident Killer Whale Approach Distance)"
+        ),
+        (
+            "Regulations Amending the Motor Vehicle Restraint Systems and Booster Seats "
+            "Safety Regulations"
+        ),
         "Canned Vegetables Surtax Order",
     ]
 
@@ -209,8 +213,10 @@ def test_an_index_page_with_no_regulation_it_can_find_is_a_gap():
     assert (sample.instruments, sample.complete) == ([], False)
     assert sample.gaps == ("the issue of 2026-12-02 lists no regulation this reader can find",)
     assert format_sample(sample).splitlines() == [
-        "No regulations published in Canada Gazette Part II since 2026-12-01, "
-        "by its feed of issues.",
+        (
+            "No regulations published in Canada Gazette Part II since 2026-12-01, "
+            "by its feed of issues."
+        ),
         "! Not the whole window: the issue of 2026-12-02 lists no regulation this reader can find.",
     ]
 
@@ -246,12 +252,16 @@ def test_it_reads_no_more_than_max_issues(monkeypatch):
         "",
         "<html>maintenance</html>",
         "<rss version='2.0'><channel><title>Part II</title></channel></rss>",
-        "<rss version='2.0'><channel><item><title>An issue</title>"
-        "<link>https://gazette.gc.ca/rp-pr/p1/2026/2026-12-05/html/index-eng.html</link>"
-        "</item></channel></rss>",
-        "<rss version='2.0'><channel><item><title>An issue</title>"
-        "<link>https://gazette.gc.ca/rp-pr/p2/2026/2026-13-45/html/index-eng.html</link>"
-        "</item></channel></rss>",
+        (
+            "<rss version='2.0'><channel><item><title>An issue</title>"
+            "<link>https://gazette.gc.ca/rp-pr/p1/2026/2026-12-05/html/index-eng.html</link>"
+            "</item></channel></rss>"
+        ),
+        (
+            "<rss version='2.0'><channel><item><title>An issue</title>"
+            "<link>https://gazette.gc.ca/rp-pr/p2/2026/2026-13-45/html/index-eng.html</link>"
+            "</item></channel></rss>"
+        ),
     ],
 )
 def test_an_answer_that_is_not_the_feed_of_issues_is_an_error(feed):
