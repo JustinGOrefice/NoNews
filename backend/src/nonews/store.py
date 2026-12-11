@@ -17,9 +17,9 @@ from typing import Any
 from .classify import SavedBatch, Verdict
 from .costs import BATCH_DISCOUNT, CACHE_WRITE_1H, CEILING, Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef, StoredLaw
-from .fetch import RawArticle
+from .fetch import RawArticle, article_id
 from .merge import Item
-from .sources import SOURCES_BY_ID
+from .sources import SOURCES_BY_ID, us_local
 from .tagger import Tags
 
 SCHEMA = """
@@ -170,14 +170,28 @@ BACKLOG = timedelta(days=30)
 # title is a different one, such as a state's "HB 1: General Appropriations" in a later
 # session (#161). Both halves must be served by an index (the primary key, idx_title_lower),
 # or every fetched article scans the whole table.
+# Another country's news feeds (BBC News UK): their copies never make a national feed's copy
+# of the same story a duplicate, or readers elsewhere would lose it (#218).
+ABROAD_SOURCE_IDS = tuple(
+    s.id for s in SOURCES_BY_ID.values() if s.scope and s.feed_url and not us_local(s.scope)
+)
+_NOT_ABROAD = f"source_id NOT IN ({', '.join(repr(i) for i in ABROAD_SOURCE_IDS)})"
 DUPLICATE = (
-    "SELECT 1 FROM articles WHERE id = ? OR "
-    "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ?)"
+    "SELECT 1 FROM articles WHERE id = ? OR "  # noqa: S608 - source ids from the allowlist
+    f"(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? AND {_NOT_ABROAD})"
 )
 DUPLICATE_ID = "SELECT 1 FROM articles WHERE id = ?"
 # A feed entry with no date: its stand-in date is the fetch time, so a window would let a copy
 # still in its feed a week on through. The headline matches at any age, as before #161.
-DUPLICATE_ANY_AGE = "SELECT 1 FROM articles WHERE id = ? OR lower(original_title) = lower(?)"
+DUPLICATE_ANY_AGE = (
+    "SELECT 1 FROM articles WHERE id = ? OR "  # noqa: S608 - source ids from the allowlist
+    f"(lower(original_title) = lower(?) AND {_NOT_ABROAD})"
+)
+# A copy in another country's feed: the national copy is enough, for its readers too.
+DUPLICATE_ABROAD = (
+    "SELECT 1 FROM articles WHERE id IN (?, ?) OR "
+    "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ?)"
+)
 TITLE_WINDOW = timedelta(days=7)
 # A local decision dated more than this before NoNews got it (minutes posted weeks after the
 # meeting, a signing recorded late) may be listed in the feed when NoNews got it (#168).
@@ -371,7 +385,8 @@ def listed_at(article: RawArticle, fetched_at: datetime, last_poll: datetime | N
     poll's backlog (even after failed polls), and decisions dated while the worker was down or
     the source failing, keep their own times."""
     source = SOURCES_BY_ID.get(article.source_id)
-    local = source is not None and source.scope is not None
+    # Records from an API (laws, council items), not feeds: a feed's late entry is news.
+    local = source is not None and source.scope is not None and not source.feed_url
     when = article.published_at
     if local and last_poll is not None and when < last_poll and fetched_at - when > LATE:
         return fetched_at
@@ -501,13 +516,18 @@ class Store:
         with self._conn() as conn:
             for a in articles:
                 source = SOURCES_BY_ID.get(a.source_id)
-                if source is not None and source.scope is not None:
+                when = a.published_at.astimezone(UTC)
+                window = ((when - TITLE_WINDOW).isoformat(), (when + TITLE_WINDOW).isoformat())
+                if source is not None and source.id in ABROAD_SOURCE_IDS:
+                    national = article_id(a.url)  # the same link in a national feed
+                    dup = conn.execute(
+                        DUPLICATE_ABROAD, (a.id, national, a.title, *window)
+                    ).fetchone()
+                elif source is not None and source.scope is not None:
                     dup = conn.execute(DUPLICATE_ID, (a.id,)).fetchone()
                 elif not a.dated:
                     dup = conn.execute(DUPLICATE_ANY_AGE, (a.id, a.title)).fetchone()
                 else:
-                    when = a.published_at.astimezone(UTC)
-                    window = ((when - TITLE_WINDOW).isoformat(), (when + TITLE_WINDOW).isoformat())
                     dup = conn.execute(DUPLICATE, (a.id, a.title, *window)).fetchone()
                 if dup:
                     continue

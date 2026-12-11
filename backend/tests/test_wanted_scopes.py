@@ -31,6 +31,9 @@ def test_local_scopes_are_what_a_reader_in_the_region_reads():
     # The nation and countries without their own sources yet unlock nothing; nor does nonsense.
     for region in ("us", "in", "zz-qq", None):
         assert local_scopes(region) == set()
+    # Countries with their own national sources (#218) unlock them.
+    for country in ("gb", "ca", "au", "ie", "nz"):
+        assert local_scopes(country) == {country}
 
 
 def test_a_wanted_scope_lasts_its_window_and_then_is_forgotten(store):

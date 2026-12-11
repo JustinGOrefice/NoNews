@@ -10,6 +10,15 @@
 1. **Sources** ([`backend/src/nonews/sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)): a short
    allowlist. Nothing comes from social media or aggregators. Limiting sources is the main
    defence against misinformation.
+   - **Another country's national news** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)):
+     each covered country's public broadcaster has a politics feed shown only to readers in that
+     country: BBC News UK (`gb`), CBC News: Politics (`ca`), ABC News (Australia): Politics
+     (`au`), RTÉ News: Politics (`ie`) and RNZ: Politics (`nz`). Their items are judged for that
+     country's people (the policy's "National news of another country" ruling), skip the U.S.
+     local-law screen, and are classified only once the country has readers. A feed shared with
+     a national source (BBC News UK and BBC News World carry some of the same links) never costs
+     the national feed its copy: the country feed's copy is skipped when the national one is
+     already stored, and the national copy is always stored.
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
      each state legislature is a local source, read from Open States. Only bills that became
      law (signed, or law without a signature) count, read in the order Open States updated

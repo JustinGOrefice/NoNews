@@ -47,6 +47,7 @@ from .sources import (
     SOURCES_BY_ID,
     STATE_SOURCES,
     Source,
+    us_local,
 )
 from .states import TOO_MANY, OpenStates, Updates, daily_limit
 from .store import Store
@@ -427,7 +428,7 @@ def _screen(
             store.reject_without_llm(article.id, "results_not_classified")
             continue
         reason = prefilter_reason(article.title)
-        if source.scope and not reason:
+        if us_local(source.scope) and not reason:  # laws and council items, not news feeds
             try:
                 reason = _local_reason(article, None if screen_stopped else screen)
             except anthropic.RateLimitError:
