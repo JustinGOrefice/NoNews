@@ -119,6 +119,9 @@ class Vetoes:
             raise self.error
         return self.vetoed_ids
 
+    def overridden(self, source, stories):
+        return []  # overrides have their own tests (test_veto_overrides.py)
+
 
 def statuses(store):
     with store._conn() as conn:

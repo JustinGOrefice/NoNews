@@ -9,7 +9,16 @@ from fastapi.testclient import TestClient
 
 from nonews import cli
 from nonews.api import create_app
-from nonews.balance import Split, format_report, level, public, report, topic_gaps, topic_rates
+from nonews.balance import (
+    Split,
+    format_report,
+    level,
+    public,
+    report,
+    sample,
+    topic_gaps,
+    topic_rates,
+)
 from nonews.classify import Verdict
 from nonews.fetch import RawArticle
 from nonews.tagger import Tags
@@ -314,3 +323,54 @@ def test_a_publish_balance_value_other_than_0_or_1_stops_the_api(store, monkeypa
     monkeypatch.setenv("NONEWS_PUBLISH_BALANCE", "true")
     with pytest.raises(ValueError, match="NONEWS_PUBLISH_BALANCE must be 0 or 1"):
         create_app(store)
+
+
+def test_sample_gives_each_side_an_equal_share(store):
+    for n in range(8):
+        save(store, f"l{n}", verdict(), decided_by="left", advances="left")
+    for n in range(3):
+        save(store, f"r{n}", verdict(), advances="right", body="court")
+    save(store, "b1", verdict(), decided_by="left", advances="right")
+    save(store, "b2", verdict(), decided_by="both")  # passed with both sides' support
+    save(store, "b3", verdict(), decided_by="both", advances="left")
+    for n in range(5):
+        save(store, f"n{n}", verdict("good_news"))
+    save(store, "u1", verdict(), tagged=False)  # not tagged yet: nothing to check
+    save(store, "o1", verdict(), days_ago=40, decided_by="right")  # before the window
+
+    picked, total = sample(store, NOW, 14)
+    assert total == 19
+    assert {group: len(stories) for group, stories in picked.items()} == {
+        "left": 4,  # a share each, and the places the smaller groups couldn't fill
+        "right": 3,
+        "both sides": 3,
+        "no side": 4,
+    }
+    assert {s["id"][0] for s in picked["left"]} == {"l"}
+    assert sorted(s["id"] for s in picked["both sides"]) == ["b1", "b2", "b3"]
+    assert {s["id"][0] for s in picked["no side"]} == {"n"}
+    assert sample(store, NOW, 14)[0] == picked  # the same stories each time
+    everything, _ = sample(store, NOW, 500)
+    assert sum(len(stories) for stories in everything.values()) == 19
+    assert sample(store, NOW, 0)[0] == {group: [] for group in picked}
+
+
+def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypatch, capsys):
+    now = datetime.now(UTC)
+    title, summary = "Senate passes farm bill", "The vote was 60 to 40."
+    store.add_raw([RawArticle("d1", "npr-politics", "https://x.org/d1", title, summary, now)], now)
+    store.save_verdict("d1", verdict(), "test", "m")  # NoNews's rewrite: "h" and "s"
+    tags = {**NO_SIDE, "decided_by": "right", "advances": "left", "body": "legislature"}
+    store.save_tags("d1", Tags(**tags), "m")
+    args = ["nonews", "--db", store.path, "balance", "--days", "7", "--sample", "30"]
+    monkeypatch.setattr(sys, "argv", args)
+    cli.main()
+    out = capsys.readouterr().out
+    assert "1 of 1 (0 left, 0 right, 1 both sides, 0 no side)" in out
+    assert "Tagged both sides\n" in out
+    assert "Tagged left\n" not in out  # empty groups aren't listed
+    assert f"  d1  {now:%Y-%m-%d}  npr-politics  decisions" in out
+    assert "    decided by right, advances left, body legislature" in out
+    assert f"    headline: {title}" in out
+    assert f"    summary: {summary}" in out
+    assert "Who decided" not in out  # the sample replaces the counts

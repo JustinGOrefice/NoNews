@@ -141,7 +141,9 @@ uv run nonews metrics --weeks 8    # readers, returning readers, useful taps, re
 uv run nonews costs --months 3     # what the Claude calls cost, by month, task and model
 uv run nonews costs --days 7       # the same by UTC day, to spot a run that missed the cache
 uv run nonews balance --days 30    # whose decisions and causes were published, and silent topics
+uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check the tagger
 uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
+uv run nonews documents --days 30  # document links found, and the countries with no database
 ```
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
@@ -157,7 +159,19 @@ split with the 60/40 and under-20 rules, state and city splits separately, the s
 Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
 `GET /v1/balance` answers 404 and About shows no link until `NONEWS_PUBLISH_BALANCE=1` (below).
 Turn it on only after the month-after-launch check of the tags in
-[#90](https://github.com/JustinGOrefice/NoNews/issues/90).
+[#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
+`nonews balance --sample 30` lists tagged stories from the window with the source's own headline
+and summary (what the tagger read) and the tags it gave, to compare with
+`backend/src/nonews/tagging_policy.md`. Stories tagged left, right, both and neither get equal
+shares, so both sides are read however lopsided the month was. The pick is by a hash of each
+story's id, so the same window gives the same stories. It's private, like the tags.
+
+`nonews documents` counts the Decisions articles the document finder covers by where their lookup
+stands: linked, searched and not found, waiting for a key, skipped, or never looked up and now
+past the 7 days the finder tries. Those skipped as `other`
+(a document with no database here) are also counted by country and by the issuer the finder
+named: the countries that come up most are where a new database would link the most stories
+([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
@@ -215,6 +229,16 @@ who's asking.
   results can't be read, classifying stops for that run and the rest of it carries on; the batch
   stays saved, and the next run collects it and records its cost once
   ([#162](https://github.com/JustinGOrefice/NoNews/issues/162)).
+- `NONEWS_WARM_CACHE=1`: warm the prompt cache before a batch (default: off). A batch's requests
+  run at once, so when the policy has left the cache most of them pay to write it and none
+  read it. With this on, when no classify call was recorded in the last 50 minutes, `ingest`
+  sends the batch's first article as a single call and submits the batch for the rest once it
+  has answered; the same for the review. The single call costs the full price, not the batch's
+  half (about $0.003 more each time), and shows in `nonews costs` as a single call. A batch of
+  one article isn't warmed, and a failed warm-up leaves the article in the batch. It is off
+  because it has only been tested against stand-ins for the API: turn it on if
+  `nonews costs --days 7` shows batches writing to the cache, then check that the writes drop
+  ([#114](https://github.com/JustinGOrefice/NoNews/issues/114)).
 - `NONEWS_MATCH_MODEL`, `NONEWS_DOC_MODEL`: the models for merging stories and finding
   documents (default `claude-haiku-5-5` for both).
 - `NONEWS_REVIEW=0`: skip the slant reviewer, a second call that checks each included rewrite
@@ -239,7 +263,8 @@ who's asking.
   A number of hours above 0; anything else stops the API at start. The API reads them at start,
   like `NONEWS_PUBLISH_BALANCE`.
 
-The on/off settings (`NONEWS_BATCH`, `NONEWS_REVIEW`, `NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
+The on/off settings (`NONEWS_BATCH`, `NONEWS_WARM_CACHE`, `NONEWS_REVIEW`,
+`NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
 Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
 start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
 

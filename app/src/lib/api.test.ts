@@ -15,6 +15,7 @@ import {
   sendCheckin,
   sendSectionFeedback,
   sendStoryFeedback,
+  waitingForMayor,
 } from './api';
 
 function respond(status: number, body: unknown = {}) {
@@ -231,5 +232,26 @@ describe('categoryInfo', () => {
     for (const unknown of ['none', 'local_news', 'toString', '']) {
       expect(categoryInfo(unknown)).toBeUndefined();
     }
+  });
+});
+
+describe('waitingForMayor', () => {
+  const noon = new Date('2026-12-16T12:00:00Z');
+
+  it('lasts through the last day of the mayor’s time, in UTC', () => {
+    expect(waitingForMayor({ mayor_until: '2026-12-16' }, noon)).toBe(true);
+    expect(waitingForMayor({ mayor_until: '2026-12-17' }, noon)).toBe(true);
+    expect(waitingForMayor({ mayor_until: '2026-12-15' }, noon)).toBe(false);
+    // Still December 16 in UTC, whatever the reader's own zone says.
+    expect(waitingForMayor({ mayor_until: '2026-12-16' }, new Date('2026-12-16T23:59:59Z'))).toBe(
+      true
+    );
+  });
+
+  it('is only for a city decision the mayor can veto, while it’s in the feed', () => {
+    expect(waitingForMayor({}, noon)).toBe(false);
+    expect(waitingForMayor({ mayor_until: null }, noon)).toBe(false);
+    expect(waitingForMayor({ mayor_until: '2026-12-16', state: 'published' }, noon)).toBe(true);
+    expect(waitingForMayor({ mayor_until: '2026-12-16', state: 'retracted' }, noon)).toBe(false);
   });
 });

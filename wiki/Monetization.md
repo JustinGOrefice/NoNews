@@ -61,7 +61,9 @@ One more constraint:
    policies are cached for an hour, not 5 minutes. Check the real hit rate with
    `nonews costs --days 7` after the first day in production: its "hit" column is the share of
    cached tokens read rather than written, per task and per batch or single call. If batches show
-   writes, warming the cache with one ordinary call before each batch is the next step (#114).
+   writes, set `NONEWS_WARM_CACHE=1` ([[Backend Setup]]): one single call then warms the cache
+   before a batch that would start cold. It is built but off, and untested against the API
+   itself (#114).
 5. ~~**Shorter answers for rejected articles.**~~ **Tried and dropped (2026-12-05).** Asking for
    empty rewrite fields on rejected articles halved their answers, but both wordings moved
    borderline decisions and failed the release rule, for a saving of about $10 a month. See

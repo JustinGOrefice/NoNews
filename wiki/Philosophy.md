@@ -217,8 +217,14 @@ statistics and balance counts come after launch. The counts are measured from #8
   the city's own record shows the veto, the story is retracted automatically with a public note,
   so readers see what changed. This is the one automatic retraction: the source is the
   government's record, not a judgment call. A veto the council overrides isn't treated as a veto.
-  Waiting for the mayor's signature instead is
-  [#273](https://github.com/JustinGOrefice/NoNews/issues/273).
+  If the council overrides the veto after the story was retracted, the same story is restored
+  with a second public note and listed as new, so there is one story per decision and readers
+  see both turns ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)).
+- **Waiting for the mayor** ([#273](https://github.com/JustinGOrefice/NoNews/issues/273)): NoNews
+  doesn't hold a city decision for the mayor's signature. That would delay most cities' decisions
+  by one to two weeks and New York's by up to a month, and some cities' records don't show the
+  signing. Instead, while the mayor can still veto it, the story carries a fixed note saying so,
+  on its card and its page. The note is the same for every story, and no model writes it.
 - **No silent removals:** a story that's retracted or no longer meets the policy keeps its page,
   with a banner.
 - **Corrections list:** every correction is listed on a Corrections page linked from About.

@@ -16,7 +16,7 @@ from pathlib import Path
 import anthropic
 import httpx
 
-from .cities import VETO_LOOKBACK_DAYS, Councils, city_of
+from .cities import OVERRIDE_LOOKBACK_DAYS, VETO_LOOKBACK_DAYS, Councils, city_of
 from .classify import (
     BatchClassifier,
     BatchUnreadable,
@@ -74,6 +74,7 @@ class IngestReport:
     rejected: int = 0
     failed: int = 0
     vetoed: int = 0  # city decisions a mayor vetoed after the vote: retracted or never judged
+    restored: int = 0  # vetoed city decisions back after the council overrode the veto
     merged: int = 0  # included versions added to a story already in the feed
     merge_failed: int = 0  # matcher call failed; retried next run, up to MAX_ATTEMPTS
     documents_linked: int = 0
@@ -223,6 +224,15 @@ VETO_NOTE = (
     "The mayor vetoed this after the council passed it, so it hasn't taken effect. "
     "NoNews had published it at the council's vote."
 )
+# Overrides (#285): once a day, each Legistar and eLMS city is asked about the decisions NoNews
+# took out for a veto in the last OVERRIDE_LOOKBACK_DAYS: one or two requests each, and none
+# when there are no such decisions, which is nearly always.
+OVERRIDE_EVERY = timedelta(days=1)
+# Shown to readers on the story's page and the Corrections page.
+OVERRIDE_NOTE = (
+    "The council overrode the mayor's veto, so this decision stands. "
+    "NoNews had retracted this story when the mayor vetoed it, and has restored it."
+)
 
 
 def fetch_city_decisions(
@@ -252,8 +262,9 @@ def fetch_city_decisions(
             report.new += store.add_raw(articles, now, last_poll=store.last_ok(source.id))
             store.fetch_ok(source.id, now)
             store.mark_polled(key, now)
-        if city.system in VETO_SYSTEMS:  # on its own schedule
+        if city.system in VETO_SYSTEMS:  # each on its own schedule
             withdraw_vetoed(store, cities, source, report, now)
+            restore_overridden(store, cities, source, report, now)
 
 
 def withdraw_vetoed(
@@ -275,6 +286,29 @@ def withdraw_vetoed(
         unexpected(store, report, source.id, e, now, key=key)
         return
     report.vetoed += store.withdraw_vetoed(ids, VETO_NOTE, now)
+    store.mark_polled(key, now)
+
+
+def restore_overridden(
+    store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
+) -> None:
+    """Bring back the source's decisions whose veto the council has overridden, once a day."""
+    key = f"override:{source.id}"
+    last = store.last_polled(key)
+    if last is not None and now - last < OVERRIDE_EVERY:
+        return
+    stories = store.vetoed_stories(source.id, now - timedelta(days=OVERRIDE_LOOKBACK_DAYS))
+    if stories:
+        try:
+            ids = cities.overridden(source, stories)
+        except httpx.HTTPError as e:
+            failed(store, report, source.id, e, now)
+            log.warning("City override check failed for %s: %s", source.id, e)
+            return  # tried again next run
+        except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
+            unexpected(store, report, source.id, e, now, key=key)
+            return
+        report.restored += store.restore_overridden(ids, OVERRIDE_NOTE, now)
     store.mark_polled(key, now)
 
 

@@ -288,6 +288,15 @@ class City:
     # every city's (pipeline.CITY_LOOKBACK, CITY_EVERY). Minutes come weeks late.
     lookback: timedelta | None = None
     every: timedelta | None = None
+    # The mayor's veto (#273). `veto_days` is how long the mayor has to sign or veto what the
+    # council passed; None means the mayor has no veto. A decision the mayor can veto is still
+    # published at the council's vote, and carries a "waiting for the mayor" note until that
+    # time has passed (cities.mayor_until). `veto_types` are the item types that go to the
+    # mayor, when not all of the city's do (Seattle's resolutions don't). `veto_title` is text
+    # an item's title carries when the mayor can veto it, in a city that marks them (Fresno).
+    veto_days: int | None = None
+    veto_types: frozenset[str] | None = None
+    veto_title: str | None = None
 
     @property
     def scope(self) -> str:
@@ -328,51 +337,64 @@ CHICAGO_ROUTINE = (
 # which has no usable source yet (#100). The lists of types were checked against each city's
 # November 2026 records (New York's, Chicago's, Houston's, Mesa's, Sacramento's and San José's
 # in December); Philadelphia's are unchecked until its token arrives (#81).
+#
+# Each mayor's veto (veto_days, veto_types) comes from the research on #273: charters and state
+# law where they could be read, news reports where they couldn't. Unverified there: Kansas
+# City's days (4 to 7), Louisville's (no number in the statute; 10 by the mayor's office),
+# Saint Paul's (5 business days) and Fresno's (10). Three windows are counted in council
+# meetings, so their days are a round figure: Baltimore (three meetings), Chicago (the next
+# meeting) and Nashville (the next meeting ten or more days on). No mayoral veto: Houston,
+# Mesa, Phoenix, Sacramento and San José, and Oakland until Measure EE (2026) takes effect.
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
-         _types("Ordinance", "City Council Resolution", "Mayor and City Council Res.")),
+         _types("Ordinance", "City Council Resolution", "Mayor and City Council Res."),
+         veto_days=42),
     City("boston", "Boston", "ma", "Boston City Council", "boston",
          _types("Mayor Order", "Council Order", "Council Home Rule Petition",
-                "Council Legislative Resolution")),
+                "Council Legislative Resolution"), veto_days=15),
     City("chicago", "Chicago", "il", "Chicago City Council", "chicago",
          _types("Ordinance", "Resolution", "Order"), site="https://chicityclerkelms.chicago.gov",
-         system="elms", skip_categories=CHICAGO_ROUTINE),
+         system="elms", skip_categories=CHICAGO_ROUTINE, veto_days=30),
     City("columbus", "Columbus", "oh", "Columbus City Council", "columbus",
-         _types("Ordinance", "Resolution")),
-    City("denver", "Denver", "co", "Denver City Council", "denver", _types("Bill", "Resolution")),
-    City("fresno", "Fresno", "ca", "Fresno City Council", "fresno", _types("Action Item")),
+         _types("Ordinance", "Resolution"), veto_days=10),
+    City("denver", "Denver", "co", "Denver City Council", "denver", _types("Bill", "Resolution"),
+         veto_days=5, veto_types=_types("Bill")),
+    City("fresno", "Fresno", "ca", "Fresno City Council", "fresno", _types("Action Item"),
+         veto_days=10, veto_title="subject to mayor"),
     City("houston", "Houston", "tx", "Houston City Council", "houston",
          _types("Ordinance", "Resolution"), site="https://www.houstontx.gov/citysec",
          system="houston", lookback=timedelta(days=45), every=timedelta(days=1)),
     City("kansascity", "Kansas City", "mo", "Kansas City Council", "kansascity",
-         _types("Ordinance", "Resolution")),
+         _types("Ordinance", "Resolution"), veto_days=7),
     City("louisville", "Louisville", "ky", "Louisville Metro Council", "louisville",
-         _types("Ordinance", "Resolution")),
+         _types("Ordinance", "Resolution"), veto_days=10),
     City("madison", "Madison", "wi", "Madison Common Council", "madison",
-         _types("Ordinance", "Resolution")),
+         _types("Ordinance", "Resolution"), veto_days=5),
     City("mesa", "Mesa", "az", "Mesa City Council", "mesa", _types("Ordinance", "Resolution"),
          site="https://apps.mesaaz.gov/meetingarchive", system="mesa",
          lookback=timedelta(days=45), every=timedelta(days=1)),
     City("milwaukee", "Milwaukee", "wi", "Milwaukee Common Council", "milwaukee",
          _types("Ordinance", "Charter Ordinance", "Resolution", "Resolution-Immediate Adoption",
-                "Budget")),
+                "Budget"), veto_days=5),
     City("nashville", "Nashville", "tn", "Metro Nashville Council", "nashville",
-         _types("Bill", "Resolution")),
+         _types("Bill", "Resolution"), veto_days=24),
     City("newark", "Newark", "nj", "Newark Municipal Council", "newark",
-         _types("Ordinance", "Resolution")),
+         _types("Ordinance", "Resolution"), veto_days=10, veto_types=_types("Ordinance")),
     City("nyc", "New York City", "ny", "New York City Council", "nyc",
          _types("Introduction", "Resolution"), site="https://legistar.council.nyc.gov",
-         gateway=True, summary_field="MatterEXText5", key_env="LEGISTAR_TOKEN_NYC"),
+         gateway=True, summary_field="MatterEXText5", key_env="LEGISTAR_TOKEN_NYC",
+         veto_days=30, veto_types=_types("Introduction")),
     City("oakland", "Oakland", "ca", "Oakland City Council", "oakland",
          _types("City Resolution", "Ordinance")),
     City("philadelphia", "Philadelphia", "pa", "Philadelphia City Council", "phila",
-         _types("Bill", "Resolution"), key_env="LEGISTAR_TOKEN_PHILA"),
+         _types("Bill", "Resolution"), key_env="LEGISTAR_TOKEN_PHILA",
+         veto_days=10, veto_types=_types("Bill")),
     City("phoenix", "Phoenix", "az", "Phoenix City Council", "phoenix",
          _types("Ordinance-S", "Ordinance-G", "Resolution")),
     City("pittsburgh", "Pittsburgh", "pa", "Pittsburgh City Council", "pittsburgh",
-         _types("Ordinance", "Resolution")),
+         _types("Ordinance", "Resolution"), veto_days=10),
     City("richmond", "Richmond", "va", "Richmond City Council", "richmondva",
-         _types("Ordinance", "Resolution")),
+         _types("Ordinance", "Resolution"), veto_days=14, veto_types=_types("Ordinance")),
     City("sacramento", "Sacramento", "ca", "Sacramento City Council", "sacramento",
          _types("Ordinance", "Resolution"), system="sacramento", lookback=timedelta(days=90),
          every=timedelta(days=1)),
@@ -380,9 +402,10 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution"), system="sanjose", lookback=timedelta(days=45),
          every=timedelta(days=1)),
     City("seattle", "Seattle", "wa", "Seattle City Council", "seattle",
-         _types("Ordinance (Ord)", "Resolution (Res)")),
+         _types("Ordinance (Ord)", "Resolution (Res)"),
+         veto_days=10, veto_types=_types("Ordinance (Ord)")),
     City("stpaul", "Saint Paul", "mn", "Saint Paul City Council", "stpaul",
-         _types("Ordinance", "Resolution", "Resolution-Public Hearing")),
+         _types("Ordinance", "Resolution", "Resolution-Public Hearing"), veto_days=7),
 )  # fmt: skip
 CITIES_BY_SLUG: dict[str, City] = {c.slug: c for c in CITIES}
 

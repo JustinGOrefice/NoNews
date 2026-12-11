@@ -9,7 +9,7 @@ import logging
 import re
 import urllib.request
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from http import HTTPStatus
 from time import struct_time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -51,6 +51,9 @@ class RawArticle:
     # False for a feed entry with no date of its own: published_at is then the fetch time,
     # which moves on each fetch, so the duplicate check can't use it (#161).
     dated: bool = True
+    # City decisions the mayor can still veto: the last day the story carries the "waiting for
+    # the mayor" note (#273, cities.mayor_until). None for everything else.
+    mayor_until: date | None = None
 
 
 def canonical_url(url: str) -> str:
