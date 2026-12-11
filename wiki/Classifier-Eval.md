@@ -599,18 +599,24 @@ Congress with no party named, published before and after the next Congress start
 those sources' readers word them. Their labels follow from the table.
 
 The owner ran the whole set on this branch on 2026-12-11 (t12-who-governs: prompt v1.5 followed
-by the table, Haiku on the subscription, low effort, 1 rep, 100 labelled cases, 25 pairs). Who
-decided was 100/100, advances 99/100 and body 84/85. The four table cases and every other
-country's pair got the governing side right. There were two misses. s001 is the known one
-described below. s088, the made-up Renters' Rights Act that is the left half of the UK pair P21,
-was tagged advances "neither" where its label accepts only "left", and that alone marks P21
-wrong. Its mirror s089 and the other four countries' pairs passed. One rep can't tell a steady
-miss from a one-off. Ending no-fault evictions isn't on the prompt's list of issues that always
-divide left and right, which is a U.S. list, and s088's summary names no party against the
-law, so the prompt's fallback test (the two parties publicly on opposite sides) has nothing in
-the story to go on. In the real UK both main parties promised to end no-fault evictions, and the
-Conservatives then voted against Labour's bill. No rule, label or story was changed after this
-run. A rerun of the same variant with `--reps 5` keeps this rep and adds four.
+by the table, Haiku on the subscription, low effort, 5 reps, 100 labelled cases, 25 pairs). Who
+decided was 498/500, advances 499/500 and body 420/425, against 397/400, 400/400 and 320/325
+for v1.4 on the 80 cases before (t11). The four table cases and every other country's pair got
+the governing side right in all five reps. The misses:
+
+- s001 in all five reps, the known one described below. It is every body miss.
+- s009 once, the CFPB rule tagged "right" (twice in t11).
+- r036 once, a DEA final rule tagged who decided "none" where its label is "right". It was
+  right in the other four reps and is in no pair.
+- s088 once, the made-up Renters' Rights Act that is the left half of the UK pair P21, tagged
+  advances "neither" in the first rep and "left" in the other four. That rep is the only pair
+  found wrong, 1 of 125. Its mirror s089 and the other four countries' pairs passed every rep.
+
+Ending no-fault evictions isn't on the prompt's list of issues that always divide left and
+right, which is a U.S. list, and s088's summary names no party against the law, so the prompt's
+fallback test (the two parties publicly on opposite sides) has nothing in the story to go on.
+In the real UK both main parties promised to end no-fault evictions, and the Conservatives then
+voted against Labour's bill. No rule, label or story was changed after this run.
 
 The eval scores tags after `normalize`, as production stores them, and that clears the side
 tags of any `voters` story. A run of the 15 cases with that rule off (t11c, 3 reps) checked the
