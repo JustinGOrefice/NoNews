@@ -8,7 +8,7 @@ import pytest
 
 from nonews import pipeline
 from nonews.cities import Councils, is_veto
-from nonews.classify import Verdict
+from nonews.classify import Rejection, Verdict
 from nonews.fetch import RawArticle, article_id
 from nonews.store import VETOED
 from tests.conftest import NOW
@@ -210,4 +210,18 @@ def test_a_veto_that_comes_while_a_batch_is_awaited_wins(store):
         topics=[], leagues=[], teams=[], regions=[],
     )  # fmt: skip
     assert not store.save_verdict("waiting", verdict, "test", "test-model", judged=article)
+    assert statuses(store)["waiting"][:2] == ("rejected", VETOED)
+
+
+def test_a_veto_wins_over_an_answer_that_ended_at_its_reject_reason_too(store):
+    """A classify.Rejection is stored by its own statement (#117), which keeps the veto too."""
+    article = RawArticle("waiting", SEATTLE.id, "https://example.org/waiting", "t", "", NOW)
+    store.add_raw([article], NOW)
+    assert store.withdraw_vetoed(["waiting"], pipeline.VETO_NOTE, NOW) == 1
+    rejection = Rejection(
+        include=False, category="none", reject_reason="trivial", neutral_headline="",
+        summary="", why_it_matters="", substance=0, sensationalism=0,
+        topics=[], leagues=[], teams=[], regions=[],
+    )  # fmt: skip
+    assert not store.save_verdict("waiting", rejection, "test", "test-model", judged=article)
     assert statuses(store)["waiting"][:2] == ("rejected", VETOED)

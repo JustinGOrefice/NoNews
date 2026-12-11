@@ -12,7 +12,7 @@ from nonews.classify import Classifier, Verdict
 from nonews.documents import RETRY_FOR, link_documents
 from nonews.fetch import RawArticle
 from tests.conftest import NOW
-from tests.fakes import FakeClient, verdict_json
+from tests.fakes import FakeClient, stopped_json, verdict_json
 from tests.test_documents import RULE, FakeClaude, finder, ref
 from tests.test_merge import add
 
@@ -134,6 +134,21 @@ def test_story_rejected_after_a_revision_stays_readable(store):
     )
     [listing] = api(store).get("/v1/corrections").json()
     assert listing["headline"] == "Council adopts water budget"
+    assert api(store).get("/v1/feed/decisions").json()["items"] == []
+
+
+def test_a_short_rejection_after_a_revision_keeps_what_readers_saw(store):
+    published(store)
+    store.apply_source_updates([revised(desc="Correction: the vote was postponed.")], LATER)
+    text, stop = stopped_json("insufficient_information")
+    client = FakeClient(text, stop_sequence=stop)
+    pipeline.classify_pending(store, Classifier(client), 50, pipeline.IngestReport())
+    page = api(store).get("/v1/articles/a1").json()
+    assert page["state"] == "removed"
+    assert page["headline"] == "Council adopts water budget"
+    assert (page["substance"], page["sensationalism"]) == (4, 1)  # the scores they saw stay too
+    [listed] = api(store).get("/v1/corrections").json()
+    assert listed["headline"] == "Council adopts water budget"
     assert api(store).get("/v1/feed/decisions").json()["items"] == []
 
 

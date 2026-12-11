@@ -14,7 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .classify import SavedBatch, Verdict
+from .classify import Rejection, SavedBatch, Verdict
 from .costs import BATCH_DISCOUNT, CACHE_WRITE_1H, CEILING, Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef, StoredLaw
 from .fetch import RawArticle
@@ -664,6 +664,10 @@ class Store:
         verdict is stored only if the source text is still that one: a fetch can take in a
         revision while a batch is awaited. Never over a mayor's veto that came in meanwhile
         (withdraw_vetoed). Returns whether it was stored."""
+        if isinstance(verdict, Rejection):
+            return self._save_rejection(
+                article_id, verdict, policy_version, classified_by, judged=judged
+            )
         any_text = judged is None
         text = (None, None) if judged is None else (judged.title, judged.description)
         with self._conn() as conn:
@@ -689,6 +693,40 @@ class Store:
                     json.dumps(verdict.leagues),
                     json.dumps(verdict.teams),
                     json.dumps(verdict.regions),
+                    policy_version,
+                    classified_by,
+                    article_id,
+                    any_text,
+                    *text,
+                ),
+            )
+            return cur.rowcount > 0
+
+    def _save_rejection(
+        self,
+        article_id: str,
+        rejection: Rejection,
+        policy_version: str,
+        classified_by: str,
+        *,
+        judged: RawArticle | None,
+    ) -> bool:
+        """A rejection has only its decision (classify.Rejection). The rewrite, scores and tags
+        stay as they are: empty for a new article, and for a story rejected after a revision,
+        the ones readers last saw. `judged` and the return value are as for save_verdict."""
+        any_text = judged is None
+        text = (None, None) if judged is None else (judged.title, judged.description)
+        with self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE articles SET status = 'rejected', category = 'none', reject_reason = ?, "
+                "policy_version = ?, classified_by = ?, "
+                # A new verdict needs new tags.
+                "decided_by = NULL, advances = NULL, body = NULL, tag_topics = NULL, "
+                "format = NULL, tagged_by = NULL, tag_attempts = 0, attempts = attempts + 1 "
+                "WHERE id = ? AND reject_reason IS NOT 'vetoed' "
+                "AND (? OR (original_title IS ? AND description IS ?))",
+                (
+                    rejection.reject_reason,
                     policy_version,
                     classified_by,
                     article_id,

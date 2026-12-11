@@ -1,8 +1,22 @@
+from types import SimpleNamespace
+from typing import get_args
+
 import pytest
 
-from nonews.classify import SYSTEM_PROMPT, Classifier, build_user_message
+from nonews.classify import (
+    REJECT_STOPS,
+    SYSTEM_PROMPT,
+    Category,
+    Classifier,
+    Rejection,
+    RejectReason,
+    _rejection_from,
+    _verdict_schema,
+    build_user_message,
+)
 from nonews.env import flag
-from tests.fakes import FakeClient, review_json, verdict_json
+from nonews.interests import League, Topic
+from tests.fakes import FakeClient, review_json, stopped_json, verdict_json
 
 
 def test_classify_parses_and_normalizes(raw_articles, source):
@@ -140,9 +154,73 @@ def test_topics_outside_the_list_are_unusable(raw_articles, source):
 
 
 def test_interest_labels_cover_the_lists():
-    from typing import get_args
-
-    from nonews.interests import LEAGUE_LABELS, TOPIC_LABELS, League, Topic
+    from nonews.interests import LEAGUE_LABELS, TOPIC_LABELS
 
     assert list(TOPIC_LABELS) == list(get_args(Topic))
     assert list(LEAGUE_LABELS) == list(get_args(League))
+
+
+# --- short answers for rejected articles (#117) ---------------------------------------------
+
+
+def test_a_reject_reason_ends_the_answer(raw_articles, source):
+    text, stop = stopped_json("opinion")
+    client = FakeClient(text, stop_sequence=stop)
+    v = Classifier(client, review=True).classify(raw_articles[0], source)
+    assert isinstance(v, Rejection)
+    assert (v.include, v.category, v.reject_reason) == (False, "none", "opinion")
+    assert (v.neutral_headline, v.summary, v.why_it_matters, v.topics) == ("", "", "", [])
+    assert len(client.requests) == 1  # no second call for the rest, and no review
+    assert client.requests[0]["stop_sequences"] == REJECT_STOPS
+
+
+def test_only_a_reject_reason_can_end_an_answer():
+    # The decision is written first, in this order.
+    assert list(_verdict_schema()["properties"])[:3] == ["include", "category", "reject_reason"]
+    # Every reason but "none" stops the answer: an included story's runs to its end.
+    reasons = [r for r in get_args(RejectReason) if r != "none"]
+    assert [f'"{r}"' for r in reasons] == REJECT_STOPS
+    # No other value the answer may hold, quoted, is one of the stop sequences.
+    others = {*get_args(Category), *get_args(Topic), *get_args(League)}
+    assert not set(reasons) & others
+
+
+def test_a_reason_means_rejected_whatever_include_says(raw_articles, source):
+    text, stop = stopped_json("opinion", include=True, category="decisions")
+    v = Classifier(FakeClient(text, stop_sequence=stop)).classify(raw_articles[0], source)
+    assert (v.include, v.category, v.reject_reason) == (False, "none", "opinion")
+
+
+def test_an_answer_stopped_outside_its_decision_is_asked_again_whole(raw_articles, source):
+    cut_in_the_rewrite = verdict_json()[:120]
+    client = FakeClient(texts=[cut_in_the_rewrite, verdict_json()], stop_sequence='"trivial"')
+    v = Classifier(client).classify(raw_articles[0], source)
+    assert v.include
+    assert v.summary == "The council voted 7-2 to adopt the budget."
+    assert len(client.requests) == 2
+    assert "stop_sequences" not in client.requests[1]
+
+
+def _stopped(text, stop, kind="text"):
+    block = SimpleNamespace(type=kind, text=text, thinking=text)
+    return SimpleNamespace(stop_reason="stop_sequence", stop_sequence=stop, content=[block])
+
+
+def test_reading_a_stopped_answer():
+    text, stop = stopped_json("trivial")
+    assert _rejection_from(_stopped(text, stop)).reject_reason == "trivial"
+    # Spacing, and the stop sequence returned with the text, make no difference.
+    spaced = '{ "include": false,\n  "category": "none",\n  "reject_reason": "trivial"'
+    assert _rejection_from(_stopped(spaced, stop)).reject_reason == "trivial"
+    # Stopped in the thinking, by a sequence that isn't ours, or after more than the decision.
+    assert _rejection_from(_stopped(text, stop, kind="thinking")) is None
+    assert _rejection_from(_stopped(text, '"none"')) is None
+    assert _rejection_from(_stopped(text + '"none","neutral_headline":', stop)) is None
+
+
+def test_whole_answers_when_short_rejects_are_off(raw_articles, source, monkeypatch):
+    client = FakeClient()
+    Classifier(client, short_rejects=False).classify(raw_articles[0], source)
+    assert "stop_sequences" not in client.requests[0]
+    monkeypatch.delenv("NONEWS_SHORT_REJECTS", raising=False)
+    assert flag("NONEWS_SHORT_REJECTS", default=True)
