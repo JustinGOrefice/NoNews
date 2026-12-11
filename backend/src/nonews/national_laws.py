@@ -1,9 +1,10 @@
-"""Acts newly enacted by national parliaments outside the U.S.: Canada, Australia and Ireland.
+"""Acts newly enacted by national parliaments outside the U.S.: Canada, Australia, Ireland and
+the United Kingdom.
 
 Each country's parliament is a scoped source (sources.NATIONAL_LAW_SOURCES), shown only to
 readers in that country, like a state legislature to readers in its state. One request per
 country per poll reads the Acts enacted in the last LOOKBACK days; add_raw skips those already
-stored. Each country passes a few Acts a month (#222, #223, #224).
+stored. Each country passes a few Acts a month (#222, #223, #224, #218).
 
 - Canada: bills that received Royal Assent, from LEGISinfo's JSON list of the current
   session's bills (https://www.parl.ca/legisinfo/en/bills/json). It gives no summary for
@@ -14,16 +15,27 @@ stored. Each country passes a few Acts a month (#222, #223, #224).
   Act sent anyway, are left out (COMPANION).
 - Ireland: Acts from the Houses of the Oireachtas API (https://api.oireachtas.ie/v1/
   legislation), whose long titles say what each Act does.
+- United Kingdom: UK Public General Acts from legislation.gov.uk's Atom feed of them
+  (https://www.legislation.gov.uk/ukpga/data.feed), newest first. Acts only (owner decision
+  2026-12-10): no statutory instruments, and no Acts of the Scottish Parliament, the Senedd
+  or the Northern Ireland Assembly, which apply to one nation. The feed gives when the Act
+  was published on the site, not its Royal Assent date. NOT YET SEEN ANSWERING: the site
+  could not be reached where this reader was written, so the address and the fields read
+  (each entry's id, title, summary, published and updated) are from the site's documented
+  feed format and the tests use made-up records. Check its first real fetch.
 """
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from time import struct_time
 from typing import Any
 
+import feedparser
 import httpx
 
 from .fetch import RawArticle, article_id, clean_text, http_client
@@ -57,6 +69,14 @@ IRELAND_LEGISLATION = "https://api.oireachtas.ie/v1/legislation"
 IRELAND_BILL_PAGE = "https://www.oireachtas.ie/en/bills/bill/{year}/{number}/"
 IRELAND_LIMIT = 100  # about 40 Acts a year
 
+UK_ACTS_FEED = "https://www.legislation.gov.uk/ukpga/data.feed"
+UK_ACT_PAGE = "https://www.legislation.gov.uk/ukpga/{year}/{number}"
+UK_PAGE = 20  # the feed's first page, newest Acts first; the UK passes about 40 Acts a year
+# A UK Public General Act's identifier or page: ".../id/ukpga/2026/52", ".../ukpga/2026/52/
+# contents/enacted". Scottish (asp), Welsh (asc, anaw) and Northern Ireland (nia) Acts, local
+# Acts (ukla) and statutory instruments (uksi) don't match.
+UK_ACT = re.compile(r"legislation\.gov\.uk/(?:id/)?ukpga/(\d{4})/(\d+)(?:/|$)")
+
 
 class UnexpectedAnswerError(ValueError):
     """The service answered, but not with what its reader expects (a maintenance page, a
@@ -81,6 +101,7 @@ class NationalLaws:
             "ca-parliament": self._canada,
             "au-legislation": self._australia,
             "ie-oireachtas": self._ireland,
+            "gb-legislation": self._united_kingdom,
         }
         acts = readers[source.id](today - LOOKBACK, today)
         return [
@@ -148,6 +169,27 @@ class NationalLaws:
         if len(results) >= IRELAND_LIMIT:
             log.warning("Oireachtas API: more enacted bills than one read")
         return [act for r in results if (act := _irish_act(r.get("bill") or {}, since, today))]
+
+    def _united_kingdom(self, since: date, today: date) -> list[Act]:
+        """UK Public General Acts published on legislation.gov.uk between since and today,
+        from the first page of its feed of them. Unverified against the real site (see the
+        module's note): an answer that isn't a feed of UK Acts raises, so a wrong guess shows
+        as a failing source and never as a quiet month."""
+        resp = self.http.get(UK_ACTS_FEED)
+        resp.raise_for_status()
+        # As a stream: feedparser takes a bare string for an address or a file name.
+        feed = feedparser.parse(io.BytesIO(resp.content)) if resp.content.strip() else None
+        entries = list(feed.entries) if feed is not None and feed.get("version") else []
+        found = [(entry, m) for entry in entries if (m := _uk_act_number(entry))]
+        if not found:
+            raise UnexpectedAnswerError("legislation.gov.uk answered no feed of UK Acts")
+        dated = [(entry, m, when) for entry, m in found if (when := _uk_published(entry))]
+        if not dated:
+            raise UnexpectedAnswerError("legislation.gov.uk's feed of UK Acts gave no dates")
+        acts = [act for item in dated if (act := _uk_act(*item, since, today))]
+        if len(entries) >= UK_PAGE and len(acts) == len(dated):
+            log.warning("legislation.gov.uk: more Acts than one read; newest kept")
+        return acts
 
 
 def get_json(http: httpx.Client, url: str, params: dict[str, str] | None = None) -> Any:
@@ -233,3 +275,40 @@ def _irish_act(bill: dict[str, Any], since: date, today: date) -> Act | None:
         part for part in (long_title, f"Signed into law on {signed.isoformat()}.") if part
     )
     return page, name, description, _midnight(signed)
+
+
+def _uk_act_number(entry: Any) -> re.Match[str] | None:
+    """The year and chapter number of a UK Public General Act, from the entry's identifier or
+    its page; None for anything else the feed may list."""
+    return UK_ACT.search(str(entry.get("id") or "")) or UK_ACT.search(str(entry.get("link") or ""))
+
+
+def _uk_published(entry: Any) -> datetime | None:
+    """When the site first published the Act, or last changed its entry if it doesn't say."""
+    for key in ("published_parsed", "updated_parsed"):
+        value: struct_time | None = entry.get(key)
+        if value:
+            return datetime(*value[:6], tzinfo=UTC)
+    return None
+
+
+def _uk_act(
+    entry: Any, number: re.Match[str], when: datetime, since: date, today: date
+) -> Act | None:
+    name = clean_text(entry.get("title"))
+    year, chapter = int(number[1]), int(number[2])
+    # An old Act whose entry changed carries a new date: its year says it isn't new.
+    if not name or not since <= when.date() <= today or not since.year <= year <= today.year:
+        return None
+    page = UK_ACT_PAGE.format(year=year, number=chapter)
+    # The summary, when the feed gives one, is the long title: "An Act to ...".
+    description = " ".join(
+        part
+        for part in (
+            clean_text(entry.get("summary")),
+            f"An Act of the UK Parliament ({year} c. {chapter}),",
+            f"published as enacted on legislation.gov.uk on {when.date().isoformat()}.",
+        )
+        if part
+    )
+    return page, name, description, when
