@@ -176,6 +176,17 @@ past the 7 days the finder tries. Those skipped as `other`
 named: the countries that come up most are where a new database would link the most stories
 ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
 
+`nonews regulation-titles` is a look before a source is added, not a reading of NoNews's own
+articles: it asks Australia's Federal Register of Legislation for the titles of the legislative
+instruments registered in the window and counts how many each candidate title rule would
+reject before the classifier ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). It
+calls no classifier, reads and writes no database and costs nothing. Below the counts it lists
+the titles no rule matches, which are what the classifier would be paid to read;
+`--matched` lists what each rule matches instead, to see what a rule would wrongly throw
+away. The rules live in `regulation_titles.py` and reject nothing: they are candidates to
+judge on a few months' titles, as `CHICAGO_ROUTINE` was. Canada's regulations aren't read: the
+Canada Gazette has no API.
+
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
 `backend/src/nonews/costs.py` (`PRICES`). Update those when Anthropic's prices change. Cost
@@ -202,17 +213,6 @@ included (with its category and substance), rejected and why, rejected before th
 a free rule, waiting, or failed. It is how a new source's trial is read: whether a thin
 description is enough to judge an item by, and which titles a rule could reject for free. The
 ids are those in the table. `--days` works with it.
-
-`nonews regulation-titles` is a look before a source is added, not a reading of NoNews's own
-articles: it asks Australia's Federal Register of Legislation for the titles of the legislative
-instruments registered in the window and counts how many each candidate title rule would
-reject before the classifier ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). It
-calls no classifier, reads and writes no database and costs nothing. Below the counts it lists
-the titles no rule matches, which are what the classifier would be paid to read;
-`--matched` lists what each rule matches instead, to see what a rule would wrongly throw
-away. The rules live in `regulation_titles.py` and reject nothing: they are candidates to
-judge on a few months' titles, as `CHICAGO_ROUTINE` was. Canada's regulations aren't read: the
-Canada Gazette has no API.
 
 Below the table, "Failing now" lists the sources whose latest fetch failed, longest first: since
 when, when each last worked, and the latest error
