@@ -63,7 +63,9 @@
      statutory instruments, and no Acts of the Scottish Parliament, the Senedd or the Northern
      Ireland Assembly (owner decision 2026-12-10). Its feed dates an Act by when the site
      published it, not by Royal Assent. The UK reader was written without reaching the site
-     and tested on made-up records, so its first real fetch needs checking
+     and tested on made-up records. The real feed, read on 2026-12-10 from a development
+     machine, has the fields the reader expects, but held no Act from the 30 days before, so
+     the first real Acts still need checking once the server has read them
      (`nonews sources --verdicts gb-legislation`). Each country is asked at most every 6
      hours, one request, for the Acts enacted in the last 30 days; a country that answers with
      an error waits the same 6 hours
