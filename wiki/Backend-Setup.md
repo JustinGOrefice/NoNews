@@ -239,7 +239,11 @@ outcome, so this outlasts the run's own report and Docker's logs. One source fai
 stops the run: the others are still fetched and everything is still classified. A state, city
 or scores source that answers with something unexpected (a maintenance page in place of JSON,
 a broken minutes file) waits its usual interval before it's asked again
-([#164](https://github.com/JustinGOrefice/NoNews/issues/164)). A source failing for 14 days or
+([#164](https://github.com/JustinGOrefice/NoNews/issues/164)). So does a city that refuses the
+request (401 or 403: a block, or a token it won't take), since a source that says no isn't
+asked every 30 minutes; once the token is fixed or the block lifts, the city comes back within
+that interval, 6 hours for most
+([#305](https://github.com/JustinGOrefice/NoNews/issues/305)). A source failing for 14 days or
 more is marked `!`: the source criteria drop a feed broken that long with no fix in sight. Two
 things don't count as a source failing:
 - **A rate limit (429).** NoNews used up its own quota, so the error is in that run's report
