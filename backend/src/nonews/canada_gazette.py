@@ -19,9 +19,9 @@ written. What it rests on:
   and no other regulation's, or else the link's own words.
 
 A wrong guess must show and never pass as a quiet fortnight, and must cost one issue, not the
-run. An issue whose index page isn't there, an index with no such link, and an entry with no
-title each go in the report as a gap by the issue's date. An answer that isn't the feed raises,
-and so does a Gazette that fails (a server error, or no answer).
+run. Redirects are followed. An issue whose index page isn't there, an index with no such link,
+and an entry with no title each go in the report as a gap by the issue's date. An answer that
+isn't the feed raises, and so does a Gazette that fails (a server error, or no answer).
 
 The candidate rules (CANDIDATES) are the titles #222's source check found routine among the 21
 regulations in the issue of 2 December 2026. They are applied to nothing else.
@@ -83,7 +83,8 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
     and UnexpectedAnswerError when its feed isn't one of Part II's issues. What it knows it
     couldn't read, an issue with no index page where it looked among them, is in the sample's
     gaps."""
-    http = http or http_client(HTTP_TIMEOUT_S)
+    # The addresses are guesses, so a move (to www, to a renamed page) is followed.
+    http = http or http_client(HTTP_TIMEOUT_S, follow_redirects=True)
     issues = _issues(http)
     gaps = []
     oldest = min(day for day, _ in issues.values())
@@ -102,7 +103,9 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
     regulations: dict[str, Instrument] = {}
     for day, issue, index in wanted:
         resp = http.get(index)
-        if resp.is_client_error:  # a wrong guess at one issue's address isn't a failing Gazette
+        # A wrong guess at one issue's address isn't a failing Gazette. Nor is a redirect that
+        # is left over: one a client didn't follow, or one that led nowhere.
+        if resp.is_client_error or resp.is_redirect:
             gaps.append(f"the issue of {issue} has no index page at {index} ({resp.status_code})")
             continue
         resp.raise_for_status()

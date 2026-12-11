@@ -42,17 +42,22 @@ NOV = listed(
 PAGES = {FEED: FEED_MADE_UP, DEC_2: INDEX_MADE_UP, NOV_20: EXTRA, NOV_18: NOV}
 
 
-def gazette(pages=PAGES):
-    """A client whose Gazette holds `pages` (an address to a page, or to a status), and the
-    addresses it was asked for."""
+def gazette(pages=PAGES, *, follow_redirects=True):
+    """A client whose Gazette holds `pages` (an address to a page, to a status, or to the
+    address it has moved to), and the addresses it was asked for."""
     asked = []
 
     def handler(request):
         asked.append(str(request.url))
         page = pages.get(str(request.url), 404)
-        return httpx.Response(page) if isinstance(page, int) else httpx.Response(200, text=page)
+        if isinstance(page, int):
+            return httpx.Response(page)
+        if page.startswith("https://"):
+            return httpx.Response(301, headers={"Location": page})
+        return httpx.Response(200, text=page)
 
-    return httpx.Client(transport=httpx.MockTransport(handler)), asked
+    http = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=follow_redirects)
+    return http, asked
 
 
 def one_issue(page):
@@ -289,6 +294,42 @@ def test_an_issue_with_no_index_page_where_it_looks_is_a_gap_and_the_rest_is_rea
     )
 
 
+WWW = "https://www.gazette.gc.ca/"
+MOVED = {
+    FEED: WWW + "rss/p2-eng.xml",
+    WWW + "rss/p2-eng.xml": FEED_MADE_UP,
+    DEC_2: WWW + "rp-pr/p2/2026/2026-12-02/html/index-eng.html",
+    WWW + "rp-pr/p2/2026/2026-12-02/html/index-eng.html": INDEX_MADE_UP,
+}
+
+
+def test_the_reader_asks_for_a_client_that_follows_redirects(monkeypatch):
+    asked_for = {}
+
+    def client(_timeout, **how):
+        asked_for.update(how)
+        return gazette()[0]
+
+    monkeypatch.setattr(canada_gazette, "http_client", client)
+    read(SINCE, TODAY)
+    assert asked_for == {"follow_redirects": True}
+
+
+def test_a_feed_and_an_index_page_that_have_moved_are_followed():
+    http, asked = gazette(MOVED)
+    sample = read(date(2026, 12, 1), TODAY, http)
+    assert len(sample.instruments) == 15
+    assert sample.complete
+    assert asked == [FEED, MOVED[FEED], DEC_2, MOVED[DEC_2]]
+
+
+def test_a_redirect_nobody_followed_costs_that_issue_not_the_run():
+    pages = {**PAGES, NOV_20: "https://www.gazette.gc.ca/somewhere-else.html"}
+    sample = read(SINCE, TODAY, gazette(pages, follow_redirects=False)[0])
+    assert len(sample.instruments) == 17
+    assert sample.gaps == (f"the issue of 2026-11-20-x4 has no index page at {NOV_20} (301)",)
+
+
 @pytest.mark.parametrize("pages", [{FEED: 503}, {FEED: 404}, {**PAGES, NOV_20: 503}])
 def test_a_failing_gazette_is_an_error(pages):
     with pytest.raises(httpx.HTTPStatusError):
@@ -328,7 +369,7 @@ def test_the_report_says_what_is_missing_and_can_list_what_each_rule_matches():
 
 def test_the_command_reads_the_gazette_and_no_database(tmp_path, monkeypatch, capsys):
     http, asked = gazette({**PAGES, NOV_4: NOV})
-    monkeypatch.setattr(canada_gazette, "http_client", lambda _timeout: http)
+    monkeypatch.setattr(canada_gazette, "http_client", lambda _timeout, **_: http)
     db = tmp_path / "none.db"
     argv = ["nonews", "--db", str(db), "regulation-titles", "--country", "ca", "--days", "36500"]
     monkeypatch.setattr(sys, "argv", argv)
@@ -343,7 +384,7 @@ def test_the_command_reads_the_gazette_and_no_database(tmp_path, monkeypatch, ca
 
 def test_the_command_says_when_the_gazette_cannot_be_read(tmp_path, monkeypatch, capsys):
     http, _ = gazette({FEED: "<html>maintenance</html>"})
-    monkeypatch.setattr(canada_gazette, "http_client", lambda _timeout: http)
+    monkeypatch.setattr(canada_gazette, "http_client", lambda _timeout, **_: http)
     argv = ["nonews", "--db", str(tmp_path / "x.db"), "regulation-titles", "--country", "ca"]
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(SystemExit):
