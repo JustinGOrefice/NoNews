@@ -145,6 +145,7 @@ uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check
 uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
 uv run nonews sources --verdicts au-legislation  # one source: each article and its verdict
 uv run nonews documents --days 30  # document links found, and the countries with no database
+uv run nonews regulation-titles --days 90  # Australia's regulation titles, candidate rules counted
 ```
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
@@ -174,6 +175,17 @@ past the 7 days the finder tries. Those skipped as `other`
 (a document with no database here) are also counted by country and by the issuer the finder
 named: the countries that come up most are where a new database would link the most stories
 ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
+
+`nonews regulation-titles` is a look before a source is added, not a reading of NoNews's own
+articles: it asks Australia's Federal Register of Legislation for the titles of the legislative
+instruments registered in the window and counts how many each candidate title rule would
+reject before the classifier ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). It
+calls no classifier, reads and writes no database and costs nothing. Below the counts it lists
+the titles no rule matches, which are what the classifier would be paid to read;
+`--matched` lists what each rule matches instead, to see what a rule would wrongly throw
+away. The rules live in `regulation_titles.py` and reject nothing: they are candidates to
+judge on a few months' titles, as `CHICAGO_ROUTINE` was. Canada's regulations aren't read: the
+Canada Gazette has no API.
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in

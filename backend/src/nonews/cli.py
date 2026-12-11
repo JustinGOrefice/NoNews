@@ -92,6 +92,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="list this source's articles instead, each with what the classifier read and decided",
     )
 
+    titles = sub.add_parser(
+        "regulation-titles",
+        help="a sample of Australia's regulation titles, with candidate title rules counted",
+    )
+    titles.add_argument("--days", type=int, default=90, help="registered in the last N days")
+    titles.add_argument(
+        "--matched",
+        action="store_true",
+        help="list the titles each rule matches, not the ones none does",
+    )
+
     serve = sub.add_parser("serve", help="run the HTTP API")
     serve.add_argument(
         "--host",
@@ -152,6 +163,12 @@ def main() -> None:
     )
     # httpx logs each request's URL at INFO; Legistar tokens travel in the URL.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.command == "regulation-titles":  # reads the register, not the database
+        try:
+            print(_regulation_titles(args))
+        except ValueError as e:
+            parser.error(str(e))
+        return
     store = Store(args.db)
 
     if args.command == "ingest":
@@ -181,6 +198,21 @@ def main() -> None:
             _editor(store, args)
         except (LookupError, ValueError) as e:
             parser.error(str(e))
+
+
+def _regulation_titles(args: argparse.Namespace) -> str:
+    import httpx
+
+    from . import regulation_titles
+
+    if args.days < 1:  # a window of no days has no rate a day
+        raise ValueError("--days must be at least 1")
+    today = datetime.now(UTC).date()
+    try:
+        sample = regulation_titles.read(today - timedelta(days=args.days), today)
+    except (httpx.HTTPError, ValueError) as e:
+        raise ValueError(f"the Federal Register of Legislation couldn't be read: {e}") from e
+    return regulation_titles.format_sample(sample, matched=args.matched)
 
 
 def _server(store: Store, args: argparse.Namespace) -> None:

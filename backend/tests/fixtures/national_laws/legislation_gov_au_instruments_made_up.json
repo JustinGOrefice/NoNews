@@ -1,0 +1,90 @@
+{
+  "@odata.context": "http://api.prod.legislation.gov.au/v1/$metadata#Titles(id,name,asMadeRegisteredAt,collection)",
+  "@odata.count": 14,
+  "value": [
+    {
+      "id": "F2026L01530",
+      "name": "Migration Amendment (Bridging Visa Reform) Regulations 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-09T15:02:11.1040021"
+    },
+    {
+      "id": "F2026L01529",
+      "name": "Financial Sector (Collection of Data) (reporting standard) determination No. 41 of 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-09T11:20:45.5530912"
+    },
+    {
+      "id": "F2026L01528",
+      "name": "Banking (prudential standard) determination No. 6 of 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-09T10:05:03.0021345"
+    },
+    {
+      "id": "F2026L01527",
+      "name": "Financial Framework (Supplementary Powers) Amendment (Health and Aged Care Measures No. 5) Regulations 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-08T16:44:29.7712003"
+    },
+    {
+      "id": "F2026L01526",
+      "name": "Children's Online Privacy Code 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-08T14:10:57.2204410"
+    },
+    {
+      "id": "F2026L01525",
+      "name": "Therapeutic Goods (Charges) Amendment Regulations 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-08T09:31:12.9001177"
+    },
+    {
+      "id": "F2026L01524",
+      "name": "Defence Determination, Conditions of service Amendment Determination 2026 (No. 19)",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-07T13:58:40.4410985"
+    },
+    {
+      "id": "F2026L01523",
+      "name": "Aged Care (Funding) Amendment Rules 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-07T12:15:08.3120054"
+    },
+    {
+      "id": "F2026L01522",
+      "name": "Spent and Redundant Instruments Repeal Instrument 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-04T15:49:33.6001290"
+    },
+    {
+      "id": "F2026L01521",
+      "name": "Legislation (Deferral of Sunsetting) Certificate 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-04T10:22:17.8450076"
+    },
+    {
+      "id": "F2026L01520",
+      "name": "Notice under section 45 of the Airports Act 1996",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-03T16:03:51.1903342"
+    },
+    {
+      "id": "F2026L01519",
+      "name": "Fair Work Amendment (Casual Employment) Regulations 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-03T11:37:26.5072218"
+    },
+    {
+      "id": "F2026L01518",
+      "name": "Primary Industries Levies and Charges Collection Amendment (Wool Levy) Rules 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-02T14:28:09.0310447"
+    },
+    {
+      "id": "F2026L01517",
+      "name": "Health Insurance (Pathology Fees) Amendment Determination 2026",
+      "collection": "LegislativeInstrument",
+      "asMadeRegisteredAt": "2026-12-02T09:12:44.2875501"
+    }
+  ]
+}
