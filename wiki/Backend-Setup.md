@@ -144,6 +144,7 @@ uv run nonews balance --days 30    # whose decisions and causes were published, 
 uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check the tagger
 uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
 uv run nonews documents --days 30  # document links found, and the countries with no database
+uv run nonews regulation-titles --days 90  # Australia's regulation titles, candidate rules counted
 ```
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
@@ -192,6 +193,17 @@ the lowest include rate, which is the highest cost per published story. One unde
 least 20 verdicts is marked, the starting point of the source criteria
 ([[Editorial Policy Review]]). National sources that fetched nothing are named: a feed that
 stays empty is probably broken.
+
+`nonews regulation-titles` is a look before a source is added, not a reading of NoNews's own
+articles: it asks Australia's Federal Register of Legislation for the titles of the legislative
+instruments registered in the window and counts how many each candidate title rule would
+reject before the classifier ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). It
+calls no classifier, reads and writes no database and costs nothing. Below the counts it lists
+the titles no rule matches, which are what the classifier would be paid to read;
+`--matched` lists what each rule matches instead, to see what a rule would wrongly throw
+away. The rules live in `regulation_titles.py` and reject nothing: they are candidates to
+judge on a few months' titles, as `CHICAGO_ROUTINE` was. Canada's regulations aren't read: the
+Canada Gazette has no API.
 
 Below the table, "Failing now" lists the sources whose latest fetch failed, longest first: since
 when, when each last worked, and the latest error

@@ -96,12 +96,7 @@ class NationalLaws:
         ]
 
     def _json(self, url: str, params: dict[str, str] | None = None) -> Any:
-        resp = self.http.get(url, params=params)
-        resp.raise_for_status()
-        try:
-            return resp.json()
-        except ValueError:
-            raise UnexpectedAnswerError(f"{httpx.URL(url).host} answered no JSON") from None
+        return get_json(self.http, url, params)
 
     def _canada(self, since: date, today: date) -> list[Act]:
         """Bills of the current session that received Royal Assent between since and today.
@@ -153,6 +148,17 @@ class NationalLaws:
         if len(results) >= IRELAND_LIMIT:
             log.warning("Oireachtas API: more enacted bills than one read")
         return [act for r in results if (act := _irish_act(r.get("bill") or {}, since, today))]
+
+
+def get_json(http: httpx.Client, url: str, params: dict[str, str] | None = None) -> Any:
+    """A service's JSON answer. Raises httpx.HTTPError when the service fails, and
+    UnexpectedAnswerError when it answers something else."""
+    resp = http.get(url, params=params)
+    resp.raise_for_status()
+    try:
+        return resp.json()
+    except ValueError:
+        raise UnexpectedAnswerError(f"{httpx.URL(url).host} answered no JSON") from None
 
 
 def _day(value: object) -> date | None:
