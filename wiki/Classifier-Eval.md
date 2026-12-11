@@ -592,6 +592,13 @@ Senate win as advancing "left" and a Republican one "right", and mostly counted 
 Conservative majorities as decided by those parties. The control pair kept its sides in both
 runs.
 
+Four more written cases (w001 to w004, added 2026-12-11) test the owner's who-governs table
+([[Philosophy]] 2.1), which the tagger's prompt now ends with. Two are one law passed by
+Congress with no party named, published before and after the next Congress starts on January 3,
+2027. The other two are an Act of Canada's Parliament and an Act of the Oireachtas, worded as
+those sources' readers word them. Their labels follow from the table. They have not been run:
+the eval needs Claude Code signed in with a Claude.ai subscription.
+
 The eval scores tags after `normalize`, as production stores them, and that clears the side
 tags of any `voters` story. A run of the 15 cases with that rule off (t11c, 3 reps) checked the
 prompt alone. Haiku's own side tags were 45/45 right on both fields, so the prompt and the
