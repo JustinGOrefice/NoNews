@@ -259,7 +259,27 @@ def test_an_answer_that_is_not_the_feed_of_issues_is_an_error(feed):
         read(SINCE, TODAY, gazette({FEED: feed})[0])
 
 
-@pytest.mark.parametrize("pages", [{FEED: 503}, {**PAGES, NOV_20: 404}])
+def test_the_index_page_is_read_at_the_address_the_feed_gives_for_it():
+    theirs = "https://www.gazette.gc.ca/rp-pr/p2/2026/2026-12-02/html/index-eng.html"
+    feed = FEED_MADE_UP.replace(DEC_2, theirs)
+    http, asked = gazette({FEED: feed, theirs: INDEX_MADE_UP})
+    assert len(read(date(2026, 12, 1), TODAY, http).instruments) == 15
+    assert asked == [FEED, theirs]
+
+
+def test_an_issue_with_no_index_page_where_it_looks_is_a_gap_and_the_rest_is_read():
+    # A wrong guess at one issue's address (an extra edition's folder, say) costs that issue.
+    sample = read(SINCE, TODAY, gazette({**PAGES, NOV_20: 404})[0])
+    assert len(sample.instruments) == 17  # December 2's 15 and November 18's 2
+    assert not sample.complete
+    assert sample.gaps == (f"the issue of 2026-11-20-x4 has no index page at {NOV_20} (404)",)
+    assert (
+        f"! Not the whole window: the issue of 2026-11-20-x4 has no index page at {NOV_20} (404)."
+        in (format_sample(sample))
+    )
+
+
+@pytest.mark.parametrize("pages", [{FEED: 503}, {FEED: 404}, {**PAGES, NOV_20: 503}])
 def test_a_failing_gazette_is_an_error(pages):
     with pytest.raises(httpx.HTTPStatusError):
         read(SINCE, TODAY, gazette(pages)[0])

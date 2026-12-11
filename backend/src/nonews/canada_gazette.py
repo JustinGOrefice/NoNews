@@ -18,9 +18,10 @@ written. What it rests on:
   from the words around the link: the paragraph, list item or table row that holds that link
   and no other regulation's, or else the link's own words.
 
-A wrong guess must show and never pass as a quiet fortnight. An issue's index with no such link,
-or an entry with no title, goes in the report as a gap by the issue's date, and an answer that
-isn't the feed raises.
+A wrong guess must show and never pass as a quiet fortnight, and must cost one issue, not the
+run. An issue whose index page isn't there, an index with no such link, and an entry with no
+title each go in the report as a gap by the issue's date. An answer that isn't the feed raises,
+and so does a Gazette that fails (a server error, or no answer).
 
 The candidate rules (CANDIDATES) are the titles #222's source check found routine among the 21
 regulations in the issue of 2 December 2026. They are applied to nothing else.
@@ -49,6 +50,8 @@ MAX_ISSUES = 60  # index pages read in one run: two years of fortnightly issues 
 # edition's folder is taken to be the date with a suffix.
 ISSUE = re.compile(r"/rp-pr/p2/(\d{4})/((\d{4}-\d{2}-\d{2})(?:-[A-Za-z0-9]+)?)/")
 REGULATION_PAGE = re.compile(r"(?:^|/)(sor-dors|si-tr)(\d+)-eng\.html?$", re.IGNORECASE)
+# The address the feed itself gives for an issue's index page, used before one is built.
+INDEX_ADDRESS = re.compile(r"https://(?:www\.)?gazette\.gc\.ca/[^\s?#]*/index-eng\.html")
 NUMBER = re.compile(r"\b(SOR|SI)/(\d{4})-(\d+)\b")
 KINDS = {"sor-dors": "SOR", "si-tr": "SI"}
 
@@ -76,27 +79,32 @@ CANADA = Register(
 
 def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
     """The regulations in the issues of Part II dated from `since` to `today`, newest issue
-    first. Raises httpx.HTTPError when the Gazette fails, and UnexpectedAnswerError when its
-    feed isn't one of Part II's issues. What it knows it couldn't read is in the sample's gaps."""
+    first. Raises httpx.HTTPError when the Gazette fails (its feed, a server error, no answer),
+    and UnexpectedAnswerError when its feed isn't one of Part II's issues. What it knows it
+    couldn't read, an issue with no index page where it looked among them, is in the sample's
+    gaps."""
     http = http or http_client(HTTP_TIMEOUT_S)
     issues = _issues(http)
     gaps = []
-    oldest = min(issues.values())
-    if oldest[0] > since:
+    oldest = min(day for day, _ in issues.values())
+    if oldest > since:
         gaps.append(
-            f"the feed's oldest issue is {oldest[0].isoformat()}, "
+            f"the feed's oldest issue is {oldest.isoformat()}, "
             "so anything published before it isn't counted"
         )
     wanted = sorted(
-        ((day, year, issue) for issue, (day, year) in issues.items() if since <= day <= today),
+        ((day, issue, index) for issue, (day, index) in issues.items() if since <= day <= today),
         reverse=True,
     )
     if len(wanted) > MAX_ISSUES:
         gaps.append(f"only the newest {MAX_ISSUES} of {len(wanted)} issues were read")
         wanted = wanted[:MAX_ISSUES]
     regulations: dict[str, Instrument] = {}
-    for day, year, issue in wanted:
-        resp = http.get(INDEX.format(year=year, issue=issue))
+    for day, issue, index in wanted:
+        resp = http.get(index)
+        if resp.is_client_error:  # a wrong guess at one issue's address isn't a failing Gazette
+            gaps.append(f"the issue of {issue} has no index page at {index} ({resp.status_code})")
+            continue
         resp.raise_for_status()
         found, untitled = _regulations(resp.text, day)
         if not found and not untitled:
@@ -115,7 +123,9 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
 
 
 def _issues(http: httpx.Client) -> dict[str, tuple[date, str]]:
-    """Each issue the feed lists: its folder, with its date and the year in its address."""
+    """Each issue the feed lists: its folder, with its date and its index page's address. The
+    address is the feed's own when the feed links the index page, and built from the folder
+    when it links something else (the issue's PDF, say)."""
     resp = http.get(FEED)
     resp.raise_for_status()
     # As a stream: feedparser takes a bare string for an address or a file name.
@@ -130,7 +140,9 @@ def _issues(http: httpx.Client) -> dict[str, tuple[date, str]]:
             except ValueError:
                 day = None
             if m and day:
-                issues.setdefault(m[2], (day, m[1]))
+                given = INDEX_ADDRESS.fullmatch(str(address).strip())
+                index = given[0] if given else INDEX.format(year=m[1], issue=m[2])
+                issues.setdefault(m[2], (day, index))
                 break
     if not issues:
         raise UnexpectedAnswerError("gazette.gc.ca answered no feed of Canada Gazette Part II")

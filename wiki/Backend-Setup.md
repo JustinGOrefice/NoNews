@@ -200,9 +200,9 @@ feed of issues, then each issue's index page for the numbers and titles of the r
 it. It doesn't open each regulation's own page. **It has never read the real Gazette.** It was
 written where gazette.gc.ca couldn't be reached, against made-up records: what a feed item links
 to, how an index page is laid out and how a regulation's page is named are guesses. Where a
-guess is wrong the report says so in a line starting `!` (an issue with no regulation found,
-entries with no title, a feed that doesn't reach back the whole window) and doesn't count a
-part as the whole; the feed lists only recent issues, so a long `--days` is cut to what the
+guess is wrong the report says so in a line starting `!` (an issue whose index page isn't
+where the reader looked, an issue with no regulation found, entries with no title, a feed that
+doesn't reach back the whole window) and doesn't count a part as the whole; the feed lists only recent issues, so a long `--days` is cut to what the
 feed still holds. Look at its first real run before trusting a count.
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
