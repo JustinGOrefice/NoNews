@@ -121,6 +121,19 @@ The tags live in hidden columns and are never served. They are kept out of the c
 purpose: asking the classifier for them made its rewrites of mirrored stories drift apart
 ([[Classifier Eval]]). The tagger's rules are in `backend/src/nonews/tagging_policy.md`.
 
+**Who governs** (decided 2026-12-11): which party governs a country changes, and the model's
+memory of it goes stale without anyone noticing: a prime minister is replaced, a chamber changes
+hands in January, a coalition is still being negotiated. So the owner keeps a table,
+`backend/src/nonews/who_governs.md`, with one row per country whose national news or laws NoNews
+carries: the government, its side, the legislature's majority and the day the row was checked.
+The tagger's prompt ends with one line per row, and it is told to go by the list unless the
+article itself says a different party decided. A row can carry a date (the U.S. row says when the
+next Congress starts), because the tagger sees each story's publication date. States, provinces
+and cities still come from what the model knows. When a government, its leader or a majority
+changes, edit the row and its date. The tests fail on a malformed row and on a country that has a
+source but no row. The table changes the tagger's prompt, not the editorial policy, so a change
+needs no paid classifier run. The tagger's own eval ([[Classifier Eval]]) is the check.
+
 ### 2.2 Facts from the source, and only the source
 
 The rewrite rules forbid adding anything the source didn't say. This is the strongest
