@@ -8,6 +8,7 @@
 - [[Testing on a Phone]]
 - [[Donate Button]]
 - [[Publishing]]
+- [[Privacy]]
 
 **Working on NoNews**
 - [[Development]]

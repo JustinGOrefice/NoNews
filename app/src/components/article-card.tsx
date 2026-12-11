@@ -4,11 +4,24 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { type Article, formatDate, SOURCE_KIND_LABEL } from '@/lib/api';
+import {
+  type Article,
+  formatDate,
+  MAYOR_NOTE,
+  SOURCE_KIND_LABEL,
+  waitingForMayor,
+} from '@/lib/api';
 import { interestLabel, storyInterests } from '@/lib/interests';
+import { useOpened } from '@/lib/opened';
 
-/** `reason` says why personalization placed the story ("Because you follow Health", "Outside your interests"). */
+/**
+ * `reason` says why personalization placed the story ("Because you follow Health", "Outside your
+ * interests"). A story the reader has opened stays where it is, more quietly: its headline in the
+ * secondary color and "Read" after the date, so it isn't shown by color alone (#257). A city
+ * decision the mayor can still veto says so after the date (#273).
+ */
 export function ArticleCard({ article, reason }: { article: Article; reason?: string | null }) {
+  const opened = useOpened(article.id);
   return (
     <Link href={{ pathname: '/article/[id]', params: { id: article.id } }} asChild>
       <Pressable style={({ pressed }) => pressed && styles.pressed}>
@@ -18,8 +31,12 @@ export function ArticleCard({ article, reason }: { article: Article; reason?: st
             {article.also.length > 0 && ` + ${article.also.length} more`} ·{' '}
             {formatDate(article.published_at)}
             {article.corrected && ' · Corrected'}
+            {waitingForMayor(article) && ` · ${MAYOR_NOTE.title}`}
+            {opened && ' · Read'}
           </ThemedText>
-          <ThemedText style={styles.headline}>{article.headline}</ThemedText>
+          <ThemedText style={styles.headline} themeColor={opened ? 'textSecondary' : undefined}>
+            {article.headline}
+          </ThemedText>
           <ThemedText type="small" numberOfLines={3}>
             {article.summary}
           </ThemedText>

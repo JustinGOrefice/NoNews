@@ -1,13 +1,14 @@
 """The hidden balance tagger (tagger.py) and its pipeline step."""
 
 import json
+from collections import Counter
 from datetime import timedelta
 
 import anthropic
 import httpx
 import pytest
 
-from nonews import pipeline
+from nonews import balance, pipeline
 from nonews.costs import Meter
 from nonews.fetch import RawArticle
 from nonews.sources import SOURCES_BY_ID
@@ -74,6 +75,34 @@ def test_tags_are_kept_only_where_they_are_counted(section, expected):
     tags = normalize(Tags.model_validate_json(tags_json()), section)
     assert (tags.decided_by, tags.advances, tags.body) == expected
     assert tags.topics == ["food", "economy", "government"]  # deduped, at most 3
+
+
+@pytest.mark.parametrize("section", ["decisions", "good_news", "rejected"])
+def test_an_election_result_has_no_side_whatever_the_model_says(section):
+    """#219: the voters decided it, so a wave election can't trigger the 60/40 review."""
+    answer = tags_json(decided_by="right", advances="right", body="voters")
+    tags = normalize(Tags.model_validate_json(answer), section)
+    assert (tags.decided_by, tags.advances) == ("none", "neither")
+    assert tags.body == ("voters" if section == "decisions" else "other")
+
+
+def test_a_wave_election_does_not_trigger_the_review(store):
+    """#219: 25 results all won by one side, each slipped a side by the model, stay unsided."""
+    client = FakeMessagesClient(tags_json(decided_by="right", advances="right", body="voters"))
+    tagger = Tagger(client)
+    for i in range(25):
+        save(store, f"e{i}", verdict(), tagged=False)
+        tags, served = tagger.tag(ARTICLE, NPR, "decisions")
+        store.save_tags(f"e{i}", tags, served)
+    r = balance.report(store, NOW)
+    assert (r.decided_by.sided, r.advances.sided) == (0, 0)
+    assert r.decided_by.state == "reported_only"
+    assert r.bodies == Counter(voters=25)
+
+
+def test_the_policy_names_the_voters_body():
+    assert "voters" in tag_schema()["properties"]["body"]["enum"]
+    assert '"voters" (an election result' in TAG_PROMPT
 
 
 @pytest.mark.parametrize(

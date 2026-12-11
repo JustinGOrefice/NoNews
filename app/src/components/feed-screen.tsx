@@ -36,10 +36,11 @@ import {
   useInterests,
 } from '@/lib/interests';
 import { formatAge } from '@/lib/kept-feeds';
+import { noNewStories } from '@/lib/no-new-stories';
 
 type Row =
   | { kind: 'story'; article: Article; reason: string | null }
-  | { kind: 'caught-up'; empty: boolean };
+  | { kind: 'caught-up'; empty: boolean; stalled: boolean };
 
 export function FeedScreen({ category }: { category: Category }) {
   const feed = useFeed(category);
@@ -50,6 +51,7 @@ export function FeedScreen({ category }: { category: Category }) {
   // Stories to show: the server's, or the feed kept on the device while it answers or when it
   // can't be reached (#108). Without any, the list shows the spinner or the error.
   const shown = feed.updatedAt !== null && !feed.loading;
+  const noNew = noNewLine(feed, shown);
 
   const header = (
     <View style={styles.header}>
@@ -67,6 +69,7 @@ export function FeedScreen({ category }: { category: Category }) {
           onRetry={feed.refresh}
         />
       )}
+      {noNew && <NoNewStories line={noNew} />}
     </View>
   );
 
@@ -78,7 +81,7 @@ export function FeedScreen({ category }: { category: Category }) {
     ? []
     : [
         ...feed.ranked.map((r) => ({ kind: 'story' as const, ...r })),
-        { kind: 'caught-up', empty: feed.ranked.length === 0 },
+        { kind: 'caught-up', empty: feed.ranked.length === 0, stalled: noNew !== null },
         ...feed.earlier.map((article) => ({ kind: 'story' as const, article, reason: null })),
       ];
 
@@ -96,7 +99,7 @@ export function FeedScreen({ category }: { category: Category }) {
             item.kind === 'story' ? (
               <ArticleCard article={item.article} reason={item.reason} />
             ) : (
-              <CaughtUp empty={item.empty} category={category} />
+              <CaughtUp empty={item.empty} stalled={item.stalled} category={category} />
             )
           }
           ListHeaderComponent={header}
@@ -158,6 +161,31 @@ function KeptNote({
   );
 }
 
+/**
+ * "No new stories since Tuesday." when no section has had a new story in days (#270), only while
+ * stories are `shown`. Measured as of when the server last answered, never from a failed load: a
+ * failure says nothing about what the server has published since, and the error banner already
+ * covers being offline.
+ */
+function noNewLine(feed: ReturnType<typeof useFeed>, shown: boolean): string | null {
+  return shown ? noNewStories(feed.newest, feed.updatedAt ?? 0) : null;
+}
+
+/**
+ * Above a section when no section has had a new story in days (#270), so a reader can tell that
+ * from a quiet section.
+ */
+function NoNewStories({ line }: { line: string }) {
+  return (
+    <View style={styles.noNew}>
+      <ThemedText type="smallBold">{line}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        That’s in every section, not only this one.
+      </ThemedText>
+    </View>
+  );
+}
+
 function earlierLabel(feed: ReturnType<typeof useFeed>): string {
   if (feed.earlierFailed) return 'Couldn’t load older stories. Try again';
   return feed.earlier.length > 0 ? 'Show more earlier stories' : 'Show earlier stories';
@@ -185,17 +213,32 @@ function EarlierFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
   );
 }
 
-/** The end of the feed. Older stories load only when the reader asks. */
-function CaughtUp({ empty, category }: { empty: boolean; category: Category }) {
+function caughtUpNote(empty: boolean, stalled: boolean): string {
+  if (!empty) return `That’s everything from the last ${RECENT_DAYS} days.`;
+  if (stalled) return 'NoNews only shows stories that pass its filter.';
+  return 'NoNews only shows stories that pass its filter. Quiet days are a feature.';
+}
+
+/**
+ * The end of the feed. Older stories load only when the reader asks. An empty section doesn't
+ * call it a quiet day while the line above says no section has had a new story in days (#276).
+ */
+function CaughtUp({
+  empty,
+  stalled,
+  category,
+}: {
+  empty: boolean;
+  stalled: boolean;
+  category: Category;
+}) {
   return (
     <View style={styles.caughtUp}>
       <ThemedText type="smallBold">
         {empty ? `Nothing new in the last ${RECENT_DAYS} days.` : 'You’re caught up.'}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        {empty
-          ? 'NoNews only shows stories that pass its filter. Quiet days are a feature.'
-          : `That’s everything from the last ${RECENT_DAYS} days.`}
+        {caughtUpNote(empty, stalled)}
       </ThemedText>
       <AmountQuestion category={category} />
     </View>
@@ -310,6 +353,10 @@ const styles = StyleSheet.create({
   },
   retry: {
     marginTop: Spacing.one,
+  },
+  noNew: {
+    marginTop: Spacing.two,
+    gap: Spacing.one,
   },
   caughtUp: {
     paddingVertical: Spacing.three,

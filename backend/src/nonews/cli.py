@@ -6,12 +6,13 @@ import argparse
 import json
 import logging
 import os
+import sqlite3
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .store import Store
+from .store import BUSY_TIMEOUT_S, Store
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"  # backend/.env
 
@@ -53,11 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     retract.add_argument("article_id")
     retract.add_argument("--note", required=True, help="why, shown to readers")
-    reports = sub.add_parser("reports", help="readers' problem reports, oldest first")
-    reports.add_argument("--all", action="store_true", help="include resolved reports")
-    resolve = sub.add_parser("resolve", help="close a report, saying what was done")
-    resolve.add_argument("report_id", type=int)
-    resolve.add_argument("--note", required=True, help="e.g. 'corrected', 'no change: accurate'")
+    add_report_commands(sub)
     feedback = sub.add_parser(
         "feedback", help="readers' feedback: useful, not for me, and section length"
     )
@@ -74,6 +71,17 @@ def build_parser() -> argparse.ArgumentParser:
         "balance", help="who decided and whose cause it advances, plus silent topics (private)"
     )
     balance.add_argument("--days", type=int, default=30)
+    balance.add_argument(
+        "--sample",
+        type=int,
+        metavar="N",
+        help="instead of the counts, list N tagged stories with their tags, to check them (#90)",
+    )
+    documents = sub.add_parser(
+        "documents",
+        help="where the document finder stands, and which countries it has no database for",
+    )
+    documents.add_argument("--days", type=int, default=30)
     sources = sub.add_parser(
         "sources", help="what each source yields for its classifier cost, worst first (private)"
     )
@@ -104,6 +112,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def add_report_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Readers' problem reports: list, resolve, and delete one at its writer's request."""
+    reports = sub.add_parser("reports", help="readers' problem reports, oldest first")
+    reports.add_argument("--all", action="store_true", help="include resolved reports")
+    reports.add_argument("--days", type=int, help="only reports from the last N days")
+    reports.add_argument("--story", help="only reports on this article or any version of it")
+    reports.add_argument("--note", help="only reports whose note contains this (any case)")
+    resolve = sub.add_parser("resolve", help="close a report, saying what was done")
+    resolve.add_argument("report_id", type=int)
+    resolve.add_argument("--note", required=True, help="e.g. 'corrected', 'no change: accurate'")
+    delete = sub.add_parser(
+        "delete-report", help="delete a report at its writer's request (wiki: Privacy)"
+    )
+    delete.add_argument("report_id", type=int)
+    delete.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+    compact = sub.add_parser(
+        "compact", help="rewrite the database so deleted data leaves no copy (delete-report does)"
+    )
+    compact.add_argument(
+        "--trial",
+        action="store_true",
+        help="time it on a copy instead, and leave the database alone (wiki: Hosting)",
+    )
+
+
 def main() -> None:
     load_env_file()
     parser = build_parser()
@@ -125,12 +158,16 @@ def main() -> None:
 
         # Behind Caddy every request comes from the proxy: without the forwarded address, all
         # readers would share one rate limit. "*" is safe only because the port isn't public.
+        # No access log: it would keep each reader's address and path (with ?region=) in the
+        # container logs, and the privacy policy says the server keeps neither (wiki: Privacy).
+        # Errors and warnings are still logged.
         uvicorn.run(
             create_app(store),
             host=args.host,
             port=args.port,
             proxy_headers=args.behind_proxy,
             forwarded_allow_ips="*" if args.behind_proxy else None,
+            access_log=False,
         )
     elif args.command in {"backup", "worker"}:
         _server(store, args)
@@ -167,6 +204,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_document_finder,
         make_local_screen,
         make_matcher,
+        make_national_law_fetcher,
         make_results_fetcher,
         make_state_fetcher,
         make_tagger,
@@ -184,6 +222,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
                 args.per_source,
                 states=make_state_fetcher(),
                 cities=make_city_fetcher(),
+                laws=make_national_law_fetcher(),
                 results=make_results_fetcher(),
             )
         else:
@@ -218,19 +257,96 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
         store.retract(args.article_id, args.note, now)
         print(f"retracted {args.article_id}; it's listed at /v1/corrections")
     elif args.command == "reports":
-        for r in store.reports(include_resolved=args.all):
-            state = f"resolved: {r['resolution']}" if r["resolved_at"] else "open"
-            print(f"#{r['id']} {r['at'][:16]} {r['reason']} [{state}]")
-            print(f"    {r['article_id']} {r['source_id']}: {r['headline']}")
-            if r["note"]:
-                print(f"    note: {r['note']}")
+        since = now - timedelta(days=args.days) if args.days else None
+        for r in store.reports(args.all, since, args.story, args.note):
+            print_report(r)
         count, stories = store.report_rate(now - timedelta(days=7))
         print(f"last 7 days: {count} reports on {stories} stories published")
     elif args.command == "resolve":
         store.resolve_report(args.report_id, args.note, now)
         print(f"resolved #{args.report_id}")
+    elif args.command == "delete-report":
+        _delete_report(store, args.report_id, args.yes)
+    elif args.command == "compact":
+        if args.trial:
+            _compact_trial(store)
+        else:
+            _compact(store)
     else:
         _report(store, args, now)
+
+
+def print_report(r: dict[str, Any]) -> None:
+    state = f"resolved: {r['resolution']}" if r["resolved_at"] else "open"
+    print(f"#{r['id']} {r['at'][:16]} {r['reason']} [{state}]")
+    print(f"    {r['article_id']} {r['source_id']}: {r['headline']}")
+    if r["note"]:
+        print(f"    note: {r['note']}")
+
+
+def _delete_report(store: Store, report_id: int, yes: bool) -> None:
+    """A reader asked for their report to be deleted (wiki: Privacy): the whole row goes, then
+    the database is compacted so no copy of it stays in the file. Backups still hold it until
+    they age out."""
+    found = store.report(report_id)
+    if found is None:
+        raise LookupError(f"no report {report_id}")
+    print_report(found)
+    if not yes:
+        try:
+            answer = input("Delete this report? It can't be undone. [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in {"y", "yes"}:
+            print("not deleted")
+            return
+    store.delete_report(report_id)
+    print(f"deleted #{report_id}")
+    _compact(store)
+
+
+def _compact(store: Store) -> None:
+    free, needed = store.compact_room()
+    if free < needed:  # a VACUUM that fills the disk fails, and ingest's writes fail with it
+        print(
+            f"not compacted: it needs about {needed / 1e6:,.0f} MB of free disk and "
+            f"{free / 1e6:,.0f} MB is free. Free some space, then run `nonews compact` again"
+        )
+        raise SystemExit(1)
+    try:
+        done = store.compact()
+    except sqlite3.OperationalError as e:  # e.g. locked by a long ingest write
+        print(f"couldn't compact the database ({e}): run `nonews compact` again")
+        raise SystemExit(1) from e
+    if done:
+        print("database compacted: no copy of deleted data is left in it")
+    else:
+        print("database compacted, but a reader kept its log busy: run `nonews compact` again")
+        raise SystemExit(1)
+
+
+def _compact_trial(store: Store) -> None:
+    """How long `compact` would hold off ingest's writes, measured on a copy (#277)."""
+    free, needed = store.compact_room()
+    size = needed // 2
+    if free < 3 * size:  # the copy, and the room a compact of it needs
+        print(
+            f"not run: the trial needs about {3 * size / 1e6:,.0f} MB of free disk and "
+            f"{free / 1e6:,.0f} MB is free"
+        )
+        raise SystemExit(1)
+    seconds, after = store.compact_trial()
+    print("Compact trial on a copy of the database. The database wasn't changed; the copy is gone.")
+    print(f"    database with its log: {size / 1e6:,.1f} MB ({after / 1e6:,.1f} MB compacted)")
+    print(f"    free disk: {free / 1e6:,.0f} MB (a compact needs about {needed / 1e6:,.0f} MB)")
+    print(f"    time: {seconds:.1f} s")
+    if seconds < BUSY_TIMEOUT_S:
+        print(f"That's within the {BUSY_TIMEOUT_S} s an ingest write waits for the database.")
+    else:
+        print(
+            f"That's longer than the {BUSY_TIMEOUT_S} s an ingest write waits for the database: "
+            "a write that starts during a compact would fail. Hold ingest during one (#277)."
+        )
 
 
 def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
@@ -245,9 +361,18 @@ def _report(store: Store, args: argparse.Namespace, now: datetime) -> None:
         else:
             print_costs(store.monthly_costs(args.months, now))
     elif args.command == "balance":
-        from .balance import format_report, report
+        from . import balance
 
-        print(format_report(report(store, now, timedelta(days=args.days))))
+        window = timedelta(days=args.days)
+        if args.sample is None:
+            print(balance.format_report(balance.report(store, now, window)))
+        else:
+            picked, total = balance.sample(store, now, args.sample, window)
+            print(balance.format_sample(picked, total, now - window))
+    elif args.command == "documents":
+        from . import doc_report
+
+        print(doc_report.format_report(doc_report.report(store, now, timedelta(days=args.days))))
     elif args.command == "sources":
         from . import yields
 

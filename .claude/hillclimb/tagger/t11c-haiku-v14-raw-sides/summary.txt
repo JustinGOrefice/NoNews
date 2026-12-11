@@ -1,0 +1,5 @@
+Policy v1.4 on the 15 tagger cases with normalize's voters rule off (raw side tags), 3 reps, Haiku on the subscription. Run with raw.py.
+
+Sides: decided_by 45/45 (100%), advances 45/45 (100%), body 45/45 (100%)
+  no misses
+Pairs: 6; wrong in none

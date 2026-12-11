@@ -1,7 +1,9 @@
 """Eval for the hidden balance tagger (src/nonews/tagger.py).
 
-Sides: the 61 Decisions and Good News cases in evals/classifier/cases.jsonl with owner-approved
-`expected.tags` (decided_by, advances and, for Decisions, body; each a list of accepted values).
+Sides: the Decisions and Good News cases in evals/classifier/cases.jsonl with owner-approved
+`expected.tags` (decided_by, advances and, for Decisions, body; each a list of accepted values),
+plus the tagger's own cases in evals/tagger/cases.jsonl, in the same format: stories that test
+only the tags, such as election results (issue #219), which the classifier's set doesn't label.
 Topics: optional (--topics), every case, compared with a classifier run's topics on the cases it
 published, to check the tagger's topics agree with the classifier's habits.
 
@@ -47,7 +49,7 @@ from nonews.tagger import (
 )
 
 HERE = Path(__file__).resolve().parent
-CASES = HERE.parent / "classifier" / "cases.jsonl"
+CASE_FILES = (HERE.parent / "classifier" / "cases.jsonl", HERE / "cases.jsonl")
 FLOW = Path(os.environ.get("NONEWS_EVAL_DIR", HERE.parents[2] / ".claude" / "hillclimb")) / "tagger"
 FIELDS = ("decided_by", "advances", "body")
 PROMPT_SHA = hashlib.sha256(TAG_PROMPT.encode()).hexdigest()[:12]
@@ -57,8 +59,14 @@ FORMAT_SHA = hashlib.sha256(FORMAT_PROMPT.encode()).hexdigest()[:12]
 CALL_TIMEOUT_S = 300
 
 
-def load_cases() -> list[dict[str, Any]]:
-    return [json.loads(line) for line in CASES.read_text().splitlines() if line.strip()]
+def load_cases(files: tuple[Path, ...] = CASE_FILES) -> list[dict[str, Any]]:
+    cases = [
+        json.loads(line) for path in files for line in path.read_text().splitlines() if line.strip()
+    ]
+    repeated = sorted(i for i, n in Counter(c["id"] for c in cases).items() if n > 1)
+    if repeated:
+        raise SystemExit(f"case ids in more than one place: {', '.join(repeated)}")
+    return cases
 
 
 def section_of(case: dict[str, Any]) -> Section:

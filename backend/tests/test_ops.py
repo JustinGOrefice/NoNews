@@ -34,6 +34,7 @@ def _parts_run(store, monkeypatch, capsys, argv=()):
     monkeypatch.setattr(pipeline, "fetch_new", lambda *a, **k: ran.append("fetch"))
     monkeypatch.setattr(pipeline, "judge_new", lambda *a, **k: ran.append("classify"))
     monkeypatch.setattr(backends, "make_city_fetcher", lambda: None)
+    monkeypatch.setattr(backends, "make_national_law_fetcher", lambda: None)
     monkeypatch.setattr(backends, "make_classifier", lambda meter: None)
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "ingest", *argv])
     cli.main()
@@ -269,4 +270,5 @@ def test_serve_trusts_the_proxy_only_when_asked(store, monkeypatch, flag, expect
     monkeypatch.setattr(uvicorn, "run", lambda app, host, port, **kw: seen.update(kw))
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "serve", *flag])
     cli.main()
-    assert seen == expected
+    # The access log stays off either way: the privacy policy says no addresses are kept.
+    assert seen == {**expected, "access_log": False}

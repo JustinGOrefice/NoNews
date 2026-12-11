@@ -77,6 +77,12 @@ How to get balanced counts without lowering the bar for one side:
 - **What is tagged:** both who decided (the side of whoever controls the deciding body) and
   whose cause the outcome advances, the latter only on issues that divide left and right.
 - **Countries:** all of them, with each country's parties mapped to left or right.
+- **Election results** ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)): a race
+  won, control of a chamber, a runoff or a ballot measure's result has no side: who decided is
+  none, whose cause it advances is neither, and the body is "voters". The voters chose the
+  outcome, not NoNews, so a wave election for one party doesn't trigger the 60/40 review.
+  Election results show in the spread of bodies. Laws about how elections are run (voter ID,
+  mail ballots) are still tagged like any law.
 - **Publishing:** an editor report first. The counts go public once hosting is live and a month
   of real counts looks sane.
 - **What is published** (decided 2026-12-07, [#90](https://github.com/JustinGOrefice/NoNews/issues/90)): a Balance page linked from About, like the
@@ -98,8 +104,11 @@ the classifier chose. It gives each published Decisions and Good News story:
   companies and charities are none. A government's agencies count as the governing party's side
   whichever way they rule. An officially nonpartisan council or mayor takes the party its
   members belong to (tagging policy v1.3, [#94](https://github.com/JustinGOrefice/NoNews/pull/94)).
-- `advances`: left, right, or neither.
-- for Decisions, the kind of body that decided.
+  Election results are none (v1.4, [#219](https://github.com/JustinGOrefice/NoNews/issues/219)).
+- `advances`: left, right, or neither. Election results are neither.
+- for Decisions, the kind of body that decided. An election result's body is "voters", and the
+  code clears the side tags of any story with that body, so one slip of the model can't put an
+  election result into the split.
 
 The tags live in hidden columns and are never served. They are kept out of the classifier on
 purpose: asking the classifier for them made its rewrites of mirrored stories drift apart
@@ -165,6 +174,10 @@ that turned news into outrage.
 - "NoNews never optimizes for engagement" is a public commitment, stated on the About tab.
 - NoNews measures weekly returning readers, story-level "this was useful" taps, and the
   "report a problem" rate. Never time in app.
+- Shares are not counted (decided 2026-12-09, [#255](https://github.com/JustinGOrefice/NoNews/issues/255)). Share on a story page passes its neutral
+  headline and the source's link ("… (via NoNews) https://…") to the system share sheet, or on
+  the web to the Web Share API or the clipboard. Nothing about it is sent to NoNews. Only
+  published stories with a source page have it; stories have no public NoNews page yet.
 - To save money, local sources are classified only for regions someone reads (decided
   2026-12-09, [#116](https://github.com/JustinGOrefice/NoNews/issues/116)). The server keeps which local regions were asked for on which day, and nothing
   else: no count, no reader ID, no address, no time of day ([[Personalization]]).
@@ -194,7 +207,24 @@ statistics and balance counts come after launch. The counts are measured from #8
   ([#177](https://github.com/JustinGOrefice/NoNews/issues/177)). The change is shown
   publicly when the source added a correction note.
 - **Editor corrections:** the editor can correct a rewrite (`nonews correct`) or withdraw a
-  story (`nonews retract`), with a public note and the earlier wording.
+  story (`nonews retract`), with a public note and the earlier wording. An election result that
+  later changes (a called race whose call is withdrawn or whose concession is taken back, or a
+  result overturned by a recount or a court) goes through the same two commands. There's no
+  separate rule and no automatic retraction
+  ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)).
+- **A mayor's veto** ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)): a city
+  decision is published at the council's vote, and a mayor can veto it days or weeks later. When
+  the city's own record shows the veto, the story is retracted automatically with a public note,
+  so readers see what changed. This is the one automatic retraction: the source is the
+  government's record, not a judgment call. A veto the council overrides isn't treated as a veto.
+  If the council overrides the veto after the story was retracted, the same story is restored
+  with a second public note and listed as new, so there is one story per decision and readers
+  see both turns ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)).
+- **Waiting for the mayor** ([#273](https://github.com/JustinGOrefice/NoNews/issues/273)): NoNews
+  doesn't hold a city decision for the mayor's signature. That would delay most cities' decisions
+  by one to two weeks and New York's by up to a month, and some cities' records don't show the
+  signing. Instead, while the mayor can still veto it, the story carries a fixed note saying so,
+  on its card and its page. The note is the same for every story, and no model writes it.
 - **No silent removals:** a story that's retracted or no longer meets the policy keeps its page,
   with a banner.
 - **Corrections list:** every correction is listed on a Corrections page linked from About.

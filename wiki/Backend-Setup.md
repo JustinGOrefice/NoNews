@@ -72,6 +72,13 @@ Legistar takes the token only in the URL. NoNews never logs or stores that URL: 
 leave it out, and the CLI turns off httpx's request log. Each city is asked at most every
 6 hours, about 76 requests a day in all.
 
+## Other countries' new Acts (no key)
+
+Readers in Canada, Australia and Ireland see the Acts their parliament enacts (see
+[[How It Works]]). LEGISinfo, the Federal Register of Legislation's API and the Oireachtas API
+need no key. Each is asked at most every 6 hours, one request each: 12 requests a day in all.
+LEGISinfo answers with every bill of the session at once, about 1 MB.
+
 ## Key for team results (final scores)
 
 Readers who follow an NBA, NFL, MLB or WNBA team get its regular-season final scores in Sports
@@ -103,13 +110,28 @@ Readers' problem reports (the app's "Report a problem" form):
 
 ```bash
 uv run nonews reports            # open reports, oldest first, and the last 7 days' report rate
+uv run nonews reports --all --days 30 --story ARTICLE_ID --note "vote"   # find one, resolved too
 uv run nonews resolve 12 --note "corrected"
+uv run nonews delete-report 12   # at its writer's request: asks first (--yes doesn't)
 ```
+
+`--story` finds reports on that article or on any other version of the same story; `--note`
+matches part of the note, in any case. `delete-report` is for a reader who asks for their report
+to be removed ([[Privacy]]); the steps are on [[Hosting]] ("A request to delete a report").
 
 `correct` changes NoNews's headline, summary or why-it-matters (`--headline`, `--summary`,
 `--why`); `retract` takes the story out of the feed. Both publish the note and keep the earlier
 wording; nothing is changed silently. See them at `/v1/corrections` or on the app's Corrections
 page.
+
+An election result that later changes uses the same two commands
+([#219](https://github.com/JustinGOrefice/NoNews/issues/219)). If the desks withdraw a race call,
+the loser takes back a concession, or a recount or court overturns a result, `retract` the story
+with a note saying what changed. Use `correct` when the story still stands but a detail was
+wrong, such as the margin or who called it. The new result goes in on its own once it meets the
+Elections ruling. Once race calls go in
+([#271](https://github.com/JustinGOrefice/NoNews/pull/271)), their concession condition should
+make this rare.
 
 ## Readers' feedback, weekly metrics, costs and balance (editor only)
 
@@ -119,7 +141,9 @@ uv run nonews metrics --weeks 8    # readers, returning readers, useful taps, re
 uv run nonews costs --months 3     # what the Claude calls cost, by month, task and model
 uv run nonews costs --days 7       # the same by UTC day, to spot a run that missed the cache
 uv run nonews balance --days 30    # whose decisions and causes were published, and silent topics
+uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check the tagger
 uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
+uv run nonews documents --days 30  # document links found, and the countries with no database
 ```
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
@@ -135,7 +159,19 @@ split with the 60/40 and under-20 rules, state and city splits separately, the s
 Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
 `GET /v1/balance` answers 404 and About shows no link until `NONEWS_PUBLISH_BALANCE=1` (below).
 Turn it on only after the month-after-launch check of the tags in
-[#90](https://github.com/JustinGOrefice/NoNews/issues/90).
+[#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
+`nonews balance --sample 30` lists tagged stories from the window with the source's own headline
+and summary (what the tagger read) and the tags it gave, to compare with
+`backend/src/nonews/tagging_policy.md`. Stories tagged left, right, both and neither get equal
+shares, so both sides are read however lopsided the month was. The pick is by a hash of each
+story's id, so the same window gives the same stories. It's private, like the tags.
+
+`nonews documents` counts the Decisions articles the document finder covers by where their lookup
+stands: linked, searched and not found, waiting for a key, skipped, or never looked up and now
+past the 7 days the finder tries. Those skipped as `other`
+(a document with no database here) are also counted by country and by the issuer the finder
+named: the countries that come up most are where a new database would link the most stories
+([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
@@ -193,6 +229,16 @@ who's asking.
   results can't be read, classifying stops for that run and the rest of it carries on; the batch
   stays saved, and the next run collects it and records its cost once
   ([#162](https://github.com/JustinGOrefice/NoNews/issues/162)).
+- `NONEWS_WARM_CACHE=1`: warm the prompt cache before a batch (default: off). A batch's requests
+  run at once, so when the policy has left the cache most of them pay to write it and none
+  read it. With this on, when no classify call was recorded in the last 50 minutes, `ingest`
+  sends the batch's first article as a single call and submits the batch for the rest once it
+  has answered; the same for the review. The single call costs the full price, not the batch's
+  half (about $0.003 more each time), and shows in `nonews costs` as a single call. A batch of
+  one article isn't warmed, and a failed warm-up leaves the article in the batch. It is off
+  because it has only been tested against stand-ins for the API: turn it on if
+  `nonews costs --days 7` shows batches writing to the cache, then check that the writes drop
+  ([#114](https://github.com/JustinGOrefice/NoNews/issues/114)).
 - `NONEWS_MATCH_MODEL`, `NONEWS_DOC_MODEL`: the models for merging stories and finding
   documents (default `claude-haiku-5-5` for both).
 - `NONEWS_REVIEW=0`: skip the slant reviewer, a second call that checks each included rewrite
@@ -211,8 +257,14 @@ who's asking.
   the app's Balance page (default: off, a 404). The API reads it at start, so restart it after a
   change: on the server, `docker compose up -d api` ([[Hosting]]). See
   [#90](https://github.com/JustinGOrefice/NoNews/issues/90) for the check to do first.
+- `NONEWS_HEALTH_FETCH_HOURS=3`, `NONEWS_HEALTH_PUBLISH_HOURS=36`: how long `/health` waits,
+  since any source last answered and since a story was last listed, before answering 503 for
+  the uptime monitor ([[Hosting]], [#256](https://github.com/JustinGOrefice/NoNews/issues/256)).
+  A number of hours above 0; anything else stops the API at start. The API reads them at start,
+  like `NONEWS_PUBLISH_BALANCE`.
 
-The on/off settings (`NONEWS_BATCH`, `NONEWS_REVIEW`, `NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
+The on/off settings (`NONEWS_BATCH`, `NONEWS_WARM_CACHE`, `NONEWS_REVIEW`,
+`NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
 Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
 start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
 

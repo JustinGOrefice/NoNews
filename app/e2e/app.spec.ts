@@ -114,6 +114,51 @@ test('a reader can report a problem with a story', async ({ page }) => {
   ).toBeVisible();
 });
 
+test('a story is shared with the Web Share API, or else copied', async ({ page }) => {
+  // Record what the page hands the browser instead of opening a real share sheet.
+  await page.addInitScript(() => {
+    const w = window as unknown as { shared: unknown[]; copied: string[] };
+    w.shared = [];
+    w.copied = [];
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: unknown) => void w.shared.push(data),
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text: string) => void w.copied.push(text) },
+    });
+  });
+  await page.goto('/');
+  await open(page, STORIES.farmBill.headline);
+  const share = page.getByRole('button', { name: 'Share this story' }).filter({ visible: true });
+  const recorded = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { shared: unknown[]; copied: string[] };
+      return { shared: w.shared, copied: w.copied };
+    });
+
+  await share.click();
+  const { shared, copied } = await recorded();
+  expect(shared).toEqual([
+    {
+      title: STORIES.farmBill.headline,
+      text: `${STORIES.farmBill.headline} (via NoNews)`,
+      url: expect.stringMatching(/^https?:\/\//),
+    },
+  ]);
+  expect(copied).toEqual([]);
+
+  // A browser without the Web Share API copies the message instead.
+  await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
+  await share.click();
+  await expect(page.getByText('Link copied')).toBeVisible();
+  const after = await recorded();
+  expect(after.copied).toEqual([
+    `${STORIES.farmBill.headline} (via NoNews) ${(shared[0] as { url: string }).url}`,
+  ]);
+});
+
 test('corrections are shown on the story and listed publicly', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText(/· Corrected/)).toBeVisible();

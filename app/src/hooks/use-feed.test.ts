@@ -15,14 +15,17 @@ const THREE_DAYS_AGO = '2026-12-01T12:00:00.000Z';
 
 type Window = { since?: string; before?: string; limit: number; region?: string | null };
 
+/** `newest`: the server's newest story in any section (#270); left out, an API from before. */
 function load(
   answer: (w: Window) => Promise<Article[]>,
-  scores: () => Promise<Article[]> = async () => []
+  scores: () => Promise<Article[]> = async () => [],
+  newest?: string | null
 ) {
   const fetchFeed = jest.fn(
     async (_c: string, w: Window, _o?: RequestOptions): Promise<FeedPage> => ({
       items: await answer(w),
       next_cursor: null,
+      ...(newest === undefined ? {} : { newest_story_at: newest }),
     })
   );
   const fetchResults = jest.fn(async (_since: string, _o?: RequestOptions) => ({
@@ -508,5 +511,41 @@ describe('withTeamResults', () => {
     });
     const withLate = feed.withTeamResults([late, story], games, follows);
     expect(withLate.map((a) => a.id)).toEqual(['g1', 'late', 's1', 'g3']);
+  });
+});
+
+describe('useFeed and the newest story in any section (#270)', () => {
+  const NEWEST = '2026-12-01T09:00:00+00:00';
+  const keptNewest = async (category: string) =>
+    (JSON.parse((await AsyncStorage.getItem(`nonews.feed.v1.${category}`))!) as KeptFeed).newest;
+
+  it('has what the server said, and keeps it with the feed', async () => {
+    const { feed } = load(async () => [article('a')], undefined, NEWEST);
+    const { result } = await renderHook(() => feed.useFeed('good_news'));
+    await waitFor(() => expect(result.current.newest).toBe(NEWEST));
+    expect(await keptNewest('good_news')).toBe(NEWEST);
+  });
+
+  it('has the kept feed’s offline', async () => {
+    const { feed } = load(async () => {
+      throw new Error('Network request failed');
+    });
+    await keep('good_news', { recent: [article('k1')], newest: NEWEST });
+    const { result } = await renderHook(() => feed.useFeed('good_news'));
+    await waitFor(() => expect(result.current.error).toBe('Network request failed'));
+    expect(result.current.newest).toBe(NEWEST);
+  });
+
+  it('has none from an API or a kept feed from before', async () => {
+    const answer = later();
+    const { feed } = load(() => answer.promise);
+    await keep('deep_dives', { recent: [article('k1')] });
+    const { result } = await renderHook(() => feed.useFeed('deep_dives'));
+    await waitFor(() => expect(result.current.stale).toBe(true));
+    expect(result.current.newest).toBeNull();
+    await act(async () => answer.resolve([article('a')]));
+    await waitFor(() => expect(result.current.stale).toBe(false));
+    expect(result.current.newest).toBeNull();
+    expect(await keptNewest('deep_dives')).toBeNull();
   });
 });

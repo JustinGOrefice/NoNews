@@ -6,12 +6,14 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 import { SourceKindPill } from '@/components/article-card';
 import { CorrectionNote } from '@/components/correction-note';
 import { ReportProblem } from '@/components/report-problem';
+import { ShareButton } from '@/components/share-button';
 import { StoryFeedback } from '@/components/story-feedback';
 import { StoryTags } from '@/components/story-tags';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
 import { feedCopy } from '@/lib/kept-feeds';
+import { useMarkOpened } from '@/lib/opened';
 import { isSaved, removeSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -22,8 +24,10 @@ import {
   fetchArticle,
   formatDate,
   isResult,
+  MAYOR_NOTE,
   NotFoundError,
   type StoryState,
+  waitingForMayor,
 } from '@/lib/api';
 
 const STATE_BANNER: Partial<Record<StoryState, string>> = {
@@ -52,6 +56,7 @@ export default function ArticleScreen() {
   /** The server has no public story by this id any more: pulled since it was in the feed. */
   const [gone, setGone] = useState(false);
   const saved = useSaved();
+  useMarkOpened(id);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,7 +111,15 @@ export default function ArticleScreen() {
               {isSaved(saved, article.id) ? '★ Saved' : '☆ Save'}
             </ThemedText>
           </Pressable>
+          <ShareButton article={article} />
         </View>
+
+        {waitingForMayor(article) && (
+          <ThemedView type="backgroundSelected" style={styles.callout}>
+            <ThemedText type="smallBold">{MAYOR_NOTE.title}</ThemedText>
+            <ThemedText type="small">{MAYOR_NOTE.text}</ThemedText>
+          </ThemedView>
+        )}
 
         <ThemedText style={styles.body}>{article.summary}</ThemedText>
 

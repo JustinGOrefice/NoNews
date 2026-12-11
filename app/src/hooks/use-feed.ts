@@ -51,6 +51,11 @@ type State = {
   updatedAt: number | null;
   /** The stories are the feed kept on the device, not yet replaced by the server's (#108). */
   stale: boolean;
+  /**
+   * When the newest story in any section was listed, as the server last said (FeedPage), or
+   * null: for "No new stories since …" (#270).
+   */
+  newest: string | null;
 };
 
 const initial: State = {
@@ -68,6 +73,7 @@ const initial: State = {
   shownFor: '',
   updatedAt: null,
   stale: false,
+  newest: null,
 };
 
 /** Followed teams' games, merged into a section's stories, in the feed's order (listed_at). */
@@ -137,13 +143,16 @@ export function useFeed(category: Category) {
           shownFor,
           updatedAt: kept.at,
           stale: true,
+          newest: kept.newest ?? null,
         };
       });
 
       try {
         const [page, results] = await request;
         const at = Date.now();
-        keepFeed(category, { region, at, since, recent: page.items, results });
+        // An API from before #270 doesn't say: then nothing is said about it.
+        const newest = page.newest_story_at ?? null;
+        keepFeed(category, { region, at, since, recent: page.items, results, newest });
         setState({
           ...initial,
           recent: page.items,
@@ -152,6 +161,7 @@ export function useFeed(category: Category) {
           loading: false,
           shownFor,
           updatedAt: at,
+          newest,
         });
       } catch (e) {
         if (controller.signal.aborted) return;

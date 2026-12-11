@@ -107,9 +107,15 @@ a screen go in `app/test/` instead, as `*.test.tsx`.
 Every push and pull request runs:
 
 - [`ci.yml`](https://github.com/JustinGOrefice/NoNews/blob/main/.github/workflows/ci.yml): all the checks above, plus a secret scan of the full history.
-  The "Protect main" ruleset requires these jobs by name: Backend, App, End-to-end, the secret
-  scan, and both CodeQL analyses. Renaming a job blocks merges until the ruleset is updated
-  too. Add a new required job to the ruleset only after it's on `main`.
+  The rules on `main` are kept in [`.github/rulesets/`](https://github.com/JustinGOrefice/NoNews/tree/main/.github/rulesets).
+  "Protect main" is the same file as in the owner's other repositories and requires these jobs
+  by name: `Lint, types, tests` (the backend), `Audit dependencies` (backend and app),
+  `Secret scan`, `Review dependencies`, `Analyze code` (passes when both CodeQL analyses do)
+  and Claude's `review`.
+  "Repository checks" is NoNews's own and requires the App, End-to-end and Deploy jobs. Renaming a job
+  blocks merges until the ruleset is updated too. GitHub doesn't read these files: after
+  changing one, apply it in the repository's settings under Rules, or with the REST API. Add a
+  new required job to the ruleset only after it's on `main`.
 - [`codeql.yml`](https://github.com/JustinGOrefice/NoNews/blob/main/.github/workflows/codeql.yml): security analysis for Python and TypeScript,
   also weekly.
 - [`claude-review.yml`](https://github.com/JustinGOrefice/NoNews/blob/main/.github/workflows/claude-review.yml): Claude reviews each pull request and approves it if it

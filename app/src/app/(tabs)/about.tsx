@@ -10,7 +10,7 @@ import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { EDITOR_EMAIL, fetchBalance, fetchSources, type Source } from '@/lib/api';
+import { EDITOR_EMAIL, fetchBalance, fetchSources, POLICY_LINKS, type Source } from '@/lib/api';
 import { useSaved } from '@/lib/saved';
 
 const PRINCIPLES = [
@@ -142,6 +142,9 @@ export default function AboutScreen() {
                 </Pressable>
               </Link>
             )}
+            <ExternalLink href={POLICY_LINKS.privacy}>
+              <ThemedText type="linkPrimary">Privacy policy</ThemedText>
+            </ExternalLink>
             {EDITOR_EMAIL && (
               <ExternalLink href={`mailto:${EDITOR_EMAIL}`}>
                 <ThemedText type="linkPrimary">Contact the NoNews editor</ThemedText>

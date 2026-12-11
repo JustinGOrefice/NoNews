@@ -27,13 +27,42 @@
      weeks, 90) and are checked daily. Only items the council passed count, and only the item types that city
      uses for decisions (ordinances, resolutions, bills). Chicago's types are broad, so its
      routine bulk (parking permits, stop signs, sign permits, commendations, honorary street
-     names) is also left out by eLMS category. They are shown only to readers in that city, who
-     also get their state's laws. A law or council decision the source posted late (minutes
-     weeks after the meeting, a signing recorded late) is listed in the feed when NoNews got
-     it, so it shows as new, with its card still giving the signing or meeting date. Late means
+     names) is also left out by eLMS category. A mayor's veto usually comes days or weeks
+     after the vote, so once a day each Legistar city and Chicago is also asked which items it
+     passed in the last 60 days have been vetoed since. A vetoed story already published is
+     retracted with a public note; one not yet judged is never sent to the classifier
+     ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). A council can override a
+     veto, so once a day each of those cities is also asked about the decisions NoNews took
+     out for a veto in the last 90 days. An overridden one is restored: the retracted story
+     comes back as it was, with a second public note, at the top of the feed, and one never
+     judged goes to the classifier after all. Nothing is asked while no story is out for a
+     veto ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). Houston, Mesa,
+     Sacramento and San José have no mayoral veto. A decision the mayor can still veto is published at
+     the vote all the same, and its card and page say "Waiting for the mayor" until the
+     mayor's time has passed: the mayor's days under the city's rules, plus five for the item
+     to reach the mayor, counted from the vote. The words are fixed, and no model writes them.
+     There's no note on a type of item the mayor can't veto (Seattle's resolutions), on an
+     item whose status says the mayor has signed, or in a city with no veto (Phoenix too, and
+     Oakland until its 2026 charter change takes effect)
+     ([#273](https://github.com/JustinGOrefice/NoNews/issues/273)). City decisions are shown
+     only to readers in that city, who also get their state's laws. A law or council decision
+     the source posted late (minutes weeks after the meeting, a signing recorded late) is
+     listed in the feed when NoNews got it, so it shows as new, with its card still giving the signing or meeting date. Late means
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or a gap while the worker was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)).
+   - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
+     the Acts newly enacted by the parliaments of Canada, Australia and Ireland, each a source
+     shown only to readers in that country. Canada's bills that received Royal Assent come from
+     LEGISinfo, Australia's Acts from the Federal Register of Legislation, and Ireland's from
+     the Houses of the Oireachtas API, whose long titles say what each Act does (Canada's and
+     Australia's give only the title and the assent date). Australia's companion Acts (a levy,
+     a charge or a tax imposed in its own Act, or consequential amendments) are left out: each
+     comes with a main Act that is sent. Each country is asked at most every 6 hours, one
+     request, for the Acts enacted in the last 30 days; a country that answers with an error
+     waits the same 6 hours ([#222](https://github.com/JustinGOrefice/NoNews/issues/222),
+     [#223](https://github.com/JustinGOrefice/NoNews/issues/223),
+     [#224](https://github.com/JustinGOrefice/NoNews/issues/224)).
    - **Local screen** ([`local_screen.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/local_screen.py)):
      states enact thousands of routine laws (naming roads, designating days), and city
      councils pass even more routine items (contracts, grants accepted, easements, honors).
@@ -92,8 +121,8 @@
        a later retry.
 
      Congress.gov and CourtListener need keys (see [[Backend Setup]]). Stories from a primary source (the
-     Federal Register, Congress.gov, Open States, city councils) are skipped, because they
-     already link to the official record. Other countries' documents ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)) get no link
+     Federal Register, Congress.gov, Open States, city councils, other countries' parliaments)
+     are skipped, because they already link to the official record. Other countries' documents ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)) get no link
      for now. A state law links to the legislature's page, never an API address some states
      list first.
    - **Retries:** a rule is often published days after the news, so a story not found is
@@ -107,6 +136,12 @@
    - **Other versions:** listed as "Also reported by", if they meet the same bar. That gives
      readers more sources' context without the model adding facts (see [[Philosophy]] 2.2).
    - **Records:** each version records which policy version and which model classified it.
+   - **Newest story anywhere:** every feed answer also carries `newest_story_at`, when the
+     newest story in any section was listed (the same time `/health` reports as `last_story`).
+     The app says "No new stories since Tuesday" from it when that is more than 2 days ago, so a
+     reader can tell a stall from a quiet section
+     ([#270](https://github.com/JustinGOrefice/NoNews/issues/270)). It is the same for every
+     reader, so the answer stays cacheable.
 
 ## Policy version
 

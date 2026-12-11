@@ -37,6 +37,8 @@ services:
     restart: unless-stopped
     environment:
       NONEWS_PUBLISH_BALANCE: ${NONEWS_PUBLISH_BALANCE:-}
+      NONEWS_HEALTH_FETCH_HOURS: ${NONEWS_HEALTH_FETCH_HOURS:-}
+      NONEWS_HEALTH_PUBLISH_HOURS: ${NONEWS_HEALTH_PUBLISH_HOURS:-}
     command: ["nonews", "serve", "--host", "0.0.0.0", "--behind-proxy"]
     volumes:
       - data:/data

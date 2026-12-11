@@ -78,5 +78,6 @@ describe('topics and spread', () => {
     );
     expect(countsLine({ us: 15, gb: 7 }, countryLabel)).toBe('United States 15 · United Kingdom 7');
     expect(countsLine({}, bodyLabel)).toBe('None yet');
+    expect(countsLine({ voters: 3 }, bodyLabel)).toBe('Voters (election results) 3');
   });
 });

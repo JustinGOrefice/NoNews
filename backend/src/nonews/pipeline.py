@@ -1,4 +1,5 @@
-"""Ingest pipeline: fetch feeds, state laws, city council decisions and final scores -> dedupe
+"""Ingest pipeline: fetch feeds, state laws, city council decisions, other countries' new Acts
+and final scores -> dedupe
 -> prefilter (and the local screen) -> classify -> store -> merge -> link primary documents ->
 hidden balance tags. Final scores are stored written up, with no classifier call."""
 
@@ -15,7 +16,7 @@ from pathlib import Path
 import anthropic
 import httpx
 
-from .cities import Councils, city_of
+from .cities import OVERRIDE_LOOKBACK_DAYS, VETO_LOOKBACK_DAYS, Councils, city_of
 from .classify import (
     BatchClassifier,
     BatchUnreadable,
@@ -34,11 +35,13 @@ from .local_screen import (
     routine_title,
 )
 from .merge import Matcher, group_stories
+from .national_laws import NationalLaws
 from .prefilter import prefilter_reason
 from .results import BallDontLie
 from .sources import (
     ALL_SOURCES_BY_ID,
     CITY_SOURCES,
+    NATIONAL_LAW_SOURCES,
     RESULTS_SOURCES,
     SOURCES,
     SOURCES_BY_ID,
@@ -69,6 +72,8 @@ class IngestReport:
     included: int = 0
     rejected: int = 0
     failed: int = 0
+    vetoed: int = 0  # city decisions a mayor vetoed after the vote: retracted or never judged
+    restored: int = 0  # vetoed city decisions back after the council overrode the veto
     merged: int = 0  # included versions added to a story already in the feed
     merge_failed: int = 0  # matcher call failed; retried next run, up to MAX_ATTEMPTS
     documents_linked: int = 0
@@ -209,6 +214,24 @@ CITY_LOOKBACK = timedelta(days=10)
 # each minutes file (about fifteen); Sacramento its minutes items, then the one or two minutes
 # files that changed in the last 90 days.
 CITY_EVERY = timedelta(hours=6)
+# Vetoes (#278): each Legistar and eLMS city once a day, one request, over the items passed in
+# the last VETO_LOOKBACK_DAYS. The minutes cities have no mayoral veto.
+VETO_EVERY = timedelta(days=1)
+VETO_SYSTEMS = frozenset({"legistar", "elms"})
+# Shown to readers on the story's page and the Corrections page.
+VETO_NOTE = (
+    "The mayor vetoed this after the council passed it, so it hasn't taken effect. "
+    "NoNews had published it at the council's vote."
+)
+# Overrides (#285): once a day, each Legistar and eLMS city is asked about the decisions NoNews
+# took out for a veto in the last OVERRIDE_LOOKBACK_DAYS: one or two requests each, and none
+# when there are no such decisions, which is nearly always.
+OVERRIDE_EVERY = timedelta(days=1)
+# Shown to readers on the story's page and the Corrections page.
+OVERRIDE_NOTE = (
+    "The council overrode the mayor's veto, so this decision stands. "
+    "NoNews had retracted this story when the mayor vetoed it, and has restored it."
+)
 
 
 def fetch_city_decisions(
@@ -221,22 +244,102 @@ def fetch_city_decisions(
         city = city_of(source)
         key = f"{city.system}:{source.id}"
         last = store.last_polled(key)
-        if last is not None and now - last < (city.every or CITY_EVERY):
-            continue
-        since = (now - (city.lookback or CITY_LOOKBACK)).date()
+        if last is None or now - last >= (city.every or CITY_EVERY):
+            since = (now - (city.lookback or CITY_LOOKBACK)).date()
+            try:
+                articles = cities.passed(source, since, now.date())
+            except httpx.HTTPError as e:
+                failed(store, report, source.id, e, now)
+                log.warning("City council fetch failed for %s: %s", source.id, e)
+                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+                    break  # over a rate limit: the other cities wait for a later run
+                continue  # nor its vetoes: the service is failing
+            except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
+                unexpected(store, report, source.id, e, now, key=key)
+                continue
+            report.fetched += len(articles)
+            report.new += store.add_raw(articles, now, last_poll=store.last_ok(source.id))
+            store.fetch_ok(source.id, now)
+            store.mark_polled(key, now)
+        if city.system in VETO_SYSTEMS:  # each on its own schedule
+            withdraw_vetoed(store, cities, source, report, now)
+            restore_overridden(store, cities, source, report, now)
+
+
+def withdraw_vetoed(
+    store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
+) -> None:
+    """Take out the source's decisions the mayor vetoed after the vote, once a day."""
+    key = f"veto:{source.id}"
+    last = store.last_polled(key)
+    if last is not None and now - last < VETO_EVERY:
+        return
+    since = (now - timedelta(days=VETO_LOOKBACK_DAYS)).date()
+    try:
+        ids = cities.vetoed(source, since, now.date())
+    except httpx.HTTPError as e:
+        failed(store, report, source.id, e, now)
+        log.warning("City veto check failed for %s: %s", source.id, e)
+        return  # tried again next run
+    except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
+        unexpected(store, report, source.id, e, now, key=key)
+        return
+    report.vetoed += store.withdraw_vetoed(ids, VETO_NOTE, now)
+    store.mark_polled(key, now)
+
+
+def restore_overridden(
+    store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
+) -> None:
+    """Bring back the source's decisions whose veto the council has overridden, once a day."""
+    key = f"override:{source.id}"
+    last = store.last_polled(key)
+    if last is not None and now - last < OVERRIDE_EVERY:
+        return
+    stories = store.vetoed_stories(source.id, now - timedelta(days=OVERRIDE_LOOKBACK_DAYS))
+    if stories:
         try:
-            articles = cities.passed(source, since, now.date())
+            ids = cities.overridden(source, stories)
         except httpx.HTTPError as e:
             failed(store, report, source.id, e, now)
-            log.warning("City council fetch failed for %s: %s", source.id, e)
-            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
-                break  # over a rate limit: the other cities wait for a later run
-            continue
+            log.warning("City override check failed for %s: %s", source.id, e)
+            return  # tried again next run
         except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
             unexpected(store, report, source.id, e, now, key=key)
+            return
+        report.restored += store.restore_overridden(ids, OVERRIDE_NOTE, now)
+    store.mark_polled(key, now)
+
+
+# Other countries' new Acts: each country at most this often, one request each. A country
+# passes a few Acts a month, and each read looks back national_laws.LOOKBACK (30 days).
+NATIONAL_LAWS_EVERY = timedelta(hours=6)
+
+
+def fetch_national_laws(
+    store: Store, laws: NationalLaws, report: IngestReport, now: datetime | None = None
+) -> None:
+    now = now or datetime.now(UTC)
+    for source in NATIONAL_LAW_SOURCES:
+        key = f"national-laws:{source.id}"
+        last = store.last_polled(key)
+        if last is not None and now - last < NATIONAL_LAWS_EVERY:
             continue
-        report.fetched += len(articles)
-        report.new += store.add_raw(articles, now, last_poll=store.last_ok(source.id))
+        try:
+            acts = laws.enacted(source, now.date())
+        except httpx.HTTPError as e:
+            failed(store, report, source.id, e, now)
+            log.warning("National laws fetch failed for %s: %s", source.id, e)
+            if isinstance(e, httpx.HTTPStatusError):
+                # An error answer, a block or a rate limit included: ask again only after the
+                # usual interval, never around it. A network error is asked again next run.
+                store.mark_polled(key, now)
+            continue
+        except Exception as e:  # noqa: BLE001 - one broken country must not stop the others
+            unexpected(store, report, source.id, e, now, key=key)
+            continue
+        report.fetched += len(acts)
+        report.new += store.add_raw(acts, now, last_poll=store.last_ok(source.id))
         store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
 
@@ -293,6 +396,7 @@ def classify_pending(
         ):
             # A fetch took in a revision while a batch was awaited (#110): the answer is for
             # text the source no longer stands by. The article stays pending for the next run.
+            # (Or the mayor vetoed it meanwhile, #278: it stays out.)
             report.revised_meanwhile += 1
             return
         if verdict.include:
@@ -453,6 +557,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     documents: DocumentFinder | None = None,
     states: OpenStates | None = None,
     cities: Councils | None = None,
+    laws: NationalLaws | None = None,
     screen: LocalScreen | None = None,
     results: BallDontLie | None = None,
     tagger: Tagger | None = None,
@@ -463,7 +568,14 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     itself, each under its own lock, so fetching carries on while another run is judging."""
     report = IngestReport()
     fetch_new(
-        store, report, per_source, sources=sources, states=states, cities=cities, results=results
+        store,
+        report,
+        per_source,
+        sources=sources,
+        states=states,
+        cities=cities,
+        laws=laws,
+        results=results,
     )
     if classifier is not None:
         judge_new(
@@ -488,15 +600,18 @@ def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
     sources: tuple[Source, ...] = SOURCES,
     states: OpenStates | None = None,
     cities: Councils | None = None,
+    laws: NationalLaws | None = None,
     results: BallDontLie | None = None,
 ) -> None:
-    """The fetching part: feeds, state laws, council decisions and final scores. No Claude
-    calls. Final scores are published here, already written up."""
+    """The fetching part: feeds, state laws, council decisions, other countries' new Acts and
+    final scores. No Claude calls. Final scores are published here, already written up."""
     fetch_all(store, sources, per_source, report)
     if states is not None:
         fetch_state_laws(store, states, report)
     if cities is not None:
         fetch_city_decisions(store, cities, report)
+    if laws is not None:
+        fetch_national_laws(store, laws, report)
     if results is not None:
         fetch_results(store, results, report)
 

@@ -23,6 +23,8 @@ export type KeptFeed = {
   recent: Article[];
   /** Sports only: final scores, before keeping followed teams' games. */
   results: Article[];
+  /** The server's newest story in any section then (FeedPage). Missing from feeds kept before. */
+  newest?: string | null;
 };
 
 export const keptFeedKey = (category: Category) => `nonews.feed.v1.${category}`;

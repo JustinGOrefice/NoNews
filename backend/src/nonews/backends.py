@@ -19,6 +19,7 @@ from .documents import (
 )
 from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
+from .national_laws import NationalLaws
 from .ollama import OllamaClassifier
 from .results import BallDontLie
 from .sources import CITIES
@@ -81,6 +82,11 @@ def make_city_fetcher() -> Councils:
             }
         )
     )
+
+
+def make_national_law_fetcher() -> NationalLaws:
+    """Acts newly enacted in Canada, Australia and Ireland. Their APIs need no key."""
+    return NationalLaws()
 
 
 def make_results_fetcher() -> BallDontLie | None:

@@ -9,6 +9,7 @@ import sqlite3
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -17,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import balance
-from .env import flag
+from .env import flag, hours
 from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
 from .store import CURSOR_SEP, Store, cursor_after, local_scopes
 
@@ -38,6 +39,12 @@ CHECKINS_PER_HOUR = 30  # one per device a week; leaves room for shared networks
 FRESH_FOR_S = 60
 SOURCES_FRESH_FOR_S = 24 * 3600  # the source list only changes with a release
 BALANCE_FRESH_FOR_S = 3600  # 30-day totals: an hour old is as good as new
+# /health answers 503 when ingest looks stalled, so the uptime monitor emails (#256). Ingest runs
+# every 30 minutes: 3 hours without any source answering is several runs in a row. Quiet days
+# happen, and a day whose spend reaches NONEWS_DAILY_BUDGET early publishes nothing more until
+# the next UTC day, so stories get a day and a half.
+FETCH_LIMIT_HOURS = 3.0
+PUBLISH_LIMIT_HOURS = 36.0
 
 
 class ProblemReport(BaseModel):
@@ -318,7 +325,73 @@ def stored_cursor(before: str) -> str:
     return f"{stored_time(when)}{sep}{last_id}"
 
 
-def create_app(store: Store | None = None, *, publish_balance: bool | None = None) -> FastAPI:
+@dataclass(frozen=True)
+class HealthLimits:
+    """How old the newest fetch and the newest story may be before /health answers 503."""
+
+    fetch: timedelta
+    publish: timedelta
+
+    @classmethod
+    def from_env(cls) -> HealthLimits:
+        return cls(
+            timedelta(hours=hours("NONEWS_HEALTH_FETCH_HOURS", default=FETCH_LIMIT_HOURS)),
+            timedelta(hours=hours("NONEWS_HEALTH_PUBLISH_HOURS", default=PUBLISH_LIMIT_HOURS)),
+        )
+
+
+def ingest_health(
+    store: Store, now: datetime, started: datetime, limits: HealthLimits
+) -> dict[str, Any]:
+    """Whether ingest is still running: when a source last answered a poll and when the newest
+    story in the feed was listed, how long ago, and whether that's within its limit.
+
+    With none yet (a new database), the age counts from the API's start instead: a new server
+    is healthy for a limit's length, which gives the worker time for its first ingest, and a
+    worker that never runs is noticed too. Then "at" and "age_minutes" are null."""
+    checks = {
+        "last_fetch": (store.last_fetch(), limits.fetch),
+        "last_story": (store.newest_listed(now), limits.publish),
+    }
+    report: dict[str, Any] = {}
+    for name, (at, limit) in checks.items():
+        age = now - (at or started)
+        report[name] = {
+            "at": at.isoformat() if at else None,
+            "age_minutes": max(0, int(age.total_seconds() // 60)) if at else None,
+            "limit_minutes": int(limit.total_seconds() // 60),
+            "ok": age <= limit,
+        }
+    return report
+
+
+def add_health_routes(app: FastAPI, store: Store, limits: HealthLimits) -> None:
+    started = datetime.now(UTC)
+
+    @app.get("/health")
+    def health(response: Response) -> dict[str, Any]:
+        """For the uptime monitor: 503 when no source has answered or no story has been listed
+        for longer than the limits (HealthLimits), so a stalled worker is noticed. The daily
+        budget isn't checked: reaching it is intended, and `nonews costs` shows it."""
+        ingest = ingest_health(store, datetime.now(UTC), started, limits)
+        ok = all(check["ok"] for check in ingest.values())
+        if not ok:
+            response.status_code = 503
+        return {"ok": ok, "articles": store.stats(), **ingest}
+
+    @app.get("/health/live")
+    def alive() -> dict[str, bool]:
+        """For Docker's healthcheck: the API answers. It never looks at ingest, so a stalled
+        worker doesn't make the API unhealthy, which would hold back Caddy and the worker."""
+        return {"ok": True}
+
+
+def create_app(
+    store: Store | None = None,
+    *,
+    publish_balance: bool | None = None,
+    health_limits: HealthLimits | None = None,
+) -> FastAPI:
     store = store or Store(os.environ.get("NONEWS_DB", "nonews.db"))
     app = FastAPI(title="NoNews API", version="0.1.0")
     # The API is public; allow the Expo web preview to call it.
@@ -330,10 +403,7 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
     )
     limit = RateLimit(REPORTS_PER_HOUR, total=REPORTS_PER_HOUR_IN_ALL)
     wanted = WantedScopes(store)
-
-    @app.get("/health")
-    def health() -> dict[str, Any]:
-        return {"ok": True, "articles": store.stats()}
+    add_health_routes(app, store, health_limits or HealthLimits.from_env())
 
     @app.get("/v1/feed/{category}", dependencies=[cache_for(FRESH_FOR_S)])
     def feed(
@@ -362,15 +432,25 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
             ),
         ] = None,
     ) -> dict[str, Any]:
+        """A page of a section's stories, newest first. `newest_story_at` is the listed time of
+        the newest story in any section (as /health's last_story), or null with none: the app
+        says "No new stories since …" when it's days old, which a quiet section alone can't
+        tell (#270). It's the same for every reader, so the answer stays cacheable."""
+        now = datetime.now(UTC)
         start = stored_time(since) if since else None
         until = stored_cursor(before) if before else None
-        wanted.note(region, datetime.now(UTC))
+        wanted.note(region, now)
         items = [
             with_source(a)
             for a in store.feed(category, limit=limit, before=until, since=start, region=region)
         ]
         next_cursor = cursor_after(items[-1]) if len(items) == limit else None
-        return {"items": items, "next_cursor": next_cursor}
+        newest = store.newest_listed(now)
+        return {
+            "items": items,
+            "next_cursor": next_cursor,
+            "newest_story_at": newest.isoformat() if newest else None,
+        }
 
     @app.get("/v1/articles/{article_id}", dependencies=[cache_for(FRESH_FOR_S)])
     def article(article_id: str) -> dict[str, Any]:

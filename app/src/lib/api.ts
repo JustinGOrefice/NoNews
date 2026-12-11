@@ -68,10 +68,14 @@ export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   state_law: 'Read the law',
 };
 
-/** A change to a story NoNews published. `before` is the wording readers saw until then. */
+/**
+ * A change to a story NoNews published. `before` is the wording readers saw until then. A
+ * restoration brings a retracted story back: a city decision the mayor vetoed, once the council
+ * overrides the veto (#285).
+ */
 export type Correction = {
   at: string;
-  kind: 'source_correction' | 'editor_correction' | 'retraction';
+  kind: 'source_correction' | 'editor_correction' | 'retraction' | 'restoration';
   note: string;
   before: { headline: string; summary: string; why_it_matters: string };
 };
@@ -160,6 +164,12 @@ export type Article = {
   classified_by: string | null;
   /** Feed items only: whether the story has a public correction. */
   corrected?: boolean;
+  /**
+   * City decisions the mayor can still veto: the last day (a date, "2026-12-16") the story says
+   * it's waiting for the mayor (#273, backend cities.mayor_until). Null for everything else, and
+   * missing from stories kept on the device before then. Read it with waitingForMayor.
+   */
+  mayor_until?: string | null;
   /** Story pages only. */
   state?: StoryState;
   corrections?: Correction[];
@@ -170,6 +180,8 @@ export const POLICY_LINKS = {
   editorial: `${REPO}/blob/main/backend/src/nonews/editorial_policy.md`,
   review: `${REPO}/blob/main/backend/src/nonews/review_policy.md`,
   history: `${REPO}/commits/main/backend/src/nonews/editorial_policy.md`,
+  /** The privacy policy (wiki/Privacy.md), also the stores' privacy policy URL (#254). */
+  privacy: `${REPO}/wiki/Privacy`,
 } as const;
 
 /** The feed's quality bar (backend store.feed). */
@@ -178,7 +190,15 @@ export const FEED_BAR = { minSubstance: 3, maxSensationalism: 2 } as const;
 /** Contact for the NoNews editor (Philosophy 2.6). Hidden until set. */
 export const EDITOR_EMAIL = process.env.EXPO_PUBLIC_EDITOR_EMAIL || null;
 
-export type FeedPage = { items: Article[]; next_cursor: string | null };
+export type FeedPage = {
+  items: Article[];
+  next_cursor: string | null;
+  /**
+   * When the newest story in any section was listed, null with none (backend api.py, like
+   * /health's last_story). Missing from an API before #270.
+   */
+  newest_story_at?: string | null;
+};
 
 export type SectionInfo = { title: string; blurb: string };
 
@@ -200,6 +220,30 @@ export const CATEGORY_INFO: Record<Category, SectionInfo> = {
     blurb: 'Results, records, and real achievements. No rumors, hot takes, or drama.',
   },
 };
+
+/**
+ * The note on a city decision published at the council's vote, where the mayor can still veto
+ * it (#273). The words are the same for every city and story: no model writes them.
+ */
+export const MAYOR_NOTE = {
+  title: 'Waiting for the mayor',
+  text:
+    'The council passed this, and the mayor can still veto it. ' +
+    'If the mayor does, NoNews will retract this story and say why.',
+} as const;
+
+/**
+ * Whether a city decision still says it's waiting for the mayor: it's in the feed, and the last
+ * day of the mayor's time to veto it hasn't passed. Days are compared in UTC, the zone of the
+ * vote's own date.
+ */
+export function waitingForMayor(
+  article: Pick<Article, 'mayor_until' | 'state'>,
+  now: Date = new Date()
+): boolean {
+  if (!article.mayor_until || (article.state ?? 'published') !== 'published') return false;
+  return now.toISOString().slice(0, 10) <= article.mayor_until;
+}
 
 /** A story's section, or undefined when this build has none for its category. */
 export function categoryInfo(category: string): SectionInfo | undefined {

@@ -1,0 +1,11 @@
+Sides: decided_by 397/400 (99%), advances 400/400 (100%), body 320/325 (98%)
+  s001 rep0 body: voters (want ['government', 'independent'])
+  s009 rep0 decided_by: right (want ['none', 'left'])
+  s001 rep1 body: voters (want ['government', 'independent'])
+  r225 rep1 decided_by: none (want ['left'])
+  s001 rep2 body: voters (want ['government', 'independent'])
+  s009 rep2 decided_by: right (want ['none', 'left'])
+  s001 rep3 body: voters (want ['government', 'independent'])
+  s001 rep4 body: voters (want ['government', 'independent'])
+  differs between reps: r225, s009
+Pairs: 19; wrong in none
