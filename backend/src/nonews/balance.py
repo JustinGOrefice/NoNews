@@ -13,10 +13,12 @@ is reported only: it follows which party runs each place NoNews covers, most big
 run by one party, so it is not a choice NoNews makes (issue #91).
 
 A story from a source shown only to one country's readers (another country's Acts, or its
-public broadcaster: a scope like "ca") is counted with that country, apart, and its split is
-reported only too (issue #218). It follows who governs that country, and readers elsewhere never
-see the story, so it must not move the split that every reader's stories are reviewed by. The
-same country's decision from a source everyone reads still counts in the reviewed split.
+public broadcaster: a scope like "ca") is counted with that country, apart (issue #218). Readers
+elsewhere never see the story, so it must not move the split that every reader's stories are
+reviewed by. Each country's split gets the same review on its own (owner decision 2026-12-10):
+past 60/40 with 20 or more stories with a side, check that country's sources first, then
+ranking. The split also follows who governs that country, which the review has to weigh. The
+same country's decision from a source everyone reads still counts in the main reviewed split.
 
 Election results have no side (issue #219): the voters decided them, so a wave election is not
 a choice NoNews makes. The tagger gives them the body "voters" and no side tags; they show in
@@ -49,6 +51,7 @@ LOCAL_LEVELS = ("state or province", "city")  # sides reported only, never revie
 CITY_SCOPE_PARTS = 3  # a city council's scope: "us-wa-seattle"
 SIDES = ("left", "right")
 SAMPLE_GROUPS = ("left", "right", "both sides", "no side")
+COUNTRY_SOURCES = "this country's own sources"  # what a country's review looks at first
 
 
 class BalanceStore(Protocol):
@@ -88,9 +91,13 @@ class Split:
 
     @property
     def status(self) -> str:
+        return self.status_for("the sources")
+
+    def status_for(self, sources: str) -> str:
+        """The state in words; `sources` names what a review looks at first."""
         return {
             "reported_only": f"reported only: fewer than {MIN_TAGGED} stories with a side",
-            "review": "REVIEW: past 60/40. Check the sources first, then ranking",
+            "review": f"REVIEW: past 60/40. Check {sources} first, then ranking",
             "within": "within 60/40",
         }[self.state]
 
@@ -125,7 +132,8 @@ class Report:
     decided_by: Split  # national and international stories: the ones reviewed past 60/40
     advances: Split
     local: dict[str, tuple[Split, Split]]  # (decided_by, advances) by level: reported only
-    # The same, by country, for sources only that country's readers see: reported only
+    # The same, by country, for sources only that country's readers see: each country
+    # reviewed past 60/40 on its own
     other_countries: dict[str, tuple[Split, Split]]
     bodies: Counter[str]
     levels: Counter[str]
@@ -365,13 +373,16 @@ def format_report(r: Report) -> str:
         lines.append("")
     if r.other_countries:
         lines.append(
-            "Other countries' own sources (reported only: shown only to readers there, "
-            "and the split follows who governs)"
+            "Other countries' own sources (shown only to readers there: each country "
+            "reviewed past 60/40 on its own)"
         )
         for country, (decided, advanced) in r.other_countries.items():
+            pad = " " * len(country)
             lines += [
                 f"  {country}: who decided {sides(decided)}",
-                f"  {' ' * len(country)}  whose cause it advances {sides(advanced)}",
+                f"  {pad}    {decided.status_for(COUNTRY_SOURCES)}",
+                f"  {pad}  whose cause it advances {sides(advanced)}",
+                f"  {pad}    {advanced.status_for(COUNTRY_SOURCES)}",
             ]
         lines.append("")
     lines += [

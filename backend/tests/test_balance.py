@@ -377,10 +377,11 @@ def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypat
     assert "Who decided" not in out  # the sample replaces the counts
 
 
-def test_a_country_only_source_stays_out_of_the_reviewed_split(store):
-    """Canada's Acts are shown only to readers in Canada, and their side follows who governs
-    Canada: they are counted with Canada, never in the split every reader's stories are
-    reviewed by (#218). A Canadian decision from a source everyone reads still counts there."""
+def test_a_country_only_source_stays_out_of_the_main_split_and_is_reviewed_on_its_own(store):
+    """Canada's Acts are shown only to readers in Canada: they are counted with Canada, never
+    in the split every reader's stories are reviewed by, and Canada's split gets the same
+    60/40 review on its own (#218, owner decision 2026-12-10). A Canadian decision from a
+    source everyone reads still counts in the main split."""
     for i in range(25):
         save(
             store,
@@ -403,13 +404,55 @@ def test_a_country_only_source_stays_out_of_the_reviewed_split(store):
     # The spread still counts them: 26 national decisions in Canada.
     assert r.levels == Counter({"national": 26})
     assert r.countries == Counter({"ca": 26})
+    assert (decided.state, advanced.state) == ("review", "review")
     text = format_report(r)
-    assert "REVIEW" not in text
-    assert "ca: who decided left 25, right 0 (100% left / 0% right); no others" in text
+    main, _, countries = text.partition("Other countries' own sources")
+    assert "REVIEW" not in main  # the 25 Acts don't move the split everyone's stories get
+    assert "each country reviewed past 60/40 on its own" in countries
+    assert "ca: who decided left 25, right 0 (100% left / 0% right); no others" in countries
+    assert countries.count("REVIEW: past 60/40. Check this country's own sources first") == 2
     [canada] = public(r)["other_countries"]
     assert canada["country"] == "ca"
     assert canada["decided_by"]["counts"] == {"left": 25}
+    assert canada["decided_by"]["state"] == "review"
     assert public(r)["national"]["decided_by"]["counts"] == {"left": 1}
+    assert public(r)["national"]["decided_by"]["state"] == "reported_only"
+
+
+def test_each_country_is_reviewed_by_the_same_rules_as_the_main_split(store):
+    """One country past 60/40 is flagged, one inside it is not, and one with fewer than 20
+    stories with a side is only reported: the main split's own thresholds (#218)."""
+    sides = {
+        "ca": ("ca-parliament", 13, 7),  # 65% left of 20: review
+        "au": ("au-legislation", 12, 8),  # exactly 60%: within
+        "ie": ("ie-oireachtas", 10, 5),  # 67%, but only 15 with a side: reported only
+    }
+    for country, (source, left, right) in sides.items():
+        for i in range(left + right):
+            save(
+                store,
+                f"{country}{i}",
+                verdict(regions=[country]),
+                source=source,
+                decided_by="left" if i < left else "right",
+                body="legislature",
+            )
+    r = report(store, NOW)
+    assert list(r.other_countries) == ["au", "ca", "ie"]
+    states = {c: decided.state for c, (decided, _) in r.other_countries.items()}
+    assert states == {"au": "within", "ca": "review", "ie": "reported_only"}
+    # None of them advances a cause here, so that split is only reported for each.
+    assert {advanced.state for _, advanced in r.other_countries.values()} == {"reported_only"}
+    assert r.decided_by.state == "reported_only"  # nothing from a source everyone reads
+    text = format_report(r)
+    assert text.count("REVIEW") == 1
+    assert "  ca: who decided left 13, right 7 (65% left / 35% right); no others" in text
+    assert (
+        "        REVIEW: past 60/40. Check this country's own sources first, then ranking" in text
+    )
+    assert "  au: who decided left 12, right 8 (60% left / 40% right); no others" in text
+    assert "        within 60/40" in text
+    assert {c["country"]: c["decided_by"]["state"] for c in public(r)["other_countries"]} == states
 
 
 @pytest.mark.parametrize(
