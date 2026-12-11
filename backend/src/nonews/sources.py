@@ -423,7 +423,7 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
 )
 
 # --- Other countries: Acts newly enacted by their national parliaments (national_laws.py),
-# shown only to readers in that country (#222, #223, #224). Each name says the country: the
+# shown only to readers in that country (#222, #223, #224, #218). Each name says the country: the
 # classifier sees a source's name and kind, not its scope. ---
 NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
     Source(
@@ -452,6 +452,15 @@ NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
         kind="primary",
         leaning_category="decisions",
         scope="ie",
+    ),
+    Source(
+        id="gb-legislation",
+        name="legislation.gov.uk (United Kingdom)",
+        feed_url="",  # its Atom feed of UK Public General Acts is read by national_laws.py
+        homepage="https://www.legislation.gov.uk/ukpga",
+        kind="primary",
+        leaning_category="decisions",
+        scope="gb",
     ),
 )
 

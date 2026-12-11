@@ -74,10 +74,13 @@ leave it out, and the CLI turns off httpx's request log. Each city is asked at m
 
 ## Other countries' new Acts (no key)
 
-Readers in Canada, Australia and Ireland see the Acts their parliament enacts (see
-[[How It Works]]). LEGISinfo, the Federal Register of Legislation's API and the Oireachtas API
-need no key. Each is asked at most every 6 hours, one request each: 12 requests a day in all.
-LEGISinfo answers with every bill of the session at once, about 1 MB.
+Readers in Canada, Australia, Ireland and the United Kingdom see the Acts their parliament
+enacts (see [[How It Works]]). LEGISinfo, the Federal Register of Legislation's API, the
+Oireachtas API and legislation.gov.uk's feed need no key. Each is asked at most every 6 hours,
+one request each: 16 requests a day in all. LEGISinfo answers with every bill of the session at
+once, about 1 MB. The UK reader has not yet been seen answering: after its first fetch on the
+server, check `uv run nonews sources --verdicts gb-legislation`, and `nonews sources` for a
+failing `gb-legislation`.
 
 ## Key for team results (final scores)
 
@@ -143,20 +146,27 @@ uv run nonews costs --days 7       # the same by UTC day, to spot a run that mis
 uv run nonews balance --days 30    # whose decisions and causes were published, and silent topics
 uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check the tagger
 uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
+uv run nonews sources --verdicts au-legislation  # one source: each article and its verdict
 uv run nonews documents --days 30  # document links found, and the countries with no database
+uv run nonews regulation-titles --days 90  # Australia's regulation titles, candidate rules counted
 ```
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
 classification (`tag` in `nonews costs`, about $0.0002 a story). Stories still waiting for tags
-are counted separately. See [[Philosophy]] 2.1 and 2.3. The tagger's models can be changed with
+are counted separately. Stories from a source shown only to one country's readers are listed
+by country, and each country's split is marked `REVIEW` on its own once it is past 60/40 with
+20 or more stories with a side. See [[Philosophy]] 2.1 and 2.3. The tagger's models can be
+changed with
 `NONEWS_TAG_SIDE_MODEL` and `NONEWS_TAG_TOPIC_MODEL` (both `claude-haiku-5-5`). A second Haiku
 call gives each published story its format, quick update or long read, for the app's format
 preference (`format` in `nonews costs`; model `NONEWS_FORMAT_MODEL`, default `claude-haiku-5-5`).
 
 The public version of these counts, the app's Balance page, is built but off
 ([#155](https://github.com/JustinGOrefice/NoNews/pull/155)). It serves only totals: the national
-split with the 60/40 and under-20 rules, state and city splits separately, the spread of
-Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
+split with the 60/40 and under-20 rules, state and city splits separately, the splits of
+sources shown only to one country's readers (Canada's Acts, for example) by country, each under
+the same two rules on its own, the spread of Decisions, and every topic's reject rate. The
+tags, costs and silent-gap flags stay private.
 `GET /v1/balance` answers 404 and About shows no link until `NONEWS_PUBLISH_BALANCE=1` (below).
 Turn it on only after the month-after-launch check of the tags in
 [#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
@@ -172,6 +182,17 @@ past the 7 days the finder tries. Those skipped as `other`
 (a document with no database here) are also counted by country and by the issuer the finder
 named: the countries that come up most are where a new database would link the most stories
 ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
+
+`nonews regulation-titles` is a look before a source is added, not a reading of NoNews's own
+articles: it asks Australia's Federal Register of Legislation for the titles of the legislative
+instruments registered in the window and counts how many each candidate title rule would
+reject before the classifier ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). It
+calls no classifier, reads and writes no database and costs nothing. Below the counts it lists
+the titles no rule matches, which are what the classifier would be paid to read;
+`--matched` lists what each rule matches instead, to see what a rule would wrongly throw
+away. The rules live in `regulation_titles.py` and reject nothing: they are candidates to
+judge on a few months' titles, as `CHICAGO_ROUTINE` was. Canada's regulations aren't read: the
+Canada Gazette has no API.
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
@@ -191,6 +212,14 @@ the lowest include rate, which is the highest cost per published story. One unde
 least 20 verdicts is marked, the starting point of the source criteria
 ([[Editorial Policy Review]]). National sources that fetched nothing are named: a feed that
 stays empty is probably broken.
+
+`nonews sources --verdicts <source id>` lists one source's articles from the window instead,
+newest first ([#288](https://github.com/JustinGOrefice/NoNews/issues/288)). Each has the
+source's own title and the description the classifier read with it, and what became of it:
+included (with its category and substance), rejected and why, rejected before the classifier by
+a free rule, waiting, or failed. It is how a new source's trial is read: whether a thin
+description is enough to judge an item by, and which titles a rule could reject for free. The
+ids are those in the table. `--days` works with it.
 
 Below the table, "Failing now" lists the sources whose latest fetch failed, longest first: since
 when, when each last worked, and the latest error

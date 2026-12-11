@@ -78,7 +78,7 @@ def clean_text(raw: str | None, max_chars: int = 2000) -> str:
     return _WS_RE.sub(" ", text).strip()[:max_chars]
 
 
-def _published(entry: feedparser.FeedParserDict) -> datetime | None:
+def entry_published(entry: feedparser.FeedParserDict) -> datetime | None:
     """The entry's own date, or None if it gives none."""
     for key in ("published_parsed", "updated_parsed"):
         value: struct_time | None = entry.get(key)
@@ -98,7 +98,7 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
         if not url or not title:
             continue
         description = clean_text(entry.get("summary") or entry.get("description"))
-        published = _published(entry)
+        published = entry_published(entry)
         articles.append(
             RawArticle(
                 id=article_id(url, source.scope),

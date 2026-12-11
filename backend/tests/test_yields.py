@@ -154,7 +154,7 @@ def test_the_report_reads_as_a_table_with_group_totals(archive):
     assert everything[8] == "$0.0194"  # $0.155 over 8 stories
     assert "Nothing fetched: 13 national (bbc-sport, bbc-world, " in out
     assert (
-        "; 50 state legislatures; 23 city councils; 8 other countries (abc-au-politics, "
+        "; 50 state legislatures; 23 city councils; 9 other countries (abc-au-politics, "
         "au-legislation, "
     ) in out
     assert "$0.0030 per classified article and $0.0040 per included story" in out
@@ -273,3 +273,112 @@ def test_failing_sources_follow_the_table(archive):
     )
     assert lines[at + 2] == ""  # then the notes
     assert lines[at + 3].startswith("Prefilter:")
+
+
+def act(store, n, title, outcome, *, description="Received Royal Assent on 2 December 2026.", **kw):
+    """One Act from Australia's register, stored as ingest would, ending as `outcome`."""
+    day = kw.pop("day", NOW - timedelta(days=n))
+    a = RawArticle(
+        f"act{n}", "au-legislation", f"https://example.org/act{n}", title, description, day
+    )
+    store.add_raw([a], kw.pop("fetched", NOW))
+    if outcome in ("included", "rejected"):
+        answer = verdict_json(
+            include=outcome == "included",
+            category="decisions" if outcome == "included" else "none",
+            reject_reason=kw.pop("why", "none"),
+            substance=kw.pop("substance", 4),
+        )
+        store.save_verdict(a.id, Verdict.model_validate_json(answer), "v1", "claude-opus-5-5")
+    elif outcome == "failed":
+        for _ in range(MAX_ATTEMPTS):
+            store.mark_attempt_failed(a.id)
+    elif outcome != "pending":
+        store.reject_without_llm(a.id, outcome)
+
+
+@pytest.fixture
+def acts(store):
+    act(store, 1, "Domestic Gas Reservation Act 2026", "included")
+    act(
+        store,
+        2,
+        "Treasury Laws Amendment (Technical Changes No. 2) Act 2026",
+        "rejected",
+        why="trivial",
+    )
+    act(store, 3, "Aged Care Amendment Act 2026", "rejected", why="trivial", description=" ")
+    act(store, 4, "Fair Work Amendment Act 2026", "rejected", why="opinion")
+    act(store, 5, "Domestic Gas Reservation Act 2026", "duplicate")  # a free rule: no call
+    act(store, 6, "Migration Amendment Act 2026", "pending")
+    act(store, 7, "Biosecurity Amendment Act 2026", "failed")
+    act(store, 8, "Old Act 2026", "included", fetched=NOW - timedelta(days=40))  # before
+    put(store, "npr-politics", "included")  # another source's
+    return store
+
+
+def test_one_sources_verdicts_newest_first_with_what_became_of_each(acts):
+    v = yields.verdicts(acts, "au-legislation", NOW)
+    assert [a.id for a in v.articles] == [f"act{n}" for n in range(1, 8)]
+    assert [(a.outcome, a.detail) for a in v.articles] == [
+        ("included", "decisions, substance 4"),
+        ("rejected", "trivial"),
+        ("rejected", "trivial"),
+        ("rejected", "opinion"),
+        ("unclassified", "duplicate"),
+        ("waiting", ""),
+        ("failed", ""),
+    ]
+    assert v.reasons("rejected") == "trivial 2, opinion 1"
+
+
+def test_the_verdict_list_shows_what_the_classifier_read(acts):
+    text = yields.format_verdicts(yields.verdicts(acts, "au-legislation", NOW))
+    since = NOW - timedelta(days=30)
+    assert text.splitlines()[:5] == [
+        f"Verdicts for au-legislation since {since:%Y-%m-%d}: 7 fetched in the last 30 days, "
+        "newest first",
+        "  classified 4: included 1, rejected 3 (trivial 2, opinion 1)",
+        "  rejected before the classifier 1 (duplicate 1)",
+        "  waiting 1",
+        "  failed 1",
+    ]
+    assert "(1 of 7 have none)" in text
+    day = NOW - timedelta(days=2)
+    assert (
+        f"{day:%Y-%m-%d}  rejected: trivial  [act2]\n"
+        "  Treasury Laws Amendment (Technical Changes No. 2) Act 2026\n"
+        "  Received Royal Assent on 2 December 2026."
+    ) in text
+    assert "  Aged Care Amendment Act 2026\n  (no description)" in text
+    assert "rejected before the classifier: duplicate  [act5]" in text
+    assert "waiting for the classifier  [act6]" in text
+    assert "failed: the classifier gave no usable answer  [act7]" in text
+    assert "Old Act" not in text
+
+
+def test_a_withdrawn_story_says_so(acts):
+    acts.retract("act1", "Withdrawn.", NOW)
+    [first, *_] = yields.verdicts(acts, "au-legislation", NOW).articles
+    assert first.detail == "decisions, substance 4, since withdrawn"
+
+
+def test_verdicts_for_a_source_with_nothing_fetched(acts):
+    quiet = yields.format_verdicts(yields.verdicts(acts, "ie-oireachtas", NOW, timedelta(days=7)))
+    assert quiet == "No articles fetched from ie-oireachtas in the last 7 days."
+    unknown = yields.format_verdicts(yields.verdicts(acts, "au-legislaton", NOW))
+    assert unknown.endswith("in the last 30 days. It is not a source id NoNews reads.")
+
+
+def test_the_verdicts_command(store, monkeypatch, capsys):
+    now = datetime.now(UTC)
+    act(store, 1, "Domestic Gas Reservation Act 2026", "included", day=now, fetched=now)
+    act(store, 2, "Old Act 2026", "included", fetched=now - timedelta(days=10))
+    argv = ["nonews", "--db", store.path, "sources", "--verdicts", "au-legislation", "--days", "7"]
+    monkeypatch.setattr(sys, "argv", argv)
+    cli.main()
+    out = capsys.readouterr().out
+    assert out.startswith("Verdicts for au-legislation since ")
+    assert "1 fetched in the last 7 days" in out
+    assert "Old Act" not in out  # fetched before the window
+    assert "highest cost per published story" not in out

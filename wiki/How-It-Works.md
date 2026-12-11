@@ -61,17 +61,25 @@
      first look back, or a gap while the worker was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
-     the Acts newly enacted by the parliaments of Canada, Australia and Ireland, each a source
-     shown only to readers in that country. Canada's bills that received Royal Assent come from
-     LEGISinfo, Australia's Acts from the Federal Register of Legislation, and Ireland's from
-     the Houses of the Oireachtas API, whose long titles say what each Act does (Canada's and
-     Australia's give only the title and the assent date). Australia's companion Acts (a levy,
-     a charge or a tax imposed in its own Act, or consequential amendments) are left out: each
-     comes with a main Act that is sent. Each country is asked at most every 6 hours, one
-     request, for the Acts enacted in the last 30 days; a country that answers with an error
-     waits the same 6 hours ([#222](https://github.com/JustinGOrefice/NoNews/issues/222),
+     the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United
+     Kingdom, each a source shown only to readers in that country. Canada's bills that received
+     Royal Assent come from LEGISinfo, Australia's Acts from the Federal Register of
+     Legislation, and Ireland's from the Houses of the Oireachtas API, whose long titles say
+     what each Act does (Canada's and Australia's give only the title and the assent date).
+     Australia's companion Acts (a levy, a charge or a tax imposed in its own Act, or
+     consequential amendments) are left out: each comes with a main Act that is sent. The
+     UK's come from legislation.gov.uk's feed of UK Public General Acts: Acts only, so no
+     statutory instruments, and no Acts of the Scottish Parliament, the Senedd or the Northern
+     Ireland Assembly (owner decision 2026-12-10). Its feed dates an Act by when the site
+     published it, not by Royal Assent. The UK reader was written without reaching the site
+     and tested on made-up records, so its first real fetch needs checking
+     (`nonews sources --verdicts gb-legislation`). Each country is asked at most every 6
+     hours, one request, for the Acts enacted in the last 30 days; a country that answers with
+     an error waits the same 6 hours
+     ([#222](https://github.com/JustinGOrefice/NoNews/issues/222),
      [#223](https://github.com/JustinGOrefice/NoNews/issues/223),
-     [#224](https://github.com/JustinGOrefice/NoNews/issues/224)).
+     [#224](https://github.com/JustinGOrefice/NoNews/issues/224),
+     [#218](https://github.com/JustinGOrefice/NoNews/issues/218)).
    - **Local screen** ([`local_screen.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/local_screen.py)):
      states enact thousands of routine laws (naming roads, designating days), and city
      councils pass even more routine items (contracts, grants accepted, easements, honors).

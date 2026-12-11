@@ -71,6 +71,13 @@ How to get balanced counts without lowering the bar for one side:
   count toward the 60/40 trigger. State and city splits are reported on their own, never acted
   on: most big cities are run by one party, so the local split follows which places NoNews
   covers, not a choice NoNews makes. A story from a city council source counts as city level.
+- **Sources shown to one country** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)): a story from a source that only one
+  country's readers get, such as Canada's Acts, is counted with that country, apart from the
+  split above: readers elsewhere never see the story. Each country's split gets the same
+  review on its own (decided 2026-12-10): past 60/40 with 20 or more stories with a side, the
+  editor reviews that country's sources first, then ranking. A country's split also follows
+  who governs it, which the review has to weigh. The same country's decision from a source
+  everyone reads still counts toward the main 60/40 trigger.
 - **Party facts** (decided 2026-12-05): the tagger may use what the model knows about who holds
   an office and their party. The tags are never shown in a story, and story text still uses only
   the source's facts (2.2).
@@ -91,6 +98,8 @@ How to get balanced counts without lowering the bar for one side:
     left/right shares with the story counts; "reported only" below 20 stories with a side;
   - the 60/40 rule, and when a split is past it, that a review of the sources is under way;
   - state and city splits on their own, with why they're never acted on (#91);
+  - the splits of sources shown to one country, by country, each held to the same 60/40 and
+    under-20 rules on its own (#218);
   - the spread by kind of body, level of government and country, as counts only;
   - every topic's 30-day reject rate next to the overall rate (2.3).
 

@@ -1,7 +1,10 @@
-"""Acts newly enacted in Canada, Australia and Ireland (national_laws.py). The fixtures are
-trimmed from the services' real answers of 2026-12-10."""
+"""Acts newly enacted in Canada, Australia, Ireland and the UK (national_laws.py). The
+fixtures are trimmed from the services' real answers of 2026-12-10, except the UK's: its
+records are made up, in the feed format legislation.gov.uk documents, because the site could
+not be reached where the reader was written."""
 
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -14,12 +17,15 @@ from nonews.api import create_app
 from nonews.fetch import USER_AGENT, RawArticle
 from nonews.national_laws import COMPANION, NationalLaws, UnexpectedAnswerError
 from nonews.sources import NATIONAL_LAW_SOURCES, SOURCES_BY_ID
+from nonews.store import local_scopes
 from tests.test_merge import add
 
 FIXTURES = Path(__file__).parent / "fixtures" / "national_laws"
 CANADA = SOURCES_BY_ID["ca-parliament"]
 AUSTRALIA = SOURCES_BY_ID["au-legislation"]
 IRELAND = SOURCES_BY_ID["ie-oireachtas"]
+UK = SOURCES_BY_ID["gb-legislation"]
+UK_FEED = (FIXTURES / "legislation_gov_uk_acts_made_up.atom").read_text()
 TODAY = date(2026, 12, 10)
 NOW = datetime(2026, 12, 10, 12, tzinfo=UTC)
 
@@ -153,6 +159,61 @@ def test_irish_acts_signed_in_the_window_become_articles():
     assert letting.published_at == datetime(2026, 11, 29, tzinfo=UTC)
 
 
+def test_uk_acts_published_in_the_window_become_articles():
+    laws, requests = service(UK_FEED)
+    acts = laws.enacted(UK, TODAY)
+    assert [str(r.url) for r in requests] == ["https://www.legislation.gov.uk/ukpga/data.feed"]
+    # Chapter 44 was published 2026-10-22, before the window, and chapter 49 gives no date.
+    # The Scottish Act and the statutory instrument are not UK Public General Acts.
+    assert [a.title for a in acts] == [
+        "Tenancy Deposits (Protection) Act 2026",
+        "Finance (No. 2) Act 2026",
+        "Reservoirs (Safety and Inspection) Act 2026",
+    ]
+    deposits, _, reservoirs = acts
+    assert deposits.source_id == "gb-legislation"
+    assert deposits.url == "https://www.legislation.gov.uk/ukpga/2026/52"
+    assert deposits.description == (
+        "An Act to require landlords in England to place tenancy deposits in an approved scheme "
+        "within 14 days; to cap deposits at five weeks' rent; and for connected purposes. "
+        "An Act of the UK Parliament (2026 c. 52), "
+        "published as enacted on legislation.gov.uk on 2026-12-04."
+    )
+    assert deposits.published_at == datetime(2026, 12, 4, 15, 31, 7, tzinfo=UTC)
+    # No summary and no first-published time: the entry's last change dates it.
+    assert reservoirs.description == (
+        "An Act of the UK Parliament (2026 c. 50), "
+        "published as enacted on legislation.gov.uk on 2026-11-12."
+    )
+    assert reservoirs.published_at == datetime(2026, 11, 12, 11, 45, tzinfo=UTC)
+
+
+def test_an_old_uk_act_whose_entry_changed_is_not_new():
+    feed = UK_FEED.replace("ukpga/2026/52", "ukpga/2019/17")  # dated 2026-12-04 all the same
+    laws, _ = service(feed)
+    assert "Tenancy Deposits (Protection) Act 2026" not in [
+        a.title for a in laws.enacted(UK, TODAY)
+    ]
+    # In January the Acts of the year before are still new.
+    laws, _ = service(UK_FEED)
+    assert len(laws.enacted(UK, date(2027, 1, 2))) == 1  # chapter 52, published 2026-12-04
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        (lambda feed: feed.replace("/ukpga/", "/asp/"), "no feed of UK Acts"),  # other Acts only
+        (lambda feed: re.sub(r"(?s)<entry>.*</entry>", "", feed), "no feed of UK Acts"),
+        (lambda feed: re.sub(r"<(updated|published)>[^<]*</\1>", "", feed), "gave no dates"),
+        (lambda feed: " ", "no feed of UK Acts"),
+    ],
+)
+def test_a_uk_answer_that_is_not_a_dated_feed_of_uk_acts_is_unexpected(change, problem):
+    laws, _ = service(change(UK_FEED))
+    with pytest.raises(UnexpectedAnswerError, match=problem):
+        laws.enacted(UK, TODAY)
+
+
 def test_incomplete_records_are_skipped():
     canada = fixture("legisinfo_bills.json")
     canada[-1]["ReceivedRoyalAssentDateTime"] = "2026-11-19T10:00:00"  # no offset: taken as UTC
@@ -202,8 +263,13 @@ def test_a_full_page_is_logged(caplog):
     ireland["results"] = ireland["results"] * 25
     laws, _ = service(ireland)
     laws.enacted(IRELAND, TODAY)
-    assert "more Acts than one read" in caplog.text
+    assert "Federal Register of Legislation: more Acts than one read" in caplog.text
     assert "more enacted bills than one read" in caplog.text
+    assert "legislation.gov.uk" not in caplog.text
+    entry = re.search(r"(?s)<entry>.*?</entry>", UK_FEED)[0]  # chapter 52, in the window
+    laws, _ = service(re.sub(r"(?s)<entry>.*</entry>", entry * 20, UK_FEED))
+    assert len(laws.enacted(UK, TODAY)) == 20
+    assert "legislation.gov.uk: more Acts than one read" in caplog.text
 
 
 def act(source, n):
@@ -240,15 +306,20 @@ def test_each_country_is_asked_at_most_every_six_hours(store):
     laws = FakeLaws()
     report = pipeline.IngestReport()
     pipeline.fetch_national_laws(store, laws, report, NOW)
-    assert [c[0] for c in laws.calls] == ["ca-parliament", "au-legislation", "ie-oireachtas"]
+    assert [c[0] for c in laws.calls] == [
+        "ca-parliament",
+        "au-legislation",
+        "ie-oireachtas",
+        "gb-legislation",
+    ]
     assert laws.calls[0][1] == TODAY
-    assert (report.fetched, report.new) == (6, 6)
+    assert (report.fetched, report.new) == (8, 8)
     pipeline.fetch_national_laws(store, laws, report, NOW + timedelta(hours=5))
-    assert len(laws.calls) == 3
+    assert len(laws.calls) == 4
     again = pipeline.IngestReport()
     pipeline.fetch_national_laws(store, laws, again, NOW + pipeline.NATIONAL_LAWS_EVERY)
-    assert len(laws.calls) == 6
-    assert (again.fetched, again.new) == (6, 0)  # stored already
+    assert len(laws.calls) == 8
+    assert (again.fetched, again.new) == (8, 0)  # stored already
 
 
 def test_a_failing_country_waits_its_interval_unless_the_network_failed(store):
@@ -277,7 +348,7 @@ def test_a_rate_limit_is_not_a_broken_source_and_waits_its_interval(store):
     pipeline.fetch_national_laws(store, laws, report, NOW)
     assert "au-legislation" in report.source_errors
     assert store.failing_sources() == []
-    assert report.new == 4  # the other two countries
+    assert report.new == 6  # the other three countries
     laws.calls.clear()
     pipeline.fetch_national_laws(store, laws, pipeline.IngestReport(), NOW + timedelta(hours=1))
     assert laws.calls == []
@@ -289,12 +360,13 @@ def test_fetch_new_reads_national_laws_only_when_given(store, monkeypatch):
     pipeline.fetch_new(store, report)
     assert report.fetched == 0
     pipeline.fetch_new(store, report, laws=FakeLaws())
-    assert report.new == 6
+    assert report.new == 8
 
 
 def test_a_country_s_acts_reach_only_readers_there(store):
     add(store, "ca1", "ca-parliament", "Canada creates a Commissioner for Modern Treaties")
     add(store, "ie1", "ie-oireachtas", "Ireland registers short-term lets", hours=1)
+    add(store, "gb1", "gb-legislation", "UK caps tenancy deposits", hours=3)
     add(store, "n1", "npr-politics", "Senate passes farm bill", hours=2)
     api = TestClient(create_app(store))
 
@@ -305,6 +377,7 @@ def test_a_country_s_acts_reach_only_readers_there(store):
     assert ids(region="us") == ["n1"]
     assert ids(region="ca") == ["n1", "ca1"]
     assert ids(region="ie") == ["n1", "ie1"]
+    assert ids(region="gb") == ["gb1", "n1"]  # newest first
     assert ids(region="au") == ["n1"]
 
 
@@ -313,6 +386,8 @@ def test_a_country_s_acts_are_classified_only_once_it_has_readers(store):
     assert store.pending(10, NOW) == []
     store.want({"au"}, NOW)
     assert [a.id for a in store.pending(10, NOW)] == ["au-legislation-1"]
+    # A reader in each of these countries unlocks its Acts.
+    assert [local_scopes(s.scope) for s in NATIONAL_LAW_SOURCES] == [{"ca"}, {"au"}, {"ie"}, {"gb"}]
 
 
 def test_the_sources_report_groups_other_countries_apart():
@@ -321,4 +396,4 @@ def test_the_sources_report_groups_other_countries_apart():
     assert yields.group("seattle-council") == "city"
     assert yields.group("npr-politics") == "national"
     assert all(s.kind == "primary" and not s.feed_url for s in NATIONAL_LAW_SOURCES)
-    assert [s.scope for s in NATIONAL_LAW_SOURCES] == ["ca", "au", "ie"]
+    assert [s.scope for s in NATIONAL_LAW_SOURCES] == ["ca", "au", "ie", "gb"]
