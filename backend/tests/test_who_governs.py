@@ -1,6 +1,6 @@
 """The owner's table of who governs (who_governs.md) and what the tagger is told from it."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -50,7 +50,10 @@ def test_every_country_with_its_own_sources_has_a_row():
 
 
 def test_a_row_is_dated_no_later_than_today():
-    assert all(g.checked <= date.today() for g in GOVERNMENTS)  # noqa: DTZ011 - a calendar day
+    # The later of this machine's day and UTC's: a row dated by one calendar isn't in the
+    # future because the other is still on the day before (an evening in the Americas).
+    today = max(date.today(), datetime.now(UTC).date())  # noqa: DTZ011 - a calendar day
+    assert all(g.checked <= today for g in GOVERNMENTS)
 
 
 @pytest.mark.parametrize(
