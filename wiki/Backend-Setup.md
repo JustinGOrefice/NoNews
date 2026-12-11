@@ -1,0 +1,327 @@
+# Backend setup
+
+Python 3.15 + [uv](https://docs.astral.sh/uv/). The Python version is pinned in
+`backend/.python-version`, and `uv sync` downloads it if it isn't installed. The backend is the ingest pipeline, the Claude
+classifier, and a FastAPI API. The API serves the feed and also takes problem reports,
+feedback, and weekly check-ins.
+
+```bash
+cd backend
+uv sync
+export ANTHROPIC_API_KEY=sk-ant-...        # from https://platform.claude.com
+uv run nonews -v ingest                    # fetch feeds and classify new articles
+uv run nonews serve                        # API on http://localhost:8000
+```
+
+## Keys for primary-document links
+
+Decisions stories link to the official document they come from (see [[How It Works]]). The
+Federal Register needs no key. The other two databases are used once their keys are set:
+
+| Database | Documents | Key | Where to get it |
+|---|---|---|---|
+| Congress.gov (and GovInfo) | U.S. bills | `CONGRESS_API_KEY` | https://api.congress.gov/sign-up/ (free; emailed) |
+| CourtListener | Federal and state court rulings | `COURTLISTENER_TOKEN` | Free account at courtlistener.com; the token is in your profile |
+
+## Key for state laws (local decisions)
+
+Readers who choose a U.S. state see the laws it enacts (see [[How It Works]]). They come from
+[Open States](https://openstates.org/) and need a free key: create an account, then request an
+API key in your profile. Set it as `OPENSTATES_API_KEY`. Without it, ingest skips state laws.
+
+The free tier allows only a few requests a minute (six in 30 seconds already hit the limit) and
+**250 a day**. Ingest spaces requests 12 seconds apart, so a pass over all 50 states and D.C. takes
+about 11 minutes, and asks each state once a day however often ingest runs (51 requests, plus extra
+pages for states in session). After the minute's limit, the remaining states wait for the next
+run. After the day's limit, state laws stop until the next UTC day. If Open States refuses the key
+(401 or 403), the run stops at the first state instead of trying all 51; fix the key and the next
+run asks every state ([#182](https://github.com/JustinGOrefice/NoNews/issues/182)). A state that
+answers with another error waits its usual day, like one that answered.
+
+Each state's bills are read in the order Open States last updated them, from where its last poll
+stopped ([#165](https://github.com/JustinGOrefice/NoNews/issues/165),
+[#183](https://github.com/JustinGOrefice/NoNews/issues/183)). A signing recorded days late still
+updates its bill, so it's read, and counts if it's under 30 days old. A state with more than 100
+updated bills in a day (5 pages) continues on the next run, not the next day, so a busy session
+costs more requests but skips nothing. In December, California updated about 70 bills a day, Ohio
+26 and Massachusetts 12. If the day's limit stops the run, the states left wait, and start from
+where they stopped.
+
+Open States sometimes re-imports a whole state: New York updated 10,265 bills between November 25
+and December 3, 2026, about 500 requests' worth. When more than 400 bills changed since a state's
+last poll and at least three quarters of the first page had no action since then (New York's
+re-import: 19 of 20), that poll reads the bills with recent actions instead (the read used before
+#165), and the next poll starts from then. A backlog after days unpolled, or a real signing day,
+updates bills because they had actions, so it's read by update time over as many runs as it takes.
+A late-recorded signing that lands during a re-import can still be missed.
+
+Fetching state laws by hand, or recording test fixtures, uses the same daily allowance.
+
+## Tokens for city councils (local decisions)
+
+Readers who choose a covered city see what its council passes. These decisions come from the
+[Legistar Web API](https://webapi.legistar.com/Help), which needs no key for 17 of the 19
+cities. New York and Philadelphia require a free token, and ingest skips them without it:
+
+| City | Variable | How to get it |
+| --- | --- | --- |
+| New York City | `LEGISTAR_TOKEN_NYC` | The form at https://council.nyc.gov/legislation/api (the key arrives by email) |
+| Philadelphia | `LEGISTAR_TOKEN_PHILA` | No published process: ask the City Council's Chief Clerk |
+
+Legistar takes the token only in the URL. NoNews never logs or stores that URL: its errors
+leave it out, and the CLI turns off httpx's request log. Each city is asked at most every
+6 hours, about 76 requests a day in all.
+
+## Other countries' new Acts (no key)
+
+Readers in Canada, Australia and Ireland see the Acts their parliament enacts (see
+[[How It Works]]). LEGISinfo, the Federal Register of Legislation's API and the Oireachtas API
+need no key. Each is asked at most every 6 hours, one request each: 12 requests a day in all.
+LEGISinfo answers with every bill of the session at once, about 1 MB.
+
+## Key for team results (final scores)
+
+Readers who follow an NBA, NFL, MLB or WNBA team get its regular-season final scores in Sports
+(see [[Personalization]]). They come from [BALLDONTLIE](https://www.balldontlie.io/): create a free
+account, then copy the key from the dashboard. Set it as `BALLDONTLIE_API_KEY`. Without it, ingest
+skips final scores.
+
+The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
+requests 13 seconds apart and asks each league at most once an hour, for yesterday and today
+(UTC): 4 requests an hour in all. Its terms allow commercial use on the free plan, with no
+attribution required. Other leagues cost $9.99 a month each (the NWSL isn't covered).
+
+Scores are written from the game data with no AI call, so they add nothing to the Claude bill.
+Each request asks for the regular season only, since by default MLB's includes spring training.
+The NBA's would also include its play-in and the NBA Cup final. A game marked as another season
+type is skipped as well ([#184](https://github.com/JustinGOrefice/NoNews/issues/184)).
+
+Put the keys in `backend/.env`, one `NAME=value` per line. `nonews` reads that file at startup, and
+git ignores it. A variable already set in your shell wins over the file.
+
+## Corrections (the NoNews editor)
+
+```bash
+uv run nonews correct ARTICLE_ID --note "The vote was 6-3, not 7-2." --summary "The council voted 6-3 ..."
+uv run nonews retract ARTICLE_ID --note "The source withdrew its report."
+```
+
+Readers' problem reports (the app's "Report a problem" form):
+
+```bash
+uv run nonews reports            # open reports, oldest first, and the last 7 days' report rate
+uv run nonews reports --all --days 30 --story ARTICLE_ID --note "vote"   # find one, resolved too
+uv run nonews resolve 12 --note "corrected"
+uv run nonews delete-report 12   # at its writer's request: asks first (--yes doesn't)
+```
+
+`--story` finds reports on that article or on any other version of the same story; `--note`
+matches part of the note, in any case. `delete-report` is for a reader who asks for their report
+to be removed ([[Privacy]]); the steps are on [[Hosting]] ("A request to delete a report").
+
+`correct` changes NoNews's headline, summary or why-it-matters (`--headline`, `--summary`,
+`--why`); `retract` takes the story out of the feed. Both publish the note and keep the earlier
+wording; nothing is changed silently. See them at `/v1/corrections` or on the app's Corrections
+page.
+
+An election result that later changes uses the same two commands
+([#219](https://github.com/JustinGOrefice/NoNews/issues/219)). If the desks withdraw a race call,
+the loser takes back a concession, or a recount or court overturns a result, `retract` the story
+with a note saying what changed. Use `correct` when the story still stands but a detail was
+wrong, such as the margin or who called it. The new result goes in on its own once it meets the
+Elections ruling. Once race calls go in
+([#271](https://github.com/JustinGOrefice/NoNews/pull/271)), their concession condition should
+make this rare.
+
+## Readers' feedback, weekly metrics, costs and balance (editor only)
+
+```bash
+uv run nonews feedback --days 7    # "this was useful", "not for me" and section-length answers
+uv run nonews metrics --weeks 8    # readers, returning readers, useful taps, report rate, by week
+uv run nonews costs --months 3     # what the Claude calls cost, by month, task and model
+uv run nonews costs --days 7       # the same by UTC day, to spot a run that missed the cache
+uv run nonews balance --days 30    # whose decisions and causes were published, and silent topics
+uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check the tagger
+uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
+uv run nonews documents --days 30  # document links found, and the countries with no database
+```
+
+`nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
+classification (`tag` in `nonews costs`, about $0.0002 a story). Stories still waiting for tags
+are counted separately. See [[Philosophy]] 2.1 and 2.3. The tagger's models can be changed with
+`NONEWS_TAG_SIDE_MODEL` and `NONEWS_TAG_TOPIC_MODEL` (both `claude-haiku-5-5`). A second Haiku
+call gives each published story its format, quick update or long read, for the app's format
+preference (`format` in `nonews costs`; model `NONEWS_FORMAT_MODEL`, default `claude-haiku-5-5`).
+
+The public version of these counts, the app's Balance page, is built but off
+([#155](https://github.com/JustinGOrefice/NoNews/pull/155)). It serves only totals: the national
+split with the 60/40 and under-20 rules, state and city splits separately, the spread of
+Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
+`GET /v1/balance` answers 404 and About shows no link until `NONEWS_PUBLISH_BALANCE=1` (below).
+Turn it on only after the month-after-launch check of the tags in
+[#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
+`nonews balance --sample 30` lists tagged stories from the window with the source's own headline
+and summary (what the tagger read) and the tags it gave, to compare with
+`backend/src/nonews/tagging_policy.md`. Stories tagged left, right, both and neither get equal
+shares, so both sides are read however lopsided the month was. The pick is by a hash of each
+story's id, so the same window gives the same stories. It's private, like the tags.
+
+`nonews documents` counts the Decisions articles the document finder covers by where their lookup
+stands: linked, searched and not found, waiting for a key, skipped, or never looked up and now
+past the 7 days the finder tries. Those skipped as `other`
+(a document with no database here) are also counted by country and by the issuer the finder
+named: the countries that come up most are where a new database would link the most stories
+([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
+
+Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
+are recorded during `ingest` from each Claude response's token counts, at the list prices in
+`backend/src/nonews/costs.py` (`PRICES`). Update those when Anthropic's prices change. Cost
+figures are private and never published or served by the API ([[Monetization]]). The Anthropic
+console is the actual bill; `nonews costs` splits it by what each call was for, batch or single
+call, and input tokens into new, written to the prompt cache, and read from it. Its "hit" column
+is the share of cached tokens that were reads: well under 100% means runs started with a cold
+cache, which costs 40 times more for the policy ([#114](https://github.com/JustinGOrefice/NoNews/issues/114)).
+
+`nonews sources` follows each source's articles fetched in the window: how many the free
+keyword rules rejected, and for state and city sources the title rules and the Haiku screen;
+how many the classifier judged and published; the include rate; and an estimated classifier
+cost, the window's real average per classified article and per review shared out by those
+counts ([#115](https://github.com/JustinGOrefice/NoNews/issues/115)). Sources come worst first:
+the lowest include rate, which is the highest cost per published story. One under 5% on at
+least 20 verdicts is marked, the starting point of the source criteria
+([[Editorial Policy Review]]). National sources that fetched nothing are named: a feed that
+stays empty is probably broken.
+
+Below the table, "Failing now" lists the sources whose latest fetch failed, longest first: since
+when, when each last worked, and the latest error
+([#159](https://github.com/JustinGOrefice/NoNews/pull/159)). Every ingest records each source's
+outcome, so this outlasts the run's own report and Docker's logs. One source failing never
+stops the run: the others are still fetched and everything is still classified. A state, city
+or scores source that answers with something unexpected (a maintenance page in place of JSON,
+a broken minutes file) waits its usual interval before it's asked again
+([#164](https://github.com/JustinGOrefice/NoNews/issues/164)). A source failing for 14 days or
+more is marked `!`: the source criteria drop a feed broken that long with no fix in sight. Two
+things don't count as a source failing:
+- **A rate limit (429).** NoNews used up its own quota, so the error is in that run's report
+  only.
+- **A source NoNews stopped asking**, for example after its city token or API key was removed.
+  When its latest failure is more than two days old, it's listed apart, under "Not asked since
+  failing", and never marked.
+
+Every request NoNews makes, feeds and APIs alike, sends the User-Agent
+`NoNewsBot/0.1 (+https://github.com/JustinGOrefice/NoNews; RSS reader)`, so a site owner can see
+who's asking.
+
+## Options
+
+- `uv run nonews ingest --fetch-only`: fetch and store without calling Claude (free).
+- `--per-source 15 --classify-limit 200`: cap how much one run fetches and classifies.
+- `NONEWS_EFFORT=medium`: more careful classification at higher cost (default `low`).
+- `NONEWS_DB=path/to/nonews.db`: database location (default `./nonews.db`).
+- `NONEWS_BATCH=0`: one Claude call per article, with results right away. By default `ingest`
+  sends all articles as one batch, at half the cost; most batches finish in a few minutes, a few
+  take up to an hour, and `ingest` waits (with `-v` it logs the batch id). The batch id is saved
+  in the database, so an `ingest` stopped while it waits collects that batch on its next run
+  instead of paying for it again. A batch still running 3 hours after it was sent is cancelled.
+  The answers that already finished are still used, since they're paid for, and only the
+  articles that didn't run are classified on the next run ([#88](https://github.com/JustinGOrefice/NoNews/pull/88)).
+  A failed poll is tried again on the next poll. If polling keeps failing (5 minutes), or the
+  results can't be read, classifying stops for that run and the rest of it carries on; the batch
+  stays saved, and the next run collects it and records its cost once
+  ([#162](https://github.com/JustinGOrefice/NoNews/issues/162)).
+- `NONEWS_WARM_CACHE=1`: warm the prompt cache before a batch (default: off). A batch's requests
+  run at once, so when the policy has left the cache most of them pay to write it and none
+  read it. With this on, when no classify call was recorded in the last 50 minutes, `ingest`
+  sends the batch's first article as a single call and submits the batch for the rest once it
+  has answered; the same for the review. The single call costs the full price, not the batch's
+  half (about $0.003 more each time), and shows in `nonews costs` as a single call. A batch of
+  one article isn't warmed, and a failed warm-up leaves the article in the batch. It is off
+  because it has only been tested against stand-ins for the API: turn it on if
+  `nonews costs --days 7` shows batches writing to the cache, then check that the writes drop
+  ([#114](https://github.com/JustinGOrefice/NoNews/issues/114)).
+- `NONEWS_MATCH_MODEL`, `NONEWS_DOC_MODEL`: the models for merging stories and finding
+  documents (default `claude-haiku-5-5` for both).
+- `NONEWS_REVIEW=0`: skip the slant reviewer, a second call that checks each included rewrite
+  for even-handedness (see [[Classifier Eval]]). It adds about $0.011 per included story.
+- `NONEWS_DAILY_BUDGET=5`: the most Claude may cost in one UTC day, in US dollars (default: no
+  cap). Before each step that calls Claude (classifying, merging, finding documents, tagging),
+  `ingest` adds up today's recorded costs. Once they reach the budget it skips the remaining
+  steps, logs a warning, and reports `"over_budget": true`. The articles stay pending and are
+  judged the next day; fetching and final scores carry on. One run can go over by up to its own
+  cost (at most `--classify-limit` articles), and batches are counted when their results are
+  read. Every report includes `spent_today` ([#119](https://github.com/JustinGOrefice/NoNews/issues/119)).
+  A call answered by a model with no price in `costs.PRICES` counts at the highest listed
+  rates, so the cap still holds ([#178](https://github.com/JustinGOrefice/NoNews/issues/178));
+  `nonews costs` shows it as unpriced, and the log asks for the price to be added.
+- `NONEWS_PUBLISH_BALANCE=1`: publish the 30-day balance counts at `/v1/balance`, and with them
+  the app's Balance page (default: off, a 404). The API reads it at start, so restart it after a
+  change: on the server, `docker compose up -d api` ([[Hosting]]). See
+  [#90](https://github.com/JustinGOrefice/NoNews/issues/90) for the check to do first.
+- `NONEWS_HEALTH_FETCH_HOURS=3`, `NONEWS_HEALTH_PUBLISH_HOURS=36`: how long `/health` waits,
+  since any source last answered and since a story was last listed, before answering 503 for
+  the uptime monitor ([[Hosting]], [#256](https://github.com/JustinGOrefice/NoNews/issues/256)).
+  A number of hours above 0; anything else stops the API at start. The API reads them at start,
+  like `NONEWS_PUBLISH_BALANCE`.
+
+The on/off settings (`NONEWS_BATCH`, `NONEWS_WARM_CACHE`, `NONEWS_REVIEW`,
+`NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
+Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
+start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
+
+If the API refuses the account itself (a bad or revoked key, a billing problem or spend limit,
+a key without access, an organization on hold), `ingest` stops calling Claude for that run and
+reports `classifier_error`. No article is marked failed for it, so nothing is lost once the
+account is fixed.
+
+## Classifying with a local model (Ollama)
+
+`ingest` can use a model running on your own GPU instead of Claude. It's free and private,
+and useful for development and for comparing verdicts. Claude is still the default, and the
+editorial policy and quality checks are the same for both.
+
+```bash
+ollama pull gpt-oss:20b                    # once; about 14 GB, fits in 16 GB of VRAM
+NONEWS_BACKEND=ollama uv run nonews -v ingest
+```
+
+- `NONEWS_OLLAMA_MODEL`: another Ollama model (default `gpt-oss:20b`).
+- `OLLAMA_API_BASE`: where Ollama listens (default `http://127.0.0.1:11434`). aider reads
+  the same variable.
+- `NONEWS_OLLAMA_NUM_CTX`: context size (default `8192`, enough for the policy and one article).
+- `NONEWS_EFFORT` sets gpt-oss's reasoning level (`xhigh` and `max` map to `high`).
+
+Each stored verdict records the model that made it, in the `classified_by` column. If Ollama
+isn't running, the run stops and leaves articles pending, so they don't use up retries.
+Small local models make more judgment errors than Claude, so check the feed before you rely on
+them in production.
+
+## Scheduling
+
+In production, `nonews worker` runs `ingest` every 30 minutes and a nightly backup ([[Hosting]]).
+Each run classifies only new articles. Failed classifications are retried up to 3 times.
+
+An ingest has two parts, and only one ingest does each part at a time per database:
+
+- **Fetching** (feeds, state laws, council decisions, final scores). No Claude calls.
+- **Classifying** (then grouping, document links and tags). In batch mode this can wait up to
+  three hours for each batch.
+
+A second ingest does whichever part is free and lists the other in its report's `busy`. So while
+a full ingest waits for a batch, the worker runs `ingest --fetch-only` every 30 minutes, and
+final scores still publish on time
+([#110](https://github.com/JustinGOrefice/NoNews/issues/110)). The next full ingest starts as soon
+as the long one ends. If a source revises an article while its answer is awaited, the answer
+isn't stored: the article is classified from the new text on the next run (`revised_meanwhile`
+in the report).
+
+```bash
+uv run nonews worker --every 30 --backup-hour 3 --keep 7   # what the server runs
+uv run nonews backup                                        # a snapshot in backups/ now
+```
+
+## Cost
+
+Each article is one short Claude call (about 1.5k input tokens with the policy cached, and a few
+hundred output tokens). A run of 150 new articles costs well under a dollar. Check the Anthropic
+console after your first runs. [[Monetization]] has monthly estimates and the levers for
+reducing them.

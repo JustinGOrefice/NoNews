@@ -9,9 +9,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Link } from 'expo-router';
+import { Link, useFocusEffect } from 'expo-router';
 
 import { ArticleCard } from '@/components/article-card';
+import { RegionSuggestion } from '@/components/region-suggestion';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -27,20 +28,30 @@ import {
   sendSectionFeedback,
 } from '@/lib/api';
 import { feedbackReady, rememberSection, shouldAskSection, useFeedback } from '@/lib/feedback';
-import { finishIntro, hasInterests, interestsReady, useInterests } from '@/lib/interests';
+import {
+  finishIntro,
+  hasInterests,
+  interestsReady,
+  setRegion,
+  useInterests,
+} from '@/lib/interests';
 import { formatAge } from '@/lib/kept-feeds';
+import { noNewStories } from '@/lib/no-new-stories';
 
 type Row =
   | { kind: 'story'; article: Article; reason: string | null }
-  | { kind: 'caught-up'; empty: boolean };
+  | { kind: 'caught-up'; empty: boolean; stalled: boolean };
 
 export function FeedScreen({ category }: { category: Category }) {
   const feed = useFeed(category);
+  // Coming back to the section reloads stories that are some minutes old (#169).
+  useFocusEffect(feed.revalidate);
   const info = CATEGORY_INFO[category];
   const interests = useInterests();
   // Stories to show: the server's, or the feed kept on the device while it answers or when it
   // can't be reached (#108). Without any, the list shows the spinner or the error.
   const shown = feed.updatedAt !== null && !feed.loading;
+  const noNew = noNewLine(feed, shown);
 
   const header = (
     <View style={styles.header}>
@@ -49,7 +60,16 @@ export function FeedScreen({ category }: { category: Category }) {
         {info.blurb}
       </ThemedText>
       {interestsReady() && !interests.introDone && !hasInterests(interests) && <IntroCard />}
-      {shown && feed.error && <KeptNote updatedAt={feed.updatedAt!} onRetry={feed.refresh} />}
+      {shown && feed.error && feed.errorAt !== null && (
+        // A new note for each failure: a reload in the background can fail again much later.
+        <KeptNote
+          key={feed.errorAt}
+          updatedAt={feed.updatedAt!}
+          failedAt={feed.errorAt}
+          onRetry={feed.refresh}
+        />
+      )}
+      {noNew && <NoNewStories line={noNew} />}
     </View>
   );
 
@@ -61,7 +81,7 @@ export function FeedScreen({ category }: { category: Category }) {
     ? []
     : [
         ...feed.ranked.map((r) => ({ kind: 'story' as const, ...r })),
-        { kind: 'caught-up', empty: feed.ranked.length === 0 },
+        { kind: 'caught-up', empty: feed.ranked.length === 0, stalled: noNew !== null },
         ...feed.earlier.map((article) => ({ kind: 'story' as const, article, reason: null })),
       ];
 
@@ -79,7 +99,7 @@ export function FeedScreen({ category }: { category: Category }) {
             item.kind === 'story' ? (
               <ArticleCard article={item.article} reason={item.reason} />
             ) : (
-              <CaughtUp empty={item.empty} category={category} />
+              <CaughtUp empty={item.empty} stalled={item.stalled} category={category} />
             )
           }
           ListHeaderComponent={header}
@@ -119,9 +139,17 @@ function FeedStatus({ feed }: { feed: ReturnType<typeof useFeed> }) {
 }
 
 /** Above stories the server couldn't refresh: when they're from, and a way to try again. */
-function KeptNote({ updatedAt, onRetry }: { updatedAt: number; onRetry: () => void }) {
-  // Their age when the refresh failed, which is when this appears.
-  const [age] = useState(() => formatAge(updatedAt, Date.now()));
+function KeptNote({
+  updatedAt,
+  failedAt,
+  onRetry,
+}: {
+  updatedAt: number;
+  failedAt: number;
+  onRetry: () => void;
+}) {
+  // Their age when loading failed: it stays put while the note is up, and is new each failure.
+  const age = formatAge(updatedAt, failedAt);
   return (
     <ThemedView type="backgroundElement" style={styles.intro}>
       <ThemedText type="smallBold">Couldn’t reach the NoNews server.</ThemedText>
@@ -130,6 +158,31 @@ function KeptNote({ updatedAt, onRetry }: { updatedAt: number; onRetry: () => vo
         <ThemedText type="linkPrimary">Try again</ThemedText>
       </Pressable>
     </ThemedView>
+  );
+}
+
+/**
+ * "No new stories since Tuesday." when no section has had a new story in days (#270), only while
+ * stories are `shown`. Measured as of when the server last answered, never from a failed load: a
+ * failure says nothing about what the server has published since, and the error banner already
+ * covers being offline.
+ */
+function noNewLine(feed: ReturnType<typeof useFeed>, shown: boolean): string | null {
+  return shown ? noNewStories(feed.newest, feed.updatedAt ?? 0) : null;
+}
+
+/**
+ * Above a section when no section has had a new story in days (#270), so a reader can tell that
+ * from a quiet section.
+ */
+function NoNewStories({ line }: { line: string }) {
+  return (
+    <View style={styles.noNew}>
+      <ThemedText type="smallBold">{line}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        That’s in every section, not only this one.
+      </ThemedText>
+    </View>
   );
 }
 
@@ -160,17 +213,32 @@ function EarlierFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
   );
 }
 
-/** The end of the feed. Older stories load only when the reader asks. */
-function CaughtUp({ empty, category }: { empty: boolean; category: Category }) {
+function caughtUpNote(empty: boolean, stalled: boolean): string {
+  if (!empty) return `That’s everything from the last ${RECENT_DAYS} days.`;
+  if (stalled) return 'NoNews only shows stories that pass its filter.';
+  return 'NoNews only shows stories that pass its filter. Quiet days are a feature.';
+}
+
+/**
+ * The end of the feed. Older stories load only when the reader asks. An empty section doesn't
+ * call it a quiet day while the line above says no section has had a new story in days (#276).
+ */
+function CaughtUp({
+  empty,
+  stalled,
+  category,
+}: {
+  empty: boolean;
+  stalled: boolean;
+  category: Category;
+}) {
   return (
     <View style={styles.caughtUp}>
       <ThemedText type="smallBold">
         {empty ? `Nothing new in the last ${RECENT_DAYS} days.` : 'You’re caught up.'}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        {empty
-          ? 'NoNews only shows stories that pass its filter. Quiet days are a feature.'
-          : `That’s everything from the last ${RECENT_DAYS} days.`}
+        {caughtUpNote(empty, stalled)}
       </ThemedText>
       <AmountQuestion category={category} />
     </View>
@@ -229,7 +297,10 @@ function AmountQuestion({ category }: { category: Category }) {
   );
 }
 
-/** A one-time invitation to choose interests. Closing it is remembered. */
+/**
+ * A one-time invitation to choose interests. Closing it is remembered. It's shown only to a reader
+ * with nothing picked, so it can offer the phone's region (#218).
+ */
 function IntroCard() {
   return (
     <ThemedView type="backgroundElement" style={styles.intro}>
@@ -238,6 +309,13 @@ function IntroCard() {
         Follow topics, sports and your region to see them first in each section. Nothing is hidden,
         and the biggest decisions stay at the top.
       </ThemedText>
+      <RegionSuggestion
+        region={null}
+        onUse={(code) => {
+          // A change that couldn't be saved is undone, so the card and its link come back.
+          setRegion(code).catch(() => {});
+        }}
+      />
       <View style={styles.introActions}>
         <Link href="/interests" asChild>
           <Pressable accessibilityRole="link">
@@ -275,6 +353,10 @@ const styles = StyleSheet.create({
   },
   retry: {
     marginTop: Spacing.one,
+  },
+  noNew: {
+    marginTop: Spacing.two,
+    gap: Spacing.one,
   },
   caughtUp: {
     paddingVertical: Spacing.three,

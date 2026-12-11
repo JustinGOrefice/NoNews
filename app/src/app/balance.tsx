@@ -78,8 +78,9 @@ function Counts({ report: r }: { report: BalanceReport }) {
         <ThemedText type="small">
           Who decided is the side of whoever controls the body that decided: a government’s agencies
           have the governing party’s side, whichever way they rule. Courts, central banks,
-          independent regulators, companies and charities have no side. Whose cause it advances
-          counts only issues that divide left and right; most decisions advance neither.
+          independent regulators, companies and charities have no side. Nor do election results: the
+          voters decided them, whichever party won. Whose cause it advances counts only issues that
+          divide left and right; most decisions advance neither.
         </ThemedText>
         <ThemedText type="small">
           If either split goes past {rule}, the editor reviews NoNews’s sources first, then how

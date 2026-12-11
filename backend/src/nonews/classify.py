@@ -20,13 +20,16 @@ from pathlib import Path
 from typing import Any, Literal, Protocol, cast, get_args, runtime_checkable
 
 import anthropic
+import httpx
 from anthropic.types import CacheControlEphemeralParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import ACCOUNT_ERRORS, Meter, Task, account_problem
+from .costs import ACCOUNT_ERRORS, Meter, Task, Usage, account_problem
+from .env import flag
 from .fetch import RawArticle
 from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
 from .sources import Source
+from .teams import official_teams
 
 log = logging.getLogger(__name__)
 
@@ -46,22 +49,21 @@ def _effort_from_env() -> Effort:
 EFFORT = _effort_from_env()
 
 
-def _flag(name: str, default: bool) -> bool:
-    return os.environ.get(name, "1" if default else "0") == "1"
-
-
 # The slant reviewer: a second call that checks each included rewrite against fixed balance
 # standards and corrects it. Set NONEWS_REVIEW=0 to skip it.
-REVIEW = _flag("NONEWS_REVIEW", default=True)
+REVIEW = flag("NONEWS_REVIEW", default=True)
 # Batches cost half as much; most finish in minutes, a few take up to an hour. Ingest isn't
 # time-critical. Set NONEWS_BATCH=0 for one call per article (results right away).
-BATCH = _flag("NONEWS_BATCH", default=True)
+BATCH = flag("NONEWS_BATCH", default=True)
 # A rejected article's answer ends once its reject reason is written (REJECT_STOPS below): the
 # rewrite, scores and tags that would follow are stored and never shown. Set
 # NONEWS_SHORT_REJECTS=0 for whole answers.
-SHORT_REJECTS = _flag("NONEWS_SHORT_REJECTS", default=True)
+SHORT_REJECTS = flag("NONEWS_SHORT_REJECTS", default=True)
 BATCH_POLL_S = 30
 BATCH_TIMEOUT_S = 3 * 60 * 60  # after this, cancel; what didn't run waits for the next run
+# Failed polls in a row (about 5 minutes) before a run stops waiting for a batch. It stays
+# saved, and the next run collects it (#162). One failed poll is just tried again.
+POLL_FAILURES = 10
 # Polls to wait for a canceled batch to end (about 10 minutes), so its finished requests,
 # already paid for, are still read. A cancellation that hangs past this can't block ingest.
 CANCEL_POLLS = 20
@@ -71,6 +73,15 @@ CANCEL_POLLS = 20
 # (1.25x the input price, against 0.05x to read it) and none read it. The hour costs 2x on the
 # rare write.
 CACHE: CacheControlEphemeralParam = {"type": "ephemeral", "ttl": "1h"}
+# Warm the cache before a batch (#114): when no call of the task was recorded in the last
+# WARM_AFTER, the policy has likely left the cache, so one of the batch's requests is sent
+# alone first and the batch goes out once it has answered. The rest then read the policy
+# instead of each paying to write it. Off by default: it has only run against stand-ins for
+# the API, never the API itself. Set NONEWS_WARM_CACHE=1 to turn it on.
+WARM = flag("NONEWS_WARM_CACHE", default=False)
+# The cache keeps the policy an hour from its last use; ten minutes are left for the batch
+# to start running.
+WARM_AFTER = timedelta(minutes=50)
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
@@ -209,6 +220,11 @@ class ClassifierUnavailable(Exception):  # noqa: N818 - reads naturally at raise
     """The model backend cannot serve any request right now; stop and retry next run."""
 
 
+class BatchUnreadable(Exception):  # noqa: N818 - reads naturally at raise sites
+    """A batch couldn't be polled or its results read this run, for a passing reason (a
+    network error, a 5xx). It stays saved, so the next run collects it without paying again."""
+
+
 class VerdictClassifier(Protocol):
     """What the pipeline needs from a classifier backend."""
 
@@ -298,6 +314,7 @@ class Classifier:
         *,
         meter: Meter | None = None,
         short_rejects: bool | None = None,
+        warm: bool | None = None,
     ) -> None:
         self.client = client or anthropic.Anthropic()
         self.meter = meter  # records each call's cost (costs.py); None in tests and the eval
@@ -307,6 +324,7 @@ class Classifier:
         self.review = REVIEW if review is None else review
         self.batch = BATCH if batch is None else batch
         self.short_rejects = SHORT_REJECTS if short_rejects is None else short_rejects
+        self.warm = WARM if warm is None else warm
         self.sleep = time.sleep  # replaced in tests
 
     # --- requests and answers, shared by single calls and batches ---------------------------
@@ -544,15 +562,64 @@ class Classifier:
             log.info("%d saved %s answer(s) are for text revised since; asking again", stale, task)
         if saved:
             log.info("resuming %d %s batch(es) from an earlier run", len(saved), task)
+        out = self._warm_up(task, rest)
+        rest = {i: p for i, p in rest.items() if i not in out}
         if rest:
             new = self._submit(task, rest, ledger)
             if new is not None:
                 saved.append((new, set(rest)))
-        out: dict[str, Any] = {}
         for batch, ids in saved:
             answers = self._collect(batch, ledger)
             out.update((i, m) for i, m in answers.items() if i in ids)
         return out
+
+    def _warm_up(self, task: Task, requests: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """Before a new batch goes out with a cold cache, send its first request alone (#114).
+
+        Returns that request's message by id, to leave out of the batch, or nothing: warming
+        is off, the cache is likely warm, or the call failed and the request stays in the batch.
+
+        A batch's requests run at once, so with a cold cache most of them pay to write the
+        policy and none read it. A single call that has answered leaves the policy cached for
+        the rest. The call is the batch request as it is, so it writes the entry the batch
+        reads: the same model, policy, effort and output format, and no fallbacks, which
+        batches can't have. A refusal is handled like a batch's. It is billed at the full price,
+        not the batch's half, and recorded as a single call.
+
+        Its answer is kept in memory until the batch is read. An ingest stopped while it waits
+        asks that one request again on its next run."""
+        if not self.warm or len(requests) <= 1 or not self._cold(task):  # one request: no rest
+            return {}
+        aid, params = next(iter(requests.items()))
+        try:
+            message = self.client.beta.messages.create(**params)
+        except anthropic.RateLimitError:
+            raise
+        except ACCOUNT_ERRORS:
+            raise  # classify_batch stops the run
+        except anthropic.APIError as e:
+            log.warning("warming the cache for the %s batch failed: %s", task, e)
+            return {}
+        self._record(task, message)
+        usage = Usage.of(message)
+        if usage is not None:
+            log.info(
+                "warmed the cache for the %s batch: %d tokens written, %d read",
+                task,
+                usage.cache_write,
+                usage.cache_read,
+            )
+        return {aid: message}
+
+    def _cold(self, task: Task) -> bool:
+        """Whether the task's policy has likely left the prompt cache: no call of the task was
+        recorded in the last WARM_AFTER. Without a meter nothing is recorded, so nothing says
+        it is cold. A batch's calls are recorded when its results are read, which can be later
+        than they ran, so this can call a cold cache warm; then the batch runs cold, as it
+        would without warming."""
+        if self.meter is None:
+            return False
+        return not self.meter.used_since(task, datetime.now(UTC) - WARM_AFTER)
 
     def _submit(
         self, task: Task, requests: dict[str, dict[str, Any]], ledger: BatchLedger | None
@@ -587,13 +654,23 @@ class Classifier:
         requests that finished are billed, so their answers are used. The rest come back
         canceled and stay pending."""
         deadline = batch.submitted_at + timedelta(seconds=BATCH_TIMEOUT_S)
-        try:
-            status = self.client.messages.batches.retrieve(batch.id)
-        except anthropic.NotFoundError:  # a saved batch from another account, or long gone
-            log.warning("batch %s not found; its requests are sent again next run", batch.id)
-            return False
         cancel_polls: int | None = None  # polls since canceling
-        while status.processing_status != "ended":
+        failures = 0  # failed polls in a row
+        while True:
+            try:
+                status = self._retrieve(batch.id)
+            except anthropic.NotFoundError:  # a saved batch from another account, or long gone
+                log.warning("batch %s not found; its requests are sent again next run", batch.id)
+                return False
+            if status is None:
+                failures += 1
+                if failures >= POLL_FAILURES:
+                    raise BatchUnreadable(f"batch {batch.id} failed {failures} polls in a row")
+                self.sleep(BATCH_POLL_S)
+                continue
+            failures = 0
+            if status.processing_status == "ended":
+                return True
             if cancel_polls is None and datetime.now(UTC) > deadline:
                 log.warning(
                     "batch %s not done after %ss; canceling, keeping what finished",
@@ -615,15 +692,37 @@ class Classifier:
                     return False
                 cancel_polls += 1
             self.sleep(BATCH_POLL_S)
-            status = self.client.messages.batches.retrieve(batch.id)
-        return True
+
+    def _retrieve(self, batch_id: str) -> Any:
+        """One poll: the batch's status, or None if the poll failed for a passing reason."""
+        try:
+            return self.client.messages.batches.retrieve(batch_id)
+        except anthropic.NotFoundError, anthropic.RateLimitError:
+            raise
+        except ACCOUNT_ERRORS:
+            raise  # classify_batch stops the run
+        except (anthropic.APIError, httpx.HTTPError) as e:
+            log.warning("polling batch %s failed: %s", batch_id, e)
+            return None
 
     def _collect(self, batch: SavedBatch, ledger: BatchLedger | None) -> dict[str, Any]:
-        """Wait for one batch and read its results. Its cost is recorded the first time."""
+        """Wait for one batch and read its results. Its cost is recorded the first time.
+
+        Every result is read before any is used or priced: a stream that breaks partway
+        raises BatchUnreadable with nothing recorded, so the next run, reading the whole batch,
+        records its cost once."""
         if not self._wait(batch):
             return {}
+        try:
+            results = list(self.client.messages.batches.results(batch.id))
+        except anthropic.RateLimitError:
+            raise
+        except ACCOUNT_ERRORS:
+            raise  # classify_batch stops the run
+        except (anthropic.APIError, httpx.HTTPError) as e:
+            raise BatchUnreadable(f"batch {batch.id}'s results couldn't be read: {e}") from e
         out: dict[str, Any] = {}
-        for result in self.client.messages.batches.results(batch.id):
+        for result in results:
             if result.result.type == "succeeded":
                 out[result.custom_id] = result.result.message
                 if not batch.collected:
@@ -642,6 +741,7 @@ def _normalize(v: Verdict) -> Verdict:
     sensationalism = min(5, max(1, v.sensationalism))
     include = v.include and v.category != "none" and v.reject_reason == "none"
     sports = include and v.category == "sports"
+    leagues = list(dict.fromkeys(v.leagues))[:MAX_TAGS] if sports else []
     return v.model_copy(
         update={
             "substance": substance,
@@ -650,8 +750,9 @@ def _normalize(v: Verdict) -> Verdict:
             "category": v.category if include else "none",
             "topics": list(dict.fromkeys(v.topics))[:MAX_TAGS],
             # Leagues and teams only mean something on sports stories.
-            "leagues": list(dict.fromkeys(v.leagues))[:MAX_TAGS] if sports else [],
-            "teams": clean_names(v.teams) if sports else [],
+            "leagues": leagues,
+            # As the final scores name them, so following a team adds its scores (#171).
+            "teams": official_teams(clean_names(v.teams), leagues) if sports else [],
             "regions": clean_regions(v.regions),
         }
     )

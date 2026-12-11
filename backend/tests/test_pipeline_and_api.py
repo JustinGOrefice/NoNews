@@ -1,8 +1,12 @@
+from dataclasses import replace
+from datetime import timedelta
+
 from fastapi.testclient import TestClient
 
 from nonews import pipeline
 from nonews.api import create_app
 from nonews.classify import Classifier
+from nonews.fetch import RawArticle
 from tests.conftest import NOW
 from tests.fakes import FakeClient, stopped_json
 
@@ -46,6 +50,41 @@ def test_a_short_rejection_stores_the_decision_alone(store, raw_articles):
 def test_duplicate_urls_and_titles_are_skipped(store, raw_articles):
     assert store.add_raw(raw_articles, NOW) == 2
     assert store.add_raw(raw_articles, NOW) == 0
+
+
+def _copy(article, aid, source_id=None, when=NOW):
+    url = f"https://example.org/{aid}"
+    return RawArticle(aid, source_id or article.source_id, url, article.title, "", when)
+
+
+def test_a_syndicated_headline_counts_only_within_a_week(store, raw_articles):
+    """#161: any stored headline, of any age, used to block a new article with the same title."""
+    first = raw_articles[0]
+    assert store.add_raw([first], NOW) == 1
+    assert store.add_raw([_copy(first, "syndicated", "quanta", NOW + timedelta(days=3))], NOW) == 0
+    assert store.add_raw([_copy(first, "a-year-on", when=NOW + timedelta(days=365))], NOW) == 1
+    assert store.add_raw([_copy(first, "a-year-before", when=NOW - timedelta(days=365))], NOW) == 1
+
+
+def test_an_undated_copy_matches_the_headline_at_any_age(store, raw_articles):
+    """#161 review: an undated entry's date is the fetch time, so a copy still in its feed
+    more than a week after the original would fall outside the window."""
+    first = raw_articles[0]
+    assert store.add_raw([first], NOW) == 1
+    later = NOW + timedelta(days=8)
+    undated = replace(_copy(first, "undated", "quanta", later), dated=False)
+    assert store.add_raw([undated], later) == 0
+
+
+def test_laws_are_matched_on_their_id_not_their_title(store):
+    def law(aid, when):
+        title = "Texas HB 1: General Appropriations Bill"
+        url = f"https://capitol.texas.gov/{aid}"
+        return RawArticle(aid, "tx-legislature", url, title, "", when)
+
+    assert store.add_raw([law("tx-2025-hb1", NOW)], NOW) == 1
+    assert store.add_raw([law("tx-2027-hb1", NOW + timedelta(days=2))], NOW) == 1  # next session
+    assert store.add_raw([law("tx-2027-hb1", NOW + timedelta(days=2))], NOW) == 0  # same id
 
 
 def test_failed_classification_retries_then_gives_up(store, raw_articles):

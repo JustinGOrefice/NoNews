@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import type { Category } from '@/lib/api';
+import { readOnce, readStored } from '@/lib/stored';
 
 /** Ask about a section's amount at most once a week. */
 export const SECTION_ASK_DAYS = 7;
@@ -27,7 +28,6 @@ const KEY = 'nonews.feedback.v1';
 const EMPTY: FeedbackState = { stories: {}, sections: {} };
 
 let current: FeedbackState = EMPTY;
-let loaded = false;
 /** Set once the stored answers are read, so nothing is asked that was already answered. */
 let ready = false;
 const listeners = new Set<() => void>();
@@ -36,29 +36,32 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
-async function load() {
-  if (loaded) return;
-  loaded = true;
+/** Read once. If the device can't be read, nothing counts as answered, and a change reads again. */
+const load = readOnce(async () => {
   try {
-    const raw = await AsyncStorage.getItem(KEY);
-    current = { ...EMPTY, ...(raw ? (JSON.parse(raw) as Partial<FeedbackState>) : {}) };
-  } catch {
-    current = { ...EMPTY };
+    current = await readStored(KEY, (raw) => ({
+      ...EMPTY,
+      ...(raw ? (JSON.parse(raw) as Partial<FeedbackState>) : {}),
+    }));
+  } finally {
+    // Always a new object, so screens re-render and see `ready`.
+    current = { ...current };
+    ready = true;
+    emit();
   }
-  // Always a new object, so screens re-render and see `ready`.
-  ready = true;
-  emit();
-}
+});
 
-function update(next: FeedbackState): Promise<void> {
-  current = next;
+/** Store a change built on what is stored: never on answers that couldn't be read (#188). */
+async function update(change: (state: FeedbackState) => FeedbackState): Promise<void> {
+  await load();
+  current = change(current);
   emit();
-  return AsyncStorage.setItem(KEY, JSON.stringify(current));
+  await AsyncStorage.setItem(KEY, JSON.stringify(current));
 }
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  void load();
+  load().catch(() => {});
   return () => listeners.delete(listener);
 }
 
@@ -76,21 +79,23 @@ export function feedbackReady(): boolean {
 
 /** Remember a story answer, dropping ones too old to matter. */
 export function rememberStory(id: string, answer: StoryAnswer): Promise<void> {
-  const now = Date.now();
-  const kept = Object.entries(current.stories).filter(
-    ([, s]) => now - Date.parse(s.at) < KEEP_DAYS * DAY
-  );
-  return update({
-    ...current,
-    stories: { ...Object.fromEntries(kept), [id]: { answer, at: new Date(now).toISOString() } },
+  return update((state) => {
+    const now = Date.now();
+    const kept = Object.entries(state.stories).filter(
+      ([, s]) => now - Date.parse(s.at) < KEEP_DAYS * DAY
+    );
+    return {
+      ...state,
+      stories: { ...Object.fromEntries(kept), [id]: { answer, at: new Date(now).toISOString() } },
+    };
   });
 }
 
 export function rememberSection(category: Category): Promise<void> {
-  return update({
-    ...current,
-    sections: { ...current.sections, [category]: new Date().toISOString() },
-  });
+  return update((state) => ({
+    ...state,
+    sections: { ...state.sections, [category]: new Date().toISOString() },
+  }));
 }
 
 /** Whether to ask about this section's amount: not answered in the last week. */

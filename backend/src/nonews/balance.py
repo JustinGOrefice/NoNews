@@ -12,8 +12,15 @@ are tagged the same way (a council has the side of the party that controls it) b
 is reported only: it follows which party runs each place NoNews covers, most big cities being
 run by one party, so it is not a choice NoNews makes (issue #91).
 
+Election results have no side (issue #219): the voters decided them, so a wave election is not
+a choice NoNews makes. The tagger gives them the body "voters" and no side tags; they show in
+the spread of bodies and among the stories with no side.
+
 A topic may have a silent gap when its reject rate is 25 points or more above the overall rate,
 or when it has no published stories while its articles are still coming in.
+
+`sample` picks tagged stories for the editor to read against the tagging policy before the
+counts go public (issue #90): `nonews balance --sample 30`. It is private, like the tags.
 
 `public` is what readers may see (issue #90): the totals, every topic's reject rate and the
 rules, never a story's tags, costs or the silent-gap flags. The API serves it only once the
@@ -22,6 +29,7 @@ editor has checked a month of live counts and set NONEWS_PUBLISH_BALANCE=1.
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -33,6 +41,8 @@ MAX_SHARE = 0.6  # one side's share past this triggers a review
 GAP_POINTS = 0.25  # a topic's reject rate this far above the overall rate
 LOCAL_LEVELS = ("state or province", "city")  # sides reported only, never reviewed
 CITY_SCOPE_PARTS = 3  # a city council's scope: "us-wa-seattle"
+SIDES = ("left", "right")
+SAMPLE_GROUPS = ("left", "right", "both sides", "no side")
 
 
 class BalanceStore(Protocol):
@@ -44,6 +54,9 @@ class BalanceStore(Protocol):
 
     def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]] | None]:
         """(included, tagger topics) for judged articles since a date; None if not tagged yet."""
+
+    def tagged_stories(self, since: datetime) -> list[dict[str, Any]]:
+        """The tagged stories among balance_rows', with what the tagger read and its tags."""
 
 
 @dataclass
@@ -193,6 +206,63 @@ def topic_gaps(judged: list[tuple[bool, list[str]]], overall: float | None) -> l
             continue
         gaps.append(TopicGap(t.topic, t.judged, t.included, t.reject_rate, reason))
     return sorted(gaps, key=lambda g: (-g.reject_rate, -g.judged, g.topic))
+
+
+def sample_group(story: dict[str, Any]) -> str:
+    """Which side a story's two side tags name: one, both, or neither. Both: the tagger's
+    "both" for who decided (a law passed with both sides' support), or one tag for each side."""
+    named = {story["decided_by"], story["advances"]}
+    sides = set(SIDES) if "both" in named else named & set(SIDES)
+    return "both sides" if len(sides) > 1 else next(iter(sides), "no side")
+
+
+def sample(
+    store: BalanceStore, now: datetime, size: int, window: timedelta = WINDOW
+) -> tuple[dict[str, list[dict[str, Any]]], int]:
+    """Up to `size` tagged stories from the window to read against the tagging policy, by the
+    side their tags name, and how many tagged stories there were to pick from. The groups get
+    equal shares, so both sides are read however lopsided the window is; a group with too few
+    stories leaves its places to the others. The pick is by a hash of each story's id: no
+    one's choice, and the same stories each time the command runs over the same window."""
+    stories = store.tagged_stories(now - window)
+    waiting = {
+        group: sorted(
+            (s for s in stories if sample_group(s) == group),
+            key=lambda s: hashlib.sha256(s["id"].encode()).hexdigest(),
+            reverse=True,  # popped from the end: lowest hash first
+        )
+        for group in SAMPLE_GROUPS
+    }
+    picked: dict[str, list[dict[str, Any]]] = {group: [] for group in SAMPLE_GROUPS}
+    left = min(size, len(stories))
+    while left > 0:
+        for group in SAMPLE_GROUPS:
+            if left > 0 and waiting[group]:
+                picked[group].append(waiting[group].pop())
+                left -= 1
+    return picked, len(stories)
+
+
+def format_sample(picked: dict[str, list[dict[str, Any]]], total: int, since: datetime) -> str:
+    count = sum(len(stories) for stories in picked.values())
+    shares = ", ".join(f"{len(stories)} {group}" for group, stories in picked.items())
+    lines = [
+        f"Sample of tagged stories since {since:%Y-%m-%d}: {count} of {total} ({shares})",
+        "Check each story's tags against backend/src/nonews/tagging_policy.md. The tagger read",
+        "the source's own headline and summary, shown here, not NoNews's rewrite.",
+    ]
+    for group, stories in picked.items():
+        if not stories:
+            continue
+        lines += ["", f"Tagged {group}"]
+        for s in stories:
+            lines += [
+                f"  {s['id']}  {s['published_at'][:10]}  {s['source_id']}  {s['category']}",
+                f"    decided by {s['decided_by']}, advances {s['advances']}, body {s['body']}",
+                f"    headline: {s['title']}",
+                f"    summary: {s['description'] or '(none)'}",
+            ]
+    return "\n".join(lines)
 
 
 def public(r: Report) -> dict[str, Any]:

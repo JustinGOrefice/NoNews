@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import type { Article } from '@/lib/api';
+import { readOnce, readStored } from '@/lib/stored';
 
 const KEY = 'nonews.saved.v1';
 
@@ -15,24 +16,17 @@ export type SavedStory = Pick<
 > & { saved_at: string };
 
 let saved: SavedStory[] = [];
-let loaded = false;
 const listeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((l) => l());
 }
 
-async function load() {
-  if (loaded) return;
-  loaded = true;
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    saved = raw ? (JSON.parse(raw) as SavedStory[]) : [];
-  } catch {
-    saved = [];
-  }
+/** Read once. If the device can't be read, Saved shows nothing, and a change reads again. */
+const load = readOnce(async () => {
+  saved = await readStored(KEY, (raw) => (raw ? (JSON.parse(raw) as SavedStory[]) : []));
   emit();
-}
+});
 
 async function persist(next: SavedStory[]) {
   saved = next;
@@ -42,7 +36,7 @@ async function persist(next: SavedStory[]) {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  void load();
+  load().catch(() => {});
   return () => listeners.delete(listener);
 }
 
@@ -59,7 +53,14 @@ export function isSaved(list: SavedStory[], id: string): boolean {
   return list.some((s) => s.id === id);
 }
 
-export function toggleSaved(article: Article): Promise<void> {
+/** Take a story out of Saved, by id: works for a copy the server no longer has (#187). */
+export async function removeSaved(id: string): Promise<void> {
+  await load(); // never written over a list that couldn't be read (#188)
+  return persist(saved.filter((s) => s.id !== id));
+}
+
+export async function toggleSaved(article: Article): Promise<void> {
+  await load();
   if (isSaved(saved, article.id)) {
     return persist(saved.filter((s) => s.id !== article.id));
   }

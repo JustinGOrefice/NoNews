@@ -1,7 +1,31 @@
 # HTTPS for the NoNews API. Caddy gets and renews the certificate itself, once the hostname's
 # DNS points at this server and ports 80 and 443 are open.
+#
+# No access log: there is no `log` directive, and Caddy logs requests only with one. Its own log
+# still records a request that failed (a 502 while the API restarts), with the reader's address,
+# headers and the address asked for: those are dropped, and the region taken out, so no log
+# holds who asked for what (wiki: Privacy).
+{
+	log default {
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			request>uri query {
+				delete region
+			}
+		}
+	}
+}
+
 {$NONEWS_HOSTNAME} {
 	encode zstd gzip
+	# The largest thing a reader sends is a problem report with a 1,000-character note. A
+	# bigger body is refused here (413), before the API reads any of it into memory.
+	request_body {
+		max_size 16KB
+	}
 	reverse_proxy api:8000
 	header {
 		Strict-Transport-Security "max-age=31536000"

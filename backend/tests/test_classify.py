@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 from typing import get_args
 
+import pytest
+
 from nonews.classify import (
     REJECT_STOPS,
     SYSTEM_PROMPT,
@@ -8,11 +10,11 @@ from nonews.classify import (
     Classifier,
     Rejection,
     RejectReason,
-    _flag,
     _rejection_from,
     _verdict_schema,
     build_user_message,
 )
+from nonews.env import flag
 from nonews.interests import League, Topic
 from tests.fakes import FakeClient, review_json, stopped_json, verdict_json
 
@@ -63,7 +65,6 @@ def test_user_message_contains_only_article_fields(raw_articles, source):
 
 
 def test_effort_env_var_is_validated(monkeypatch):
-    import pytest
 
     from nonews.classify import _effort_from_env
 
@@ -76,9 +77,21 @@ def test_effort_env_var_is_validated(monkeypatch):
 
 def test_review_and_batch_are_on_unless_turned_off(monkeypatch):
     monkeypatch.delenv("NONEWS_REVIEW", raising=False)
-    assert _flag("NONEWS_REVIEW", default=True)
+    assert flag("NONEWS_REVIEW", default=True)
+    monkeypatch.setenv("NONEWS_REVIEW", "")  # compose passes unset values as empty
+    assert flag("NONEWS_REVIEW", default=True)
     monkeypatch.setenv("NONEWS_BATCH", "0")
-    assert not _flag("NONEWS_BATCH", default=True)
+    assert not flag("NONEWS_BATCH", default=True)
+    monkeypatch.setenv("NONEWS_BATCH", " 1 ")
+    assert flag("NONEWS_BATCH", default=False)
+
+
+@pytest.mark.parametrize("value", ["true", "yes", "on", "off", "2", "false"])
+def test_a_flag_other_than_0_or_1_is_an_error(monkeypatch, value):
+    """#176: "true" used to read as off, quietly dropping the reviewer or the batch discount."""
+    monkeypatch.setenv("NONEWS_REVIEW", value)
+    with pytest.raises(ValueError, match="NONEWS_REVIEW must be 0 or 1"):
+        flag("NONEWS_REVIEW", default=True)
 
 
 def test_review_off_makes_one_call(raw_articles, source):
@@ -210,4 +223,4 @@ def test_whole_answers_when_short_rejects_are_off(raw_articles, source, monkeypa
     Classifier(client, short_rejects=False).classify(raw_articles[0], source)
     assert "stop_sequences" not in client.requests[0]
     monkeypatch.delenv("NONEWS_SHORT_REJECTS", raising=False)
-    assert _flag("NONEWS_SHORT_REJECTS", default=True)
+    assert flag("NONEWS_SHORT_REJECTS", default=True)

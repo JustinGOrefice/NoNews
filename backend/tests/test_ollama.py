@@ -64,8 +64,21 @@ def test_request_shape(raw_articles, source):
         _reply("", status=500),
         lambda request: httpx.Response(200, json={"done_reason": "stop"}),
         lambda request: (_ for _ in ()).throw(httpx.ReadTimeout("slow", request=request)),
+        # #179: a proxy's HTML error page with status 200, and JSON that isn't an object.
+        lambda request: httpx.Response(200, text="<html>Bad gateway</html>"),
+        lambda request: httpx.Response(200, json=["not", "an", "object"]),
+        lambda request: httpx.Response(200, json={"done_reason": "stop", "message": "hi"}),
     ],
-    ids=["bad-json", "truncated", "server-error", "no-message", "read-timeout"],
+    ids=[
+        "bad-json",
+        "truncated",
+        "server-error",
+        "no-message",
+        "read-timeout",
+        "html-with-200",
+        "json-list",
+        "message-not-an-object",
+    ],
 )
 def test_unusable_output_returns_none(raw_articles, source, handler):
     assert _ollama(handler).classify(raw_articles[0], source) is None
@@ -183,3 +196,12 @@ def test_backend_env_var_selects_classifier(monkeypatch):
     monkeypatch.setenv("NONEWS_BACKEND", "olama")
     with pytest.raises(ValueError, match="NONEWS_BACKEND"):
         make_classifier()
+
+
+def test_a_page_that_isnt_json_fails_one_article_not_the_run(store, raw_articles):
+    """#179: the JSONDecodeError used to leave classify_pending and end the ingest."""
+    store.add_raw(raw_articles, NOW)
+    clf = _ollama(lambda request: httpx.Response(200, text="<html>Bad gateway</html>"))
+    report = pipeline.IngestReport()
+    pipeline.classify_pending(store, clf, 50, report)
+    assert (report.failed, report.classifier_error) == (1, None)

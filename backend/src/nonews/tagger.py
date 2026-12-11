@@ -31,7 +31,7 @@ from anthropic.types import TextBlockParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .classify import CACHE, Effort
-from .costs import ACCOUNT_ERRORS, Meter, account_problem
+from .costs import ACCOUNT_ERRORS, Meter, account_problem, server_down
 from .fetch import RawArticle
 from .interests import Topic
 from .sources import Source
@@ -40,7 +40,12 @@ log = logging.getLogger(__name__)
 
 Side = Literal["left", "right", "both", "none"]
 CauseSide = Literal["left", "right", "neither"]
-Body = Literal["government", "legislature", "court", "independent", "international", "other"]
+Body = Literal[
+    "government", "legislature", "court", "independent", "international", "voters", "other"
+]
+# An election result is the voters' decision, not a side's or NoNews's: it has no side and
+# advances no cause, so a wave election can't trigger the 60/40 review (issue #219).
+ELECTORATE: Body = "voters"
 Format = Literal["quick", "long"]
 # Where the classifier put the article: its section if published, otherwise "rejected".
 Section = Literal["decisions", "good_news", "deep_dives", "sports", "rejected"]
@@ -63,7 +68,7 @@ def _prompt(name: str) -> str:
 
 TAG_PROMPT = _prompt("tagging_policy.md")
 FORMAT_PROMPT = _prompt("format_policy.md")
-# The tagging policy (about 1,250 tokens) goes with every judged article, so it is cached for an
+# The tagging policy (about 1,500 tokens) goes with every judged article, so it is cached for an
 # hour, as the classifier's policies are (classify.CACHE): each run reads what the last one left.
 # The format policy is sent plain. At about 390 tokens it is under Haiku 5.5's minimum for
 # caching (512), and a marker on it would be ignored without an error.
@@ -108,8 +113,10 @@ def build_tag_message(article: RawArticle, source: Source, section: Section) -> 
 
 
 def normalize(tags: Tags, section: Section) -> Tags:
-    """Keep each tag only where it is counted."""
-    sided = section in SIDED_SECTIONS
+    """Keep each tag only where it is counted. A story the voters decided (an election result)
+    has no side whatever the side tags say: the policy asks for that too, and this holds it
+    when the model names the voters but slips on a side tag."""
+    sided = section in SIDED_SECTIONS and tags.body != ELECTORATE
     return Tags(
         topics=list(dict.fromkeys(tags.topics))[:MAX_TOPICS],
         decided_by=tags.decided_by if sided else "none",
@@ -119,7 +126,8 @@ def normalize(tags: Tags, section: Section) -> Tags:
 
 
 class TaggerUnavailable(Exception):  # noqa: N818 - reads naturally at raise sites
-    """The API is rate limiting us; stop and tag the rest next run."""
+    """The API is rate limiting us, refusing the account or down; stop and tag the rest next
+    run."""
 
 
 class Tagger:
@@ -188,6 +196,8 @@ class Tagger:
         except ACCOUNT_ERRORS as e:
             raise TaggerUnavailable(account_problem(e)) from None
         except anthropic.APIError as e:
+            if server_down(e):  # not the article's fault: stop, and count nothing against it
+                raise TaggerUnavailable(f"Claude unavailable: {e}") from e
             log.warning("%s failed for %s: %s", task, article.id, e)
             return None
         if self.meter is not None:

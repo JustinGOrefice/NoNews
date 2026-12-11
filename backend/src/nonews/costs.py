@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 import anthropic
+import httpx
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +30,17 @@ ACCOUNT_ERRORS: tuple[type[anthropic.APIStatusError], ...] = (
     anthropic.PermissionDeniedError,
     anthropic.OrganizationOnHoldError,
 )
+
+
+def server_down(e: anthropic.APIError) -> bool:
+    """Claude couldn't be reached or failed on its side (5xx, 529 overloaded included), after
+    the SDK's own retries. It passes by itself, so it's no reason to give up on an article."""
+    if isinstance(e, anthropic.APIConnectionError):
+        return True
+    return (
+        isinstance(e, anthropic.APIStatusError)
+        and e.status_code >= httpx.codes.INTERNAL_SERVER_ERROR
+    )
 
 
 def account_problem(e: anthropic.APIStatusError) -> str:
@@ -73,6 +85,14 @@ PRICES: dict[str, Price] = {
 CACHE_WRITE_5M = 1.25  # times the input price
 CACHE_WRITE_1H = 2.0
 BATCH_DISCOUNT = 0.5  # the Message Batches API bills half
+# What the daily budget charges for a call whose model has no price (NONEWS_MODEL set to an
+# unlisted model, or a server-side fallback): the highest listed rate for each kind of token,
+# with every cache write at the 1-hour rate. An unknown price errs toward stopping early.
+CEILING = Price(
+    input=max(p.input for p in PRICES.values()),
+    output=max(p.output for p in PRICES.values()),
+    cache_read=max(p.cache_read for p in PRICES.values()),
+)
 
 
 @dataclass(frozen=True)
@@ -141,6 +161,9 @@ class UsageStore(Protocol):
     ) -> None:
         """Save one call's usage and its cost in dollars (None if the model has no price)."""
 
+    def used_since(self, task: str, since: datetime) -> bool:
+        """Whether a call of this task was recorded at or after `since`."""
+
 
 class Meter:
     """Records each Claude call's usage and cost in the store. Recording never fails a call."""
@@ -158,7 +181,20 @@ class Meter:
             model = served if isinstance(served, str) and served else requested
             dollars = cost(model, usage, batch=batch)
             if dollars is None:
-                log.warning("no price for %s; add it to costs.PRICES", model)
+                log.warning(
+                    "no price for %s; add it to costs.PRICES (the daily budget counts it at the "
+                    "highest listed price)",
+                    model,
+                )
             self.store.add_usage(task, model, usage, dollars, datetime.now(UTC), batch=batch)
         except Exception:  # cost tracking must never break ingest
             log.exception("couldn't record usage for a %s call", task)
+
+    def used_since(self, task: Task, since: datetime) -> bool:
+        """Whether a call of this task was recorded at or after `since`. True if the record
+        can't be read: the caller then does what it would with a recent call."""
+        try:
+            return self.store.used_since(task, since)
+        except Exception:
+            log.exception("couldn't read when %s was last called", task)
+            return True

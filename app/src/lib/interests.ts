@@ -1,13 +1,14 @@
 /**
  * Personalization, kept on this device only. A reader follows topics, sports and teams, picks a
  * region, can see less of a topic, and can prefer quick updates or long reads. That only
- * reorders a section: nothing is ever hidden, and the most significant Decisions stay at the top
- * (wiki: Personalization).
+ * reorders a section: nothing is ever hidden, and the most significant Decisions stay at the top,
+ * except U.S.-only ones for a reader in another country (wiki: Personalization).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import type { Article, Format } from '@/lib/api';
+import { readOnce, readStored } from '@/lib/stored';
 
 // Keep in step with backend/src/nonews/interests.py, the lists the classifier picks from.
 export const TOPIC_LABELS: Record<string, string> = {
@@ -151,7 +152,6 @@ const pending = new Map<number, Interests>();
 let writes = 0;
 let storedWrite = 0;
 let shownWrite = 0;
-let loaded = false;
 /** Set once the stored interests are read: until then, `current` is empty, not the reader's. */
 let ready = false;
 const listeners = new Set<() => void>();
@@ -160,23 +160,29 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
-async function load() {
-  if (loaded) return;
-  loaded = true;
+/**
+ * Read once. If the device can't be read, the feeds go on with no interests (rather than wait),
+ * and a change reads again first (#188).
+ */
+const load = readOnce(async () => {
   try {
-    const raw = await AsyncStorage.getItem(KEY);
-    current = { ...EMPTY, ...(raw ? (JSON.parse(raw) as Partial<Interests>) : {}) };
-  } catch {
-    current = { ...EMPTY };
+    current = await readStored(KEY, (raw) => ({
+      ...EMPTY,
+      ...(raw ? (JSON.parse(raw) as Partial<Interests>) : {}),
+    }));
+    stored = current;
+  } finally {
+    // Always a new object, so screens re-render and see `ready`.
+    current = { ...current };
+    ready = true;
+    emit();
   }
-  stored = current;
-  // Always a new object, so screens re-render and see `ready`.
-  ready = true;
-  emit();
-}
+});
 
-function update(change: Partial<Interests>): Promise<void> {
-  const next = { ...current, ...change };
+/** Store a change built on what is stored: never on interests that couldn't be read (#188). */
+async function update(change: (i: Interests) => Partial<Interests>): Promise<void> {
+  await load();
+  const next = { ...current, ...change(current) };
   const write = ++writes;
   current = next;
   shownWrite = write;
@@ -220,7 +226,7 @@ function show(state: Interests, write: number) {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  void load();
+  load().catch(() => {});
   return () => listeners.delete(listener);
 }
 
@@ -248,28 +254,26 @@ const without = (list: Interest[], x: Interest) => list.filter((y) => y !== x);
 
 /** Follow an interest (and stop seeing less of it), or stop following it. */
 export function toggleFollow(x: Interest): Promise<void> {
-  const following = current.follow.includes(x);
-  return update({
-    follow: following ? without(current.follow, x) : [...current.follow, x],
-    less: without(current.less, x),
-  });
+  return update((i) => ({
+    follow: i.follow.includes(x) ? without(i.follow, x) : [...i.follow, x],
+    less: without(i.less, x),
+  }));
 }
 
 /** See less of an interest (and stop following it), or undo that. */
 export function toggleLess(x: Interest): Promise<void> {
-  const less = current.less.includes(x);
-  return update({
-    less: less ? without(current.less, x) : [...current.less, x],
-    follow: without(current.follow, x),
-  });
+  return update((i) => ({
+    less: i.less.includes(x) ? without(i.less, x) : [...i.less, x],
+    follow: without(i.follow, x),
+  }));
 }
 
 export function setRegion(region: string | null): Promise<void> {
-  return update({ region });
+  return update(() => ({ region }));
 }
 
 export function setPrefer(prefer: Format | null): Promise<void> {
-  return update({ prefer });
+  return update(() => ({ prefer }));
 }
 
 export const FORMAT_LABELS: Record<Format, string> = {
@@ -278,7 +282,7 @@ export const FORMAT_LABELS: Record<Format, string> = {
 };
 
 export function finishIntro(): Promise<void> {
-  return update({ introDone: true });
+  return update(() => ({ introDone: true }));
 }
 
 export function interestLabel(x: Interest): string {
@@ -389,8 +393,17 @@ function regionMatch(a: Article, region: string | null): string | null {
 /** Countries whose names read with "the": "you’re in the United States". */
 const WITH_THE = new Set(['us', 'gb']);
 
-function placeName(code: string): string {
+export function placeName(code: string): string {
   return WITH_THE.has(code) ? `the ${regionLabel(code)}` : regionLabel(code);
+}
+
+/**
+ * Whether a story is only about the United States: every region it has, and its source's scope,
+ * is "us" or a U.S. state or city. A story with no regions is about everywhere, so it isn't.
+ */
+function usOnly(a: Article): boolean {
+  const places = [...(a.regions ?? []), ...(a.source.scope ? [a.source.scope] : [])];
+  return places.length > 0 && places.every((p) => p === 'us' || p.startsWith('us-'));
 }
 
 export type Ranked = { article: Article; reason: string | null };
@@ -399,6 +412,7 @@ export type Ranked = { article: Article; reason: string | null };
 export const VARIETY_EVERY = 4;
 export const VARIETY_REASON = 'Outside your interests';
 export const LONG_READ_REASON = 'Because you prefer long reads';
+export const US_ONLY_REASON = 'About the United States';
 
 /** The preferred format first, keeping the order otherwise. Stories not tagged yet count as neither. */
 function preferred(group: Ranked[], prefer: Format | null): Ranked[] {
@@ -412,20 +426,28 @@ function preferred(group: Ranked[], prefer: Format | null): Ranked[] {
  * 1. the most significant Decisions (substance 5), for everyone;
  * 2. stories matching something the reader follows, or their region;
  * 3. everything else;
- * 4. stories only about things the reader sees less of.
+ * 4. stories only about things the reader sees less of, and, for a reader in another country,
+ *    stories only about the United States that match nothing they follow (#218).
  * Within groups 2 to 4, the reader's preferred format (quick updates or long reads) comes first.
  * Variety: while matched stories remain, every 4th place after group 1 goes to the newest story
  * from group 3, so following things can't push everything else out of sight. See-less stories
  * are never pulled up. Nothing is removed. `reason` says why a story is where it is.
  */
+/** Why a story matches the reader: something they follow, else their region; null if neither. */
+function matchReason(article: Article, tags: Interest[], i: Interests): string | null {
+  const followed = tags.find((t) => i.follow.includes(t));
+  if (followed) return `Because you follow ${interestLabel(followed)}`;
+  const place = regionMatch(article, i.region);
+  return place ? `Because you’re in ${placeName(place)}` : null;
+}
+
 /** Which group a story goes in (see `rank`), and why. */
 function placement(article: Article, i: Interests): { group: number; reason: string | null } {
   const tags = storyInterests(article);
-  const followed = tags.find((t) => i.follow.includes(t));
-  const place = regionMatch(article, i.region);
-  let reason: string | null = null;
-  if (followed) reason = `Because you follow ${interestLabel(followed)}`;
-  else if (place) reason = `Because you’re in ${placeName(place)}`;
+  const reason = matchReason(article, tags, i);
+  // A reader outside the U.S. gets U.S.-only stories last, even the most significant ones.
+  const abroad = i.region !== null && i.region.split('-')[0] !== 'us';
+  if (!reason && abroad && usOnly(article)) return { group: 3, reason: US_ONLY_REASON };
   if (article.category === 'decisions' && article.substance >= 5) return { group: 0, reason };
   if (reason) return { group: 1, reason };
   const group = tags.length > 0 && tags.every((t) => i.less.includes(t)) ? 3 : 2;

@@ -1,0 +1,50 @@
+[
+ {
+  "Id": 13539458,
+  "NumberCode": "S-1",
+  "LongTitleEn": "An Act relating to railways",
+  "ShortTitleEn": "",
+  "ShortLegislativeSummaryEn": null,
+  "ParliamentNumber": 45,
+  "SessionNumber": 1,
+  "StatusNameEn": "Introduced as pro forma bill",
+  "ReceivedRoyalAssent": false,
+  "ReceivedRoyalAssentDateTime": null
+ },
+ {
+  "Id": 14223235,
+  "NumberCode": "C-38",
+  "LongTitleEn": "An Act to amend the Excise Tax Act (extension of the federal fuel excise tax relief)",
+  "ShortTitleEn": "Canadian Fuel Affordability Act",
+  "ShortLegislativeSummaryEn": null,
+  "ParliamentNumber": 45,
+  "SessionNumber": 1,
+  "StatusNameEn": "Royal assent received",
+  "ReceivedRoyalAssent": true,
+  "ReceivedRoyalAssentDateTime": "2026-10-29T06:00:00-04:00"
+ },
+ {
+  "Id": 13605049,
+  "NumberCode": "C-10",
+  "LongTitleEn": "An Act respecting the Commissioner for Modern Treaty Implementation",
+  "ShortTitleEn": "Commissioner for Modern Treaty Implementation Act",
+  "ShortLegislativeSummaryEn": null,
+  "ParliamentNumber": 45,
+  "SessionNumber": 1,
+  "StatusNameEn": "Royal assent received",
+  "ReceivedRoyalAssent": true,
+  "ReceivedRoyalAssentDateTime": "2026-11-19T05:55:00-05:00"
+ },
+ {
+  "Id": 13583696,
+  "NumberCode": "C-234",
+  "LongTitleEn": "An Act respecting the establishment and award of a Living Donor Recognition Medal",
+  "ShortTitleEn": "Living Donor Recognition Medal Act",
+  "ShortLegislativeSummaryEn": null,
+  "ParliamentNumber": 45,
+  "SessionNumber": 1,
+  "StatusNameEn": "Royal assent received",
+  "ReceivedRoyalAssent": true,
+  "ReceivedRoyalAssentDateTime": "2026-11-19T05:55:00-05:00"
+ }
+]

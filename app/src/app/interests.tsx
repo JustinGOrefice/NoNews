@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { router } from 'expo-router';
 
+import { RegionSuggestion } from '@/components/region-suggestion';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -138,7 +139,12 @@ export default function InterestsScreen() {
           ))}
         </Section>
 
-        <Section title="Your region" note="Decisions for where you live come first.">
+        <Section
+          title="Your region"
+          note="Decisions for where you live come first."
+          above={
+            <RegionSuggestion region={interests.region} onUse={(code) => save(setRegion(code))} />
+          }>
           <Chip
             label="None"
             selected={country === null}
@@ -159,7 +165,7 @@ export default function InterestsScreen() {
         {country === 'us' && (
           <Section
             title="Your state"
-            note="Adds laws your state enacts to Decisions. National decisions still count.">
+            note="Adds laws your state enacts to Decisions. National decisions still count. If no one has picked your state lately, its laws can take a few hours to appear.">
             <Chip
               label="Any state"
               selected={interests.region === 'us'}
@@ -181,7 +187,7 @@ export default function InterestsScreen() {
         {state && cities.length > 0 && (
           <Section
             title="Your city"
-            note="Adds what your city council passes to Decisions. State and national decisions still count.">
+            note="Adds what your city council passes to Decisions. State and national decisions still count. If no one has picked your city lately, its decisions can take a few hours to appear.">
             <Chip
               label="None"
               selected={interests.region === state}
@@ -249,10 +255,13 @@ function SaveBar({ status, summary }: { status: SaveStatus; summary: string }) {
 function Section({
   title,
   note,
+  above,
   children,
 }: {
   title: string;
   note?: string;
+  /** Shown between the note and the choices. */
+  above?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -263,6 +272,7 @@ function Section({
           {note}
         </ThemedText>
       )}
+      {above}
       <View style={styles.chips}>{children}</View>
     </View>
   );

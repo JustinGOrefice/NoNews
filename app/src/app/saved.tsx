@@ -1,11 +1,11 @@
 import { Link } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { categoryInfo, formatDate } from '@/lib/api';
-import { useSaved } from '@/lib/saved';
+import { removeSaved, useSaved } from '@/lib/saved';
 
 /** Stories saved on this device, newest first. */
 export default function SavedScreen() {
@@ -22,9 +22,9 @@ export default function SavedScreen() {
           </ThemedText>
         )}
         {saved.map((s) => (
-          <Link key={s.id} href={{ pathname: '/article/[id]', params: { id: s.id } }} asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.card}>
+          <ThemedView key={s.id} type="backgroundElement" style={styles.card}>
+            <Link href={{ pathname: '/article/[id]', params: { id: s.id } }} asChild>
+              <Pressable style={({ pressed }) => [styles.story, pressed && styles.pressed]}>
                 <ThemedText type="small" themeColor="textSecondary">
                   {[categoryInfo(s.category)?.title, s.source.name, formatDate(s.published_at)]
                     .filter(Boolean)
@@ -34,9 +34,21 @@ export default function SavedScreen() {
                 <ThemedText type="small" numberOfLines={2}>
                   {s.summary}
                 </ThemedText>
-              </ThemedView>
-            </Pressable>
-          </Link>
+              </Pressable>
+            </Link>
+            {/* Outside the link: a story that can't be loaded can still be removed (#187). */}
+            <View style={styles.actions}>
+              <Pressable
+                onPress={() => removeSaved(s.id).catch(() => {})}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove “${s.headline}” from Saved`}
+                hitSlop={8}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Remove
+                </ThemedText>
+              </Pressable>
+            </View>
+          </ThemedView>
         ))}
       </ScrollView>
     </ThemedView>
@@ -53,6 +65,8 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
-  card: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
+  card: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two },
+  story: { gap: Spacing.one },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end' },
   pressed: { opacity: 0.75 },
 });

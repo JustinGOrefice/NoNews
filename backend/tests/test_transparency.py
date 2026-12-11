@@ -9,9 +9,11 @@ from fastapi.testclient import TestClient
 from nonews import cli, pipeline
 from nonews.api import create_app
 from nonews.classify import Classifier, Verdict
+from nonews.documents import RETRY_FOR, link_documents
 from nonews.fetch import RawArticle
 from tests.conftest import NOW
 from tests.fakes import FakeClient, stopped_json, verdict_json
+from tests.test_documents import RULE, FakeClaude, finder, ref
 from tests.test_merge import add
 
 LATER = NOW + timedelta(hours=5)
@@ -243,3 +245,61 @@ def test_cli_correct_and_retract(store, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.main()
     assert "not a published story" in capsys.readouterr().err
+
+
+DOC = {"kind": "federal_rule", "title": "Old", "url": "https://example.org/old", "database": "D"}
+
+
+def revise_and_reclassify(store, at):
+    store.apply_source_updates([revised(desc="The council passed HB 12, 7-2.")], at)
+    reclassify(store)
+
+
+@pytest.mark.parametrize("status", ["found", "skipped"])
+def test_a_revised_story_gets_a_fresh_document_lookup(store, status):
+    """#177: a revision kept the document found (or skipped) for the old text."""
+    published(store)
+    if status == "found":
+        store.save_document("a1", DOC, NOW)
+    else:
+        with store._conn() as conn:
+            conn.execute("UPDATE articles SET doc_status = 'skipped' WHERE id = 'a1'")
+    assert store.needing_documents(NOW) == []
+    revise_and_reclassify(store, LATER)
+    [job] = store.needing_documents(LATER)
+    assert (job.item.id, job.ref) == ("a1", None)  # identified again from the new text
+
+
+def test_the_new_lookup_replaces_the_old_link(store):
+    published(store)
+    store.save_document("a1", DOC, NOW)
+    revise_and_reclassify(store, LATER)
+    assert api(store).get("/v1/articles/a1").json()["document"] == DOC  # until looked up
+    link_documents(store, finder(FakeClaude(pick=1)), LATER)
+    assert api(store).get("/v1/articles/a1").json()["document"]["url"] == RULE["html_url"]
+
+
+def test_a_revised_story_about_nothing_to_link_drops_the_old_link(store):
+    published(store)
+    store.save_document("a1", DOC, NOW)
+    revise_and_reclassify(store, LATER)
+    link_documents(store, finder(FakeClaude(identify=ref(kind="other", queries=()))), LATER)
+    assert api(store).get("/v1/articles/a1").json()["document"] is None
+
+
+@pytest.mark.parametrize(
+    ("revised_at", "reclassified_at"),
+    [
+        # Revised late in the window, reclassified (a batch) after it closed.
+        (NOW + RETRY_FOR - timedelta(hours=2), NOW + RETRY_FOR + timedelta(hours=1)),
+        # Revised after the window.
+        (NOW + RETRY_FOR + timedelta(hours=1), NOW + RETRY_FOR + timedelta(hours=1)),
+    ],
+)
+def test_a_story_past_the_lookup_window_keeps_its_document(store, revised_at, reclassified_at):
+    """It would never be looked up again: clearing the link would lose it for good."""
+    published(store)
+    store.save_document("a1", DOC, NOW)
+    revise_and_reclassify(store, revised_at)
+    assert store.needing_documents(reclassified_at) == []
+    assert api(store).get("/v1/articles/a1").json()["document"] == DOC

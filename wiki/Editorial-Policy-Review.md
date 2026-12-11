@@ -1,0 +1,71 @@
+# Editorial policy review
+
+The policy Claude applies to each article lives in
+[`backend/src/nonews/editorial_policy.md`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/editorial_policy.md)
+(v0.6.2 at the time of this review). This page began as a list of open questions for the v0.2 draft. Most had already been answered
+by later policy versions or by [[Philosophy]]. The owner decided the rest on 2026-12-04 (roadmap
+item 1).
+
+## Decided in the review (2026-12-04)
+
+- **Markets and weather: decisions in, noise out.** Central bank rate decisions and official
+  policy responses (a declared emergency, a relief program) are Decisions. Daily market moves,
+  stock prices, forecasts and storm coverage are trivial.
+- **Sports scope.** Postseason games, finals, championships, major tournaments, and records or
+  milestones go to everyone. Regular-season results go **only to readers who follow one of the
+  teams**, as final scores from BALLDONTLIE with no AI call
+  ([#69](https://github.com/JustinGOrefice/NoNews/pull/69); see [[Personalization]]). The free tier covers the NBA, NFL, MLB and
+  WNBA. Other leagues cost $9.99 a month each ([#74](https://github.com/JustinGOrefice/NoNews/issues/74)).
+- **Completed trades, transfers and signings** belong in Sports, stated as fact. Rumors and talks
+  stay out.
+- **Sources: primary sources first.** Prefer official records (laws, rulings, rules, results) to
+  coverage of them. Add outlets for balance only if the actor counts (roadmap item 9) show a skew
+  past 60/40. The criteria for adding and dropping a source are below.
+- **Policy v0.6.3** ([#73](https://github.com/JustinGOrefice/NoNews/pull/73)) puts these rulings in the policy. Feed recaps of regular-season games are
+  now trivial for everyone, which also settled eval case r164 (it flipped between runs). It got
+  all 14 new and relabelled eval cases right ([[Classifier Eval]]).
+
+## Source criteria
+
+A source is added when it meets all of these:
+1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
+   solutions journalism, or sports media.
+2. **Original work:** its own reporting or official records, not aggregation or rewrites of
+   other outlets.
+3. **A public corrections policy**, and a record of using it.
+4. **A working feed or API** that gives the headline, a description and a stable link.
+5. **A two-week trial:** after two weeks in production, the editor checks its include rate
+   (the share of its articles the policy publishes; `nonews sources --days 14`) and any reader reports. Keep it if enough of what it
+   publishes passes the policy to be worth its classifier cost, and nothing it contributed needed
+   a correction for slant or accuracy.
+
+A source is dropped when any of these holds:
+- Its include rate stays so low that it mostly costs classifier calls (a month under about 5% is
+  the starting point for a look).
+- Stories from it need repeated corrections, or it drops its corrections policy.
+- Its feed has been broken for two weeks with no fix in sight.
+
+ESPN was the first source checked, and was dropped before launch ([#75](https://github.com/JustinGOrefice/NoNews/issues/75), [#156](https://github.com/JustinGOrefice/NoNews/pull/156)).
+From the server, its feed answers with a bot check instead of the feed, and NoNews doesn't
+pass itself off as another client to get past one. Most of what it carried was punditry,
+rumor and betting anyway. BBC Sport, NPR Sports and the final scores still cover sports.
+A feed that answers with anything but a feed is now a source error in the ingest report,
+so a block like that shows on the first run. For the other sources, the include rate is
+measured on the server's data with `nonews sources`. The same command lists the sources failing
+now and marks any broken for two weeks or more
+([#159](https://github.com/JustinGOrefice/NoNews/pull/159)).
+
+## Already answered
+
+| Question (v0.2) | Answer |
+|---|---|
+| What "apolitical" means; balanced selection, not only wording | [[Philosophy]] 2.1: neutral wording and balanced coverage, measured by counts of whose decisions appear |
+| How to measure balance | The reviewer pass and its slant eval pairs ([[Classifier Eval]]), and the actor counts (roadmap item 9) |
+| When party affiliation appears | The policy's neutral-wording rules: only when essential, and then for all sides equally |
+| Which jurisdictions; state and local decisions | The policy's Decisions scope; state laws shipped in [#63](https://github.com/JustinGOrefice/NoNews/pull/63), city councils in [#79](https://github.com/JustinGOrefice/NoNews/pull/79) |
+| The line between good news and fluff or PR | The policy's Good News section and the `commercial` reject reason |
+| Opinion from academic outlets (The Conversation) | Judged per article: `opinion` is a reject reason |
+| Obituaries of sports figures | The policy's sports rules |
+| Corrections when a source updates or retracts | Shipped: revisions are reclassified, and public corrections are listed at `/v1/corrections` |
+| Links to primary documents | Shipped: Decisions stories link to the bill, rule or ruling when one is found |
+| Versioning, eval set, report button | Shipped: each article records its policy version and model; the eval set has 195 labelled cases (December 2026); the app has "Report a problem" |

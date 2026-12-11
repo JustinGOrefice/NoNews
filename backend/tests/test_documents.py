@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
+import anthropic
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +14,7 @@ from nonews.api import create_app
 from nonews.backends import make_document_finder
 from nonews.cli import load_env_file
 from nonews.documents import (
+    RETRY_FOR,
     Congress,
     CourtListener,
     DocRef,
@@ -28,6 +30,7 @@ from nonews.documents import (
 from nonews.fetch import RawArticle
 from nonews.merge import group_stories
 from nonews.sources import US_STATES
+from nonews.store import MAX_ATTEMPTS
 from tests.conftest import NOW
 from tests.test_merge import add
 
@@ -416,6 +419,24 @@ def test_state_law_links_to_the_stored_law_by_its_number(store):
     }
 
 
+@pytest.mark.parametrize(
+    ("code", "issuer", "stored", "number"),
+    [
+        ("co", "Colorado", "HB 24-1001", "House Bill 1001"),
+        ("co", "Colorado", "HB 24-1001", "HB24-1001"),
+        ("dc", "District of Columbia", "B 25-0345", "Bill 345"),
+    ],
+)
+def test_a_session_prefix_still_matches_the_bill_number(store, code, issuer, stored, number):
+    """#181: the session's digits came first, so "HB 24-1001" was compared as 24."""
+    law(store, "l1", code, stored, "Concerning the budget")
+    law(store, "l2", code, stored.replace(stored.split("-")[1], "0024"), "Concerning parks")
+    found = StoredStateLaws(store).search(
+        DocRef.model_validate_json(state_ref(issuer=issuer, number=number)), NOW.date()
+    )
+    assert [c.title for c in found] == [f"{US_STATES[code]} {stored}: Concerning the budget"]
+
+
 def test_state_law_search_finds_candidates_without_requests(store):
     law(store, "l1", "oh", "HB 96", "Make operating appropriations", days_ago=2)
     law(store, "l2", "oh", "SB 96", "Designate Roy Rogers Day", days_ago=5)
@@ -478,7 +499,121 @@ def test_state_code(issuer, name, expected):
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [("House Bill 96", 96), ("HB0096", 96), ("S. 3312", 3312), ("the budget", None)],
+    [
+        ("House Bill 96", 96),
+        ("HB0096", 96),
+        ("S. 3312", 3312),
+        ("the budget", None),
+        ("Colorado HB 24-1001", 1001),  # #181: the session comes first
+        ("HB24-1001", 1001),
+        ("District of Columbia B 25-0345", 345),
+    ],
 )
 def test_bill_digits(text, expected):
     assert bill_digits(text) == expected
+
+
+# --- lookups that keep failing (#180) ------------------------------------------------------
+
+
+def _attempts(store, aid):
+    with store._conn() as conn:
+        return conn.execute("SELECT doc_attempts FROM articles WHERE id = ?", (aid,)).fetchone()[0]
+
+
+def test_a_lookup_that_keeps_failing_is_left_without_a_link(store):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    claude = FakeClaude(error=ValueError("bad answer"))
+    for _ in range(MAX_ATTEMPTS):
+        assert link_documents(store, finder(claude), NOW).failed == 1
+    assert doc_status(store, "a1") == "failed"
+    assert link_documents(store, finder(claude), NOW).failed == 0
+    assert len(claude.systems) == MAX_ATTEMPTS
+
+
+def test_a_failing_search_again_counts_too(store):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    link_documents(store, finder(FakeClaude(pick=0)), NOW)  # not found: searched again daily
+    broken = register(status=400)[0]
+    for run in range(MAX_ATTEMPTS):  # a failed search leaves it due: asked every run
+        link_documents(store, finder(FakeClaude(), broken), NOW + timedelta(days=2, hours=run))
+    assert doc_status(store, "a1") == "failed"
+
+
+def test_an_unexpected_answer_shape_fails_that_story_only(store):
+    add(store, "a1", "npr-politics", "Senate passes farm bill")
+    add(store, "a2", "bbc-world", "Epstein bill heads to Trump", 1)
+
+    def handler(request):
+        if request.url.host == "api.govinfo.gov":
+            return httpx.Response(200, json={"results": [{"id": "no packageId"}]})
+        return httpx.Response(200, json={})
+
+    shapeless = Congress("k", httpx.Client(transport=httpx.MockTransport(handler)))
+    claude = FakeClaude(identify=ref(kind="us_bill", number="H.R. 185"))
+    report = link_documents(store, DocumentFinder([shapeless], client=claude), NOW)
+    assert report.failed == 2  # a KeyError each, and the run went on to the second story
+    assert (_attempts(store, "a1"), _attempts(store, "a2")) == (1, 1)
+
+
+def _api_error(cls, status):
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    return cls("no", response=httpx.Response(status, request=request), body=None)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [_api_error(anthropic.RateLimitError, 429), _api_error(anthropic.AuthenticationError, 401)],
+)
+def test_a_claude_rate_limit_or_account_error_stops_the_lookups(store, error):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a2", "bbc-world", "USDA proposes school lunch rules on ultraprocessed food", 1)
+    claude = FakeClaude(error=error)
+    link_documents(store, finder(claude), NOW)
+    assert len(claude.systems) == 1  # the second story waits for the next run
+    assert (_attempts(store, "a1"), _attempts(store, "a2")) == (0, 0)
+
+
+@pytest.mark.parametrize("status", [None, 429, 503])
+def test_a_network_error_a_server_error_or_a_rate_limit_does_not_count(store, status):
+    add(store, "a1", "npr-politics", "Supreme Court rules on vaccine exemptions")
+
+    def handler(request):
+        if status is None:
+            raise httpx.ConnectError("no route")
+        return httpx.Response(status)
+
+    down = CourtListener("t", httpx.Client(transport=httpx.MockTransport(handler)))
+    claude = FakeClaude(identify=ref(kind="federal_court_ruling"))
+    for _ in range(MAX_ATTEMPTS + 1):
+        assert link_documents(store, DocumentFinder([down], client=claude), NOW).failed == 1
+    assert (doc_status(store, "a1"), _attempts(store, "a1")) == (None, 0)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [_api_error(anthropic.InternalServerError, 500), _api_error(anthropic.APIStatusError, 529)],
+)
+def test_claude_being_down_or_overloaded_does_not_count(store, error):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    for _ in range(MAX_ATTEMPTS + 1):
+        assert link_documents(store, finder(FakeClaude(error=error)), NOW).failed == 1
+    assert (doc_status(store, "a1"), _attempts(store, "a1")) == (None, 0)
+
+
+def test_a_story_never_looked_up_is_left_after_a_week(store):
+    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    claude = FakeClaude()
+    later = NOW + RETRY_FOR + timedelta(hours=1)
+    assert link_documents(store, finder(claude), later).linked == 0
+    assert claude.systems == []
+
+
+def test_a_title_search_is_plain_words():
+    resolver, calls = congress()
+    resolver.search(
+        DocRef.model_validate_json(ref(kind="us_bill", queries=['H.R. 1: "lower costs" (2026)'])),
+        NOW.date(),
+    )
+    searches = [json.loads(c.content)["query"] for c in calls if c.url.host == "api.govinfo.gov"]
+    assert searches[1].endswith("title:(H.R. 1 lower costs 2026)")

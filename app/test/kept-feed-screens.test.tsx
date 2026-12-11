@@ -3,7 +3,8 @@
  * old it is. A story page draws the feed's copy at once, then the story itself (#108).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import ArticleScreen from '@/app/article/[id]';
 import { FeedScreen } from '@/components/feed-screen';
@@ -16,6 +17,7 @@ let mockId = '';
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: mockId }),
   Link: ({ children }: { children: React.ReactNode }) => children,
+  useFocusEffect: () => {},
 }));
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn(),
@@ -48,6 +50,40 @@ describe('a section with a kept feed', () => {
     expect(screen.getByText('Couldn’t reach the NoNews server.')).toBeTruthy();
     expect(screen.getByText('Try again')).toBeTruthy();
     expect(screen.queryByText('Check your connection and try again.')).toBeNull();
+  });
+});
+
+describe('a section whose reload in the background fails (#169)', () => {
+  it('gives the stories’ age as of each failure', async () => {
+    const changes: ((state: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, handler) => {
+      changes.push(handler);
+      return { remove: () => {} };
+    });
+    const start = Date.now();
+    offline();
+    await AsyncStorage.setItem(
+      keptFeedKey('decisions'),
+      JSON.stringify({
+        region: null,
+        at: start - 2 * HOUR,
+        since: new Date(start - 72 * HOUR).toISOString(),
+        recent: [article('kept2', { category: 'decisions', headline: 'Kept a while' })],
+        results: [],
+      })
+    );
+    await render(<FeedScreen category="decisions" />);
+    expect(await screen.findByText('These stories are from 2 hours ago.')).toBeTruthy();
+    const comeBackAfter = async (hours: number) => {
+      jest.spyOn(Date, 'now').mockReturnValue(start + hours * HOUR);
+      await act(async () => changes.forEach((change) => change('active')));
+    };
+    await comeBackAfter(1); // fails: 3 hours old now
+    expect(await screen.findByText('These stories are from 3 hours ago.')).toBeTruthy();
+    await comeBackAfter(25); // overnight, fails again
+    expect(await screen.findByText('These stories are from 27 hours ago.')).toBeTruthy();
+    jest.restoreAllMocks();
+    await AsyncStorage.removeItem(keptFeedKey('decisions'));
   });
 });
 

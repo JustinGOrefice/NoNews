@@ -37,6 +37,13 @@ def request_key(request: httpx.Request) -> str:
     )
 
 
+def respond(saved: dict[str, Any], request: httpx.Request) -> httpx.Response:
+    """The response a saved exchange replays as: its status and body, nothing else."""
+    if saved["json"] is not None:
+        return httpx.Response(saved["status"], json=saved["json"], request=request)
+    return httpx.Response(saved["status"], text=saved["text"], request=request)
+
+
 @dataclass
 class Recordings:
     now: str = ""
@@ -62,10 +69,7 @@ class Recordings:
                     f"no recording for {key}: the pipeline made a request the recording didn't. "
                     "Re-record: uv run python -m tests.integration.record"
                 )
-            saved = self.http[key]
-            if saved["json"] is not None:
-                return httpx.Response(saved["status"], json=saved["json"], request=request)
-            return httpx.Response(saved["status"], text=saved["text"], request=request)
+            return respond(self.http[key], request)
 
         return httpx.MockTransport(handle)
 

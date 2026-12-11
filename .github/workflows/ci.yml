@@ -12,16 +12,21 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The job names below are required checks. "Lint, types, tests", "Audit dependencies",
+# "Secret scan" and "Review dependencies" are in .github/rulesets/protect-main.json, which
+# is the same file in every repository; the App, End-to-end and Deploy jobs are in
+# .github/rulesets/repository-checks.json, which is NoNews's own. Rename a job there too,
+# or pull requests will wait forever for the old name.
 jobs:
   backend:
-    name: Backend (lint, types, tests, audit)
+    name: Lint, types, tests
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - run: uv sync --locked
@@ -33,14 +38,33 @@ jobs:
         run: uv run mypy
       - name: Tests (80% coverage floor)
         run: uv run pytest
-      - name: Dependency vulnerabilities
+
+  audit:
+    name: Audit dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+        working-directory: backend
+      - name: Backend dependency vulnerabilities
+        working-directory: backend
         run: uv run pip-audit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # npm audit reads package-lock.json, so nothing is installed.
+      - name: App dependency vulnerabilities (high and critical)
+        working-directory: app
+        run: npm run audit
 
   deploy:
     name: Deploy (image builds and serves, compose config)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the backend image
         run: docker build -t nonews-backend backend
       - name: The image serves /health
@@ -59,16 +83,21 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+      - name: The Caddyfile is valid
+        run: |
+          docker run --rm -e NONEWS_HOSTNAME=api.example.com \
+            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   app:
-    name: App (types, lint, format, audit)  # required by the "Protect main" ruleset: keep the name
+    name: App (types, lint, format, tests)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc  # the same Node version as local development (nvm use)
           cache: npm
@@ -76,10 +105,8 @@ jobs:
       - run: npm ci
       - name: Generate Expo route types
         run: npm run typegen
-      - name: Typecheck, lint, format, unit tests
+      - name: Typecheck, lint, format, unit tests (80% line coverage floor)
         run: npm run check
-      - name: Dependency vulnerabilities (high and critical)
-        run: npm run audit
 
   e2e:
     name: End-to-end (web app against a seeded backend)
@@ -88,13 +115,13 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - run: uv sync --locked
         working-directory: backend
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -106,7 +133,7 @@ jobs:
         run: npm run e2e
       - name: Keep the report and traces of a failed run
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |
@@ -115,22 +142,45 @@ jobs:
           retention-days: 7
 
   secrets:
-    name: Secret scan (full history)
+    name: Secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # The gitleaks CLI, pinned to the pre-commit hook's version and checksum-verified.
       # (gitleaks-action failed on this repo's first push; the CLI needs no API access.)
+      # Dependabot updates neither this pin nor the hook, so the step fails if they differ (#194).
       - name: Install gitleaks
         env:
-          VERSION: 8.30.0
-          SHA256: 79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
+          hook=$(grep -A1 'gitleaks/gitleaks$' .pre-commit-config.yaml | sed -n 's/.*rev: v//p')
+          if [ "${hook}" != "${VERSION}" ]; then
+            echo "::error::CI pins gitleaks ${VERSION}, the pre-commit hook v${hook}: pin both to one"
+            exit 1
+          fi
           tarball="gitleaks_${VERSION}_linux_x64.tar.gz"
           curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/${tarball}"
           echo "${SHA256}  ${tarball}" | sha256sum --check
           tar -xzf "${tarball}" gitleaks
       - name: Scan every commit
         run: ./gitleaks git --redact --verbose .
+
+  dependency-review:
+    name: Review dependencies
+    # Dependency review on a private repository needs GitHub Code Security (paid).
+    # A skipped job still satisfies a required check.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: never

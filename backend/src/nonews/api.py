@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import ipaddress
+import logging
 import os
+import sqlite3
 import threading
 import time
-from collections import defaultdict, deque
+from collections import deque
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -14,12 +18,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import balance
+from .env import flag, hours
 from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
-from .store import Store, cursor_after
+from .store import CURSOR_SEP, Store, cursor_after, local_scopes
+
+log = logging.getLogger(__name__)
 
 FeedCategory = Literal["decisions", "good_news", "deep_dives", "sports"]
 ReportReason = Literal["factual_error", "slanted", "does_not_belong", "broken_link", "other"]
 REPORTS_PER_HOUR = 10  # per client address, held in memory only
+# From every address together. The editor reads each report, so a flood from many addresses
+# must not fill the queue: past this, reports are refused until the hour has moved on.
+REPORTS_PER_HOUR_IN_ALL = 200
 NotForMe = Literal["see_less", "too_minor", "not_interesting"]
 SectionAmount = Literal["too_few", "about_right", "too_many"]
 FEEDBACK_PER_HOUR = 60
@@ -29,6 +39,12 @@ CHECKINS_PER_HOUR = 30  # one per device a week; leaves room for shared networks
 FRESH_FOR_S = 60
 SOURCES_FRESH_FOR_S = 24 * 3600  # the source list only changes with a release
 BALANCE_FRESH_FOR_S = 3600  # 30-day totals: an hour old is as good as new
+# /health answers 503 when ingest looks stalled, so the uptime monitor emails (#256). Ingest runs
+# every 30 minutes: 3 hours without any source answering is several runs in a row. Quiet days
+# happen, and a day whose spend reaches NONEWS_DAILY_BUDGET early publishes nothing more until
+# the next UTC day, so stories get a day and a half.
+FETCH_LIMIT_HOURS = 3.0
+PUBLISH_LIMIT_HOURS = 36.0
 
 
 class ProblemReport(BaseModel):
@@ -82,22 +98,78 @@ def story_interests(article: dict[str, Any]) -> set[str]:
 
 
 class RateLimit:
-    """At most `limit` calls per key per hour. Keys stay in memory and are never stored."""
+    """At most `limit` calls per key per hour and, with `total`, that many from every key
+    together. Keys stay in memory for about an hour after their last call, and are never
+    stored."""
 
-    def __init__(self, limit: int) -> None:
-        self.limit, self.calls = limit, defaultdict[str, deque[float]](deque)
+    MAX_KEYS = 20_000  # past this the oldest key is forgotten, so a flood can't use up memory
+    SWEEP_EVERY_S = 300
+
+    def __init__(self, limit: int, *, total: int | None = None) -> None:
+        self.limit, self.total = limit, total
+        self.calls: dict[str, deque[float]] = {}
+        self.all_calls: deque[float] = deque()  # counted against `total`
+        self.sweep_at = 0.0
         self.lock = threading.Lock()
 
     def allow(self, key: str) -> bool:
         now = time.monotonic()
+        hour_ago = now - 3600
         with self.lock:
-            calls = self.calls[key]
-            while calls and calls[0] < now - 3600:
-                calls.popleft()
+            if now >= self.sweep_at:  # forget the keys that made no call in the last hour
+                self.sweep_at = now + self.SWEEP_EVERY_S
+                for idle in [k for k, c in self.calls.items() if not c or c[-1] < hour_ago]:
+                    del self.calls[idle]
+            calls = self.calls.get(key) or deque()
+            for recent in (calls, self.all_calls):
+                while recent and recent[0] < hour_ago:
+                    recent.popleft()
             if len(calls) >= self.limit:
                 return False
+            if self.total is not None and len(self.all_calls) >= self.total:
+                return False
+            if key not in self.calls and len(self.calls) >= self.MAX_KEYS:
+                del self.calls[next(iter(self.calls))]
+            self.calls[key] = calls
             calls.append(now)
+            if self.total is not None:
+                self.all_calls.append(now)
             return True
+
+
+class WantedScopes:
+    """Notes, once a day per scope, that a reader asked for a local scope's stories, so the
+    worker classifies them (#116). Only the scope and the day reach the store: nothing about
+    the reader. Remembers in memory which scopes it noted today, so a feed request rarely
+    writes."""
+
+    def __init__(self, store: Store) -> None:
+        self.store = store
+        self.day: str | None = None
+        self.noted: set[str] = set()  # scopes noted today; at most every local scope
+        self.lock = threading.Lock()
+
+    def note(self, region: str | None, now: datetime) -> None:
+        scopes = local_scopes(region)
+        if not scopes:
+            return
+        day = now.astimezone(UTC).date().isoformat()
+        with self.lock:
+            if day != self.day:
+                self.day, self.noted = day, set()
+            new = scopes - self.noted
+            self.noted |= new
+        if not new:
+            return
+        # Written outside the lock: while ingest holds the database, this write may wait, and
+        # other feed requests must not wait with it.
+        try:
+            self.store.want(new, now)
+        except sqlite3.Error as e:  # the reader gets their feed anyway; tried again next time
+            log.warning("couldn't note wanted scopes %s: %s", sorted(new), e)
+            with self.lock:
+                if self.day == day:
+                    self.noted -= new
 
 
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
@@ -120,8 +192,18 @@ def with_source(article: dict[str, Any]) -> dict[str, Any]:
 
 
 def client_key(request: Request) -> str:
-    """The rate limits' key: the client's address, held in memory only."""
-    return request.client.host if request.client else "unknown"
+    """The rate limits' key, held in memory only: the client's address or, for IPv6, its /64
+    network. One home or phone connection gets a whole /64, so its addresses share a limit."""
+    host = request.client.host if request.client else "unknown"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if isinstance(address, ipaddress.IPv4Address):
+        return str(address)
+    if address.ipv4_mapped:  # ::ffff:203.0.113.7 is the IPv4 client 203.0.113.7
+        return str(address.ipv4_mapped)
+    return f"{ipaddress.IPv6Address(int(address) >> 64 << 64)}/64"
 
 
 def cache_for(seconds: int) -> Any:
@@ -157,7 +239,7 @@ def add_results_routes(app: FastAPI, store: Store) -> None:
         for whole leagues and keeps its own teams' games, so the server never learns which
         teams a reader follows."""
         start = since or datetime.now(UTC) - timedelta(days=RESULTS_LOOKBACK_DAYS)
-        found = store.results(leagues, since=start.astimezone(UTC).isoformat(), limit=limit)
+        found = store.results(leagues, since=stored_time(start), limit=limit)
         return {"items": [with_source(a) for a in found]}
 
 
@@ -208,7 +290,7 @@ def add_feedback_routes(app: FastAPI, store: Store) -> None:
 
 def add_balance_route(app: FastAPI, store: Store, *, published: bool | None) -> None:
     if published is None:
-        published = os.environ.get("NONEWS_PUBLISH_BALANCE", "") == "1"
+        published = flag("NONEWS_PUBLISH_BALANCE", default=False)
 
     @app.get("/v1/balance", dependencies=[cache_for(BALANCE_FRESH_FOR_S)])
     def balance_counts() -> dict[str, Any]:
@@ -220,7 +302,96 @@ def add_balance_route(app: FastAPI, store: Store, *, published: bool | None) -> 
         return balance.public(balance.report(store, datetime.now(UTC)))
 
 
-def create_app(store: Store | None = None, *, publish_balance: bool | None = None) -> FastAPI:
+def stored_time(when: datetime) -> str:
+    """A time as the database stores it, a UTC isoformat string, since times are compared as
+    text there. A time with no zone is taken as UTC. 422 for one that has no UTC time (the
+    first or last hours of the calendar, in another zone)."""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    try:
+        return when.astimezone(UTC).isoformat()
+    except OverflowError:
+        raise HTTPException(422, "a time out of range") from None
+
+
+def stored_cursor(before: str) -> str:
+    """A feed `before` (a cursor, "time|id", or a bare time) with its time as stored, so a time
+    written in another zone or format still means that time (#175). 422 if it isn't one."""
+    raw, sep, last_id = before.partition(CURSOR_SEP)
+    try:
+        when = datetime.fromisoformat(raw)
+    except ValueError:
+        raise HTTPException(422, "before: not a feed cursor or an ISO time") from None
+    return f"{stored_time(when)}{sep}{last_id}"
+
+
+@dataclass(frozen=True)
+class HealthLimits:
+    """How old the newest fetch and the newest story may be before /health answers 503."""
+
+    fetch: timedelta
+    publish: timedelta
+
+    @classmethod
+    def from_env(cls) -> HealthLimits:
+        return cls(
+            timedelta(hours=hours("NONEWS_HEALTH_FETCH_HOURS", default=FETCH_LIMIT_HOURS)),
+            timedelta(hours=hours("NONEWS_HEALTH_PUBLISH_HOURS", default=PUBLISH_LIMIT_HOURS)),
+        )
+
+
+def ingest_health(
+    store: Store, now: datetime, started: datetime, limits: HealthLimits
+) -> dict[str, Any]:
+    """Whether ingest is still running: when a source last answered a poll and when the newest
+    story in the feed was listed, how long ago, and whether that's within its limit.
+
+    With none yet (a new database), the age counts from the API's start instead: a new server
+    is healthy for a limit's length, which gives the worker time for its first ingest, and a
+    worker that never runs is noticed too. Then "at" and "age_minutes" are null."""
+    checks = {
+        "last_fetch": (store.last_fetch(), limits.fetch),
+        "last_story": (store.newest_listed(now), limits.publish),
+    }
+    report: dict[str, Any] = {}
+    for name, (at, limit) in checks.items():
+        age = now - (at or started)
+        report[name] = {
+            "at": at.isoformat() if at else None,
+            "age_minutes": max(0, int(age.total_seconds() // 60)) if at else None,
+            "limit_minutes": int(limit.total_seconds() // 60),
+            "ok": age <= limit,
+        }
+    return report
+
+
+def add_health_routes(app: FastAPI, store: Store, limits: HealthLimits) -> None:
+    started = datetime.now(UTC)
+
+    @app.get("/health")
+    def health(response: Response) -> dict[str, Any]:
+        """For the uptime monitor: 503 when no source has answered or no story has been listed
+        for longer than the limits (HealthLimits), so a stalled worker is noticed. The daily
+        budget isn't checked: reaching it is intended, and `nonews costs` shows it."""
+        ingest = ingest_health(store, datetime.now(UTC), started, limits)
+        ok = all(check["ok"] for check in ingest.values())
+        if not ok:
+            response.status_code = 503
+        return {"ok": ok, "articles": store.stats(), **ingest}
+
+    @app.get("/health/live")
+    def alive() -> dict[str, bool]:
+        """For Docker's healthcheck: the API answers. It never looks at ingest, so a stalled
+        worker doesn't make the API unhealthy, which would hold back Caddy and the worker."""
+        return {"ok": True}
+
+
+def create_app(
+    store: Store | None = None,
+    *,
+    publish_balance: bool | None = None,
+    health_limits: HealthLimits | None = None,
+) -> FastAPI:
     store = store or Store(os.environ.get("NONEWS_DB", "nonews.db"))
     app = FastAPI(title="NoNews API", version="0.1.0")
     # The API is public; allow the Expo web preview to call it.
@@ -230,11 +401,9 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
-    limit = RateLimit(REPORTS_PER_HOUR)
-
-    @app.get("/health")
-    def health() -> dict[str, Any]:
-        return {"ok": True, "articles": store.stats()}
+    limit = RateLimit(REPORTS_PER_HOUR, total=REPORTS_PER_HOUR_IN_ALL)
+    wanted = WantedScopes(store)
+    add_health_routes(app, store, health_limits or HealthLimits.from_env())
 
     @app.get("/v1/feed/{category}", dependencies=[cache_for(FRESH_FOR_S)])
     def feed(
@@ -244,10 +413,15 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
             None,
             max_length=100,
             description="For the next page: the next_cursor of the page before. An ISO "
-            "timestamp also works: the stories published before it.",
+            "timestamp also works, in any zone (none means UTC): the stories listed before it.",
         ),
         since: Annotated[
-            datetime | None, Query(description="ISO timestamp: only stories from then on")
+            datetime | None,
+            Query(
+                description="ISO timestamp: only stories listed from then on. A story is listed "
+                "at its publication time, or a local decision NoNews got more than a day late "
+                "at when NoNews got it (listed_at)"
+            ),
         ] = None,
         region: Annotated[
             str | None,
@@ -258,14 +432,25 @@ def create_app(store: Store | None = None, *, publish_balance: bool | None = Non
             ),
         ] = None,
     ) -> dict[str, Any]:
-        # Stored times are UTC isoformat strings, compared as text: match that format.
-        start = since.astimezone(UTC).isoformat() if since else None
+        """A page of a section's stories, newest first. `newest_story_at` is the listed time of
+        the newest story in any section (as /health's last_story), or null with none: the app
+        says "No new stories since …" when it's days old, which a quiet section alone can't
+        tell (#270). It's the same for every reader, so the answer stays cacheable."""
+        now = datetime.now(UTC)
+        start = stored_time(since) if since else None
+        until = stored_cursor(before) if before else None
+        wanted.note(region, now)
         items = [
             with_source(a)
-            for a in store.feed(category, limit=limit, before=before, since=start, region=region)
+            for a in store.feed(category, limit=limit, before=until, since=start, region=region)
         ]
         next_cursor = cursor_after(items[-1]) if len(items) == limit else None
-        return {"items": items, "next_cursor": next_cursor}
+        newest = store.newest_listed(now)
+        return {
+            "items": items,
+            "next_cursor": next_cursor,
+            "newest_story_at": newest.isoformat() if newest else None,
+        }
 
     @app.get("/v1/articles/{article_id}", dependencies=[cache_for(FRESH_FOR_S)])
     def article(article_id: str) -> dict[str, Any]:

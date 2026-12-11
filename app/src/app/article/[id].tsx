@@ -6,13 +6,15 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 import { SourceKindPill } from '@/components/article-card';
 import { CorrectionNote } from '@/components/correction-note';
 import { ReportProblem } from '@/components/report-problem';
+import { ShareButton } from '@/components/share-button';
 import { StoryFeedback } from '@/components/story-feedback';
 import { StoryTags } from '@/components/story-tags';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
 import { feedCopy } from '@/lib/kept-feeds';
-import { isSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
+import { useMarkOpened } from '@/lib/opened';
+import { isSaved, removeSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -22,8 +24,10 @@ import {
   fetchArticle,
   formatDate,
   isResult,
+  MAYOR_NOTE,
   NotFoundError,
   type StoryState,
+  waitingForMayor,
 } from '@/lib/api';
 
 const STATE_BANNER: Partial<Record<StoryState, string>> = {
@@ -33,6 +37,14 @@ const STATE_BANNER: Partial<Record<StoryState, string>> = {
   removed:
     'No longer in NoNews. After the source revised this story, it no longer met the editorial policy. This is the version readers saw.',
 };
+
+function open(url: string) {
+  if (process.env.EXPO_OS === 'web') {
+    Linking.openURL(url);
+  } else {
+    openBrowserAsync(url, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC });
+  }
+}
 
 export default function ArticleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,6 +56,7 @@ export default function ArticleScreen() {
   /** The server has no public story by this id any more: pulled since it was in the feed. */
   const [gone, setGone] = useState(false);
   const saved = useSaved();
+  useMarkOpened(id);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,13 +85,6 @@ export default function ArticleScreen() {
     );
   }
 
-  const open = (url: string) => {
-    if (process.env.EXPO_OS === 'web') {
-      Linking.openURL(url);
-    } else {
-      openBrowserAsync(url, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC });
-    }
-  };
   const doc = article.document;
 
   return (
@@ -97,14 +103,23 @@ export default function ArticleScreen() {
             {article.source.name} · {formatDate(article.published_at)}
           </ThemedText>
           <Pressable
-            onPress={() => void toggleSaved(article)}
+            // Refused if the saved list can't be read (#188): the star stays as it was.
+            onPress={() => toggleSaved(article).catch(() => {})}
             accessibilityRole="button"
             style={styles.save}>
             <ThemedText type="smallBold">
               {isSaved(saved, article.id) ? '★ Saved' : '☆ Save'}
             </ThemedText>
           </Pressable>
+          <ShareButton article={article} />
         </View>
+
+        {waitingForMayor(article) && (
+          <ThemedView type="backgroundSelected" style={styles.callout}>
+            <ThemedText type="smallBold">{MAYOR_NOTE.title}</ThemedText>
+            <ThemedText type="small">{MAYOR_NOTE.text}</ThemedText>
+          </ThemedView>
+        )}
 
         <ThemedText style={styles.body}>{article.summary}</ThemedText>
 
@@ -160,7 +175,7 @@ export default function ArticleScreen() {
           </Pressable>
         )}
 
-        <ReadTheOriginal article={article} open={open} />
+        <ReadTheOriginal article={article} />
 
         {(article.state ?? 'published') === 'published' && <StoryFeedback article={article} />}
 
@@ -183,6 +198,7 @@ function Unavailable({
   error: string;
   gone: boolean;
 }) {
+  const theme = useTheme();
   if (!copy) {
     return (
       <ThemedView style={styles.center}>
@@ -208,6 +224,19 @@ function Unavailable({
           <ThemedText type="smallBold">Why it matters</ThemedText>
           <ThemedText type="small">{copy.why_it_matters}</ThemedText>
         </ThemedView>
+        {/* The copy keeps its address, and can always leave Saved (#187). */}
+        <ReadTheOriginal article={copy} />
+        <Pressable
+          onPress={() => removeSaved(copy.id).catch(() => {})}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.button,
+            { borderColor: theme.text },
+            styles.docButton,
+            pressed && styles.pressed,
+          ]}>
+          <ThemedText type="smallBold">Remove from Saved</ThemedText>
+        </Pressable>
       </ScrollView>
     </ThemedView>
   );
@@ -236,7 +265,7 @@ function SectionAndState({ article }: { article: Article }) {
 
 /** The link to the source and the note on how the summary was written. A final score has
  * neither a page to link to nor an AI summary. */
-function ReadTheOriginal({ article, open }: { article: Article; open: (url: string) => void }) {
+function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url'> }) {
   const theme = useTheme();
   return isResult(article) ? (
     <ThemedText type="small" themeColor="textSecondary">

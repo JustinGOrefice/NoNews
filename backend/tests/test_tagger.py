@@ -1,16 +1,18 @@
 """The hidden balance tagger (tagger.py) and its pipeline step."""
 
 import json
+from collections import Counter
 from datetime import timedelta
 
 import anthropic
 import httpx
 import pytest
 
-from nonews import pipeline
+from nonews import balance, pipeline
 from nonews.costs import Meter
 from nonews.fetch import RawArticle
 from nonews.sources import SOURCES_BY_ID
+from nonews.store import MAX_ATTEMPTS
 from nonews.tagger import (
     FORMAT_PROMPT,
     TAG_PROMPT,
@@ -75,6 +77,34 @@ def test_tags_are_kept_only_where_they_are_counted(section, expected):
     assert tags.topics == ["food", "economy", "government"]  # deduped, at most 3
 
 
+@pytest.mark.parametrize("section", ["decisions", "good_news", "rejected"])
+def test_an_election_result_has_no_side_whatever_the_model_says(section):
+    """#219: the voters decided it, so a wave election can't trigger the 60/40 review."""
+    answer = tags_json(decided_by="right", advances="right", body="voters")
+    tags = normalize(Tags.model_validate_json(answer), section)
+    assert (tags.decided_by, tags.advances) == ("none", "neither")
+    assert tags.body == ("voters" if section == "decisions" else "other")
+
+
+def test_a_wave_election_does_not_trigger_the_review(store):
+    """#219: 25 results all won by one side, each slipped a side by the model, stay unsided."""
+    client = FakeMessagesClient(tags_json(decided_by="right", advances="right", body="voters"))
+    tagger = Tagger(client)
+    for i in range(25):
+        save(store, f"e{i}", verdict(), tagged=False)
+        tags, served = tagger.tag(ARTICLE, NPR, "decisions")
+        store.save_tags(f"e{i}", tags, served)
+    r = balance.report(store, NOW)
+    assert (r.decided_by.sided, r.advances.sided) == (0, 0)
+    assert r.decided_by.state == "reported_only"
+    assert r.bodies == Counter(voters=25)
+
+
+def test_the_policy_names_the_voters_body():
+    assert "voters" in tag_schema()["properties"]["body"]["enum"]
+    assert '"voters" (an election result' in TAG_PROMPT
+
+
 @pytest.mark.parametrize(
     ("status", "category", "section"),
     [
@@ -125,12 +155,17 @@ def _response(status):
     return httpx.Response(status, request=request)
 
 
-def test_api_errors_give_nothing_but_rate_limits_stop_the_run():
-    error = anthropic.InternalServerError("boom", response=_response(500), body=None)
+def test_api_errors_give_nothing_but_rate_limits_and_outages_stop_the_run():
+    error = anthropic.BadRequestError("bad", response=_response(400), body=None)
     assert Tagger(ErrorClient(error)).tag(ARTICLE, NPR, "decisions") is None
-    limited = anthropic.RateLimitError("slow down", response=_response(429), body=None)
-    with pytest.raises(TaggerUnavailable):
-        Tagger(ErrorClient(limited)).tag(ARTICLE, NPR, "decisions")
+    for stop in (
+        anthropic.RateLimitError("slow down", response=_response(429), body=None),
+        anthropic.InternalServerError("boom", response=_response(500), body=None),
+        anthropic.APIStatusError("overloaded", response=_response(529), body=None),
+        anthropic.APIConnectionError(request=_response(500).request),
+    ):
+        with pytest.raises(TaggerUnavailable):
+            Tagger(ErrorClient(stop)).tag(ARTICLE, NPR, "decisions")
 
 
 class FakeTagger:
@@ -256,3 +291,23 @@ def test_only_published_stories_get_a_format_call_and_a_failed_one_is_retried(st
     assert [a.id for a, _, _ in left] == ["n1"]
     with store._conn() as conn:
         assert conn.execute("SELECT format FROM articles WHERE id = 'd1'").fetchone()[0] == "long"
+
+
+def test_an_article_the_tagger_keeps_failing_is_left_alone(store):
+    """#163: a refused tag call was asked again every run for the 30-day window."""
+    save(store, "f1", verdict(), tagged=False)
+    tagger = FakeTagger(fail={"f1"})
+    for _ in range(MAX_ATTEMPTS):
+        pipeline.tag_pending(store, tagger, NOW, pipeline.IngestReport())
+    assert len(tagger.seen) == MAX_ATTEMPTS
+    pipeline.tag_pending(store, tagger, NOW, pipeline.IngestReport())
+    assert len(tagger.seen) == MAX_ATTEMPTS  # not asked a fourth time
+    store.save_verdict("f1", verdict(), "test2", "test-model")  # a new verdict needs new tags
+    assert [a.id for a, _, _ in store.untagged(NOW - timedelta(days=30), 10)] == ["f1"]
+
+
+def test_a_rate_limit_does_not_count_against_the_article(store):
+    save(store, "d1", verdict(), tagged=False)
+    for _ in range(MAX_ATTEMPTS + 1):
+        pipeline.tag_pending(store, FakeTagger(limited={"d1"}), NOW, pipeline.IngestReport())
+    assert len(store.untagged(NOW - timedelta(days=30), 10)) == 1

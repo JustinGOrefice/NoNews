@@ -191,6 +191,9 @@ class FakeCities:
         url = f"https://{source.id}.legistar.com/LegislationDetail.aspx?ID=1&GUID=g"
         return [RawArticle(f"{source.id}-1", source.id, url, f"{source.name}: t", "", NOW)]
 
+    def vetoed(self, source, since, today):
+        return []
+
 
 OPEN = [s.id for s in CITY_SOURCES if s.id not in {"nyc-council", "philadelphia-council"}]
 
@@ -444,7 +447,7 @@ def test_councils_ask_each_city_through_its_own_system():
 
 
 def test_chicago_is_polled_under_its_own_key(store):
-    chicago, _ = elms([[elms_matter(1)]])
+    chicago, _ = elms([[elms_matter(1)], []])  # its decisions, then its vetoes
     seattle, _ = legistar([])
     report = pipeline.IngestReport()
     nothing = httpx.MockTransport(lambda request: httpx.Response(200, text=""))
@@ -459,3 +462,69 @@ def test_chicago_is_polled_under_its_own_key(store):
     assert store.last_polled("elms:chicago-council") == NOW
     assert store.last_polled("legistar:seattle-council") == NOW
     assert report.new == 1
+
+
+def test_an_unexpected_error_fails_that_city_only(store):
+    """#164: a minutes reader's error other than an HTTP one used to end the ingest."""
+
+    class BrokenMinutes(FakeCities):
+        def passed(self, source, since, today):
+            if source.id == "boston-council":
+                self.calls.append(source.id)
+                raise KeyError("Mover")
+            return super().passed(source, since, today)
+
+    cities = BrokenMinutes()
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, cities, report, NOW)
+    assert cities.calls == OPEN  # every city was still asked
+    assert list(report.source_errors) == ["boston-council"]
+    assert [f["source_id"] for f in store.failing_sources()] == ["boston-council"]
+    again = BrokenMinutes()
+    pipeline.fetch_city_decisions(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
+    assert again.calls == []  # waits its usual interval
+
+
+class HoustonOnly:
+    """Houston's council, answering with the decisions given (or failing); no other city."""
+
+    def __init__(self, *dated, error=None):
+        self.dated, self.error = dated, error
+
+    def ready(self, source):
+        return source.id == "houston-council"
+
+    def passed(self, source, since, today):
+        if self.error:
+            raise self.error
+        return [
+            RawArticle(aid, source.id, f"https://example.org/{aid}", aid, "", when)
+            for aid, when in self.dated
+        ]
+
+
+def test_only_decisions_posted_since_the_last_poll_are_listed_late(store):
+    """#168: the first poll's 45 days aren't new; minutes posted late after it are."""
+    first = HoustonOnly(("backlog", NOW - timedelta(days=40)))
+    pipeline.fetch_city_decisions(store, first, pipeline.IngestReport(), NOW)
+    later = NOW + timedelta(days=1)
+    second = HoustonOnly(("backlog", NOW - timedelta(days=40)), ("late", NOW - timedelta(days=20)))
+    pipeline.fetch_city_decisions(store, second, pipeline.IngestReport(), later)
+    with store._conn() as conn:
+        listed = dict(conn.execute("SELECT id, listed_at FROM articles").fetchall())
+    assert listed == {
+        "backlog": (NOW - timedelta(days=40)).isoformat(),
+        "late": later.isoformat(),
+    }
+
+
+def test_a_failed_first_poll_checked_nothing(store):
+    """A broken minutes file fails the first poll: the next one's backlog still isn't new."""
+    broken = HoustonOnly(error=ValueError("a minutes file that doesn't parse"))
+    pipeline.fetch_city_decisions(store, broken, pipeline.IngestReport(), NOW)
+    later = NOW + timedelta(days=1)
+    backlog = HoustonOnly(("backlog", NOW - timedelta(days=40)))
+    pipeline.fetch_city_decisions(store, backlog, pipeline.IngestReport(), later)
+    with store._conn() as conn:
+        [listed] = conn.execute("SELECT listed_at FROM articles WHERE id = 'backlog'").fetchone()
+    assert listed == (NOW - timedelta(days=40)).isoformat()

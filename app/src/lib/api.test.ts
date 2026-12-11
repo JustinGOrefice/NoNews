@@ -15,6 +15,7 @@ import {
   sendCheckin,
   sendSectionFeedback,
   sendStoryFeedback,
+  waitingForMayor,
 } from './api';
 
 function respond(status: number, body: unknown = {}) {
@@ -61,6 +62,14 @@ describe('fetchFeed', () => {
     expect(before).toBe('2026-12-01T00:00:00+00:00|ab12');
     await fetchFeed('decisions', { before, limit: 20 });
     expect(url(mock).searchParams.get('before')).toBe(before); // survives the query string
+  });
+
+  it('pages from where a late story is listed, not its date (#168)', () => {
+    const late = { published_at: '2026-11-12T00:00:00+00:00', id: 'ab12' };
+    expect(cursorAfter({ ...late, listed_at: '2026-12-03T11:30:00+00:00' })).toBe(
+      '2026-12-03T11:30:00+00:00|ab12'
+    );
+    expect(cursorAfter(late)).toBe('2026-11-12T00:00:00+00:00|ab12'); // kept from before #168
   });
 
   it('fails on an error status', async () => {
@@ -200,6 +209,17 @@ describe('listings', () => {
   it('formats dates for readers', () => {
     expect(formatDate('2026-12-04T12:00:00Z')).toMatch(/Dec 4, 2026|4 Dec 2026/);
   });
+
+  it.each([
+    ['America/Chicago', /Dec 3|3 Dec/],
+    ['Pacific/Auckland', /Dec 4|4 Dec/],
+    ['UTC', /Dec 4|4 Dec/],
+  ])('shows a date-only story on its own day, in %s (#167)', (zone, lateDay) => {
+    // Signed December 4: sent as midnight UTC.
+    expect(formatDate('2026-12-04T00:00:00+00:00', zone)).toMatch(/Dec 4, 2026|4 Dec 2026/);
+    // A real time stays in the reader's zone: 03:00 UTC is still December 3 in Chicago.
+    expect(formatDate('2026-12-04T03:00:00+00:00', zone)).toMatch(lateDay);
+  });
 });
 
 describe('categoryInfo', () => {
@@ -212,5 +232,26 @@ describe('categoryInfo', () => {
     for (const unknown of ['none', 'local_news', 'toString', '']) {
       expect(categoryInfo(unknown)).toBeUndefined();
     }
+  });
+});
+
+describe('waitingForMayor', () => {
+  const noon = new Date('2026-12-16T12:00:00Z');
+
+  it('lasts through the last day of the mayor’s time, in UTC', () => {
+    expect(waitingForMayor({ mayor_until: '2026-12-16' }, noon)).toBe(true);
+    expect(waitingForMayor({ mayor_until: '2026-12-17' }, noon)).toBe(true);
+    expect(waitingForMayor({ mayor_until: '2026-12-15' }, noon)).toBe(false);
+    // Still December 16 in UTC, whatever the reader's own zone says.
+    expect(waitingForMayor({ mayor_until: '2026-12-16' }, new Date('2026-12-16T23:59:59Z'))).toBe(
+      true
+    );
+  });
+
+  it('is only for a city decision the mayor can veto, while it’s in the feed', () => {
+    expect(waitingForMayor({}, noon)).toBe(false);
+    expect(waitingForMayor({ mayor_until: null }, noon)).toBe(false);
+    expect(waitingForMayor({ mayor_until: '2026-12-16', state: 'published' }, noon)).toBe(true);
+    expect(waitingForMayor({ mayor_until: '2026-12-16', state: 'retracted' }, noon)).toBe(false);
   });
 });
