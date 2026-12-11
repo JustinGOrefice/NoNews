@@ -108,8 +108,8 @@ export type BalanceReport = {
   national: { decided_by: BalanceSplit; advances: BalanceSplit };
   local: { level: string; decided_by: BalanceSplit; advances: BalanceSplit }[];
   /**
-   * Stories from sources only one country's readers get, by that country: shown, never acted
-   * on (#218). Missing from a server older than the app.
+   * Stories from sources only one country's readers get, by that country: each country's
+   * split is reviewed past the rule on its own (#218). Missing from a server older than the app.
    */
   other_countries?: { country: string; decided_by: BalanceSplit; advances: BalanceSplit }[];
   spread: {

@@ -74,10 +74,13 @@ leave it out, and the CLI turns off httpx's request log. Each city is asked at m
 
 ## Other countries' new Acts (no key)
 
-Readers in Canada, Australia and Ireland see the Acts their parliament enacts (see
-[[How It Works]]). LEGISinfo, the Federal Register of Legislation's API and the Oireachtas API
-need no key. Each is asked at most every 6 hours, one request each: 12 requests a day in all.
-LEGISinfo answers with every bill of the session at once, about 1 MB.
+Readers in Canada, Australia, Ireland and the United Kingdom see the Acts their parliament
+enacts (see [[How It Works]]). LEGISinfo, the Federal Register of Legislation's API, the
+Oireachtas API and legislation.gov.uk's feed need no key. Each is asked at most every 6 hours,
+one request each: 16 requests a day in all. LEGISinfo answers with every bill of the session at
+once, about 1 MB. The UK reader has not yet been seen answering: after its first fetch on the
+server, check `uv run nonews sources --verdicts gb-legislation`, and `nonews sources` for a
+failing `gb-legislation`.
 
 ## Key for team results (final scores)
 
@@ -150,7 +153,10 @@ uv run nonews regulation-titles --days 90  # Australia's regulation titles, cand
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
 classification (`tag` in `nonews costs`, about $0.0002 a story). Stories still waiting for tags
-are counted separately. See [[Philosophy]] 2.1 and 2.3. The tagger's models can be changed with
+are counted separately. Stories from a source shown only to one country's readers are listed
+by country, and each country's split is marked `REVIEW` on its own once it is past 60/40 with
+20 or more stories with a side. See [[Philosophy]] 2.1 and 2.3. The tagger's models can be
+changed with
 `NONEWS_TAG_SIDE_MODEL` and `NONEWS_TAG_TOPIC_MODEL` (both `claude-haiku-5-5`). A second Haiku
 call gives each published story its format, quick update or long read, for the app's format
 preference (`format` in `nonews costs`; model `NONEWS_FORMAT_MODEL`, default `claude-haiku-5-5`).
@@ -158,8 +164,9 @@ preference (`format` in `nonews costs`; model `NONEWS_FORMAT_MODEL`, default `cl
 The public version of these counts, the app's Balance page, is built but off
 ([#155](https://github.com/JustinGOrefice/NoNews/pull/155)). It serves only totals: the national
 split with the 60/40 and under-20 rules, state and city splits separately, the splits of
-sources shown only to one country's readers (Canada's Acts, for example) by country, the spread
-of Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
+sources shown only to one country's readers (Canada's Acts, for example) by country, each under
+the same two rules on its own, the spread of Decisions, and every topic's reject rate. The
+tags, costs and silent-gap flags stay private.
 `GET /v1/balance` answers 404 and About shows no link until `NONEWS_PUBLISH_BALANCE=1` (below).
 Turn it on only after the month-after-launch check of the tags in
 [#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
