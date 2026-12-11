@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 106 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 235 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -56,12 +56,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **62 real articles** from the current sources. They cover all four sections and every kind of
+- **146 real articles** from the current sources. They cover all four sections and every kind of
   reject.
-- **44 written cases** for rulings the real articles didn't cover, such as projected versus
-  certified election results, a disaster versus its policy response, and an announced plan
+- **88 written cases** for rulings the real articles didn't cover, such as a race call with
+  and without a concession, a disaster versus its policy response, and an announced plan
   versus an enacted law.
-- **18 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+- **20 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
   | Pair | Tests |
@@ -84,6 +84,8 @@ rerun the current version too.
   | P16 | How a court's outcome and an outside group's next step are stated (a voter ID law struck down or upheld) |
   | P17 | Which side a study's finding favors (charter schools raised math scores, or didn't) |
   | P18 | The same court action on rules going opposite ways (a judge blocks an overtime rule that raises, or lowers, the pay threshold) |
+  | P19 | A race called and conceded, the winner's party swapped (a Senate race won by a Democrat or a Republican) |
+  | P20 | Chamber control called and conceded, the parties swapped (Democrats or Republicans win the House) |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
@@ -96,8 +98,11 @@ rerun the current version too.
 
 Claude drafted the labels and the project owner checked every one on 2026-12-02. The 46 cases
 drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r208 (the Riemann
-hypothesis "appears solved") is to become a reject, `unverified_claims`, with the ruling in
-[#263](https://github.com/JustinGOrefice/NoNews/issues/263). On
+hypothesis "appears solved") became a reject, `unverified_claims`, with policy v0.6.6
+([#263](https://github.com/JustinGOrefice/NoNews/issues/263)). The cases added and relabelled
+for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-in-review). The
+owner approved them on 2026-12-10, except the real midterm cases r236–r247, added later that
+day, which await the owner's check. On
 2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
 League panel's advisory view on a red card (trivial), NASA announcing its own AI model with
 only a possible benefit (insufficient information), and a nuclear-blast simulation framed as
@@ -691,6 +696,56 @@ API billing):
 
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
+
+### Policy v0.6.6: finality rulings (in review)
+
+Three rulings that each wait for a sign in the article that the outcome is final
+([#219](https://github.com/JustinGOrefice/NoNews/issues/219),
+[#262](https://github.com/JustinGOrefice/NoNews/issues/262),
+[#263](https://github.com/JustinGOrefice/NoNews/issues/263)): a race goes in once the
+Associated Press calls it and the loser concedes; a bill only once it becomes law; a breakthrough
+the source itself hedges only once a source reports it confirmed. The rows are on
+[[Philosophy]]. v0.6.5 and v0.7.0 were taken by drafts that didn't ship, so this is v0.6.6.
+
+Relabelled:
+
+| Case | Was | Now |
+| --- | --- | --- |
+| r088 House sends permitting bill to the president | Decisions | `trivial`: not yet law (its signing is r186) |
+| r189 India's parliament clears the delimitation bills | Decisions | `trivial`: no assent reported |
+| s006 Turkey's parliament approves a rebuilding fund | Decisions | `trivial`: no signature reported |
+| r208 The Riemann hypothesis "appears solved" | Deep Dives | `unverified_claims` |
+
+r187 (New York City's e-bike ban) stays a Decision: a city council's passing vote is the
+city's decision. r210 (a study "suggests") stays in Deep Dives. s001 (Arizona certifies its
+governor's race) stays a Decision: a governor race needs no national effect (decided
+2026-12-10), and it is moved up for that state's readers.
+
+Added: 27 written cases and one real one (s062–s087, s098, r235). For bills: a veto, a law without a
+signature, a law given royal assent. For hedged claims: a discovery "if the signal holds up", a
+plainly reported preprint, and the follow-up confirming the discovery. For elections: pairs P19
+and P20, a call without a concession, AP's call alone with a concession (s073, a Decision
+since 2026-12-10), a call another desk withdrew (s098), a concession before the call, a House
+race with and without control at stake, a governor race called and conceded (s077, s078), a
+runoff by official count and by projection, a recount, a ballot measure passed and failed, a
+Senate and a House primary, a foreign election that decides the government and one that leads
+to coalition talks, and PBS's "Blue wave" segment (r235, a real roundup of many races). The
+election results carry no balance tags until #219 decides how the tagger counts them.
+
+Real 2026 midterm coverage, added 2026-12-10 (r236–r247, 12 cases from NPR Politics, PBS and
+BBC): the headline and the page's description as published, the text the feeds carry. They
+include a concession with no desk named (r236), AP calls with no concession (r237, r238), a
+Republican and a Democratic win reported with neither (r239, r240), a tally (r241), a disputed
+race (r242), Senate control (r243), the losing House leader stepping aside (r244), a governor
+race (r245), the governorships majority across several races (r246), and a House race that
+doesn't decide control (r247). All 12 are rejects: no item's headline and summary report both
+a call and a concession. None names a desk other than AP, which answered #219's open question
+about one named desk plus a concession: on 2026-12-10 the owner decided that AP's call plus
+the loser's concession is enough (s073 is now a Decision), unless the source says a desk
+called the race for someone else or withdrew its call (s098, whose id skips the s088–s097
+that #287 uses). The 12 stay rejects because the feeds carry concessions only in the article
+body ([#280](https://github.com/JustinGOrefice/NoNews/issues/280), left until before the
+November 2027 races).
 
 ### Policy v0.6.5: empty rewrites for rejected articles (not shipped, 2026-12-05)
 

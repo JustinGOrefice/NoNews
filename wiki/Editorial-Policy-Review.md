@@ -68,4 +68,4 @@ now and marks any broken for two weeks or more
 | Obituaries of sports figures | The policy's sports rules |
 | Corrections when a source updates or retracts | Shipped: revisions are reclassified, and public corrections are listed at `/v1/corrections` |
 | Links to primary documents | Shipped: Decisions stories link to the bill, rule or ruling when one is found |
-| Versioning, eval set, report button | Shipped: each article records its policy version and model; the eval set has 195 labelled cases (December 2026); the app has "Report a problem" |
+| Versioning, eval set, report button | Shipped: each article records its policy version and model; the eval set has 234 labelled cases (December 2026); the app has "Report a problem" |
