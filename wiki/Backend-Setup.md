@@ -192,8 +192,18 @@ calls no classifier, reads and writes no database and costs nothing. Below the c
 the titles no rule matches, which are what the classifier would be paid to read;
 `--matched` lists what each rule matches instead, to see what a rule would wrongly throw
 away. The rules live in `regulation_titles.py` and reject nothing: they are candidates to
-judge on a few months' titles, as `CHICAGO_ROUTINE` was. Canada's regulations aren't read: the
-Canada Gazette has no API.
+judge on a few months' titles, as `CHICAGO_ROUTINE` was.
+
+`--country ca` reads Canada's regulations instead, from the Canada Gazette, Part II, with its own
+candidate rules in `canada_gazette.py`. The Gazette has no API: the reader takes the Gazette's
+feed of issues, then each issue's index page for the numbers and titles of the regulations in
+it. It doesn't open each regulation's own page. **It has never read the real Gazette.** It was
+written where gazette.gc.ca couldn't be reached, against made-up records: what a feed item links
+to, how an index page is laid out and how a regulation's page is named are guesses. Where a
+guess is wrong the report says so in a line starting `!` (an issue whose index page isn't
+where the reader looked, an issue with no regulation found, entries with no title, a feed that
+doesn't reach back the whole window) and doesn't count a part as the whole; the feed lists only recent issues, so a long `--days` is cut to what the
+feed still holds. Look at its first real run before trusting a count.
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
