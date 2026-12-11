@@ -12,6 +12,12 @@ are tagged the same way (a council has the side of the party that controls it) b
 is reported only: it follows which party runs each place NoNews covers, most big cities being
 run by one party, so it is not a choice NoNews makes (issue #91).
 
+A story from a source shown only to one country's readers (another country's Acts, or its
+public broadcaster: a scope like "ca") is counted with that country, apart, and its split is
+reported only too (issue #218). It follows who governs that country, and readers elsewhere never
+see the story, so it must not move the split that every reader's stories are reviewed by. The
+same country's decision from a source everyone reads still counts in the reviewed split.
+
 Election results have no side (issue #219): the voters decided them, so a wave election is not
 a choice NoNews makes. The tagger gives them the body "voters" and no side tags; they show in
 the spread of bodies and among the stories with no side.
@@ -119,6 +125,8 @@ class Report:
     decided_by: Split  # national and international stories: the ones reviewed past 60/40
     advances: Split
     local: dict[str, tuple[Split, Split]]  # (decided_by, advances) by level: reported only
+    # The same, by country, for sources only that country's readers see: reported only
+    other_countries: dict[str, tuple[Split, Split]]
     bodies: Counter[str]
     levels: Counter[str]
     countries: Counter[str]
@@ -143,6 +151,19 @@ def level(regions: list[str], scope: str | None = None) -> str:
     return "national" if regions else "not stated"
 
 
+def country_only(scope: str | None) -> str | None:
+    """The country whose readers alone see a source's stories ("ca" for Canada's Acts); None
+    for a source everyone reads, and for a U.S. state's or city's, which `level` covers."""
+    return scope if scope and "-" not in scope and scope != "us" else None
+
+
+def _splits(rows: list[dict[str, Any]]) -> tuple[Split, Split]:
+    return (
+        Split(Counter(r["decided_by"] for r in rows)),
+        Split(Counter(r["advances"] for r in rows)),
+    )
+
+
 def report(store: BalanceStore, now: datetime, window: timedelta = WINDOW) -> Report:
     since = now - window
     rows = store.balance_rows(since)
@@ -152,27 +173,27 @@ def report(store: BalanceStore, now: datetime, window: timedelta = WINDOW) -> Re
     for r in decisions:
         countries.update({c.split("-")[0] for c in r["regions"]})
     tagged = [r for r in rows if r["tagged"]]
+    everyone = [r for r in tagged if not country_only(r["scope"])]
     by_level = {
-        lvl: [r for r in tagged if level(r["regions"], r["scope"]) == lvl] for lvl in LOCAL_LEVELS
+        lvl: [r for r in everyone if level(r["regions"], r["scope"]) == lvl] for lvl in LOCAL_LEVELS
     }
-    reviewed = [r for r in tagged if level(r["regions"], r["scope"]) not in LOCAL_LEVELS]
+    by_country: dict[str, list[dict[str, Any]]] = {}
+    for r in tagged:
+        if country := country_only(r["scope"]):
+            by_country.setdefault(country, []).append(r)
+    reviewed = [r for r in everyone if level(r["regions"], r["scope"]) not in LOCAL_LEVELS]
     topic_rows = store.topic_rows(since)
     judged = [t for t in topic_rows if t is not None]
     overall = sum(not inc for inc, _ in judged) / len(judged) if judged else None
+    decided_by, advances = _splits(reviewed)
     return Report(
         since=since,
         stories=len(rows),
         untagged=len(rows) - len(tagged),
-        decided_by=Split(Counter(r["decided_by"] for r in reviewed)),
-        advances=Split(Counter(r["advances"] for r in reviewed)),
-        local={
-            lvl: (
-                Split(Counter(r["decided_by"] for r in rs)),
-                Split(Counter(r["advances"] for r in rs)),
-            )
-            for lvl, rs in by_level.items()
-            if rs
-        },
+        decided_by=decided_by,
+        advances=advances,
+        local={lvl: _splits(rs) for lvl, rs in by_level.items() if rs},
+        other_countries={c: _splits(rs) for c, rs in sorted(by_country.items())},
         bodies=Counter(r["body"] for r in decisions if r["tagged"]),
         levels=Counter(level(r["regions"], r["scope"]) for r in decisions),
         countries=countries,
@@ -291,6 +312,10 @@ def public(r: Report) -> dict[str, Any]:
             {"level": lvl, "decided_by": split(decided), "advances": split(advanced)}
             for lvl, (decided, advanced) in r.local.items()
         ],
+        "other_countries": [
+            {"country": c, "decided_by": split(decided), "advances": split(advanced)}
+            for c, (decided, advanced) in r.other_countries.items()
+        ],
         "spread": {
             "bodies": counts(r.bodies),
             "levels": counts(r.levels),
@@ -336,6 +361,17 @@ def format_report(r: Report) -> str:
             lines += [
                 f"  {lvl}: who decided {sides(decided)}",
                 f"  {' ' * len(lvl)}  whose cause it advances {sides(advanced)}",
+            ]
+        lines.append("")
+    if r.other_countries:
+        lines.append(
+            "Other countries' own sources (reported only: shown only to readers there, "
+            "and the split follows who governs)"
+        )
+        for country, (decided, advanced) in r.other_countries.items():
+            lines += [
+                f"  {country}: who decided {sides(decided)}",
+                f"  {' ' * len(country)}  whose cause it advances {sides(advanced)}",
             ]
         lines.append("")
     lines += [

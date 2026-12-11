@@ -42,6 +42,13 @@ const REPORT: BalanceReport = {
       advances: { counts: { neither: 1 }, sided: 0, left_share: null, state: 'reported_only' },
     },
   ],
+  other_countries: [
+    {
+      country: 'ca',
+      decided_by: { counts: { left: 3 }, sided: 3, left_share: 1, state: 'reported_only' },
+      advances: { counts: { neither: 3 }, sided: 0, left_share: null, state: 'reported_only' },
+    },
+  ],
   spread: {
     bodies: { legislature: 14, government: 7 },
     levels: { national: 21, city: 1 },
@@ -75,6 +82,21 @@ it('shows the national split with what it means, local splits apart, and topics'
   expect(screen.getByText('By country: United States 15 · United Kingdom 7')).toBeTruthy();
   expect(screen.getByText('Economy & business: 2 judged, 1 published, 50% rejected')).toBeTruthy();
   expect(screen.getByText(/Still waiting to be counted: 1./)).toBeTruthy();
+});
+
+it('shows other countries’ own sources apart from the national split', async () => {
+  serve(200, REPORT);
+  await render(<BalanceScreen />);
+  expect(await screen.findByText('Other countries’ own sources')).toBeTruthy();
+  expect(screen.getByText('Canada')).toBeTruthy();
+  expect(screen.getByText('Who decided: Left 3 · Right 0 (100% left)')).toBeTruthy();
+});
+
+it('shows no card for them when an older server sends none', async () => {
+  serve(200, { ...REPORT, other_countries: undefined });
+  await render(<BalanceScreen />);
+  expect(await screen.findByText('State and city decisions')).toBeTruthy();
+  expect(screen.queryByText('Other countries’ own sources')).toBeNull();
 });
 
 it('says when it couldn’t load', async () => {
