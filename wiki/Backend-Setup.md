@@ -74,10 +74,13 @@ leave it out, and the CLI turns off httpx's request log. Each city is asked at m
 
 ## Other countries' new Acts (no key)
 
-Readers in Canada, Australia and Ireland see the Acts their parliament enacts (see
-[[How It Works]]). LEGISinfo, the Federal Register of Legislation's API and the Oireachtas API
-need no key. Each is asked at most every 6 hours, one request each: 12 requests a day in all.
-LEGISinfo answers with every bill of the session at once, about 1 MB.
+Readers in Canada, Australia, Ireland and the United Kingdom see the Acts their parliament
+enacts (see [[How It Works]]). LEGISinfo, the Federal Register of Legislation's API, the
+Oireachtas API and legislation.gov.uk's feed need no key. Each is asked at most every 6 hours,
+one request each: 16 requests a day in all. LEGISinfo answers with every bill of the session at
+once, about 1 MB. The UK reader has not yet been seen answering: after its first fetch on the
+server, check `uv run nonews sources --verdicts gb-legislation`, and `nonews sources` for a
+failing `gb-legislation`.
 
 ## Key for team results (final scores)
 
