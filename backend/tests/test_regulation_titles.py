@@ -249,3 +249,15 @@ def test_the_command_says_when_the_register_cannot_be_read(tmp_path, monkeypatch
     with pytest.raises(SystemExit):
         cli.main()
     assert "the Federal Register of Legislation couldn't be read" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("days", ["0", "-5"])
+def test_the_command_refuses_a_window_of_no_days(days, tmp_path, monkeypatch, capsys):
+    http, requests = register(MADE_UP["value"])
+    monkeypatch.setattr(regulation_titles, "http_client", lambda _timeout: http)
+    argv = ["nonews", "--db", str(tmp_path / "x.db"), "regulation-titles", "--days", days]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert "--days must be at least 1" in capsys.readouterr().err
+    assert requests == []

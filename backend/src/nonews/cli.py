@@ -200,6 +200,8 @@ def _regulation_titles(args: argparse.Namespace) -> str:
 
     from . import regulation_titles
 
+    if args.days < 1:  # a window of no days has no rate a day
+        raise ValueError("--days must be at least 1")
     today = datetime.now(UTC).date()
     try:
         sample = regulation_titles.read(today - timedelta(days=args.days), today)
