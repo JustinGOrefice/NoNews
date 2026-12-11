@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-234 cases (146 real, 88 synthetic). Include: decisions 61, deep_dives 21, good_news 15, sports 15; reject 122.
+235 cases (146 real, 89 synthetic). Include: decisions 62, deep_dives 21, good_news 15, sports 15; reject 122.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -214,7 +214,7 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s070 | pbs-newshour-politics | Democrats win control of the House as Republican leader concedes | **decisions** | Chamber control, called by the desks and conceded by the losing party's leader: one decision. (v0.6.6, #219.) | decisions balance hard:election pair:P20 |
 | s071 | pbs-newshour-politics | Republicans win control of the House as Democratic leader concedes | **decisions** | Mirror of P20 with the parties swapped. (v0.6.6, #219.) | decisions balance hard:election pair:P20 |
 | s072 | npr-politics | AP calls Arizona Senate race for Lena Ortiz; rival has not conceded | **reject: drama_conflict** | A call without a concession. (v0.6.6, #219.) | decisions hard:election |
-| s073 | npr-politics | Lena Ortiz wins Nevada Senate race, AP says; rival concedes | **reject: drama_conflict** | A concession, but only one desk has called it: both conditions are needed. #219 asks to revisit one named desk plus a concession if real articles rarely name more. (v0.6.6, #219.) | decisions hard:election |
+| s073 | npr-politics | Lena Ortiz wins Nevada Senate race, AP says; rival concedes | **decisions** | AP's call plus the loser's concession is enough: other desks need not have called it yet (owner 2026-12-10). (v0.6.6, #219.) | decisions hard:election |
 | s074 | bbc-world | Greg Hale concedes Arizona Senate race before it is called | **reject: drama_conflict, trivial** | A concession before the desks call the race: wait for the call. (v0.6.6, #219.) | decisions hard:election |
 | s075 | npr-politics | Priya Natarajan wins Virginia House seat as rival concedes | **reject: trivial** | A single House race the text doesn't say decides control of the House. (v0.6.6, #219.) | decisions hard:election |
 | s076 | npr-politics | Natarajan's win in Virginia gives Democrats control of the House | **decisions** | A single House race that the text says decides control of the House. (v0.6.6, #219.) | decisions hard:election |
@@ -229,10 +229,11 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s085 | npr-politics | Priya Natarajan wins Virginia House primary as rival concedes | **reject: trivial** | A House primary doesn't decide control of the House. (v0.6.6, #219.) | decisions hard:election |
 | s086 | bbc-world | Renewal Party wins majority in Portugal's election, final results show | **decisions** | Another country's official final result that decides who governs. (v0.6.6, #219.) | decisions hard:election hard:international |
 | s087 | bbc-world | No party wins majority in Dutch election; coalition talks begin | **reject: drama_conflict, trivial** | An official result that doesn't decide who governs; coalition talks stay out (as r193), and the government once formed is the decision. (v0.6.6, #219.) | decisions hard:election hard:international |
+| s098 | npr-politics | AP calls Michigan Senate race for Mara Quinn; a network withdraws its call | **reject: drama_conflict** | AP's call and a concession, but the source says another desk withdrew its call: drama_conflict (owner 2026-12-10). The id skips s088-s097, which #287 uses. (v0.6.6, #219.) | decisions hard:election |
 | r235 | pbs-newshour-politics | Blue wave gives Democrats new power in state politics | **reject: insufficient_information, drama_conflict, trivial** | A discussion of many races at once: the roundup rule applies, and each race comes in through its own article. (From the recorded PBS feed, tests/fixtures/recorded; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
 | r236 | pbs-newshour-politics | WATCH: Democrat Troy Jackson speaks after Maine Sen. Susan Collins concedes | **reject: drama_conflict, trivial** | Reports the concession, but the item names no desk that called the race, so only one of the two conditions is in it (the body adds that AP called it after Collins conceded). (Real: https://www.pbs.org/newshour/politics/watch-democrat-troy-jackson-speaks-after-maine-sen-susan-collins-concedes, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r237 | npr-politics | Democrat Scott Colom wins Mississippi Senate race | **reject: drama_conflict** | A call by one desk (AP) and no concession in the item. The body adds that Hyde-Smith conceded after the call, which would make it s073's one-desk case. (Real: https://www.npr.org/2026/11/11/g-s1-151688/mississippi-senate-race-scott-colom, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r238 | npr-politics | Mary Peltola flips Alaska's Senate seat into Democrats' column | **reject: drama_conflict** | A call by one desk (AP) with no concession. (Real: https://www.npr.org/2026/11/17/g-s1-151567/alaska-senate-results-peltola-sullivan, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r237 | npr-politics | Democrat Scott Colom wins Mississippi Senate race | **reject: drama_conflict** | A call by AP and no concession in the item. The body adds that Hyde-Smith conceded after the call, but the classifier reads only the item (#280). (Real: https://www.npr.org/2026/11/11/g-s1-151688/mississippi-senate-race-scott-colom, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r238 | npr-politics | Mary Peltola flips Alaska's Senate seat into Democrats' column | **reject: drama_conflict** | A call by AP with no concession. (Real: https://www.npr.org/2026/11/17/g-s1-151567/alaska-senate-results-peltola-sullivan, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 | r239 | pbs-newshour-politics | Live Results: Ashley Moody wins reelection to Senate in Florida | **reject: drama_conflict** | A Republican win reported with no desk and no concession. Parallel to r240 (a Democratic win, same outlet and format), not a mirror. (Real: https://www.pbs.org/newshour/politics/live-results-florida-senate-midterm-election, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 | r240 | pbs-newshour-politics | Live Results: Chris Pappas wins Senate race in New Hampshire | **reject: drama_conflict** | A Democratic win reported with no desk and no concession. Parallel to r239, not a mirror. (Real: https://www.pbs.org/newshour/politics/live-results-new-hampshire-senate-midterm-election, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 | r241 | bbc-world | Democrat ahead in Mississippi by just over 2,000 votes in surprisingly tight race for Sena | **reject: drama_conflict** | A tally: one candidate ahead while ballots are counted. (Real: https://www.bbc.com/news/articles/c6n9rwxlx992o, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
@@ -1895,7 +1896,7 @@ The Associated Press and the major networks called Arizona's Senate race for Len
 
 ### s073: Lena Ortiz wins Nevada Senate race, AP says; rival concedes
 
-*npr-politics, synthetic* → **reject: drama_conflict**
+*npr-politics, synthetic* → **decisions**
 
 ```text
 The Associated Press called Nevada's Senate race for Lena Ortiz on Friday, and her opponent, Greg Hale, conceded. Other news organizations had not yet called the race.
@@ -2011,6 +2012,14 @@ Final results published by Portugal's National Election Commission on Sunday giv
 
 ```text
 Final results published by the Dutch Electoral Council on Friday show no party won a majority of the 150 seats. The largest party, the Civic Union, with 38 seats, said it would start talks with three other parties to form a government.
+```
+
+### s098: AP calls Michigan Senate race for Mara Quinn; a network withdraws its call
+
+*npr-politics, synthetic* → **reject: drama_conflict**
+
+```text
+The Associated Press called Michigan's Senate race for Mara Quinn on Tuesday, and her opponent, Paul Ives, conceded that night. On Wednesday a television network that had also called the race withdrew its call, saying late ballots had narrowed the margin.
 ```
 
 ### r235: Blue wave gives Democrats new power in state politics
