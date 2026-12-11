@@ -156,8 +156,9 @@ preference (`format` in `nonews costs`; model `NONEWS_FORMAT_MODEL`, default `cl
 
 The public version of these counts, the app's Balance page, is built but off
 ([#155](https://github.com/JustinGOrefice/NoNews/pull/155)). It serves only totals: the national
-split with the 60/40 and under-20 rules, state and city splits separately, the spread of
-Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
+split with the 60/40 and under-20 rules, state and city splits separately, the splits of
+sources shown only to one country's readers (Canada's Acts, for example) by country, the spread
+of Decisions, and every topic's reject rate. The tags, costs and silent-gap flags stay private.
 `GET /v1/balance` answers 404 and About shows no link until `NONEWS_PUBLISH_BALANCE=1` (below).
 Turn it on only after the month-after-launch check of the tags in
 [#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
