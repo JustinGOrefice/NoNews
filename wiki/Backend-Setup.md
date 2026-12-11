@@ -172,7 +172,8 @@ Turn it on only after the month-after-launch check of the tags in
 [#90](https://github.com/JustinGOrefice/NoNews/issues/90). For that check,
 `nonews balance --sample 30` lists tagged stories from the window with the source's own headline
 and summary (what the tagger read) and the tags it gave, to compare with
-`backend/src/nonews/tagging_policy.md`. Stories tagged left, right, both and neither get equal
+`backend/src/nonews/tagging_policy.md` and, for who governs a country,
+`backend/src/nonews/who_governs.md`. Stories tagged left, right, both and neither get equal
 shares, so both sides are read however lopsided the month was. The pick is by a hash of each
 story's id, so the same window gives the same stories. It's private, like the tags.
 

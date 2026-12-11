@@ -277,8 +277,9 @@ def format_sample(picked: dict[str, list[dict[str, Any]]], total: int, since: da
     shares = ", ".join(f"{len(stories)} {group}" for group, stories in picked.items())
     lines = [
         f"Sample of tagged stories since {since:%Y-%m-%d}: {count} of {total} ({shares})",
-        "Check each story's tags against backend/src/nonews/tagging_policy.md. The tagger read",
-        "the source's own headline and summary, shown here, not NoNews's rewrite.",
+        "Check each story's tags against backend/src/nonews/tagging_policy.md and, for who governs",
+        "a country, backend/src/nonews/who_governs.md. The tagger read the source's own headline",
+        "and summary, shown here, not NoNews's rewrite.",
     ]
     for group, stories in picked.items():
         if not stories:

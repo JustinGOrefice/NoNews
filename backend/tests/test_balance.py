@@ -368,6 +368,9 @@ def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypat
     cli.main()
     out = capsys.readouterr().out
     assert "1 of 1 (0 left, 0 right, 1 both sides, 0 no side)" in out
+    # Both files the tagger goes by are named: its rules and the owner's table of who governs.
+    assert "backend/src/nonews/tagging_policy.md" in out
+    assert "backend/src/nonews/who_governs.md" in out
     assert "Tagged both sides\n" in out
     assert "Tagged left\n" not in out  # empty groups aren't listed
     assert f"  d1  {now:%Y-%m-%d}  npr-politics  decisions" in out
