@@ -32,13 +32,12 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
-from time import struct_time
 from typing import Any
 
 import feedparser
 import httpx
 
-from .fetch import RawArticle, article_id, clean_text, http_client
+from .fetch import RawArticle, article_id, clean_text, entry_published, http_client
 from .sources import Source
 
 log = logging.getLogger(__name__)
@@ -183,7 +182,7 @@ class NationalLaws:
         found = [(entry, m) for entry in entries if (m := _uk_act_number(entry))]
         if not found:
             raise UnexpectedAnswerError("legislation.gov.uk answered no feed of UK Acts")
-        dated = [(entry, m, when) for entry, m in found if (when := _uk_published(entry))]
+        dated = [(entry, m, when) for entry, m in found if (when := entry_published(entry))]
         if not dated:
             raise UnexpectedAnswerError("legislation.gov.uk's feed of UK Acts gave no dates")
         acts = [act for item in dated if (act := _uk_act(*item, since, today))]
@@ -281,15 +280,6 @@ def _uk_act_number(entry: Any) -> re.Match[str] | None:
     """The year and chapter number of a UK Public General Act, from the entry's identifier or
     its page; None for anything else the feed may list."""
     return UK_ACT.search(str(entry.get("id") or "")) or UK_ACT.search(str(entry.get("link") or ""))
-
-
-def _uk_published(entry: Any) -> datetime | None:
-    """When the site first published the Act, or last changed its entry if it doesn't say."""
-    for key in ("published_parsed", "updated_parsed"):
-        value: struct_time | None = entry.get(key)
-        if value:
-            return datetime(*value[:6], tzinfo=UTC)
-    return None
 
 
 def _uk_act(
