@@ -24,7 +24,7 @@ import httpx
 from anthropic.types import CacheControlEphemeralParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import ACCOUNT_ERRORS, Meter, Task, account_problem
+from .costs import ACCOUNT_ERRORS, Meter, Task, Usage, account_problem
 from .env import flag
 from .fetch import RawArticle
 from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
@@ -69,6 +69,15 @@ CANCEL_POLLS = 20
 # (1.25x the input price, against 0.05x to read it) and none read it. The hour costs 2x on the
 # rare write.
 CACHE: CacheControlEphemeralParam = {"type": "ephemeral", "ttl": "1h"}
+# Warm the cache before a batch (#114): when no call of the task was recorded in the last
+# WARM_AFTER, the policy has likely left the cache, so one of the batch's requests is sent
+# alone first and the batch goes out once it has answered. The rest then read the policy
+# instead of each paying to write it. Off by default: it has only run against stand-ins for
+# the API, never the API itself. Set NONEWS_WARM_CACHE=1 to turn it on.
+WARM = flag("NONEWS_WARM_CACHE", default=False)
+# The cache keeps the policy an hour from its last use; ten minutes are left for the batch
+# to start running.
+WARM_AFTER = timedelta(minutes=50)
 
 Category = Literal["decisions", "good_news", "deep_dives", "sports", "none"]
 RejectReason = Literal[
@@ -248,6 +257,7 @@ class Classifier:
         batch: bool | None = None,
         *,
         meter: Meter | None = None,
+        warm: bool | None = None,
     ) -> None:
         self.client = client or anthropic.Anthropic()
         self.meter = meter  # records each call's cost (costs.py); None in tests and the eval
@@ -256,6 +266,7 @@ class Classifier:
         self.effort: Effort = effort or EFFORT
         self.review = REVIEW if review is None else review
         self.batch = BATCH if batch is None else batch
+        self.warm = WARM if warm is None else warm
         self.sleep = time.sleep  # replaced in tests
 
     # --- requests and answers, shared by single calls and batches ---------------------------
@@ -471,15 +482,64 @@ class Classifier:
             log.info("%d saved %s answer(s) are for text revised since; asking again", stale, task)
         if saved:
             log.info("resuming %d %s batch(es) from an earlier run", len(saved), task)
+        out = self._warm_up(task, rest)
+        rest = {i: p for i, p in rest.items() if i not in out}
         if rest:
             new = self._submit(task, rest, ledger)
             if new is not None:
                 saved.append((new, set(rest)))
-        out: dict[str, Any] = {}
         for batch, ids in saved:
             answers = self._collect(batch, ledger)
             out.update((i, m) for i, m in answers.items() if i in ids)
         return out
+
+    def _warm_up(self, task: Task, requests: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """Before a new batch goes out with a cold cache, send its first request alone (#114).
+
+        Returns that request's message by id, to leave out of the batch, or nothing: warming
+        is off, the cache is likely warm, or the call failed and the request stays in the batch.
+
+        A batch's requests run at once, so with a cold cache most of them pay to write the
+        policy and none read it. A single call that has answered leaves the policy cached for
+        the rest. The call is the batch request as it is, so it writes the entry the batch
+        reads: the same model, policy, effort and output format, and no fallbacks, which
+        batches can't have. A refusal is handled like a batch's. It is billed at the full price,
+        not the batch's half, and recorded as a single call.
+
+        Its answer is kept in memory until the batch is read. An ingest stopped while it waits
+        asks that one request again on its next run."""
+        if not self.warm or len(requests) <= 1 or not self._cold(task):  # one request: no rest
+            return {}
+        aid, params = next(iter(requests.items()))
+        try:
+            message = self.client.beta.messages.create(**params)
+        except anthropic.RateLimitError:
+            raise
+        except ACCOUNT_ERRORS:
+            raise  # classify_batch stops the run
+        except anthropic.APIError as e:
+            log.warning("warming the cache for the %s batch failed: %s", task, e)
+            return {}
+        self._record(task, message)
+        usage = Usage.of(message)
+        if usage is not None:
+            log.info(
+                "warmed the cache for the %s batch: %d tokens written, %d read",
+                task,
+                usage.cache_write,
+                usage.cache_read,
+            )
+        return {aid: message}
+
+    def _cold(self, task: Task) -> bool:
+        """Whether the task's policy has likely left the prompt cache: no call of the task was
+        recorded in the last WARM_AFTER. Without a meter nothing is recorded, so nothing says
+        it is cold. A batch's calls are recorded when its results are read, which can be later
+        than they ran, so this can call a cold cache warm; then the batch runs cold, as it
+        would without warming."""
+        if self.meter is None:
+            return False
+        return not self.meter.used_since(task, datetime.now(UTC) - WARM_AFTER)
 
     def _submit(
         self, task: Task, requests: dict[str, dict[str, Any]], ledger: BatchLedger | None

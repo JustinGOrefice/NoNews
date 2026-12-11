@@ -62,6 +62,8 @@ def _no_real_keys(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _one_call_per_article(monkeypatch):
-    """Tests opt in to the reviewer and batches explicitly, whatever the production defaults."""
+    """Tests opt in to the reviewer, batches and cache warming explicitly, whatever the
+    production defaults and the shell's settings."""
     monkeypatch.setattr(classify, "REVIEW", False)
     monkeypatch.setattr(classify, "BATCH", False)
+    monkeypatch.setattr(classify, "WARM", False)
