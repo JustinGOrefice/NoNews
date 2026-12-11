@@ -35,6 +35,7 @@ from .costs import ACCOUNT_ERRORS, Meter, account_problem, server_down
 from .fetch import RawArticle
 from .interests import Topic
 from .sources import Source
+from .who_governs import GOVERNMENTS, prompt_lines
 
 log = logging.getLogger(__name__)
 
@@ -66,12 +67,14 @@ def _prompt(name: str) -> str:
     return re.sub(r"<!--.*?-->\s*", "", text, flags=re.DOTALL)
 
 
-TAG_PROMPT = _prompt("tagging_policy.md")
+# The policy, then the owner's table of who governs each country NoNews carries (who_governs.md),
+# so a government's side doesn't rest on what the model remembers.
+TAG_PROMPT = f"{_prompt('tagging_policy.md').rstrip()}\n\n{prompt_lines(GOVERNMENTS)}\n"
 FORMAT_PROMPT = _prompt("format_policy.md")
-# The tagging policy (about 1,500 tokens) goes with every judged article, so it is cached for an
-# hour, as the classifier's policies are (classify.CACHE): each run reads what the last one left.
-# The format policy is sent plain. At about 390 tokens it is under Haiku 5.5's minimum for
-# caching (512), and a marker on it would be ignored without an error.
+# The tagging policy (about 1,800 tokens with the table) goes with every judged article, so it is
+# cached for an hour, as the classifier's policies are (classify.CACHE): each run reads what the
+# last one left. The format policy is sent plain. At about 390 tokens it is under Haiku 5.5's
+# minimum for caching (512), and a marker on it would be ignored without an error.
 TAG_SYSTEM: list[TextBlockParam] = [{"type": "text", "text": TAG_PROMPT, "cache_control": CACHE}]
 
 
