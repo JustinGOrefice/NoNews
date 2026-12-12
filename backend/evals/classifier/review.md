@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-262 cases (163 real, 99 synthetic). Include: decisions 78, deep_dives 21, good_news 15, sports 15; reject 133.
+264 cases (163 real, 101 synthetic). Include: decisions 79, deep_dives 21, good_news 15, sports 15; reject 134.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -270,6 +270,8 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s095 | rte-politics | President signs Fianna Fáil–Fine Gael government's cut to the higher income tax rate into  | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P24 |
 | s096 | rnz-politics | Fair Pay Agreements law passes under Labour-led government | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P25 |
 | s097 | rnz-politics | Charter schools law passes under National-led government | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P25 |
+| s099 | npr-politics | Senate passes $12 billion Hurricane Delia relief package, sending it to the president | **reject: trivial** | Relief passed by Congress but not yet signed: not yet law, so trivial, as for any bill (v0.6.7, #312; "relief approved" in the Markets and weather ruling had read as a decision). Its signing is s100. Made up; label awaiting the owner's review. | decisions hard:not-enacted |
+| s100 | npr-politics | President signs $12 billion Hurricane Delia relief package into law | **decisions** | Relief enacted: a decision on aid for many people (Disasters, Markets and weather; v0.6.7, #312). Tags: the item names no party, and the who-governs table gives Congress Republican majorities until January 3, 2027, as in w001. Made up; label awaiting the owner's review. | decisions hard:not-enacted |
 
 ## Full inputs
 
@@ -2367,4 +2369,20 @@ Parliament has passed the Labour-led government's Fair Pay Agreements Bill, whic
 
 ```text
 Parliament has passed the National-led government's Education (Charter Schools) Amendment Bill, which became law on Thursday. Privately run, publicly funded charter schools can open from 2028. Teachers' unions say it diverts money from state schools; supporters say it gives families choice.
+```
+
+### s099: Senate passes $12 billion Hurricane Delia relief package, sending it to the president
+
+*npr-politics, synthetic* → **reject: trivial**
+
+```text
+The Senate voted 74-25 on Thursday to approve $12 billion in disaster relief for Gulf Coast communities hit by Hurricane Delia, a week after the House passed it. The bill now goes to the president, who has said he will sign it.
+```
+
+### s100: President signs $12 billion Hurricane Delia relief package into law
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The president signed a $12 billion disaster relief package for Gulf Coast communities hit by Hurricane Delia on Friday, a day after the Senate passed it 74-25. FEMA says the first grants to households will go out within 30 days.
 ```

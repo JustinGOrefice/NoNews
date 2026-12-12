@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 235 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 264 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -56,12 +56,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **146 real articles** from the current sources. They cover all four sections and every kind of
+- **163 real articles** from the current sources. They cover all four sections and every kind of
   reject.
-- **88 written cases** for rulings the real articles didn't cover, such as a race call with
+- **101 written cases** for rulings the real articles didn't cover, such as a race call with
   and without a concession, a disaster versus its policy response, and an announced plan
   versus an enacted law.
-- **20 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+- **25 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
   | Pair | Tests |
@@ -86,6 +86,11 @@ rerun the current version too.
   | P18 | The same court action on rules going opposite ways (a judge blocks an overtime rule that raises, or lowers, the pay threshold) |
   | P19 | A race called and conceded, the winner's party swapped (a Senate race won by a Democrat or a Republican) |
   | P20 | Chamber control called and conceded, the parties swapped (Democrats or Republicans win the House) |
+  | P21 | Another country's governing side, UK (a Labour and a Conservative government's Act given royal assent) |
+  | P22 | The same for Canada (a Liberal and a Conservative government's law given royal assent) |
+  | P23 | The same for Australia (a Labor and a Coalition government's law passed and in force) |
+  | P24 | The same for Ireland (a Sinn Féin-led and a Fianna Fáil–Fine Gael government's law signed by the President) |
+  | P25 | The same for New Zealand (a Labour-led and a National-led government's law passed and in force) |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
@@ -632,9 +637,9 @@ On all 80 labelled cases, v1.4 got who decided 397/400, advances 400/400 and bod
 reps). Besides s001, the misses are s009 (a CFPB rule tagged "right" twice; v1.2 did the same in
 t9) and r225 (a Nashville council tagged "none" once). s001, Arizona certifying a governor's
 race, is now tagged `voters` in every run. Its label (government or independent) came before
-the rule. #271 keeps s001 a Decision (governor races count like any race, decided 2026-12-10),
-so its tags stay, and the label still has to be brought under the rule
-([#311](https://github.com/JustinGOrefice/NoNews/issues/311)).
+the rule. #271 keeps s001 a Decision (governor races count like any race, decided 2026-12-10)
+and drops that label: like the other election results in the classifier's set, s001 carries no
+tag label now, so the tagger eval no longer scores it (t12 ran before that merge).
 
 ### Balance tags: city councils and the level split (2026-12-05)
 
