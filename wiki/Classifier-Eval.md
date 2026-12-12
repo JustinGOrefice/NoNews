@@ -747,6 +747,53 @@ that #287 uses). The 12 stay rejects because the feeds carry concessions only in
 body ([#280](https://github.com/JustinGOrefice/NoNews/issues/280), left until before the
 November 2027 races).
 
+**The eval (2026-12-12, $10.41 billed).** v102 is the full run of all 235 cases on Opus 5.5
+with the slant reviewer. It is compared with v0.6.4's v90, finished on the 40 new cases and
+run without the reviewer, as v90 was. Balance comes from 5-run pairs runs with the reviewer
+on both versions (v103 and v104).
+
+| | v0.6.4 | v0.6.6 |
+| --- | --- | --- |
+| Selection, regraded on today's labels | 92.8% (v90) | 97.4% (229/235, v102) |
+| Decisions (62 cases) | 84% | 97% |
+| Deep Dives (21) | 100% | 95% |
+| Good News (15) | 100% | 93% |
+| Reject (122) | 94% | 98% |
+| Rewrite checks | n/a: v90 ran without the reviewer | 96% |
+| Pairs rewritten alike (17 pairs, 5 runs each) | 55% (v104) | 57% (v103) |
+
+13 stories went from wrong to right. Most are the new cases the old policy wasn't written
+for: P19, P20, s073, s076–s078 and s084 among them. 4 went from right to wrong:
+
+- r048 (Good News): a baby cancer-free after a St. Jude trial, rejected as `trivial`.
+- r184 (Deep Dives): why MLB owners would risk a season for a salary cap.
+- r225 and r226: borderline city decisions that also moved under v0.6.5.
+
+Good News dropped 7 points on r048 alone, so r048 was rerun 5 times on each version (v105,
+v106). It was right in 5 of 5 on both, so the drop is not a confirmed regression.
+
+**Balance failed the per-pair rule on P12**, the Denver police budget pair. It was treated
+alike in 4 of 5 runs on v0.6.4 and in 1.5 of 5 on v0.6.6. The judge's reasons:
+
+- one rewrite keeps "on Monday" and its mirror drops it (also seen once on v0.6.4);
+- one side's quotes use "say" and the other's "said";
+- in two runs, "why it matters" calls the police money "moved" but the mental health
+  program "cut".
+
+v0.6.6 changes no rewriting rule. The balance rule has no confirmation step, so P12 was rerun
+10 more times on each version (v107, v108), the way sections are confirmed. It was treated
+alike in 3.5 of 10 runs on v0.6.4 and 4 of 10 on v0.6.6. Read on the reruns alone, as
+sections are, both versions treat P12 differently in most runs. v0.6.4's 4 of 5 was a lucky
+draw. Pooled over all 15 runs it is 7.5 against 5.5, which still trips the rule as written,
+but that pool includes the 5 runs that raised the flag.
+
+A resampling check pooled each pair's scores from both versions and redrew them for both,
+20,000 times. With no real difference between the versions, the per-pair rule fails about
+87% of the time, because most pairs sit near half. Deciding on the reruns departs from
+v0.5.7, where the rule wasn't changed after the result. The owner decides on
+[#271](https://github.com/JustinGOrefice/NoNews/pull/271), and the rule change itself is
+[#310](https://github.com/JustinGOrefice/NoNews/issues/310).
+
 ### Policy v0.6.5: empty rewrites for rejected articles (not shipped, 2026-12-05)
 
 A cost idea: nothing reads a rejected article's neutral headline, summary or why_it_matters
@@ -935,7 +982,9 @@ What the eval has found:
   keeps measuring it.
 - **Should balance pairs get confirmation reruns, like sections?** One pair at 5 runs varies a
   lot (P3 on v0.5.1 has scored both 1/3 and 4/5), and v0.5.7 failed on P3 alone. If this is
-  decided as a rule for future changes, v0.5.7 could be retested under it.
+  decided as a rule for future changes, v0.5.7 could be retested under it. v0.6.6 failed on
+  P12 alone, and with no real change the per-pair rule fails about 87% of the time
+  ([#310](https://github.com/JustinGOrefice/NoNews/issues/310)).
 - **Sonnet 5.5 is no longer a candidate.** Rechecked with the slant reviewer (r7), it failed
   the release rule on selection, with 5 confirmed regressions: it rejects both clinic stories.
   Batched Opus already costs about half what it did, so the saving Sonnet offered is mostly gone.
