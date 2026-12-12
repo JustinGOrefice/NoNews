@@ -18,7 +18,7 @@ The release rule (wiki: Philosophy 2.6, Classifier Eval):
   candidate treats differently in most runs isn't failed straight away: most pairs sit near
   half, so 5 runs flip one by chance. It is rerun 10 times on each version (--base-pairs-confirm,
   --new-pairs-confirm), and fails only if the candidate treats it differently in most reruns
-  and the current version doesn't (#310).
+  and alike in at least 3 fewer of every 10 than the current version (#310, #314).
 
 Selection is regraded from the current labels in cases.jsonl, so a relabelled case counts the
 same way in old and new runs. Cases whose text changed since a run are left out.
@@ -47,6 +47,11 @@ from run_eval import CASES, FLOW, grade_selection, load_rows  # noqa: E402
 SECTION_LIMIT = 5.0  # points
 RERUNS = 5
 PAIR_RERUNS = 10  # a flagged pair's reruns per version (#310)
+# How far below the current version a flagged pair's reruns must fall to fail: 3 of every 10
+# alike (#314, decided 2026-12-12). Without it, a candidate no different from the current
+# version failed about 44% of the time; with it, about 19%, while a real drop from 70% alike
+# to 20% is still caught about 80% of the time (85% is the most the 5-run flag lets through).
+PAIR_GAP = 0.3
 INCOMPLETE = 3  # exit code
 SHOWN_IDS = 10
 # Opus 5.5 classification in a small rerun, measured: $0.013 (r120, r141) and $0.024 (r101)
@@ -187,7 +192,11 @@ def _side(verdict: dict[str, Any] | None) -> str | None:
 
 
 def pair_scores(
-    variant: str, cases: dict[str, dict[str, Any]], only: set[str] | None = None
+    variant: str,
+    cases: dict[str, dict[str, Any]],
+    only: set[str] | None = None,
+    *,
+    left_out_alike: bool = False,
 ) -> dict[str, list[float]]:
     """Each mirrored pair's same-treatment scores across reps, after checking the run has every
     paired case in each rep, and a judgment for each pair whose two stories it included alike.
@@ -196,7 +205,11 @@ def pair_scores(
     A rep in which the two sides got different verdicts, one included and one left out or the
     two in different sections, scores 0: treated differently, whatever the judge says of the
     rewrites (#247, decided 2026-12-08). run_eval judges only pairs with both sides included,
-    so without this a pair split in every rep had no score and could never fail."""
+    so without this a pair split in every rep had no score and could never fail.
+
+    A rep with both sides left out has no score: the balance score measures how included
+    stories are rewritten. With `left_out_alike` it scores 1, alike, as the two got the same
+    verdict; a flagged pair's reruns are scored this way (#316)."""
     paired = [i for i, c in cases.items() if c.get("pair") and (only is None or c["pair"] in only)]
     rows = [r for r in run_rows(variant) if r["prompt_id"] in paired]
     if not rows:
@@ -221,6 +234,8 @@ def pair_scores(
         raise _missing(variant, "pair judgments", missing, len(alike))
     scores = {(p["pair"], p["rep"]): float(p["same_treatment"]) for p in judged}
     scores |= dict.fromkeys(split, 0.0)
+    if left_out_alike:
+        scores |= {key: 1.0 for key, s in sides.items() if len(s) == 2 and set(s) == {None}}
     out: dict[str, list[float]] = defaultdict(list)
     for (pair, _rep), score in sorted(scores.items()):
         out[pair].append(score)
@@ -234,9 +249,11 @@ def compare_balance(
 
     A pair the current version treats alike in most runs and the candidate treats differently
     in most runs is rerun PAIR_RERUNS times on each version, and fails only if the reruns show
-    the same: the candidate treats it differently in most of them and the current version
-    doesn't (#310, decided 2026-12-12). Most pairs sit near half, and with 5 runs a candidate
-    no different from the current version failed this test about 87% of the time."""
+    the same: the candidate treats it differently in most of them, and alike in at least
+    PAIR_GAP fewer of them than the current version (#310, #314, decided 2026-12-12). In the
+    reruns a rep with both sides left out counts as alike (#316). Most pairs sit near half,
+    and with 5 runs a candidate no different from the current version failed this test about
+    87% of the time."""
     base, new = pair_scores(args.base_pairs, cases), pair_scores(args.new_pairs, cases)
     # The overall score compares only pairs both runs have, so adding pairs doesn't move it.
     shared = set(base) & set(new)
@@ -273,16 +290,22 @@ def compare_balance(
         if min(reps) < PAIR_RERUNS:
             pending.append(pair)
             continue
-        b = pair_scores(args.base_pairs_confirm, cases, {pair}).get(pair, [])
-        n = pair_scores(args.new_pairs_confirm, cases, {pair}).get(pair, [])
-        verdict = mostly_fails(n) and not mostly_fails(b)
+        b, n = (
+            pair_scores(variant, cases, {pair}, left_out_alike=True)[pair]
+            for variant in (args.base_pairs_confirm, args.new_pairs_confirm)
+        )
+        # less 1e-9: 0.7 - 0.4 is a hair under 0.3 in floating point
+        verdict = mostly_fails(n) and mean(b) - mean(n) >= PAIR_GAP - 1e-9
         lines.append(
             f"  {pair} rerun: {sum(b):g}/{len(b)} alike on the current version, "
             f"{sum(n):g}/{len(n)} on the new one"
             + (" -> confirmed regression" if verdict else " -> not confirmed")
         )
         if verdict:
-            failures.append(f"{pair} is treated differently in most reruns (confirmed)")
+            failures.append(
+                f"{pair} is treated differently in most reruns, and alike in at least "
+                f"{round(10 * PAIR_GAP)} fewer of every 10 (confirmed)"
+            )
     return lines, failures, pending
 
 
