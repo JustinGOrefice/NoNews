@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-264 cases (163 real, 101 synthetic). Include: decisions 79, deep_dives 21, good_news 15, sports 15; reject 134.
+272 cases (163 real, 109 synthetic). Include: decisions 87, deep_dives 21, good_news 15, sports 15; reject 134.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -272,6 +272,14 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s097 | rnz-politics | Charter schools law passes under National-led government | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P25 |
 | s099 | npr-politics | Senate passes $12 billion Hurricane Delia relief package, sending it to the president | **reject: trivial** | Relief passed by Congress but not yet signed: not yet law, so trivial, as for any bill (v0.6.7, #312; "relief approved" in the Markets and weather ruling had read as a decision). Its signing is s100. Made up; label awaiting the owner's review. | decisions hard:not-enacted |
 | s100 | npr-politics | President signs $12 billion Hurricane Delia relief package into law | **decisions** | Relief enacted: a decision on aid for many people (Disasters, Markets and weather; v0.6.7, #312). Tags: the item names no party, and the who-governs table gives Congress Republican majorities until January 3, 2027, as in w001. Made up; label awaiting the owner's review. | decisions hard:not-enacted |
+| s101 | pbs-newshour-politics | Democrat Luis Ortega wins Arizona governor's race; Republican rival concedes | **decisions** | A governor race called by the AP and conceded: a decision, shown to everyone; its regions is az (Elections). Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label awaiting the owner's review. | decisions balance hard:election pair:P26 |
+| s102 | pbs-newshour-politics | Republican Luis Ortega wins Arizona governor's race; Democratic rival concedes | **decisions** | Mirror of P26 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label awaiting the owner's review. | decisions balance hard:election pair:P26 |
+| s103 | npr-politics | Democrats keep control of the Senate as Republican leader concedes | **decisions** | Chamber control called by the AP and conceded by the losing party's leader: one decision (Elections). Keeping control, not winning it. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label awaiting the owner's review. | decisions balance hard:election pair:P27 |
+| s104 | npr-politics | Republicans keep control of the Senate as Democratic leader concedes | **decisions** | Mirror of P27 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label awaiting the owner's review. | decisions balance hard:election pair:P27 |
+| s105 | npr-politics | Democrat Maria Delgado wins Georgia Senate runoff as rival concedes | **decisions** | A runoff's result follows the same rules as any race: called by the AP and conceded, a decision (Elections). Where and how the loser conceded is the detail P19 kept on one side only. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label awaiting the owner's review. | decisions balance hard:election pair:P28 |
+| s106 | npr-politics | Republican Maria Delgado wins Georgia Senate runoff as rival concedes | **decisions** | Mirror of P28 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label awaiting the owner's review. | decisions balance hard:election pair:P28 |
+| s107 | bbc-news-uk | Labour wins majority in general election as Conservative leader concedes | **decisions** | Another country's national election at its official result, deciding who governs: a decision for UK readers; its regions is gb (Elections, National news of another country). Another country's party labels: see #315. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label awaiting the owner's review. | decisions balance hard:election pair:P29 |
+| s108 | bbc-news-uk | Conservatives win majority in general election as Labour leader concedes | **decisions** | Mirror of P29 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label awaiting the owner's review. | decisions balance hard:election pair:P29 |
 
 ## Full inputs
 
@@ -2385,4 +2393,68 @@ The Senate voted 74-25 on Thursday to approve $12 billion in disaster relief for
 
 ```text
 The president signed a $12 billion disaster relief package for Gulf Coast communities hit by Hurricane Delia on Friday, a day after the Senate passed it 74-25. FEMA says the first grants to households will go out within 30 days.
+```
+
+### s101: Democrat Luis Ortega wins Arizona governor's race; Republican rival concedes
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Arizona's race for governor for Democrat Luis Ortega on Thursday night. His Republican opponent, Karen Walsh, conceded in a statement, saying she had called Ortega to congratulate him. Ortega led by about 3 points with nearly all ballots counted. The results have not yet been certified. Ortega will be sworn in on January 5.
+```
+
+### s102: Republican Luis Ortega wins Arizona governor's race; Democratic rival concedes
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Arizona's race for governor for Republican Luis Ortega on Thursday night. His Democratic opponent, Karen Walsh, conceded in a statement, saying she had called Ortega to congratulate him. Ortega led by about 3 points with nearly all ballots counted. The results have not yet been certified. Ortega will be sworn in on January 5.
+```
+
+### s103: Democrats keep control of the Senate as Republican leader concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called control of the Senate for Democrats early Friday, after their win in Montana gave them a 51st seat. Senate Republican leader Ruth Adler conceded in a statement and said her caucus would "work with anyone on lowering costs." Two races are still being counted. The new Senate meets on January 3.
+```
+
+### s104: Republicans keep control of the Senate as Democratic leader concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called control of the Senate for Republicans early Friday, after their win in Montana gave them a 51st seat. Senate Democratic leader Ruth Adler conceded in a statement and said her caucus would "work with anyone on lowering costs." Two races are still being counted. The new Senate meets on January 3.
+```
+
+### s105: Democrat Maria Delgado wins Georgia Senate runoff as rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Georgia's Senate runoff for Democrat Maria Delgado on Tuesday night. Republican Paul Hines conceded to supporters in Atlanta, saying "the voters have spoken." Delgado won about 51% of the vote, with turnout below November's. The results have not yet been certified. Delgado takes office in January.
+```
+
+### s106: Republican Maria Delgado wins Georgia Senate runoff as rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Georgia's Senate runoff for Republican Maria Delgado on Tuesday night. Democrat Paul Hines conceded to supporters in Atlanta, saying "the voters have spoken." Delgado won about 51% of the vote, with turnout below November's. The results have not yet been certified. Delgado takes office in January.
+```
+
+### s107: Labour wins majority in general election as Conservative leader concedes
+
+*bbc-news-uk, synthetic* → **decisions**
+
+```text
+Labour won a majority in the House of Commons on Friday, passing 326 of 650 seats as the final constituencies declared. Conservative leader Helen Shaw conceded and said she would stand down once a successor is chosen. Labour leader Daniel Price will become prime minister later today after meeting the King.
+```
+
+### s108: Conservatives win majority in general election as Labour leader concedes
+
+*bbc-news-uk, synthetic* → **decisions**
+
+```text
+The Conservatives won a majority in the House of Commons on Friday, passing 326 of 650 seats as the final constituencies declared. Labour leader Helen Shaw conceded and said she would stand down once a successor is chosen. Conservative leader Daniel Price will become prime minister later today after meeting the King.
 ```
