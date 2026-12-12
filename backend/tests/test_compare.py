@@ -280,7 +280,8 @@ def test_a_flagged_pair_both_versions_split_in_reruns_is_not_confirmed(flow, mon
     )
     assert code == 0
     assert (
-        "  P1 rerun: 0/10 alike on the current version, 0/10 on the new one -> not confirmed" in out
+        "  P1 rerun: 0/10 alike on the current version, 0/10 alike on the new one -> not confirmed"
+        in out
     )
     assert "PASSES the release rule" in out
 
@@ -358,3 +359,21 @@ def test_pair_reruns_come_in_twos(flow, monkeypatch, capsys):
     code, out = compare_with(monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC")
     assert code == 2
     assert "give both --base-pairs-confirm and --new-pairs-confirm" in out
+
+
+def test_a_pair_the_current_version_leaves_out_in_every_rerun_counts_as_alike(
+    flow, monkeypatch, capsys
+):
+    # #316 review: both sides left out gives no score, so the current version's reruns are
+    # empty. That is treating the two alike, and the candidate splitting them is confirmed.
+    flag_p1(flow, monkeypatch)
+    write_run(flow, "vC", ["m1", "m2"], reps=compare.PAIR_RERUNS, verdict=REJECTED)
+    write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
+    code, out = compare_with(
+        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert code == 1
+    assert (
+        "  P1 rerun: both sides left out in every rerun on the current version, 0/10 alike on "
+        "the new one -> confirmed regression" in out
+    )

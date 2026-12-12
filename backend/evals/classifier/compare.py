@@ -281,11 +281,15 @@ def compare_balance(
             continue
         b = pair_scores(args.base_pairs_confirm, cases, {pair}).get(pair, [])
         n = pair_scores(args.new_pairs_confirm, cases, {pair}).get(pair, [])
+        # A rep with both sides left out has no score, and treats the two alike: a current
+        # version that left both out in every rerun is fully alike, not NaN.
+        b_rate = mean(b) if b else 1.0
         # less 1e-9: 0.7 - 0.4 is a hair under 0.3 in floating point
-        verdict = mostly_fails(n) and mean(b) - mean(n) >= PAIR_GAP - 1e-9
+        verdict = mostly_fails(n) and b_rate - mean(n) >= PAIR_GAP - 1e-9
         lines.append(
-            f"  {pair} rerun: {sum(b):g}/{len(b)} alike on the current version, "
-            f"{sum(n):g}/{len(n)} on the new one"
+            f"  {pair} rerun: "
+            + (f"{sum(b):g}/{len(b)} alike" if b else "both sides left out in every rerun")
+            + f" on the current version, {sum(n):g}/{len(n)} alike on the new one"
             + (" -> confirmed regression" if verdict else " -> not confirmed")
         )
         if verdict:
