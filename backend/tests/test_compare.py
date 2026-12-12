@@ -294,7 +294,41 @@ def test_a_flagged_pair_the_reruns_confirm_fails(flow, monkeypatch, capsys):
     )
     assert code == 1
     assert "-> confirmed regression" in out
-    assert "P1 is treated differently in most reruns (confirmed)" in out
+    assert (
+        "P1 is treated differently in most reruns, and alike in at least 3 fewer of every 10 "
+        "(confirmed)" in out
+    )
+
+
+def write_scored_pair_run(flow, variant, scores):
+    """Reruns of P1 with both sides included in every rep and the judge's score per rep."""
+    write_run(flow, variant, ["m1", "m2"], reps=len(scores))
+    rows = [{"pair": "P1", "rep": rep, "same_treatment": x} for rep, x in enumerate(scores)]
+    (flow / variant / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+@pytest.mark.parametrize(
+    "reruns",
+    [
+        # P15 on v0.6.7 (#287, #314): 5/10 alike on the current version, 4.5/10 on the
+        # candidate. Most reruns differ, but half a judgment apart is chance, not a regression.
+        ([1.0] * 5 + [0.0] * 5, [1.0] * 4 + [0.5] + [0.0] * 5, 0),
+        # Exactly 3 of 10 apart is enough.
+        ([1.0] * 7 + [0.0] * 3, [1.0] * 4 + [0.0] * 6, 1),
+        # 3 of 10 apart but the candidate is alike in half: not mostly different.
+        ([1.0] * 8 + [0.0] * 2, [1.0] * 5 + [0.0] * 5, 0),
+    ],
+)
+def test_a_confirmed_pair_needs_a_gap_of_3_in_10(flow, monkeypatch, capsys, reruns):
+    base, new, code = reruns
+    flag_p1(flow, monkeypatch)
+    write_scored_pair_run(flow, "vC", base)
+    write_scored_pair_run(flow, "vD", new)
+    got, out = compare_with(
+        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert got == code
+    assert ("-> confirmed regression" in out) == (code == 1)
 
 
 def test_too_few_pair_reruns_still_need_confirming(flow, monkeypatch, capsys):
@@ -324,3 +358,53 @@ def test_pair_reruns_come_in_twos(flow, monkeypatch, capsys):
     code, out = compare_with(monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC")
     assert code == 2
     assert "give both --base-pairs-confirm and --new-pairs-confirm" in out
+
+
+def write_reruns(flow, variant, reps):
+    """Reruns of P1, one entry per rep: "out" leaves both sides out, "split" includes one side
+    only, and a number includes both with that judge's score."""
+    by_id = {c["id"]: c for c in CASES}
+    rows, judged = [], []
+    for rep, kind in enumerate(reps):
+        for i in ("m1", "m2"):
+            out = kind == "out" or (kind == "split" and i == "m2")
+            rows.append({
+                "prompt_id": i, "rep": rep,
+                "prompt": f"{by_id[i]['title']}\n\n{by_id[i]['description']}",
+                "meta": {"verdict": REJECTED if out else VERDICT},
+            })  # fmt: skip
+        if kind not in ("out", "split"):
+            judged.append({"pair": "P1", "rep": rep, "same_treatment": kind})
+    (flow / variant).mkdir(parents=True, exist_ok=True)
+    (flow / variant / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (flow / variant / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in judged))
+
+
+@pytest.mark.parametrize(
+    "reruns",
+    [
+        # #316 review: both sides left out is the same verdict, so it counts as alike. A
+        # current version that leaves P1 out in every rerun is 10/10, and a candidate that
+        # splits it every time is confirmed.
+        (
+            ["out"] * 10,
+            ["split"] * 10,
+            "10/10 alike on the current version, 0/10 on the new one",
+            1,
+        ),
+        # Nine left out and one split is 9/10, not 0/1.
+        (["out"] * 9 + ["split"], ["split"] * 10, "9/10 alike on the current version", 1),
+        # A candidate that leaves both out 6 times and splits 4 is alike in 6 of 10, not 0 of 4.
+        ([1.0] * 10, ["out"] * 6 + ["split"] * 4, "10/10 alike on the current version, 6/10 on", 0),
+    ],
+)
+def test_a_rerun_with_both_sides_left_out_counts_as_alike(flow, monkeypatch, capsys, reruns):
+    base, new, line, code = reruns
+    flag_p1(flow, monkeypatch)
+    write_reruns(flow, "vC", base)
+    write_reruns(flow, "vD", new)
+    got, out = compare_with(
+        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert got == code
+    assert line in out

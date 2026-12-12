@@ -40,11 +40,17 @@ The balance check fails if the balance score falls below the current version's 9
 it with `--pairs-only --reps 5 --review` on both versions. A mirrored pair treated differently
 in at least 3 of 5 runs when the current version wasn't is flagged, not failed: it is rerun
 10 times on each version, and the change fails only if the candidate treats the pair
-differently in most reruns and the current version doesn't. The reruns cost about $1 a pair,
-and the pair judge runs on the subscription (decided 2026-12-12,
-[#310](https://github.com/JustinGOrefice/NoNews/issues/310)). Most pairs sit near half, so
+differently in most reruns, and alike in at least 3 fewer of every 10 than the current
+version. In the reruns, a run with both sides left out counts as alike: the two got the same
+verdict ([#316](https://github.com/JustinGOrefice/NoNews/pull/316)). The reruns cost about $1 a pair, and the pair judge runs on the subscription (decided
+2026-12-12, [#310](https://github.com/JustinGOrefice/NoNews/issues/310),
+[#314](https://github.com/JustinGOrefice/NoNews/issues/314)). Most pairs sit near half, so
 with 5 runs the per-pair test failed a candidate no different from the current version about
-87% of the time; v0.5.7 (P3) and v0.6.6 (P12) were each flagged on one pair.
+87% of the time; v0.5.7 (P3) and v0.6.6 (P12) were each flagged on one pair. With the reruns
+but no minimum gap it still failed such a candidate about 44% of the time: #287's P15 was
+"confirmed" at 5/10 alike against 4.5/10. With the gap it is about 19%, and a real drop from
+70% alike to 20% is still caught about 80% of the time (the 5-run flag lets through at most
+about 85%).
 
 A run in which the two sides of a pair get different verdicts counts as treated differently,
 whatever the judge says of the rewrites. That means one side included and the other left out,
