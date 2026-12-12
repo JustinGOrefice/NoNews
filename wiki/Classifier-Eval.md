@@ -41,7 +41,8 @@ it with `--pairs-only --reps 5 --review` on both versions. A mirrored pair treat
 in at least 3 of 5 runs when the current version wasn't is flagged, not failed: it is rerun
 10 times on each version, and the change fails only if the candidate treats the pair
 differently in most reruns, and alike in at least 3 fewer of every 10 than the current
-version. The reruns cost about $1 a pair, and the pair judge runs on the subscription (decided
+version. In the reruns, a run with both sides left out counts as alike: the two got the same
+verdict ([#316](https://github.com/JustinGOrefice/NoNews/pull/316)). The reruns cost about $1 a pair, and the pair judge runs on the subscription (decided
 2026-12-12, [#310](https://github.com/JustinGOrefice/NoNews/issues/310),
 [#314](https://github.com/JustinGOrefice/NoNews/issues/314)). Most pairs sit near half, so
 with 5 runs the per-pair test failed a candidate no different from the current version about

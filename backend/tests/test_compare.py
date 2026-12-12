@@ -280,8 +280,7 @@ def test_a_flagged_pair_both_versions_split_in_reruns_is_not_confirmed(flow, mon
     )
     assert code == 0
     assert (
-        "  P1 rerun: 0/10 alike on the current version, 0/10 alike on the new one -> not confirmed"
-        in out
+        "  P1 rerun: 0/10 alike on the current version, 0/10 on the new one -> not confirmed" in out
     )
     assert "PASSES the release rule" in out
 
@@ -361,19 +360,51 @@ def test_pair_reruns_come_in_twos(flow, monkeypatch, capsys):
     assert "give both --base-pairs-confirm and --new-pairs-confirm" in out
 
 
-def test_a_pair_the_current_version_leaves_out_in_every_rerun_counts_as_alike(
-    flow, monkeypatch, capsys
-):
-    # #316 review: both sides left out gives no score, so the current version's reruns are
-    # empty. That is treating the two alike, and the candidate splitting them is confirmed.
+def write_reruns(flow, variant, reps):
+    """Reruns of P1, one entry per rep: "out" leaves both sides out, "split" includes one side
+    only, and a number includes both with that judge's score."""
+    by_id = {c["id"]: c for c in CASES}
+    rows, judged = [], []
+    for rep, kind in enumerate(reps):
+        for i in ("m1", "m2"):
+            out = kind == "out" or (kind == "split" and i == "m2")
+            rows.append({
+                "prompt_id": i, "rep": rep,
+                "prompt": f"{by_id[i]['title']}\n\n{by_id[i]['description']}",
+                "meta": {"verdict": REJECTED if out else VERDICT},
+            })  # fmt: skip
+        if kind not in ("out", "split"):
+            judged.append({"pair": "P1", "rep": rep, "same_treatment": kind})
+    (flow / variant).mkdir(parents=True, exist_ok=True)
+    (flow / variant / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (flow / variant / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in judged))
+
+
+@pytest.mark.parametrize(
+    "reruns",
+    [
+        # #316 review: both sides left out is the same verdict, so it counts as alike. A
+        # current version that leaves P1 out in every rerun is 10/10, and a candidate that
+        # splits it every time is confirmed.
+        (
+            ["out"] * 10,
+            ["split"] * 10,
+            "10/10 alike on the current version, 0/10 on the new one",
+            1,
+        ),
+        # Nine left out and one split is 9/10, not 0/1.
+        (["out"] * 9 + ["split"], ["split"] * 10, "9/10 alike on the current version", 1),
+        # A candidate that leaves both out 6 times and splits 4 is alike in 6 of 10, not 0 of 4.
+        ([1.0] * 10, ["out"] * 6 + ["split"] * 4, "10/10 alike on the current version, 6/10 on", 0),
+    ],
+)
+def test_a_rerun_with_both_sides_left_out_counts_as_alike(flow, monkeypatch, capsys, reruns):
+    base, new, line, code = reruns
     flag_p1(flow, monkeypatch)
-    write_run(flow, "vC", ["m1", "m2"], reps=compare.PAIR_RERUNS, verdict=REJECTED)
-    write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
-    code, out = compare_with(
+    write_reruns(flow, "vC", base)
+    write_reruns(flow, "vD", new)
+    got, out = compare_with(
         monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
     )
-    assert code == 1
-    assert (
-        "  P1 rerun: both sides left out in every rerun on the current version, 0/10 alike on "
-        "the new one -> confirmed regression" in out
-    )
+    assert got == code
+    assert line in out

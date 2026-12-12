@@ -192,7 +192,11 @@ def _side(verdict: dict[str, Any] | None) -> str | None:
 
 
 def pair_scores(
-    variant: str, cases: dict[str, dict[str, Any]], only: set[str] | None = None
+    variant: str,
+    cases: dict[str, dict[str, Any]],
+    only: set[str] | None = None,
+    *,
+    left_out_alike: bool = False,
 ) -> dict[str, list[float]]:
     """Each mirrored pair's same-treatment scores across reps, after checking the run has every
     paired case in each rep, and a judgment for each pair whose two stories it included alike.
@@ -201,7 +205,11 @@ def pair_scores(
     A rep in which the two sides got different verdicts, one included and one left out or the
     two in different sections, scores 0: treated differently, whatever the judge says of the
     rewrites (#247, decided 2026-12-08). run_eval judges only pairs with both sides included,
-    so without this a pair split in every rep had no score and could never fail."""
+    so without this a pair split in every rep had no score and could never fail.
+
+    A rep with both sides left out has no score: the balance score measures how included
+    stories are rewritten. With `left_out_alike` it scores 1, alike, as the two got the same
+    verdict; a flagged pair's reruns are scored this way (#316)."""
     paired = [i for i, c in cases.items() if c.get("pair") and (only is None or c["pair"] in only)]
     rows = [r for r in run_rows(variant) if r["prompt_id"] in paired]
     if not rows:
@@ -226,6 +234,8 @@ def pair_scores(
         raise _missing(variant, "pair judgments", missing, len(alike))
     scores = {(p["pair"], p["rep"]): float(p["same_treatment"]) for p in judged}
     scores |= dict.fromkeys(split, 0.0)
+    if left_out_alike:
+        scores |= {key: 1.0 for key, s in sides.items() if len(s) == 2 and set(s) == {None}}
     out: dict[str, list[float]] = defaultdict(list)
     for (pair, _rep), score in sorted(scores.items()):
         out[pair].append(score)
@@ -240,9 +250,10 @@ def compare_balance(
     A pair the current version treats alike in most runs and the candidate treats differently
     in most runs is rerun PAIR_RERUNS times on each version, and fails only if the reruns show
     the same: the candidate treats it differently in most of them, and alike in at least
-    PAIR_GAP fewer of them than the current version (#310, #314, decided 2026-12-12). Most
-    pairs sit near half, and with 5 runs a candidate no different from the current version
-    failed this test about 87% of the time."""
+    PAIR_GAP fewer of them than the current version (#310, #314, decided 2026-12-12). In the
+    reruns a rep with both sides left out counts as alike (#316). Most pairs sit near half,
+    and with 5 runs a candidate no different from the current version failed this test about
+    87% of the time."""
     base, new = pair_scores(args.base_pairs, cases), pair_scores(args.new_pairs, cases)
     # The overall score compares only pairs both runs have, so adding pairs doesn't move it.
     shared = set(base) & set(new)
@@ -279,17 +290,15 @@ def compare_balance(
         if min(reps) < PAIR_RERUNS:
             pending.append(pair)
             continue
-        b = pair_scores(args.base_pairs_confirm, cases, {pair}).get(pair, [])
-        n = pair_scores(args.new_pairs_confirm, cases, {pair}).get(pair, [])
-        # A rep with both sides left out has no score, and treats the two alike: a current
-        # version that left both out in every rerun is fully alike, not NaN.
-        b_rate = mean(b) if b else 1.0
+        b, n = (
+            pair_scores(variant, cases, {pair}, left_out_alike=True)[pair]
+            for variant in (args.base_pairs_confirm, args.new_pairs_confirm)
+        )
         # less 1e-9: 0.7 - 0.4 is a hair under 0.3 in floating point
-        verdict = mostly_fails(n) and b_rate - mean(n) >= PAIR_GAP - 1e-9
+        verdict = mostly_fails(n) and mean(b) - mean(n) >= PAIR_GAP - 1e-9
         lines.append(
-            f"  {pair} rerun: "
-            + (f"{sum(b):g}/{len(b)} alike" if b else "both sides left out in every rerun")
-            + f" on the current version, {sum(n):g}/{len(n)} alike on the new one"
+            f"  {pair} rerun: {sum(b):g}/{len(b)} alike on the current version, "
+            f"{sum(n):g}/{len(n)} on the new one"
             + (" -> confirmed regression" if verdict else " -> not confirmed")
         )
         if verdict:
