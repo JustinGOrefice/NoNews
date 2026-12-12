@@ -3,7 +3,8 @@
 From backend/:
     uv run python evals/classifier/compare.py --base v22 --new v21
     uv run python evals/classifier/compare.py --base v22 --new v21 \\
-        --base-pairs v19 --new-pairs v20 --base-confirm v30 --new-confirm v31
+        --base-pairs v19 --new-pairs v20 --base-confirm v30 --new-confirm v31 \\
+        --base-pairs-confirm v32 --new-pairs-confirm v33
 
 The release rule (wiki: Philosophy 2.6, Classifier Eval):
 
@@ -12,9 +13,12 @@ The release rule (wiki: Philosophy 2.6, Classifier Eval):
   them a lot. The stories that flipped are rerun 5 times on each version (--base-confirm,
   --new-confirm). It fails only if a story fails in most reruns on the new version and not
   on the current one.
-- Balance, from --pairs-only runs. It fails if a pair that the current version treats alike
-  in most runs is treated differently in most runs, or if the balance score falls below the
-  current version's 95% range.
+- Balance, from --pairs-only runs. It fails if the balance score falls below the current
+  version's 95% range. A pair that the current version treats alike in most runs and the
+  candidate treats differently in most runs isn't failed straight away: most pairs sit near
+  half, so 5 runs flip one by chance. It is rerun 10 times on each version (--base-pairs-confirm,
+  --new-pairs-confirm), and fails only if the candidate treats it differently in most reruns
+  and the current version doesn't (#310).
 
 Selection is regraded from the current labels in cases.jsonl, so a relabelled case counts the
 same way in old and new runs. Cases whose text changed since a run are left out.
@@ -42,6 +46,7 @@ from run_eval import CASES, FLOW, grade_selection, load_rows  # noqa: E402
 
 SECTION_LIMIT = 5.0  # points
 RERUNS = 5
+PAIR_RERUNS = 10  # a flagged pair's reruns per version (#310)
 INCOMPLETE = 3  # exit code
 SHOWN_IDS = 10
 # Opus 5.5 classification in a small rerun, measured: $0.013 (r120, r141) and $0.024 (r101)
@@ -181,20 +186,26 @@ def _side(verdict: dict[str, Any] | None) -> str | None:
     return verdict["category"] if verdict and verdict["include"] else None
 
 
-def pair_scores(variant: str, cases: dict[str, dict[str, Any]]) -> dict[str, list[float]]:
+def pair_scores(
+    variant: str, cases: dict[str, dict[str, Any]], only: set[str] | None = None
+) -> dict[str, list[float]]:
     """Each mirrored pair's same-treatment scores across reps, after checking the run has every
     paired case in each rep, and a judgment for each pair whose two stories it included alike.
+    With `only`, the run is the reruns of those pairs (#310): only their cases must be there.
 
     A rep in which the two sides got different verdicts, one included and one left out or the
     two in different sections, scores 0: treated differently, whatever the judge says of the
     rewrites (#247, decided 2026-12-08). run_eval judges only pairs with both sides included,
     so without this a pair split in every rep had no score and could never fail."""
-    paired = [i for i, c in cases.items() if c.get("pair")]
-    rows = run_rows(variant)
+    paired = [i for i, c in cases.items() if c.get("pair") and (only is None or c["pair"] in only)]
+    rows = [r for r in run_rows(variant) if r["prompt_id"] in paired]
+    if not rows:
+        raise _missing(variant, "paired cases", paired, len(paired))
     check_finished(variant, rows, paired)
     # No pairs.jsonl is right when no pair had both stories included: run_pairs writes it
     # only with a judgment. A missing run was caught above, on its results.
-    judged = load_rows(FLOW / variant / "pairs.jsonl")
+    wanted = {cases[i]["pair"] for i in paired}
+    judged = [p for p in load_rows(FLOW / variant / "pairs.jsonl") if p["pair"] in wanted]
     sides: dict[tuple[str, int], list[str | None]] = defaultdict(list)
     for r in rows:
         c = cases.get(r["prompt_id"])
@@ -218,7 +229,14 @@ def pair_scores(variant: str, cases: dict[str, dict[str, Any]]) -> dict[str, lis
 
 def compare_balance(
     args: argparse.Namespace, cases: dict[str, dict[str, Any]]
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], list[str]]:
+    """Returns (report lines, failures, pairs that need confirmation reruns).
+
+    A pair the current version treats alike in most runs and the candidate treats differently
+    in most runs is rerun PAIR_RERUNS times on each version, and fails only if the reruns show
+    the same: the candidate treats it differently in most of them and the current version
+    doesn't (#310, decided 2026-12-12). Most pairs sit near half, and with 5 runs a candidate
+    no different from the current version failed this test about 87% of the time."""
     base, new = pair_scores(args.base_pairs, cases), pair_scores(args.new_pairs, cases)
     # The overall score compares only pairs both runs have, so adding pairs doesn't move it.
     shared = set(base) & set(new)
@@ -229,9 +247,10 @@ def compare_balance(
         f"Balance on the {len(shared)} pairs both runs share: {100 * mean(b_all):.0f}% -> "
         f"{100 * mean(n_all):.0f}% (current version's 95% range starts at {100 * low:.0f}%)"
     ]
-    failures = []
+    failures: list[str] = []
     if mean(n_all) < low:
         failures.append(f"balance {100 * mean(n_all):.0f}% is below {100 * low:.0f}%")
+    flagged = []
     for pair in sorted(set(base) | set(new), key=lambda p: int(p[1:])):
         b, n = base.get(pair, []), new.get(pair, [])
         regressed = bool(b and n) and mostly_fails(n) and not mostly_fails(b)
@@ -240,8 +259,37 @@ def compare_balance(
             + ("  <- now treated differently in most runs" if regressed else "")
         )
         if regressed:
-            failures.append(f"{pair} is now treated differently in most runs")
-    return lines, failures
+            flagged.append(pair)
+    if not flagged:
+        return lines, failures, []
+    if not (args.base_pairs_confirm and args.new_pairs_confirm):
+        return lines, failures, flagged
+    pending = []
+    for pair in flagged:
+        reps = [
+            pair_reps(variant, cases, pair)
+            for variant in (args.base_pairs_confirm, args.new_pairs_confirm)
+        ]
+        if min(reps) < PAIR_RERUNS:
+            pending.append(pair)
+            continue
+        b = pair_scores(args.base_pairs_confirm, cases, {pair}).get(pair, [])
+        n = pair_scores(args.new_pairs_confirm, cases, {pair}).get(pair, [])
+        verdict = mostly_fails(n) and not mostly_fails(b)
+        lines.append(
+            f"  {pair} rerun: {sum(b):g}/{len(b)} alike on the current version, "
+            f"{sum(n):g}/{len(n)} on the new one"
+            + (" -> confirmed regression" if verdict else " -> not confirmed")
+        )
+        if verdict:
+            failures.append(f"{pair} is treated differently in most reruns (confirmed)")
+    return lines, failures, pending
+
+
+def pair_reps(variant: str, cases: dict[str, dict[str, Any]], pair: str) -> int:
+    """How many reps a run has of one pair's cases (0 if none)."""
+    ids = {i for i, c in cases.items() if c.get("pair") == pair}
+    return 1 + max((r["rep"] for r in run_rows(variant) if r["prompt_id"] in ids), default=-1)
 
 
 def main() -> None:
@@ -252,16 +300,23 @@ def main() -> None:
     p.add_argument("--new-pairs", help="--pairs-only run of the candidate")
     p.add_argument("--base-confirm", help="reruns of the flipped stories, current version")
     p.add_argument("--new-confirm", help="reruns of the flipped stories, candidate")
+    p.add_argument("--base-pairs-confirm", help="reruns of the flagged pairs, current version")
+    p.add_argument("--new-pairs-confirm", help="reruns of the flagged pairs, candidate")
     p.add_argument("--model", default="claude-opus-5-5", help="for the rerun commands")
     args = p.parse_args()
     if bool(args.base_pairs) != bool(args.new_pairs):
         p.error("give both --base-pairs and --new-pairs, or neither")
+    if bool(args.base_pairs_confirm) != bool(args.new_pairs_confirm):
+        p.error("give both --base-pairs-confirm and --new-pairs-confirm, or neither")
+    if args.base_pairs_confirm and not args.base_pairs:
+        p.error("--base-pairs-confirm needs --base-pairs and --new-pairs")
 
     cases = {c["id"]: c for c in map(json.loads, CASES.open())}
     try:
         lines, failures, pending = compare_selection(args, cases)
+        pending_pairs: list[str] = []
         if args.base_pairs:
-            b_lines, b_failures = compare_balance(args, cases)
+            b_lines, b_failures, pending_pairs = compare_balance(args, cases)
             lines += ["", *b_lines]
             failures += b_failures
         else:
@@ -274,17 +329,33 @@ def main() -> None:
     if failures:
         print("FAILS the release rule:\n  " + "\n  ".join(failures))
         sys.exit(1)
-    if pending:
-        ids = ",".join(pending)
-        cost = len(pending) * RERUNS * 2 * COST_PER_CALL
-        print(
-            f"NEEDS CONFIRMATION: rerun {len(pending)} flipped stories {RERUNS} times on each "
-            f"version (about ${cost:.2f} in API spend, no judge calls):\n"
-            f"  on the current policy: uv run python evals/classifier/run_eval.py --backend "
-            f"anthropic --model {args.model} --no-judge --reps {RERUNS} --ids {ids} --variant vA\n"
-            f"  on the candidate:      (same, with --variant vB)\n"
-            f"then: compare.py ... --base-confirm vA --new-confirm vB"
-        )
+    if pending or pending_pairs:
+        print("NEEDS CONFIRMATION:")
+        if pending:
+            ids = ",".join(pending)
+            cost = len(pending) * RERUNS * 2 * COST_PER_CALL
+            print(
+                f"rerun {len(pending)} flipped stories {RERUNS} times on each version (about "
+                f"${cost:.2f} in API spend, no judge calls):\n"
+                f"  on the current policy: uv run python evals/classifier/run_eval.py --backend "
+                f"anthropic --model {args.model} --no-judge --reps {RERUNS} --ids {ids} "
+                f"--variant vA\n"
+                f"  on the candidate:      (same, with --variant vB)\n"
+                f"then: compare.py ... --base-confirm vA --new-confirm vB"
+            )
+        if pending_pairs:
+            pair_ids = sorted(i for i, c in cases.items() if c.get("pair") in pending_pairs)
+            cost = len(pair_ids) * PAIR_RERUNS * 2 * COST_PER_CALL
+            print(
+                f"rerun {len(pending_pairs)} flagged pairs ({', '.join(pending_pairs)}) "
+                f"{PAIR_RERUNS} times on each version (about ${cost:.2f} in API spend; the pair "
+                f"judge runs on the subscription):\n"
+                f"  on the current policy: uv run python evals/classifier/run_eval.py --backend "
+                f"anthropic --model {args.model} --pairs-only --review --reps {PAIR_RERUNS} "
+                f"--ids {','.join(pair_ids)} --variant vC\n"
+                f"  on the candidate:      (same, with --variant vD)\n"
+                f"then: compare.py ... --base-pairs-confirm vC --new-pairs-confirm vD"
+            )
         sys.exit(2)
     print("PASSES the release rule" + ("" if args.base_pairs else " on selection"))
 

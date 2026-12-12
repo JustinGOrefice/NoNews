@@ -178,7 +178,7 @@ def test_a_pair_split_in_every_rep_fails_without_a_pairs_file(flow, monkeypatch,
         monkeypatch, capsys, "--base", "v1", "--new", "v2", "--base-pairs", "p1",
         "--new-pairs", "p2",
     )  # fmt: skip
-    assert code == 1
+    assert code == 1  # the score falls below the current version's range; P1 alone is #310's
     assert "Balance on the 1 pairs both runs share: 100% -> 0%" in out
     assert "  P1: 2/2 -> 0/2  <- now treated differently in most runs" in out
 
@@ -204,7 +204,7 @@ def test_a_pair_in_two_sections_is_treated_differently_whatever_the_judge_says(
         monkeypatch, capsys, "--base", "v1", "--new", "v2", "--base-pairs", "p1",
         "--new-pairs", "p2",
     )  # fmt: skip
-    assert code == 1
+    assert code == 1  # the score falls below the current version's range
     assert "  P1: 3/3 -> 1/3  <- now treated differently in most runs" in out
 
 
@@ -220,3 +220,107 @@ def test_a_pair_both_runs_left_out_has_no_score(flow, monkeypatch, capsys):
     )  # fmt: skip
     compare.main()
     assert "Balance on the 0 pairs both runs share" in capsys.readouterr().out
+
+
+# #310: a flagged pair is rerun PAIR_RERUNS times on each version and decided on the reruns.
+FLAGGED = ["--base", "v1", "--new", "v2", "--base-pairs", "p1", "--new-pairs", "p2"]
+
+
+def write_pair_run(flow, variant, reps, *, split):
+    """A --pairs-only run of P1: both sides included and judged alike, or split in every rep."""
+    write_run(
+        flow, variant, ["m1", "m2"], reps=reps,
+        verdict=lambda i: REJECTED if split and i == "m2" else VERDICT,
+    )  # fmt: skip
+    if not split:
+        write_pairs(flow, variant, [("P1", rep) for rep in range(reps)])
+
+
+def flag_p1(flow, monkeypatch):
+    """Full runs alike, and P1 alike on the current version but split on the candidate. P1 is
+    the fixture's only pair, so its drop is the whole balance score; with real runs one pair
+    barely moves it. The range check is set aside here to test the per-pair part alone."""
+    monkeypatch.setattr(compare, "wilson_low", lambda k, n: 0.0)
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    write_pair_run(flow, "p1", 5, split=False)
+    write_pair_run(flow, "p2", 5, split=True)
+
+
+def compare_with(monkeypatch, capsys, *args):
+    """Exit code and output, 0 when compare.py passes and returns."""
+    monkeypatch.setattr(sys, "argv", ["compare.py", *args])
+    try:
+        compare.main()
+        code = 0
+    except SystemExit as stop:
+        code = stop.code
+    out = capsys.readouterr()
+    return code, out.out + out.err
+
+
+def test_a_flagged_pair_asks_for_its_reruns(flow, monkeypatch, capsys):
+    flag_p1(flow, monkeypatch)
+    code, out = compare_with(monkeypatch, capsys, *FLAGGED)
+    assert code == 2
+    assert "rerun 1 flagged pairs (P1) 10 times on each version" in out
+    assert "--pairs-only --review --reps 10 --ids m1,m2 --variant vC" in out
+    assert "--base-pairs-confirm vC --new-pairs-confirm vD" in out
+    assert "FAILS" not in out
+
+
+def test_a_flagged_pair_both_versions_split_in_reruns_is_not_confirmed(flow, monkeypatch, capsys):
+    # P12 on v0.6.6 (#271): the current version's 4/5 was a lucky draw; in fresh runs both
+    # versions treat the pair differently in most runs, so the candidate made it no worse.
+    flag_p1(flow, monkeypatch)
+    write_pair_run(flow, "vC", compare.PAIR_RERUNS, split=True)
+    write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
+    code, out = compare_with(
+        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert code == 0
+    assert (
+        "  P1 rerun: 0/10 alike on the current version, 0/10 on the new one -> not confirmed" in out
+    )
+    assert "PASSES the release rule" in out
+
+
+def test_a_flagged_pair_the_reruns_confirm_fails(flow, monkeypatch, capsys):
+    flag_p1(flow, monkeypatch)
+    write_pair_run(flow, "vC", compare.PAIR_RERUNS, split=False)
+    write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
+    code, out = compare_with(
+        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert code == 1
+    assert "-> confirmed regression" in out
+    assert "P1 is treated differently in most reruns (confirmed)" in out
+
+
+def test_too_few_pair_reruns_still_need_confirming(flow, monkeypatch, capsys):
+    flag_p1(flow, monkeypatch)
+    write_pair_run(flow, "vC", compare.PAIR_RERUNS, split=False)
+    write_pair_run(flow, "vD", 5, split=True)
+    code, out = compare_with(
+        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert code == 2
+    assert "rerun 1 flagged pairs (P1)" in out
+
+
+def test_pair_reruns_without_the_pair_are_unfinished(flow, monkeypatch, capsys):
+    flag_p1(flow, monkeypatch)
+    write_run(flow, "vC", ["c1"], reps=compare.PAIR_RERUNS)
+    write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
+    code, out = compare_with(
+        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert code == 2  # vC has no rep of P1: rerun it
+    assert "rerun 1 flagged pairs (P1)" in out
+
+
+def test_pair_reruns_come_in_twos(flow, monkeypatch, capsys):
+    flag_p1(flow, monkeypatch)
+    code, out = compare_with(monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC")
+    assert code == 2
+    assert "give both --base-pairs-confirm and --new-pairs-confirm" in out
