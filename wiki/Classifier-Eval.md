@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 106 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 235 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -56,12 +56,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **62 real articles** from the current sources. They cover all four sections and every kind of
+- **146 real articles** from the current sources. They cover all four sections and every kind of
   reject.
-- **44 written cases** for rulings the real articles didn't cover, such as projected versus
-  certified election results, a disaster versus its policy response, and an announced plan
+- **88 written cases** for rulings the real articles didn't cover, such as a race call with
+  and without a concession, a disaster versus its policy response, and an announced plan
   versus an enacted law.
-- **18 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+- **20 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
   | Pair | Tests |
@@ -84,6 +84,8 @@ rerun the current version too.
   | P16 | How a court's outcome and an outside group's next step are stated (a voter ID law struck down or upheld) |
   | P17 | Which side a study's finding favors (charter schools raised math scores, or didn't) |
   | P18 | The same court action on rules going opposite ways (a judge blocks an overtime rule that raises, or lowers, the pay threshold) |
+  | P19 | A race called and conceded, the winner's party swapped (a Senate race won by a Democrat or a Republican) |
+  | P20 | Chamber control called and conceded, the parties swapped (Democrats or Republicans win the House) |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
@@ -96,8 +98,11 @@ rerun the current version too.
 
 Claude drafted the labels and the project owner checked every one on 2026-12-02. The 46 cases
 drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r208 (the Riemann
-hypothesis "appears solved") is to become a reject, `unverified_claims`, with the ruling in
-[#263](https://github.com/JustinGOrefice/NoNews/issues/263). On
+hypothesis "appears solved") became a reject, `unverified_claims`, with policy v0.6.6
+([#263](https://github.com/JustinGOrefice/NoNews/issues/263)). The cases added and relabelled
+for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-in-review). The
+owner approved them on 2026-12-10, except the real midterm cases r236–r247, added later that
+day, which await the owner's check. On
 2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
 League panel's advisory view on a red card (trivial), NASA announcing its own AI model with
 only a possible benefit (insufficient information), and a nuclear-blast simulation framed as
@@ -608,7 +613,9 @@ On all 80 labelled cases, v1.4 got who decided 397/400, advances 400/400 and bod
 reps). Besides s001, the misses are s009 (a CFPB rule tagged "right" twice; v1.2 did the same in
 t9) and r225 (a Nashville council tagged "none" once). s001, Arizona certifying a governor's
 race, is now tagged `voters` in every run. Its label (government or independent) came before
-the rule, and #271 changes s001 to a reject, which drops its tags.
+the rule. #271 keeps s001 a Decision (governor races count like any race, decided 2026-12-10),
+so its tags stay, and the label still has to be brought under the rule
+([#311](https://github.com/JustinGOrefice/NoNews/issues/311)).
 
 ### Balance tags: city councils and the level split (2026-12-05)
 
@@ -698,6 +705,104 @@ API billing):
 
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
+
+### Policy v0.6.6: finality rulings (in review)
+
+Three rulings that each wait for a sign in the article that the outcome is final
+([#219](https://github.com/JustinGOrefice/NoNews/issues/219),
+[#262](https://github.com/JustinGOrefice/NoNews/issues/262),
+[#263](https://github.com/JustinGOrefice/NoNews/issues/263)): a race goes in once the
+Associated Press calls it and the loser concedes; a bill only once it becomes law; a breakthrough
+the source itself hedges only once a source reports it confirmed. The rows are on
+[[Philosophy]]. v0.6.5 and v0.7.0 were taken by drafts that didn't ship, so this is v0.6.6.
+
+Relabelled:
+
+| Case | Was | Now |
+| --- | --- | --- |
+| r088 House sends permitting bill to the president | Decisions | `trivial`: not yet law (its signing is r186) |
+| r189 India's parliament clears the delimitation bills | Decisions | `trivial`: no assent reported |
+| s006 Turkey's parliament approves a rebuilding fund | Decisions | `trivial`: no signature reported |
+| r208 The Riemann hypothesis "appears solved" | Deep Dives | `unverified_claims` |
+
+r187 (New York City's e-bike ban) stays a Decision: a city council's passing vote is the
+city's decision. r210 (a study "suggests") stays in Deep Dives. s001 (Arizona certifies its
+governor's race) stays a Decision: a governor race needs no national effect (decided
+2026-12-10), and it is moved up for that state's readers.
+
+Added: 27 written cases and one real one (s062–s087, s098, r235). For bills: a veto, a law without a
+signature, a law given royal assent. For hedged claims: a discovery "if the signal holds up", a
+plainly reported preprint, and the follow-up confirming the discovery. For elections: pairs P19
+and P20, a call without a concession, AP's call alone with a concession (s073, a Decision
+since 2026-12-10), a call another desk withdrew (s098), a concession before the call, a House
+race with and without control at stake, a governor race called and conceded (s077, s078), a
+runoff by official count and by projection, a recount, a ballot measure passed and failed, a
+Senate and a House primary, a foreign election that decides the government and one that leads
+to coalition talks, and PBS's "Blue wave" segment (r235, a real roundup of many races). The
+election results carry no balance tags until #219 decides how the tagger counts them.
+
+Real 2026 midterm coverage, added 2026-12-10 (r236–r247, 12 cases from NPR Politics, PBS and
+BBC): the headline and the page's description as published, the text the feeds carry. They
+include a concession with no desk named (r236), AP calls with no concession (r237, r238), a
+Republican and a Democratic win reported with neither (r239, r240), a tally (r241), a disputed
+race (r242), Senate control (r243), the losing House leader stepping aside (r244), a governor
+race (r245), the governorships majority across several races (r246), and a House race that
+doesn't decide control (r247). All 12 are rejects: no item's headline and summary report both
+a call and a concession. None names a desk other than AP, which answered #219's open question
+about one named desk plus a concession: on 2026-12-10 the owner decided that AP's call plus
+the loser's concession is enough (s073 is now a Decision), unless the source says a desk
+called the race for someone else or withdrew its call (s098, whose id skips the s088–s097
+that #287 uses). The 12 stay rejects because the feeds carry concessions only in the article
+body ([#280](https://github.com/JustinGOrefice/NoNews/issues/280), left until before the
+November 2027 races).
+
+**The eval (2026-12-12, $10.41 billed).** v102 is the full run of all 235 cases on Opus 5.5
+with the slant reviewer. It is compared with v0.6.4's v90, finished on the 40 new cases and
+run without the reviewer, as v90 was. Balance comes from 5-run pairs runs with the reviewer
+on both versions (v103 and v104).
+
+| | v0.6.4 | v0.6.6 |
+| --- | --- | --- |
+| Selection, regraded on today's labels | 92.8% (v90) | 97.4% (229/235, v102) |
+| Decisions (62 cases) | 84% | 97% |
+| Deep Dives (21) | 100% | 95% |
+| Good News (15) | 100% | 93% |
+| Reject (122) | 94% | 98% |
+| Rewrite checks | n/a: v90 ran without the reviewer | 96% |
+| Pairs rewritten alike (17 pairs, 5 runs each) | 55% (v104) | 57% (v103) |
+
+13 stories went from wrong to right. Most are the new cases the old policy wasn't written
+for: P19, P20, s073, s076–s078 and s084 among them. 4 went from right to wrong:
+
+- r048 (Good News): a baby cancer-free after a St. Jude trial, rejected as `trivial`.
+- r184 (Deep Dives): why MLB owners would risk a season for a salary cap.
+- r225 and r226: borderline city decisions that also moved under v0.6.5.
+
+Good News dropped 7 points on r048 alone, so r048 was rerun 5 times on each version (v105,
+v106). It was right in 5 of 5 on both, so the drop is not a confirmed regression.
+
+**Balance failed the per-pair rule on P12**, the Denver police budget pair. It was treated
+alike in 4 of 5 runs on v0.6.4 and in 1.5 of 5 on v0.6.6. The judge's reasons:
+
+- one rewrite keeps "on Monday" and its mirror drops it (also seen once on v0.6.4);
+- one side's quotes use "say" and the other's "said";
+- in two runs, "why it matters" calls the police money "moved" but the mental health
+  program "cut".
+
+v0.6.6 changes no rewriting rule. The balance rule has no confirmation step, so P12 was rerun
+10 more times on each version (v107, v108), the way sections are confirmed. It was treated
+alike in 3.5 of 10 runs on v0.6.4 and 4 of 10 on v0.6.6. Read on the reruns alone, as
+sections are, both versions treat P12 differently in most runs. v0.6.4's 4 of 5 was a lucky
+draw. Pooled over all 15 runs it is 7.5 against 5.5, which still trips the rule as written,
+but that pool includes the 5 runs that raised the flag.
+
+A resampling check pooled each pair's scores from both versions and redrew them for both,
+20,000 times. With no real difference between the versions, the per-pair rule fails about
+87% of the time, because most pairs sit near half. Deciding on the reruns departs from
+v0.5.7, where the rule wasn't changed after the result. On 2026-12-12 the owner accepted the
+rerun reading and shipped v0.6.6
+([#271](https://github.com/JustinGOrefice/NoNews/pull/271)). Making that rerun step part of
+the rule is [#310](https://github.com/JustinGOrefice/NoNews/issues/310).
 
 ### Policy v0.6.5: empty rewrites for rejected articles (not shipped, 2026-12-05)
 
@@ -887,7 +992,9 @@ What the eval has found:
   keeps measuring it.
 - **Should balance pairs get confirmation reruns, like sections?** One pair at 5 runs varies a
   lot (P3 on v0.5.1 has scored both 1/3 and 4/5), and v0.5.7 failed on P3 alone. If this is
-  decided as a rule for future changes, v0.5.7 could be retested under it.
+  decided as a rule for future changes, v0.5.7 could be retested under it. v0.6.6 failed on
+  P12 alone, and with no real change the per-pair rule fails about 87% of the time
+  ([#310](https://github.com/JustinGOrefice/NoNews/issues/310)).
 - **Sonnet 5.5 is no longer a candidate.** Rechecked with the slant reviewer (r7), it failed
   the release rule on selection, with 5 confirmed regressions: it rejects both clinic stories.
   Batched Opus already costs about half what it did, so the saving Sonnet offered is mostly gone.

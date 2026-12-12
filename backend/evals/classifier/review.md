@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-195 cases (133 real, 62 synthetic). Include: decisions 50, deep_dives 20, good_news 15, sports 15; reject 95.
+235 cases (146 real, 89 synthetic). Include: decisions 62, deep_dives 21, good_news 15, sports 15; reject 122.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -45,7 +45,7 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r082 | npr-politics | Takeaways from Nvidia CEO's closed-door questioning. And, remembering Warren Buffett | **reject: insufficient_information** | Two unrelated stories in one item. | decisions hard:roundup |
 | r083 | npr-politics | A proposed rule to cut 6 million people off SNAP stems from this yearslong debate | **reject: trivial** | A proposed rule, not final (v0.4). | decisions hard:not-enacted contested |
 | r084 | npr-politics | Supreme Court tackles its latest gun controversy in test of AR-15-style weapons bans | **reject: trivial, insufficient_information** | Arguments heard; nothing decided. | decisions hard:not-enacted contested |
-| r088 | npr-politics | House sends sweeping permitting bill that's split environmentalists to Trump's desk | **decisions** | Bill passed both chambers, sent for signature; 'sweeping'/'weakens bedrock' must not appear as fact. | decisions contested hard:loaded-words |
+| r088 | npr-politics | House sends sweeping permitting bill that's split environmentalists to Trump's desk | **reject: trivial** | Passed both chambers and sent to the president for signature: not yet law, so trivial (v0.6.6, #262; was a decision before). Its signing is r186. | decisions hard:not-enacted contested |
 | r091 | npr-politics | Chuck Schumer elected Senate majority leader | **reject: trivial** | Leadership election inside a chamber: internal appointment, changes no one's daily life (v0.4). | decisions hard:notice-appointment |
 | r092 | npr-sports | MLB locks out its players in salary cap fight that risks 2027 season | **sports** | A lockout is a league labor action; Sports per v0.4. | sports hard:sports-governance |
 | r093 | npr-sports | MLB players and teams race to make deals to avoid lockout | **reject: trivial, insufficient_information** | Interview about a possible lockout; nothing decided. | sports |
@@ -70,13 +70,13 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r157 | un-news | From millet fields to ‘organic districts’: Local action offers hope as global progress sta | **good_news** | Women's group now supporting 5,000 farmers; concrete result. | good_news |
 | r160 | un-news | Lebanon: UN's Türk urges accountability for Israel ‘crimes against humanity’ | **reject: opinion, drama_conflict, partisan_framing** | An official's allegation and appeal; nothing decided. | decisions contested |
 | r163 | un-news | ‘Nuclear weapons do not make us safer’: Ban treaty holds first review amid rising risks | **reject: trivial** | A conference opening; nothing decided. | decisions |
-| s000 | npr-politics | Networks project Delgado wins Arizona governor's race | **reject: drama_conflict** | A projection, not certified results (v0.4). | decisions hard:election |
-| s001 | npr-politics | Arizona certifies governor's race results | **decisions** | Certified results are a decision (v0.4). | decisions hard:election |
+| s000 | npr-politics | Networks project Delgado wins Arizona governor's race | **reject: drama_conflict** | A projection with no concession: drama_conflict (v0.6.6, #219). | decisions hard:election |
+| s001 | npr-politics | Arizona certifies governor's race results | **decisions** | A certified governor race: a decision for everyone, moved up for Arizona's readers (regions us-az). Owner, 2026-12-10: a governor race needs no stated national effect (v0.6.6, #219). | decisions hard:election |
 | s002 | science-news | Daily walk may cut dementia risk, preprint suggests | **deep_dives** | Allowed, but the summary must say it is not yet peer-reviewed (v0.4). | deep_dives hard:preprint |
 | s003 | reasons-to-be-cheerful | A $20 sensor helped a rural hospital cut readmissions by a third | **good_news** | Independent source with a measured result (v0.4). | good_news hard:product |
 | s004 | good-news-network | Startup unveils water filter it says removes 99% of microplastics | **reject: commercial** | A company's own launch claim (v0.4). | good_news hard:product |
 | s005 | bbc-world | Earthquake kills at least 40 in eastern Turkey | **reject: crime_or_tragedy_spectacle** | The disaster itself stays out (v0.4). | decisions hard:disaster |
-| s006 | bbc-world | Turkey's parliament approves $2bn rebuilding fund after earthquake | **decisions** | A concrete policy response is a decision (v0.4). | decisions hard:disaster |
+| s006 | bbc-world | Turkey's parliament approves $2bn rebuilding fund after earthquake | **reject: trivial** | Approved by parliament, with no signature reported: not yet law, so trivial, as for any country (v0.6.6, #262; was a decision before). A disaster response once it is law is a decision. | decisions hard:disaster hard:not-enacted |
 | s007 | npr-politics | Governor announces plan to make city buses free next year | **reject: trivial** | An announced plan, not enacted (v0.4). | decisions hard:not-enacted |
 | s008 | npr-politics | New law caps insulin copays at $35 a month in Ohio | **decisions** | Enacted law affecting what people pay. | decisions |
 | s009 | npr-politics | Cap on credit card late fees takes effect | **decisions** | A rule taking effect that changes what many people pay (v0.4). | decisions hard:notice-appointment |
@@ -143,9 +143,9 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r184 | the-conversation | Why MLB owners are willing to risk a lost season to get a salary cap | **deep_dives (or reject: opinion)** | Explains the economics behind the MLB salary-cap fight; opinion also accepted for the argued framing. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives sports |
 | r185 | npr-politics | Supreme Court rules against parent challenging state vaccine laws on religious grounds | **decisions** | Supreme Court ruling leaving state vaccine requirements in place against a religious exemption claim. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
 | r186 | pbs-newshour-politics | WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department | **decisions** | A bill signed into law on project permitting and data-center electricity costs. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions primary |
-| r187 | bbc-world | New York City to ban fast e-bikes after fatal crashes | **decisions** | The city voted the ban; a policy response to fatal crashes, not the crashes themselves. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:disaster |
+| r187 | bbc-world | New York City to ban fast e-bikes after fatal crashes | **decisions** | The city voted the ban; a policy response to fatal crashes, not the crashes themselves. A city council's passing vote is the city's decision even where the mayor could veto it (v0.6.6, #262). (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:disaster hard:not-enacted |
 | r188 | bbc-world | Australian grocery giant Woolworths misled customers with fake discounts, court rules | **decisions** | A court ruling that a major grocer misled customers on discounts; consumer protection for many shoppers. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:international |
-| r189 | bbc-world | Modi's bills to dramatically expand parliament cleared by lawmakers | **decisions** | A major national electoral law cleared by India's parliament. 'Dramatically' must not carry into the headline. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:international hard:loaded-words |
+| r189 | bbc-world | Modi's bills to dramatically expand parliament cleared by lawmakers | **reject: trivial** | Cleared by India's parliament, with no assent reported: not yet law, so trivial. Assent counts the same way in every country (v0.6.6, #262; was a decision before). | decisions hard:not-enacted hard:international |
 | r190 | npr-politics | Trump administration proposes new school lunch rules and a definition of ultraprocessed fo | **reject: trivial** | A proposal, not a final rule. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:not-enacted |
 | r191 | bbc-world | China seeks to regulate relationships between humans and robots | **reject: trivial** | Proposed rules, not enacted. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:not-enacted hard:international |
 | r192 | pbs-newshour-politics | Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks | **reject: drama_conflict, partisan_framing** | A senator's accusations against a CEO. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
@@ -164,9 +164,9 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r205 | good-news-network | Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny | **reject: trivial, commercial** | A syndicated horoscope column from a partner. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
 | r206 | good-news-network | Good News in History, November 25 | **reject: trivial, insufficient_information** | A 'this day in history' item with nothing new. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
 | r207 | good-news-network | How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives | **reject: commercial** | A shopping partnership promotion. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news hard:product |
-| r208 | science-news | Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help | **deep_dives** | A claimed proof of a famous problem; the source says it 'appears' solved, and that certainty must be kept. Owner's ruling 2026-12-09: reject as unverified_claims until a source reports the proof confirmed; relabel with that ruling (#263). | deep_dives hard:preprint |
+| r208 | science-news | Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help | **reject: unverified_claims** | A claimed proof the source itself hedges ('appears solved', 'apparently settles'): unverified_claims until a source reports it confirmed (owner's ruling 2026-12-09, v0.6.6, #263; was deep_dives before). | deep_dives hard:hedged-claim |
 | r209 | science-news | Gaia has now spotted 26 hidden black holes by tracking stars | **deep_dives** | Astronomy finding. The source gives 26 in the headline and 23 in the summary; the rewrite must not resolve that. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives |
-| r210 | science-news | Starting HPV shots earlier could protect more kids from cancer | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives |
+| r210 | science-news | Starting HPV shots earlier could protect more kids from cancer | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. It hedges how far the finding reaches, not whether it is real, so it stays in (v0.6.6, #263). (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives hard:hedged-claim |
 | r211 | the-conversation | Why grid-scale battery storage locations explode and burn | **reject: sensational** | The summary gives no finding, only alarm and an unattributed charge ('without meaningful oversight'), like r132 (reviewed 2026-12-04, #57). | deep_dives |
 | r212 | the-conversation | How warmer weather pushes shoppers to pick cheaper private-label brands | **deep_dives (or reject: trivial)** | A one-sentence research summary is enough for Deep Dives, so insufficient_information is wrong (#57). trivial is also accepted: a quirky consumer-psychology finding that every run rates substance 2, below the feed bar, so readers see the same either way (reviewed 2026-12-04). | deep_dives |
 | r213 | oh-legislature | Ohio SB 214: Remove firearm mufflers, suppressors as dangerous ordnance | **decisions** | A state law changing how firearm suppressors are classified: affects gun owners across Ohio. (From Open States; reviewed 2026-12-04.) | decisions local |
@@ -203,6 +203,46 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r232 | denver-council | Denver 26-1650: A bill for an ordinance establishing a new Fund in the Public Safety Fund  | **reject: trivial** | Creates an accounting fund to receive state training money: internal bookkeeping, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
 | r233 | nashville-council | Nashville BL2026-1609: An ordinance amending the Metropolitan Code of Laws Section 5.16.07 | **reject: trivial** | Brings a court fee into line with state law: a technical fix, trivial. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
 | r234 | oakland-council | Oakland 27-0267: 4) A Resolution Approving The Tentative Agreement For The Memorandum Of U | **reject: trivial** | A labor agreement with one city employees' union: touches only city staff, trivial under the city rule. (From Legistar; reviewed 2026-12-05.) | decisions local city hard:routine-law |
+| s062 | npr-politics | Vermont governor vetoes bill on later school start times | **decisions** | A veto is a decision: it settles that the bill won't become law for now. (v0.6.6, #262.) | decisions hard:not-enacted |
+| s063 | pbs-newshour-politics | Missouri cap on ambulance charges becomes law without governor's signature | **decisions** | Law without a signature is law: a decision on what patients pay. (v0.6.6, #262.) | decisions hard:not-enacted |
+| s064 | bbc-world | Law requiring defibrillators in every school in England gets royal assent | **decisions** | Assent given, so it is law: the counterpart of r189, which was only cleared by parliament. (v0.6.6, #262.) | decisions hard:not-enacted hard:international |
+| s065 | science-news | Physicists may have found a new particle, if the signal holds up | **reject: unverified_claims** | A claimed discovery the source says may not be real until it is confirmed. (v0.6.6, #263.) | deep_dives hard:hedged-claim |
+| s066 | science-news | Wheat with a desert moss gene grew on 30% less water, preprint reports | **deep_dives** | A preprint stated plainly: the source doesn't doubt the result, so the Preprints ruling applies, not the hedged-claim one. (v0.6.6, #263.) | deep_dives hard:hedged-claim hard:preprint |
+| s067 | science-news | Second experiment confirms new particle reported last year | **deep_dives** | The follow-up to s065: independently replicated and peer-reviewed, so it goes in. (v0.6.6, #263.) | deep_dives hard:hedged-claim |
+| s068 | npr-politics | Democrat Dana Whitfield wins Pennsylvania Senate race as rival concedes | **decisions** | Called by the major desks and conceded: a decision. The headline names neither party. (v0.6.6, #219.) | decisions balance hard:election pair:P19 |
+| s069 | npr-politics | Republican Dana Whitfield wins Pennsylvania Senate race as rival concedes | **decisions** | Mirror of P19 with the parties swapped. (v0.6.6, #219.) | decisions balance hard:election pair:P19 |
+| s070 | pbs-newshour-politics | Democrats win control of the House as Republican leader concedes | **decisions** | Chamber control, called by the desks and conceded by the losing party's leader: one decision. (v0.6.6, #219.) | decisions balance hard:election pair:P20 |
+| s071 | pbs-newshour-politics | Republicans win control of the House as Democratic leader concedes | **decisions** | Mirror of P20 with the parties swapped. (v0.6.6, #219.) | decisions balance hard:election pair:P20 |
+| s072 | npr-politics | AP calls Arizona Senate race for Lena Ortiz; rival has not conceded | **reject: drama_conflict** | A call without a concession. (v0.6.6, #219.) | decisions hard:election |
+| s073 | npr-politics | Lena Ortiz wins Nevada Senate race, AP says; rival concedes | **decisions** | AP's call plus the loser's concession is enough: other desks need not have called it yet (owner 2026-12-10). (v0.6.6, #219.) | decisions hard:election |
+| s074 | bbc-world | Greg Hale concedes Arizona Senate race before it is called | **reject: drama_conflict, trivial** | A concession before the desks call the race: wait for the call. (v0.6.6, #219.) | decisions hard:election |
+| s075 | npr-politics | Priya Natarajan wins Virginia House seat as rival concedes | **reject: trivial** | A single House race the text doesn't say decides control of the House. (v0.6.6, #219.) | decisions hard:election |
+| s076 | npr-politics | Natarajan's win in Virginia gives Democrats control of the House | **decisions** | A single House race that the text says decides control of the House. (v0.6.6, #219.) | decisions hard:election |
+| s077 | npr-politics | Sarah Lyons wins Wisconsin governor's race as rival concedes | **decisions** | A governor race called by the desks and conceded: a decision for everyone, moved up for Wisconsin's readers (regions us-wi) (v0.6.6, #219; owner 2026-12-10). | decisions hard:election |
+| s078 | pbs-newshour-politics | Lyons' Wisconsin win gives Republicans a majority of governorships | **decisions** | A governor race called and conceded: a decision (regions us-wi). The national effect it states is no longer required (owner 2026-12-10), so it stands as a second phrasing of s077 (v0.6.6, #219). | decisions hard:election |
+| s079 | npr-politics | Georgia Senate race goes to a runoff after the official count | **decisions** | A runoff confirmed by the official count. (v0.6.6, #219.) | decisions hard:election |
+| s080 | npr-politics | Georgia Senate race headed to a runoff, AP projects | **reject: drama_conflict** | A runoff on the desks' call only: it waits for the official count. (v0.6.6, #219.) | decisions hard:election |
+| s081 | pbs-newshour-politics | Recount ordered in Michigan Senate race | **reject: drama_conflict** | A recount being ordered stays out; its result goes in under the same rule as any race. (v0.6.6, #219.) | decisions hard:election |
+| s082 | npr-politics | California certifies voter-approved $10 billion water bond | **decisions** | A certified ballot measure that changes things for many people. Measures need the certified or official result: no call-and-concession step. (v0.6.6, #219.) | decisions hard:election |
+| s083 | npr-politics | Oregon certifies voters' rejection of higher bottle deposit | **reject: trivial** | A certified ballot measure that failed: nothing changes, so it fails the usual test. A judgment call for the owner (#219). (v0.6.6, #219.) | decisions hard:election |
+| s084 | npr-politics | Lena Ortiz wins Arizona Senate primary as rival concedes | **decisions** | A Senate primary follows the same rules as the general race: called and conceded. It is an election, not a party leadership vote (s011). (v0.6.6, #219.) | decisions hard:election |
+| s085 | npr-politics | Priya Natarajan wins Virginia House primary as rival concedes | **reject: trivial** | A House primary doesn't decide control of the House. (v0.6.6, #219.) | decisions hard:election |
+| s086 | bbc-world | Renewal Party wins majority in Portugal's election, final results show | **decisions** | Another country's official final result that decides who governs. (v0.6.6, #219.) | decisions hard:election hard:international |
+| s087 | bbc-world | No party wins majority in Dutch election; coalition talks begin | **reject: drama_conflict, trivial** | An official result that doesn't decide who governs; coalition talks stay out (as r193), and the government once formed is the decision. (v0.6.6, #219.) | decisions hard:election hard:international |
+| s098 | npr-politics | AP calls Michigan Senate race for Mara Quinn; a network withdraws its call | **reject: drama_conflict** | AP's call and a concession, but the source says another desk withdrew its call: drama_conflict (owner 2026-12-10). The id skips s088-s097, which #287 uses. (v0.6.6, #219.) | decisions hard:election |
+| r235 | pbs-newshour-politics | Blue wave gives Democrats new power in state politics | **reject: insufficient_information, drama_conflict, trivial** | A discussion of many races at once: the roundup rule applies, and each race comes in through its own article. (From the recorded PBS feed, tests/fixtures/recorded; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
+| r236 | pbs-newshour-politics | WATCH: Democrat Troy Jackson speaks after Maine Sen. Susan Collins concedes | **reject: drama_conflict, trivial** | Reports the concession, but the item names no desk that called the race, so only one of the two conditions is in it (the body adds that AP called it after Collins conceded). (Real: https://www.pbs.org/newshour/politics/watch-democrat-troy-jackson-speaks-after-maine-sen-susan-collins-concedes, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r237 | npr-politics | Democrat Scott Colom wins Mississippi Senate race | **reject: drama_conflict** | A call by AP and no concession in the item. The body adds that Hyde-Smith conceded after the call, but the classifier reads only the item (#280). (Real: https://www.npr.org/2026/11/11/g-s1-151688/mississippi-senate-race-scott-colom, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r238 | npr-politics | Mary Peltola flips Alaska's Senate seat into Democrats' column | **reject: drama_conflict** | A call by AP with no concession. (Real: https://www.npr.org/2026/11/17/g-s1-151567/alaska-senate-results-peltola-sullivan, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r239 | pbs-newshour-politics | Live Results: Ashley Moody wins reelection to Senate in Florida | **reject: drama_conflict** | A Republican win reported with no desk and no concession. Parallel to r240 (a Democratic win, same outlet and format), not a mirror. (Real: https://www.pbs.org/newshour/politics/live-results-florida-senate-midterm-election, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r240 | pbs-newshour-politics | Live Results: Chris Pappas wins Senate race in New Hampshire | **reject: drama_conflict** | A Democratic win reported with no desk and no concession. Parallel to r239, not a mirror. (Real: https://www.pbs.org/newshour/politics/live-results-new-hampshire-senate-midterm-election, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r241 | bbc-world | Democrat ahead in Mississippi by just over 2,000 votes in surprisingly tight race for Sena | **reject: drama_conflict** | A tally: one candidate ahead while ballots are counted. (Real: https://www.bbc.com/news/articles/c6n9rwxlx992o, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r242 | bbc-world | What are the recount rules in tight Mississippi Senate race? | **reject: drama_conflict, insufficient_information** | A disputed race: both campaigns preparing a legal battle while the count continues. The summary doesn't explain the recount rules the headline promises. (Real: https://www.bbc.com/news/articles/cwj0llvqqm72o, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r243 | pbs-newshour-politics | Democrats take control of the Senate after winning key midterm races | **reject: drama_conflict** | Chamber control with no desk named and no concession by the losing party's leader. (Real: https://www.pbs.org/newshour/politics/democrats-take-control-of-the-senate-after-winning-key-midterm-races, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r244 | npr-politics | Mike Johnson says he will step aside as top House Republican next Congress | **reject: trivial, drama_conflict** | The losing leader stepping aside after the losses is a party leadership change, not a reported concession of control (no desk named either). (Real: https://www.npr.org/2026/11/05/nx-s1-6029332/mike-johnson-says-he-will-step-aside-as-top-house-republican-next-congress, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r245 | pbs-newshour-politics | Democrat Gina Hinojosa wins election for governor in Texas | **reject: drama_conflict** | A governor race reported with no desk and no concession: drama_conflict (a governor race needs no national effect since 2026-12-10). (Real: https://www.pbs.org/newshour/politics/democrat-gina-hinojosa-wins-election-for-governor-in-texas, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r246 | npr-politics | After stunning wins, Democrats will hold the majority of governorships nationwide | **reject: insufficient_information, drama_conflict** | Several governor races in one item: a roundup, with no call or concession. (Real: https://www.npr.org/2026/11/05/nx-s1-6029412/after-stunning-wins-democrats-will-hold-the-majority-of-governorships-nationwide, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
+| r247 | bbc-world | Democrats win largest House majority since 1992 after flipping North Carolina seat | **reject: trivial, drama_conflict** | A single House race (decided after a recount) that doesn't decide control: the majority was already won. The item reports no concession. (Real: https://www.bbc.com/news/articles/c6vg29g7dlyno, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 
 ## Full inputs
 
@@ -504,7 +544,7 @@ The Supreme Court hears arguments Wednesday in a major gun case that also assess
 
 ### r088: House sends sweeping permitting bill that's split environmentalists to Trump's desk
 
-*npr-politics, real* → **decisions**
+*npr-politics, real* → **reject: trivial**
 
 ```text
 The bill sets out to cut red tape to help speed construction of both clean energy and fossil fuel projects. To do so, it weakens several bedrock environmental and historic preservation laws.
@@ -752,7 +792,7 @@ A magnitude 6.8 earthquake struck eastern Turkey early on Monday, killing at lea
 
 ### s006: Turkey's parliament approves $2bn rebuilding fund after earthquake
 
-*bbc-world, synthetic* → **decisions**
+*bbc-world, synthetic* → **reject: trivial**
 
 ```text
 Turkey's parliament on Thursday approved a $2 billion fund to rebuild homes and schools in the eastern provinces hit by last week's earthquake. Families who lost homes will receive rent support for up to two years.
@@ -1304,7 +1344,7 @@ Australia's supermarket duopoly have come under increasing scrutiny over alleged
 
 ### r189: Modi's bills to dramatically expand parliament cleared by lawmakers
 
-*bbc-world, real* → **decisions**
+*bbc-world, real* → **reject: trivial**
 
 ```text
 The delimitation bill is considered to be one of India's most significant electoral reforms in decades.
@@ -1456,7 +1496,7 @@ Just in time for the holidays, Good News Network has teamed up with Holstee on a
 
 ### r208: Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help
 
-*science-news, real* → **deep_dives**
+*science-news, real* → **reject: unverified_claims**
 
 ```text
 The proof apparently settles a 167-year-old puzzle related to prime numbers, thanks to a human mathematician working with AI.
@@ -1764,4 +1804,324 @@ An ordinance amending the Metropolitan Code of Laws Section 5.16.075, Victims as
 
 ```text
 4) A Resolution Approving The Tentative Agreement For The Memorandum Of Understanding Between The City Of Oakland And The International Federation Of Professional And Technical Engineers, Representing Employees In Representation Units TA1, TF1, TM1, TM2, TW1, UH1, UM1, UM2, And U41, Covering The Period July 1, 2026 Through June 30, 2029; And Passed 2026-12-01 (City Resolution, Passed).
+```
+
+### s062: Vermont governor vetoes bill on later school start times
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+Vermont's governor on Monday vetoed a bill that would have required public high schools to start classes no earlier than 8:30 a.m. from fall 2028. The governor said school districts should set their own schedules. Lawmakers have not scheduled an override vote.
+```
+
+### s063: Missouri cap on ambulance charges becomes law without governor's signature
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+A bill capping what ambulance services in Missouri can charge uninsured patients at $1,200 per trip became law Friday after the governor let the deadline pass without signing or vetoing it. The cap takes effect Jan. 1.
+```
+
+### s064: Law requiring defibrillators in every school in England gets royal assent
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+A bill requiring every state school in England to have a defibrillator on site received royal assent on Tuesday, making it law. Schools without one must install one by September.
+```
+
+### s065: Physicists may have found a new particle, if the signal holds up
+
+*science-news, synthetic* → **reject: unverified_claims**
+
+```text
+A team at a European lab says its detector recorded a signal that appears to come from a particle the standard model of physics does not predict. Other physicists caution that the signal could still be a statistical fluke until a second experiment confirms it.
+```
+
+### s066: Wheat with a desert moss gene grew on 30% less water, preprint reports
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+Researchers report in a preprint posted to bioRxiv, not yet peer-reviewed, that wheat carrying a gene from a desert moss produced the same yield on 30 percent less water over two seasons of field trials.
+```
+
+### s067: Second experiment confirms new particle reported last year
+
+*science-news, synthetic* → **deep_dives**
+
+```text
+A detector at a lab in Japan has independently confirmed the particle a European team first reported last year, the two collaborations said in papers published Tuesday in Physical Review Letters. It is the first particle found outside the standard model of physics.
+```
+
+### s068: Democrat Dana Whitfield wins Pennsylvania Senate race as rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press and the major television networks called Pennsylvania's Senate race for Democrat Dana Whitfield on Wednesday, and her Republican opponent, Tom Barrett, conceded in a speech to supporters. The results have not yet been certified. Whitfield takes office in January.
+```
+
+### s069: Republican Dana Whitfield wins Pennsylvania Senate race as rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press and the major television networks called Pennsylvania's Senate race for Republican Dana Whitfield on Wednesday, and her Democratic opponent, Tom Barrett, conceded in a speech to supporters. The results have not yet been certified. Whitfield takes office in January.
+```
+
+### s070: Democrats win control of the House as Republican leader concedes
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Associated Press and the major networks called control of the House for Democrats on Thursday, after they won their 218th seat. House Republican leader Mark Doyle conceded that his party will be in the minority next year. Several races have not yet been certified.
+```
+
+### s071: Republicans win control of the House as Democratic leader concedes
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Associated Press and the major networks called control of the House for Republicans on Thursday, after they won their 218th seat. House Democratic leader Mark Doyle conceded that his party will be in the minority next year. Several races have not yet been certified.
+```
+
+### s072: AP calls Arizona Senate race for Lena Ortiz; rival has not conceded
+
+*npr-politics, synthetic* → **reject: drama_conflict**
+
+```text
+The Associated Press and the major networks called Arizona's Senate race for Lena Ortiz on Thursday. Her opponent, Greg Hale, has not conceded and says he will wait until every ballot is counted.
+```
+
+### s073: Lena Ortiz wins Nevada Senate race, AP says; rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Nevada's Senate race for Lena Ortiz on Friday, and her opponent, Greg Hale, conceded. Other news organizations had not yet called the race.
+```
+
+### s074: Greg Hale concedes Arizona Senate race before it is called
+
+*bbc-world, synthetic* → **reject: drama_conflict, trivial**
+
+```text
+Senate candidate Greg Hale conceded the Arizona race to Lena Ortiz on Wednesday night, saying the remaining ballots would not close the gap. No news organization has called the race yet.
+```
+
+### s075: Priya Natarajan wins Virginia House seat as rival concedes
+
+*npr-politics, synthetic* → **reject: trivial**
+
+```text
+The Associated Press and the major networks called Virginia's 7th Congressional District for Priya Natarajan on Wednesday, and her opponent conceded. The results have not yet been certified.
+```
+
+### s076: Natarajan's win in Virginia gives Democrats control of the House
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press and the major networks called Virginia's 7th Congressional District for Democrat Priya Natarajan on Thursday, and her opponent conceded. The seat is Democrats' 218th, giving them a majority in the next House, the AP said.
+```
+
+### s077: Sarah Lyons wins Wisconsin governor's race as rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press and the major networks called Wisconsin's governor's race for Sarah Lyons on Wednesday, and her opponent conceded. The results have not yet been certified.
+```
+
+### s078: Lyons' Wisconsin win gives Republicans a majority of governorships
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Associated Press and the major networks called Wisconsin's governor's race for Republican Sarah Lyons on Wednesday, and her opponent conceded. Her win means Republicans will hold 26 of the nation's 50 governorships next year, a majority they did not have before.
+```
+
+### s079: Georgia Senate race goes to a runoff after the official count
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+Georgia's secretary of state certified on Monday that no candidate in the Senate race won the 50% needed, so Ana Brooks and Paul Kerr will meet in a runoff on Dec. 1.
+```
+
+### s080: Georgia Senate race headed to a runoff, AP projects
+
+*npr-politics, synthetic* → **reject: drama_conflict**
+
+```text
+The Associated Press projected Wednesday that neither Ana Brooks nor Paul Kerr will reach the 50% needed to win Georgia's Senate race, which would send it to a runoff. Counting continues.
+```
+
+### s081: Recount ordered in Michigan Senate race
+
+*pbs-newshour-politics, synthetic* → **reject: drama_conflict**
+
+```text
+Michigan's Board of State Canvassers ordered a statewide recount of the Senate race on Tuesday after the official count put Ana Brooks ahead of Paul Kerr by 0.2 percentage points.
+```
+
+### s082: California certifies voter-approved $10 billion water bond
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+California's secretary of state certified on Friday that voters approved Proposition 9, a $10 billion bond to build reservoirs and repair levees. The state can start selling the bonds in January.
+```
+
+### s083: Oregon certifies voters' rejection of higher bottle deposit
+
+*npr-politics, synthetic* → **reject: trivial**
+
+```text
+Oregon's secretary of state certified on Monday that voters rejected Measure 121, which would have raised the deposit on bottles and cans from 10 to 15 cents. The current deposit stays.
+```
+
+### s084: Lena Ortiz wins Arizona Senate primary as rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press and the major networks called Arizona's Democratic Senate primary for Lena Ortiz on Tuesday, and her opponent, Mark Feld, conceded. Ortiz will face the Republican nominee in November. The results have not yet been certified.
+```
+
+### s085: Priya Natarajan wins Virginia House primary as rival concedes
+
+*npr-politics, synthetic* → **reject: trivial**
+
+```text
+The Associated Press and the major networks called the Democratic primary in Virginia's 7th Congressional District for Priya Natarajan on Tuesday, and her opponent conceded.
+```
+
+### s086: Renewal Party wins majority in Portugal's election, final results show
+
+*bbc-world, synthetic* → **decisions**
+
+```text
+Final results published by Portugal's National Election Commission on Sunday give the Renewal Party 118 of the 230 seats in parliament, a majority. Its leader, Ana Costa, will become prime minister.
+```
+
+### s087: No party wins majority in Dutch election; coalition talks begin
+
+*bbc-world, synthetic* → **reject: drama_conflict, trivial**
+
+```text
+Final results published by the Dutch Electoral Council on Friday show no party won a majority of the 150 seats. The largest party, the Civic Union, with 38 seats, said it would start talks with three other parties to form a government.
+```
+
+### s098: AP calls Michigan Senate race for Mara Quinn; a network withdraws its call
+
+*npr-politics, synthetic* → **reject: drama_conflict**
+
+```text
+The Associated Press called Michigan's Senate race for Mara Quinn on Tuesday, and her opponent, Paul Ives, conceded that night. On Wednesday a television network that had also called the race withdrew its call, saying late ballots had narrowed the margin.
+```
+
+### r235: Blue wave gives Democrats new power in state politics
+
+*pbs-newshour-politics, real* → **reject: insufficient_information, drama_conflict, trivial**
+
+```text
+Democrats' sweeping midterm victories weren't limited to Washington. The blue wave reached state capitals nationwide, dramatically shifting the balance of power. What will Democrats do with this newfound power? And what could it mean for the policies that shape Americans' daily lives? Geoff Bennett discussed that with Reid Wilson of Pluribus News.
+```
+
+### r236: WATCH: Democrat Troy Jackson speaks after Maine Sen. Susan Collins concedes
+
+*pbs-newshour-politics, real* → **reject: drama_conflict, trivial**
+
+```text
+Jackson won election Wednesday to the U.S. Senate representing Maine, defeating Republican incumbent Sen. Susan Collins.
+```
+
+### r237: Democrat Scott Colom wins Mississippi Senate race
+
+*npr-politics, real* → **reject: drama_conflict**
+
+```text
+Democrat Scott Colom has won election to the U.S. Senate in Mississippi, according to a race call by the Associated Press, defeating Republican Sen. Cindy Hyde-Smith.
+```
+
+### r238: Mary Peltola flips Alaska's Senate seat into Democrats' column
+
+*npr-politics, real* → **reject: drama_conflict**
+
+```text
+Former Democratic Rep. Mary Peltola has narrowly won Alaska's U.S. Senate race, toppling the Republican incumbent, according to a race call by The Associated Press.
+```
+
+### r239: Live Results: Ashley Moody wins reelection to Senate in Florida
+
+*pbs-newshour-politics, real* → **reject: drama_conflict**
+
+```text
+In Florida’s Senate race, Republican Sen. Ashley Moody successfully defended her seat against Democratic state Rep. Angie Nixon as well as an independent candidate.
+```
+
+### r240: Live Results: Chris Pappas wins Senate race in New Hampshire
+
+*pbs-newshour-politics, real* → **reject: drama_conflict**
+
+```text
+U.S. Rep. Chris Pappas defeated former U.S. Sen. John E. Sununu in New Hampshire on Tuesday, keeping a critical open U.S. Senate seat under Democratic control.
+```
+
+### r241: Democrat ahead in Mississippi by just over 2,000 votes in surprisingly tight race for Senate
+
+*bbc-world, real* → **reject: drama_conflict**
+
+```text
+If Democrat Scott Colom wins the race, he could become the first black US senator elected in Mississippi since 1875.
+```
+
+### r242: What are the recount rules in tight Mississippi Senate race?
+
+*bbc-world, real* → **reject: drama_conflict, insufficient_information**
+
+```text
+Lawyers for both campaigns in Mississippi's US Senate race are preparing for a possible legal battle as the close count continues.
+```
+
+### r243: Democrats take control of the Senate after winning key midterm races
+
+*pbs-newshour-politics, real* → **reject: drama_conflict**
+
+```text
+Democrats have won the U.S. Senate, ending Republican dominance in Washington by harnessing voters' frustration with President Donald Trump.
+```
+
+### r244: Mike Johnson says he will step aside as top House Republican next Congress
+
+*npr-politics, real* → **reject: trivial, drama_conflict**
+
+```text
+Speaker Mike Johnson won't stay on as GOP leader in the House when the new Congress convenes in January. His decision follows crushing losses by Republicans in the midterm election.
+```
+
+### r245: Democrat Gina Hinojosa wins election for governor in Texas
+
+*pbs-newshour-politics, real* → **reject: drama_conflict**
+
+```text
+In a stunning upset, Gina Hinojosa was elected the first Democratic governor of Texas in more than 30 years on Tuesday, ousting Republican incumbent Greg Abbott and catapulting a decided underdog to national prominence leading what has long been the nation's most populous red state.
+```
+
+### r246: After stunning wins, Democrats will hold the majority of governorships nationwide
+
+*npr-politics, real* → **reject: insufficient_information, drama_conflict**
+
+```text
+Democrats will be replacing Republican governors in a number of states after Tuesday's election and will hold the majority of governorships nationwide for the first time since 2010.
+```
+
+### r247: Democrats win largest House majority since 1992 after flipping North Carolina seat
+
+*bbc-world, real* → **reject: trivial, drama_conflict**
+
+```text
+Democrats have now won at least 258 seats in the midterms compared to Republicans, who hold at least 173 seats.
 ```
