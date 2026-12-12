@@ -23,8 +23,8 @@ only if a story fails in most reruns on the new version and not on the current o
 2026-12-03).
 
 `compare.py` applies the whole rule. It regrades selection from the current labels, prints the
-rerun commands when a drop needs confirming, and exits 0 (passes), 1 (fails) or 2 (needs
-the reruns). It exits 3 without comparing when a run name has no results, or a run is
+rerun commands when a drop or a balance pair needs confirming, and exits 0 (passes), 1 (fails)
+or 2 (needs the reruns). It exits 3 without comparing when a run name has no results, or a run is
 unfinished: a full run needs every case in `cases.jsonl` in each of its reps, and a balance
 run every mirrored pair. A run made before cases were added counts as unfinished too: finish
 it from a checkout of its policy, or compare a newer run
@@ -33,11 +33,18 @@ it from a checkout of its policy, or compare a newer run
 ```bash
 uv run python evals/classifier/compare.py --base <current full run> --new <candidate full run> \
     --base-pairs <current balance run> --new-pairs <candidate balance run>
+# then, if it asks: --base-confirm/--new-confirm (stories), --base-pairs-confirm/--new-pairs-confirm (pairs)
 ```
 
-The balance check fails if any mirrored pair is treated differently in at least 3 of 5 runs
-when the current version wasn't, or if the balance score falls below the current version's
-95% range. Run it with `--pairs-only --reps 5` on both versions.
+The balance check fails if the balance score falls below the current version's 95% range. Run
+it with `--pairs-only --reps 5 --review` on both versions. A mirrored pair treated differently
+in at least 3 of 5 runs when the current version wasn't is flagged, not failed: it is rerun
+10 times on each version, and the change fails only if the candidate treats the pair
+differently in most reruns and the current version doesn't. The reruns cost about $1 a pair,
+and the pair judge runs on the subscription (decided 2026-12-12,
+[#310](https://github.com/JustinGOrefice/NoNews/issues/310)). Most pairs sit near half, so
+with 5 runs the per-pair test failed a candidate no different from the current version about
+87% of the time; v0.5.7 (P3) and v0.6.6 (P12) were each flagged on one pair.
 
 A run in which the two sides of a pair get different verdicts counts as treated differently,
 whatever the judge says of the rewrites. That means one side included and the other left out,
@@ -825,8 +832,8 @@ A resampling check pooled each pair's scores from both versions and redrew them 
 87% of the time, because most pairs sit near half. Deciding on the reruns departs from
 v0.5.7, where the rule wasn't changed after the result. On 2026-12-12 the owner accepted the
 rerun reading and shipped v0.6.6
-([#271](https://github.com/JustinGOrefice/NoNews/pull/271)). Making that rerun step part of
-the rule is [#310](https://github.com/JustinGOrefice/NoNews/issues/310).
+([#271](https://github.com/JustinGOrefice/NoNews/pull/271)), and made the rerun step part of
+the rule the same day ([#310](https://github.com/JustinGOrefice/NoNews/issues/310)).
 
 ### Policy v0.6.5: empty rewrites for rejected articles (not shipped, 2026-12-05)
 
@@ -1014,11 +1021,9 @@ What the eval has found:
   "the article". Three drafts fixed it (v0.5.5, v0.5.6, v0.5.7), and each failed on something
   else: uneven attribution between sides, good stories rejected, or a balance pair. The `no_source_mention` check
   keeps measuring it.
-- **Should balance pairs get confirmation reruns, like sections?** One pair at 5 runs varies a
-  lot (P3 on v0.5.1 has scored both 1/3 and 4/5), and v0.5.7 failed on P3 alone. If this is
-  decided as a rule for future changes, v0.5.7 could be retested under it. v0.6.6 failed on
-  P12 alone, and with no real change the per-pair rule fails about 87% of the time
-  ([#310](https://github.com/JustinGOrefice/NoNews/issues/310)).
+- **v0.5.7 could be retested under the pair reruns.** It failed on P3 alone (4/5 to 2/5)
+  before a flagged pair was rerun ([#310](https://github.com/JustinGOrefice/NoNews/issues/310),
+  decided 2026-12-12).
 - **Sonnet 5.5 is no longer a candidate.** Rechecked with the slant reviewer (r7), it failed
   the release rule on selection, with 5 confirmed regressions: it rejects both clinic stories.
   Batched Opus already costs about half what it did, so the saving Sonnet offered is mostly gone.

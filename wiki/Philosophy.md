@@ -281,11 +281,16 @@ A cheaper model replaces Opus 5.5 only if it matches Opus 5.5's eval results. Se
   drop of more than 5 points triggers a rerun of the stories that flipped, 5 times on each
   version. The change fails only if a story fails in most reruns on the new version and not
   on the current one.
-- **Balance part of the release rule** (changed 2026-12-02): a change fails on balance if any
-  mirrored pair is treated differently in at least 3 of 5 runs when the current version
-  wasn't, or if its balance score falls below the current version's 95% range. A fixed
-  5-point limit couldn't be enforced: with the number of pairs the eval can afford, a 5-point
-  drop can't be told apart from chance.
+- **Balance part of the release rule** (changed 2026-12-02): a change fails on balance if its
+  balance score falls below the current version's 95% range. A fixed 5-point limit couldn't be
+  enforced: with the number of pairs the eval can afford, a 5-point drop can't be told apart
+  from chance.
+- **Confirming a balance pair** (decided 2026-12-12,
+  [#310](https://github.com/JustinGOrefice/NoNews/issues/310)): a mirrored pair treated
+  differently in at least 3 of 5 runs when the current version wasn't is rerun 10 times on
+  each version. The change fails only if the candidate treats the pair differently in most
+  reruns and the current version doesn't. Most pairs sit near half, so 5 runs alone failed a
+  candidate no different from the current version about 87% of the time.
 
 ## 3. Hard cases and rulings
 
