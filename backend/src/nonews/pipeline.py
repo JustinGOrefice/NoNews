@@ -234,6 +234,15 @@ OVERRIDE_NOTE = (
 )
 
 
+def refused(e: httpx.HTTPError) -> bool:
+    """A city's service said no (401 or 403): a block, or a token it won't take. The city is
+    then marked as asked, so it waits its usual interval and is never pushed: asked every run,
+    the cities read through Legistar would send about 960 refused requests a day while it
+    turns every client away (#283, #305), against about 80 on a normal day. Any other error
+    answer, and a network error, is asked again next run."""
+    return isinstance(e, httpx.HTTPStatusError) and e.response.status_code in KEY_REFUSED
+
+
 def fetch_city_decisions(
     store: Store, cities: Councils, report: IngestReport, now: datetime | None = None
 ) -> None:
@@ -253,6 +262,8 @@ def fetch_city_decisions(
                 log.warning("City council fetch failed for %s: %s", source.id, e)
                 if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                     break  # over a rate limit: the other cities wait for a later run
+                if refused(e):
+                    store.mark_polled(key, now)
                 continue  # nor its vetoes: the service is failing
             except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
                 unexpected(store, report, source.id, e, now, key=key)
@@ -280,7 +291,9 @@ def withdraw_vetoed(
     except httpx.HTTPError as e:
         failed(store, report, source.id, e, now)
         log.warning("City veto check failed for %s: %s", source.id, e)
-        return  # tried again next run
+        if refused(e):
+            store.mark_polled(key, now)
+        return  # otherwise tried again next run
     except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
         unexpected(store, report, source.id, e, now, key=key)
         return
@@ -303,7 +316,9 @@ def restore_overridden(
         except httpx.HTTPError as e:
             failed(store, report, source.id, e, now)
             log.warning("City override check failed for %s: %s", source.id, e)
-            return  # tried again next run
+            if refused(e):
+                store.mark_polled(key, now)
+            return  # otherwise tried again next run
         except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
             unexpected(store, report, source.id, e, now, key=key)
             return

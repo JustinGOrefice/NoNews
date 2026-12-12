@@ -1340,6 +1340,20 @@ class Store:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def source_verdicts(self, source_id: str, since: datetime) -> list[dict[str, Any]]:
+        """One source's articles fetched since `since`, newest first: what the classifier read
+        (the source's own title and description) and what became of each. `unclassified` marks
+        one a free rule or the local screen rejected first. For `nonews sources --verdicts`."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, original_title AS title, description, published_at, status, "
+                "category, reject_reason, substance, retracted_at IS NOT NULL AS retracted, "
+                "policy_version IS 'prefilter' AS unclassified FROM articles "
+                "WHERE source_id = ? AND fetched_at >= ? ORDER BY published_at DESC, id",
+                (source_id, since.astimezone(UTC).isoformat()),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def monthly_costs(self, months: int, now: datetime) -> list[dict[str, Any]]:
         """Per month ("2026-12", newest first), task, model and batch or not: calls, tokens
         (uncached input, cache writes, cache reads, output) and dollars."""

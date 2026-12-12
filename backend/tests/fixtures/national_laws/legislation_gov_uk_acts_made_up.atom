@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:leg="http://www.legislation.gov.uk/namespaces/legislation" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata" xmlns:openSearch="http://a9.com/-/spec/opensearch/1.1/">
+  <id>http://www.legislation.gov.uk/ukpga/data.feed</id>
+  <title>UK Public General Acts</title>
+  <link rel="self" href="http://www.legislation.gov.uk/ukpga/data.feed"/>
+  <updated>2026-12-10T09:00:00Z</updated>
+  <openSearch:itemsPerPage>20</openSearch:itemsPerPage>
+  <openSearch:startIndex>1</openSearch:startIndex>
+  <leg:page>1</leg:page>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/ukpga/2026/52</id>
+    <title>Tenancy Deposits (Protection) Act 2026</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/ukpga/2026/52"/>
+    <link href="http://www.legislation.gov.uk/ukpga/2026/52/contents/enacted"/>
+    <link rel="alternate" type="application/xml" href="http://www.legislation.gov.uk/ukpga/2026/52/contents/enacted/data.xml"/>
+    <author><name>King's Printer of Acts of Parliament</name></author>
+    <updated>2026-12-05T02:10:44Z</updated>
+    <published>2026-12-04T15:31:07Z</published>
+    <ukm:DocumentMainType Value="UnitedKingdomPublicGeneralAct"/>
+    <ukm:Year Value="2026"/>
+    <ukm:Number Value="52"/>
+    <ukm:CreationDate Date="2026-12-04"/>
+    <summary>An Act to require landlords in England to place tenancy deposits in an approved scheme within&#160;14 days; to cap deposits at five weeks' rent; and for connected purposes.</summary>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/ukpga/2026/51</id>
+    <title>Finance (No. 2) Act 2026</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/ukpga/2026/51"/>
+    <link href="http://www.legislation.gov.uk/ukpga/2026/51/contents/enacted"/>
+    <updated>2026-11-28T02:10:44Z</updated>
+    <published>2026-11-27T17:02:19Z</published>
+    <ukm:DocumentMainType Value="UnitedKingdomPublicGeneralAct"/>
+    <ukm:Year Value="2026"/>
+    <ukm:Number Value="51"/>
+    <summary>An Act to grant certain duties, to alter other duties, and to amend the law relating to the national debt and the public revenue, and to make further provision in connection with finance.</summary>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/ukpga/2026/50</id>
+    <title>Reservoirs (Safety and Inspection) Act 2026</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/ukpga/2026/50"/>
+    <link href="http://www.legislation.gov.uk/ukpga/2026/50/contents/enacted"/>
+    <updated>2026-11-12T11:45:00Z</updated>
+    <ukm:DocumentMainType Value="UnitedKingdomPublicGeneralAct"/>
+    <ukm:Year Value="2026"/>
+    <ukm:Number Value="50"/>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/asp/2026/14</id>
+    <title>Crofting (Scotland) Act 2026</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/asp/2026/14"/>
+    <link href="http://www.legislation.gov.uk/asp/2026/14/contents/enacted"/>
+    <updated>2026-12-02T10:00:00Z</updated>
+    <published>2026-12-02T10:00:00Z</published>
+    <ukm:DocumentMainType Value="ScottishAct"/>
+    <summary>An Act of the Scottish Parliament to reform the law on crofting.</summary>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/uksi/2026/1288</id>
+    <title>The Road Vehicles (Lighting) (Amendment) Regulations 2026</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/uksi/2026/1288"/>
+    <link href="http://www.legislation.gov.uk/uksi/2026/1288/made"/>
+    <updated>2026-12-03T10:00:00Z</updated>
+    <published>2026-12-03T10:00:00Z</published>
+    <ukm:DocumentMainType Value="UnitedKingdomStatutoryInstrument"/>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/ukpga/2026/49</id>
+    <title>Pension Schemes (Consolidation) Act 2026</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/ukpga/2026/49"/>
+    <link href="http://www.legislation.gov.uk/ukpga/2026/49/contents/enacted"/>
+    <ukm:DocumentMainType Value="UnitedKingdomPublicGeneralAct"/>
+    <summary>An Act to consolidate certain enactments relating to occupational pension schemes.</summary>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/id/ukpga/2026/44</id>
+    <title>Border Security (Maritime Powers) Act 2026</title>
+    <link rel="self" href="http://www.legislation.gov.uk/id/ukpga/2026/44"/>
+    <link href="http://www.legislation.gov.uk/ukpga/2026/44/contents/enacted"/>
+    <updated>2026-10-23T02:10:44Z</updated>
+    <published>2026-10-22T16:20:00Z</published>
+    <ukm:DocumentMainType Value="UnitedKingdomPublicGeneralAct"/>
+    <summary>An Act to make provision about powers exercisable at sea in connection with border security.</summary>
+  </entry>
+</feed>

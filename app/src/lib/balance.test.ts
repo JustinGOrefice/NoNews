@@ -36,6 +36,12 @@ describe('splits', () => {
     );
     expect(stateNote(split({ left: 12, right: 8 }, 'within'), RULES)).toBe('Within 60/40.');
   });
+
+  it('names one country’s sources when the review is that country’s', () => {
+    expect(
+      stateNote(split({ left: 13, right: 7 }, 'review'), RULES, 'NoNews’s sources for this country')
+    ).toBe('Past 60/40: the editor is reviewing NoNews’s sources for this country.');
+  });
 });
 
 describe('topics and spread', () => {

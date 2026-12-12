@@ -71,6 +71,13 @@ How to get balanced counts without lowering the bar for one side:
   count toward the 60/40 trigger. State and city splits are reported on their own, never acted
   on: most big cities are run by one party, so the local split follows which places NoNews
   covers, not a choice NoNews makes. A story from a city council source counts as city level.
+- **Sources shown to one country** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)): a story from a source that only one
+  country's readers get, such as Canada's Acts, is counted with that country, apart from the
+  split above: readers elsewhere never see the story. Each country's split gets the same
+  review on its own (decided 2026-12-10): past 60/40 with 20 or more stories with a side, the
+  editor reviews that country's sources first, then ranking. A country's split also follows
+  who governs it, which the review has to weigh. The same country's decision from a source
+  everyone reads still counts toward the main 60/40 trigger.
 - **Party facts** (decided 2026-12-05): the tagger may use what the model knows about who holds
   an office and their party. The tags are never shown in a story, and story text still uses only
   the source's facts (2.2).
@@ -91,6 +98,8 @@ How to get balanced counts without lowering the bar for one side:
     left/right shares with the story counts; "reported only" below 20 stories with a side;
   - the 60/40 rule, and when a split is past it, that a review of the sources is under way;
   - state and city splits on their own, with why they're never acted on (#91);
+  - the splits of sources shown to one country, by country, each held to the same 60/40 and
+    under-20 rules on its own (#218);
   - the spread by kind of body, level of government and country, as counts only;
   - every topic's 30-day reject rate next to the overall rate (2.3).
 
@@ -113,6 +122,19 @@ the classifier chose. It gives each published Decisions and Good News story:
 The tags live in hidden columns and are never served. They are kept out of the classifier on
 purpose: asking the classifier for them made its rewrites of mirrored stories drift apart
 ([[Classifier Eval]]). The tagger's rules are in `backend/src/nonews/tagging_policy.md`.
+
+**Who governs** (decided 2026-12-11): which party governs a country changes, and the model's
+memory of it goes stale without anyone noticing: a prime minister is replaced, a chamber changes
+hands in January, a coalition is still being negotiated. So the owner keeps a table,
+`backend/src/nonews/who_governs.md`, with one row per country whose national news or laws NoNews
+carries: the government, its side, the legislature's majority and the day the row was checked.
+The tagger's prompt ends with one line per row, and it is told to go by the list unless the
+article itself says a different party decided. A row can carry a date (the U.S. row says when the
+next Congress starts), because the tagger sees each story's publication date. States, provinces
+and cities still come from what the model knows. When a government, its leader or a majority
+changes, edit the row and its date. The tests fail on a malformed row and on a country that has a
+source but no row. The table changes the tagger's prompt, not the editorial policy, so a change
+needs no paid classifier run. The tagger's own eval ([[Classifier Eval]]) is the check.
 
 ### 2.2 Facts from the source, and only the source
 
