@@ -1,4 +1,5 @@
-"""A sample of Australia's regulation titles, for the editor: `nonews regulation-titles` (#289).
+"""A sample of another country's regulation titles, for the editor: `nonews regulation-titles`
+(#289). This module reads Australia's and writes the report; canada_gazette.py reads Canada's.
 
 Regulations aren't a source. Australia's Federal Register of Legislation registers about seven
 legislative instruments a day, about half of them routine by their titles alone (#223's source
@@ -11,9 +12,6 @@ would be sent, to judge whether they're worth a source and to find rules still m
 It calls no classifier, reads no database and stores nothing. The candidate rules (CANDIDATES)
 are the titles #223's source check found routine among the 60 instruments registered since
 1 December 2026. They are applied to nothing else.
-
-Canada's regulations (Canada Gazette Part II) aren't read: its feed has one item per issue, so
-they need a reader of each issue's index page and each regulation's page (#222).
 """
 
 from __future__ import annotations
@@ -49,10 +47,27 @@ CANDIDATES: dict[str, re.Pattern[str]] = {
 
 
 @dataclass(frozen=True)
+class Register:
+    """Where a sample comes from: the report's words for it, and its candidate rules."""
+
+    counted: str  # the report's first words, before "since <day>"
+    nothing: str  # the whole report when there is nothing to count; takes {since}
+    rules: dict[str, re.Pattern[str]]
+
+
+AUSTRALIA = Register(
+    "Australia's legislative instruments registered",
+    "No legislative instruments registered since {since}, "
+    "by the Federal Register of Legislation's API.",
+    CANDIDATES,
+)
+
+
+@dataclass(frozen=True)
 class Instrument:
-    id: str  # the register's, e.g. F2026L01502
+    id: str  # the register's, e.g. F2026L01502, or the Gazette's, e.g. SOR/2026-253
     name: str
-    registered: date
+    registered: date  # for Canada, the day of the Gazette issue that published it
 
 
 @dataclass
@@ -62,21 +77,23 @@ class Sample:
     instruments: list[Instrument]  # newest first
     complete: bool  # False: the register had more than could be read
     counted: int | None  # how many the register says there are, when it says
+    register: Register = AUSTRALIA
+    gaps: tuple[str, ...] = ()  # each thing the reader knows is missing, in the report's words
 
     @property
     def days(self) -> int:
         return (self.today - self.since).days
 
     def matching(self, rule: str) -> list[Instrument]:
-        return [i for i in self.instruments if CANDIDATES[rule].search(i.name)]
+        return [i for i in self.instruments if self.register.rules[rule].search(i.name)]
 
     @property
     def unmatched(self) -> list[Instrument]:
-        return [i for i in self.instruments if not rules_matching(i.name)]
+        return [i for i in self.instruments if not rules_matching(i.name, self.register.rules)]
 
 
-def rules_matching(name: str) -> list[str]:
-    return [rule for rule, pattern in CANDIDATES.items() if pattern.search(name)]
+def rules_matching(name: str, rules: dict[str, re.Pattern[str]] = CANDIDATES) -> list[str]:
+    return [rule for rule, pattern in rules.items() if pattern.search(name)]
 
 
 def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
@@ -149,35 +166,36 @@ def format_sample(s: Sample, *, matched: bool = False) -> str:
     """The counts, then the titles no rule matches; with `matched`, the titles each rule
     matches instead, to see whether a rule catches anything that matters."""
     total = len(s.instruments)
+    rules = s.register.rules
+    gaps = [f"! Not the whole window: {gap}." for gap in s.gaps]
     if not total:
-        return (
-            f"No legislative instruments registered since {s.since.isoformat()}, "
-            "by the Federal Register of Legislation's API."
-        )
+        return "\n".join([s.register.nothing.format(since=s.since.isoformat()), *gaps])
     left = s.unmatched
     per_day = total / s.days if s.days else 0.0
     left_per_day = len(left) / s.days if s.days else 0.0
     lines = [
-        f"Australia's legislative instruments registered since {s.since.isoformat()} "
+        f"{s.register.counted} since {s.since.isoformat()} "
         f"({s.days} days): {total}, about {per_day:.1f} a day",
         "",
         "Candidate title rules (#289; a title can match more than one):",
     ]
-    width = max(len(rule) for rule in CANDIDATES)
-    lines += [f"  {rule:<{width}}  {len(s.matching(rule)):>5}" for rule in CANDIDATES]
+    width = max(len("none: left for the classifier"), *(len(rule) for rule in rules))
+    lines += [f"  {rule:<{width}}  {len(s.matching(rule)):>5}" for rule in rules]
     lines += [
         f"  {'any of them':<{width}}  {total - len(left):>5}  ({(total - len(left)) / total:.0%})",
         f"  {'none: left for the classifier':<{width}}  {len(left):>5}  "
         f"(about {left_per_day:.1f} a day)",
     ]
-    if not s.complete:
+    if gaps:
+        lines += ["", *gaps]
+    elif not s.complete:
         more = f" of the {s.counted} it counts" if s.counted else ""
         lines += [
             "",
             f"! Not the whole window: the register gave only these {total}{more}. Try fewer days.",
         ]
     if matched:
-        for rule in CANDIDATES:
+        for rule in rules:
             hits = s.matching(rule)
             if hits:
                 lines += ["", f"Matched by {rule} ({len(hits)}):", *_listed(hits)]

@@ -94,9 +94,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     titles = sub.add_parser(
         "regulation-titles",
-        help="a sample of Australia's regulation titles, with candidate title rules counted",
+        help="a sample of Australia's or Canada's regulation titles, with candidate title "
+        "rules counted",
     )
-    titles.add_argument("--days", type=int, default=90, help="registered in the last N days")
+    titles.add_argument(
+        "--country",
+        choices=("au", "ca"),
+        default="au",
+        help="au: Australia's Federal Register of Legislation; ca: Canada Gazette Part II",
+    )
+    titles.add_argument(
+        "--days", type=int, default=90, help="registered or published in the last N days"
+    )
     titles.add_argument(
         "--matched",
         action="store_true",
@@ -163,7 +172,7 @@ def main() -> None:
     )
     # httpx logs each request's URL at INFO; Legistar tokens travel in the URL.
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    if args.command == "regulation-titles":  # reads the register, not the database
+    if args.command == "regulation-titles":  # reads a register, not the database
         try:
             print(_regulation_titles(args))
         except ValueError as e:
@@ -203,15 +212,20 @@ def main() -> None:
 def _regulation_titles(args: argparse.Namespace) -> str:
     import httpx
 
-    from . import regulation_titles
+    from . import canada_gazette, regulation_titles
 
     if args.days < 1:  # a window of no days has no rate a day
         raise ValueError("--days must be at least 1")
     today = datetime.now(UTC).date()
+    since = today - timedelta(days=args.days)
+    read, whose = {
+        "au": (regulation_titles.read, "the Federal Register of Legislation"),
+        "ca": (canada_gazette.read, "the Canada Gazette"),
+    }[args.country]
     try:
-        sample = regulation_titles.read(today - timedelta(days=args.days), today)
+        sample = read(since, today)
     except (httpx.HTTPError, ValueError) as e:
-        raise ValueError(f"the Federal Register of Legislation couldn't be read: {e}") from e
+        raise ValueError(f"{whose} couldn't be read: {e}") from e
     return regulation_titles.format_sample(sample, matched=args.matched)
 
 
