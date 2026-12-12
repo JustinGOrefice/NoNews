@@ -797,9 +797,10 @@ but that pool includes the 5 runs that raised the flag.
 A resampling check pooled each pair's scores from both versions and redrew them for both,
 20,000 times. With no real difference between the versions, the per-pair rule fails about
 87% of the time, because most pairs sit near half. Deciding on the reruns departs from
-v0.5.7, where the rule wasn't changed after the result. The owner decides on
-[#271](https://github.com/JustinGOrefice/NoNews/pull/271), and the rule change itself is
-[#310](https://github.com/JustinGOrefice/NoNews/issues/310).
+v0.5.7, where the rule wasn't changed after the result. On 2026-12-12 the owner accepted the
+rerun reading and shipped v0.6.6
+([#271](https://github.com/JustinGOrefice/NoNews/pull/271)). Making that rerun step part of
+the rule is [#310](https://github.com/JustinGOrefice/NoNews/issues/310).
 
 ### Policy v0.6.5: empty rewrites for rejected articles (not shipped, 2026-12-05)
 
