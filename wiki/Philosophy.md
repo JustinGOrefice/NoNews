@@ -289,8 +289,10 @@ A cheaper model replaces Opus 5.5 only if it matches Opus 5.5's eval results. Se
   [#310](https://github.com/JustinGOrefice/NoNews/issues/310)): a mirrored pair treated
   differently in at least 3 of 5 runs when the current version wasn't is rerun 10 times on
   each version. The change fails only if the candidate treats the pair differently in most
-  reruns and the current version doesn't. Most pairs sit near half, so 5 runs alone failed a
-  candidate no different from the current version about 87% of the time.
+  reruns, and alike in at least 3 fewer of every 10 than the current version
+  ([#314](https://github.com/JustinGOrefice/NoNews/issues/314)). Most pairs sit near half, so
+  5 runs alone failed a candidate no different from the current version about 87% of the time;
+  with the reruns but no minimum gap, about 44%; with the gap, about 19%.
 
 ## 3. Hard cases and rulings
 

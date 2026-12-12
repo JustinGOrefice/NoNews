@@ -294,7 +294,41 @@ def test_a_flagged_pair_the_reruns_confirm_fails(flow, monkeypatch, capsys):
     )
     assert code == 1
     assert "-> confirmed regression" in out
-    assert "P1 is treated differently in most reruns (confirmed)" in out
+    assert (
+        "P1 is treated differently in most reruns, and alike in at least 3 fewer of every 10 "
+        "(confirmed)" in out
+    )
+
+
+def write_scored_pair_run(flow, variant, scores):
+    """Reruns of P1 with both sides included in every rep and the judge's score per rep."""
+    write_run(flow, variant, ["m1", "m2"], reps=len(scores))
+    rows = [{"pair": "P1", "rep": rep, "same_treatment": x} for rep, x in enumerate(scores)]
+    (flow / variant / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+@pytest.mark.parametrize(
+    "reruns",
+    [
+        # P15 on v0.6.7 (#287, #314): 5/10 alike on the current version, 4.5/10 on the
+        # candidate. Most reruns differ, but half a judgment apart is chance, not a regression.
+        ([1.0] * 5 + [0.0] * 5, [1.0] * 4 + [0.5] + [0.0] * 5, 0),
+        # Exactly 3 of 10 apart is enough.
+        ([1.0] * 7 + [0.0] * 3, [1.0] * 4 + [0.0] * 6, 1),
+        # 3 of 10 apart but the candidate is alike in half: not mostly different.
+        ([1.0] * 8 + [0.0] * 2, [1.0] * 5 + [0.0] * 5, 0),
+    ],
+)
+def test_a_confirmed_pair_needs_a_gap_of_3_in_10(flow, monkeypatch, capsys, reruns):
+    base, new, code = reruns
+    flag_p1(flow, monkeypatch)
+    write_scored_pair_run(flow, "vC", base)
+    write_scored_pair_run(flow, "vD", new)
+    got, out = compare_with(
+        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert got == code
+    assert ("-> confirmed regression" in out) == (code == 1)
 
 
 def test_too_few_pair_reruns_still_need_confirming(flow, monkeypatch, capsys):
