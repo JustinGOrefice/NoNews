@@ -613,7 +613,9 @@ On all 80 labelled cases, v1.4 got who decided 397/400, advances 400/400 and bod
 reps). Besides s001, the misses are s009 (a CFPB rule tagged "right" twice; v1.2 did the same in
 t9) and r225 (a Nashville council tagged "none" once). s001, Arizona certifying a governor's
 race, is now tagged `voters` in every run. Its label (government or independent) came before
-the rule, and #271 changes s001 to a reject, which drops its tags.
+the rule. #271 keeps s001 a Decision (governor races count like any race, decided 2026-12-10),
+so its tags stay, and the label still has to be brought under the rule
+([#311](https://github.com/JustinGOrefice/NoNews/issues/311)).
 
 ### Balance tags: city councils and the level split (2026-12-05)
 
