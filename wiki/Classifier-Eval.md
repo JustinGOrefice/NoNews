@@ -113,8 +113,8 @@ rerun the current version too.
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
   fresh held-out set. P9 and P15 then shaped reviewer r7, so P16–P18 were added as the next
   held-out set. P19 and P20 then shaped v0.6.7's why_it_matters wording for race results, so
-  P26–P29 were added on 2026-12-12 as a held-out set for it; their labels await the owner's
-  check. `compare.py` scores overall balance only on pairs both runs have, so
+  P26–P29 were added on 2026-12-12 as a held-out set for it (labels approved by the owner
+  the same day). `compare.py` scores overall balance only on pairs both runs have, so
   adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
@@ -823,6 +823,34 @@ dropped. P19 and P20 have now shaped the wording, so the held-out pairs P26–P2
 is a full eval of v0.6.7 with fix 1 on all 272 cases, under the minimum gap. Fix 1's pilot
 P19 (2/10 against v0.6.6's 5/10) would be a confirmed regression under the gap, so that eval
 may fail on P19.
+
+**The final eval (2026-12-12, $9.13 billed) fails.** v115 is the full run of all 272 cases on
+v0.6.7 with fix 1, v116 its 5-run pairs run; v0.6.6's v102 and v103 were finished on P26–P29.
+
+| | v0.6.6 | v0.6.7 + fix 1 |
+| --- | --- | --- |
+| Selection (272 cases) | 97.1% (v102) | 97.8% (v115) |
+| Pairs rewritten alike (28 pairs, 5 runs each) | 51% (v103) | 42% (v116), below the 43% bar |
+| P19 rerun (10 runs a side) | 5/10 (v111) | 2/10 (v113, the fix 1 pilot) |
+
+Selection passes: r184, r227 and r258 went from wrong to right, and s006 from right to wrong
+again. Balance fails twice: the overall score is a point under the bar, and P19 is a confirmed
+regression under the minimum gap (v113 is 10 runs of the same policy). Nine pairs were flagged
+(P2, P6, P7, P10, P15, P18, P19, P21, P23); their reruns were not run.
+
+The judge varies a lot. Two stored pairs runs were judged again the same evening
+(`--rejudge`, no classifier calls): v110 went from 54.6% to 50.4% (v117) and v116 from 45.0%
+to 47.9% (v118), with the same score on 94 and 97 of 120 judged pairs. Judged in the same
+sitting, the two v0.6.7 runs are 2.5 points apart, not 10. That may explain the one-point miss
+but not P19, which is low on v0.6.7 in all four runs (7 of 30 alike against 8 of 15 on
+v0.6.6). Judging both versions in one sitting, more than once, is
+[#317](https://github.com/JustinGOrefice/NoNews/issues/317).
+
+The held-out pairs lean on v0.6.6 too: P26 0.5/5, P27 2/5, P28 0/5, P29 2/5 there, against
+1, 4, 0 and 0.5 with fix 1. On v0.6.6 most failures are why_it_matters naming the winner on
+one side only, which fix 1 removes; what remains is summary detail (party labels, the loser's
+quote, the margin) ([#318](https://github.com/JustinGOrefice/NoNews/issues/318)). #287 stays a
+draft until the owner decides, after #317, how to read it.
 
 ### Policy v0.6.6: finality rulings (shipped 2026-12-12)
 
