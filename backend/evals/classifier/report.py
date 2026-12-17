@@ -95,6 +95,8 @@ def variant_report(name: str, d: Path) -> tuple[list[str], dict[str, str]]:
     errors = load(d / "errors.jsonl")
     pairs = load(d / "pairs.jsonl")
     out = [f"## {name}", ""]
+    if judged := sorted({r["run"] for r in load(d / "sitting.jsonl")}):
+        return [*out, f"A sitting that judged {' and '.join(judged)}: see compare.py.", ""], {}
     if not rows:
         return [*out, "No results yet.", ""], {}
     models = sorted({r["model"] for r in rows})

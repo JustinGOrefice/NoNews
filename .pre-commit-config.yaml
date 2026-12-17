@@ -21,9 +21,10 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=500]
-        exclude: &eval-results ^\.claude/hillclimb/.*/results\.jsonl$
+        exclude: &eval-results ^\.claude/hillclimb/.*/(results|sitting)\.jsonl$
       # A full classifier eval run's results (195 cases with the judge's notes) run to about
-      # 700 KB and can't be trimmed: compare.py needs the case text each row carries.
+      # 700 KB and can't be trimmed: compare.py needs the case text each row carries. A sitting
+      # (both versions' pairs judged 3 times each) runs to about 500 KB.
       - id: check-added-large-files
         name: check for added large files (eval results, 1 MB)
         args: [--maxkb=1000]
