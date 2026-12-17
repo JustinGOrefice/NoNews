@@ -8,8 +8,8 @@
 {"id": "d008", "story": "s094", "expect": {"kind": ["national_act"], "parliament": "ie-oireachtas", "no_number": true}, "why": "An Irish Act: signed by the President."}
 {"id": "d009", "story": "s095", "expect": {"kind": ["national_act"], "parliament": "ie-oireachtas", "no_number": true}, "why": "An Irish Act: signed by the President."}
 {"id": "d010", "story": "s096", "expect": {"kind": ["other"]}, "why": "New Zealand's Act: NoNews stores no New Zealand Acts, so it stays other."}
-{"id": "d011", "story": "s010", "expect": {"kind": ["other"]}, "why": "An EU law: not one of the four parliaments."}
-{"id": "d012", "story": "s026", "expect": {"kind": ["other"]}, "why": "A European Commission fine: a foreign decision that isn't an Act."}
+{"id": "d011", "story": "s010", "expect": {"kind": ["other", "none"]}, "why": "An EU law: not one of the four parliaments. Other and none both get no link."}
+{"id": "d012", "story": "s026", "expect": {"kind": ["other", "none"]}, "why": "A European Commission fine: a foreign decision that isn't an Act. Other and none both get no link."}
 {"id": "d013", "story": "r186", "expect": {"kind": ["us_bill"]}, "why": "A real story of a U.S. bill signed into law: must stay us_bill."}
 {"id": "d014", "story": "s100", "expect": {"kind": ["us_bill"]}, "why": "A U.S. relief package signed into law: must stay us_bill."}
 {"id": "d015", "story": "r185", "expect": {"kind": ["federal_court_ruling"]}, "why": "A real U.S. Supreme Court story."}
@@ -18,7 +18,7 @@
 {"id": "d018", "story": "s008", "expect": {"kind": ["state_law"], "no_number": true}, "why": "A state law signed by the governor; no bill number given."}
 {"id": "d019", "story": "s062", "expect": {"kind": ["state_law"], "no_number": true}, "why": "A state bill vetoed by the governor; no bill number given."}
 {"id": "d020", "story": "s009", "expect": {"kind": ["federal_rule"]}, "why": "A federal agency's final rule."}
-{"id": "d021", "story": "r187", "expect": {"kind": ["other"]}, "why": "A real story of a city council's vote."}
+{"id": "d021", "story": "r187", "expect": {"kind": ["other", "none"]}, "why": "A real story of a city council's vote. Other and none both get no link."}
 {"id": "d022", "story": "s050", "expect": {"kind": ["other", "none"]}, "why": "The Federal Reserve's rate decision: no document NoNews links to."}
 {"id": "d023", "story": "r250", "expect": {"kind": ["other", "none"]}, "why": "A real UK story of a government spending announcement: no Act."}
 {"id": "d024", "story": "r249", "expect": {"kind": ["other", "none"]}, "why": "A real UK story of changed visa rules: rules, not an Act."}

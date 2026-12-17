@@ -226,3 +226,34 @@ def test_a_failed_call_is_an_error_not_an_answer(cli, changes, message):
     finder = DocumentFinder([], client=client, model="claude-haiku-5-5")
     with pytest.raises(RuntimeError, match=message):
         finder.identify(check.item_of({"id": "d1", **STORY}))
+
+
+def test_another_version_of_the_finder_runs_with_its_own_prompt_and_answer_format(cli):
+    """--prompt-ref: the stories run on documents.py as another commit has it. Here that is
+    this checkout's file with a marked prompt and no national_act kind, as on main before
+    #84's change."""
+    source = (Path(__file__).resolve().parents[1] / "src/nonews/documents.py").read_text()
+    assert source.count("You read a news article") == 1
+    assert source.count('    "national_act",\n') == 1
+    source = source.replace("You read a news article", "EARLIER. You read a news article")
+    source = source.replace('    "national_act",\n', "")
+    earlier = check.finder_from(source)
+    assert earlier.IDENTIFY_PROMPT.startswith("EARLIER. You read")
+    assert check.prompt_sha(earlier) != check.prompt_sha(check.documents)
+    answer(cli, structured_output=ref(kind="us_bill", issuer="U.S. Congress").model_dump())
+    client = check.SubscriptionClient("claude-haiku-5-5", "low")
+    finder = earlier.DocumentFinder([], client=client, model="claude-haiku-5-5")
+    found = finder.identify(check.item_of({"id": "d1", **STORY}))
+    assert found.model_dump() == ref(kind="us_bill", issuer="U.S. Congress").model_dump()
+    args = json.loads((cli / "call.json").read_text())["args"]
+    assert args[args.index("--system-prompt") + 1] == earlier.IDENTIFY_PROMPT
+    kinds = json.loads(args[args.index("--json-schema") + 1])["properties"]["kind"]["enum"]
+    assert "us_bill" in kinds
+    assert "national_act" not in kinds
+    # The checked-out finder is untouched.
+    assert not IDENTIFY_PROMPT.startswith("EARLIER")
+
+
+def test_a_ref_git_does_not_have_stops_the_run():
+    with pytest.raises(SystemExit, match="at no-such-ref-zz9"):
+        check.finder_at("no-such-ref-zz9")

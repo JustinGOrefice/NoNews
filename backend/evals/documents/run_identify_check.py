@@ -17,6 +17,10 @@ case in the classifier's or the tagger's set, to reuse its text.
 From backend/:
   uv run python evals/documents/run_identify_check.py --variant d1-national-act
 
+`--prompt-ref origin/main` runs the same stories on the finder as it stands at that git ref (its
+prompt and its answer format), to tell whether a miss came with this checkout's change or was
+there before. Give such a run a variant of its own.
+
 It runs `claude -p` on a Claude.ai subscription, with API keys stripped: no API billing, and no
 request to any official database (only the identify call runs). A rerun of the same variant
 resumes it. Writes .claude/hillclimb/documents/<variant>/ at the repo root.
@@ -30,19 +34,16 @@ import hashlib
 import importlib.util
 import json
 import os
+import subprocess
+import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
-from nonews.documents import (
-    DOC_MODEL,
-    IDENTIFY_PROMPT,
-    DocRef,
-    DocumentFinder,
-    canadian_bill,
-    parliament_source,
-)
+from nonews import documents
+from nonews.documents import DOC_MODEL, DocRef, canadian_bill, parliament_source
 from nonews.merge import Item
 from nonews.sources import SOURCES_BY_ID
 
@@ -52,7 +53,6 @@ STORY_FILES = (HERE.parent / "classifier" / "cases.jsonl", HERE.parent / "tagger
 FLOW = (
     Path(os.environ.get("NONEWS_EVAL_DIR", HERE.parents[2] / ".claude" / "hillclimb")) / "documents"
 )
-PROMPT_SHA = hashlib.sha256(IDENTIFY_PROMPT.encode()).hexdigest()[:12]
 KINDS = frozenset(DocRef.model_json_schema()["properties"]["kind"]["enum"])
 
 # The subscription runner is the tagger eval's: one place strips the API keys and checks the
@@ -110,6 +110,40 @@ class SubscriptionClient(tagger_eval.Subscription):  # type: ignore[misc, name-d
             stop_reason="end_turn",
             usage=out.get("usage", {}),
         )
+
+
+def finder_from(source: str) -> Any:
+    """The finder's module built from another version of documents.py, beside the checked-out
+    one: it sits in the nonews package, so its imports are this checkout's."""
+    name = "nonews.documents_at_ref"
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "documents_at_ref.py"
+        path.write_text(source)
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None  # noqa: S101 - a .py path always gets a spec
+        assert spec.loader is not None  # noqa: S101
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module  # the answer format's classes look their module up by name
+        spec.loader.exec_module(module)
+    return module
+
+
+def finder_at(ref: str) -> Any:
+    """The finder's module as it stands at a git ref ("origin/main")."""
+    shown = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["git", "show", f"{ref}:backend/src/nonews/documents.py"],  # noqa: S607 - git from PATH
+        cwd=HERE,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if shown.returncode:
+        raise SystemExit(f"no documents.py at {ref}: {shown.stderr.strip()[:300]}")
+    return finder_from(shown.stdout)
+
+
+def prompt_sha(code: Any) -> str:
+    return hashlib.sha256(code.IDENTIFY_PROMPT.encode()).hexdigest()[:12]
 
 
 def _read(path: Path) -> list[dict[str, Any]]:
@@ -219,6 +253,11 @@ def main() -> None:
     ap.add_argument("--reps", type=int, default=1)
     ap.add_argument("--ids", default="", help="comma-separated case ids; default: every case")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument(
+        "--prompt-ref",
+        default="",
+        help="run the finder as it stands at this git ref (origin/main), not the checked-out one",
+    )
     args = ap.parse_args()
 
     cases = {c["id"]: c for c in load_cases()}
@@ -229,13 +268,15 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     results = out / "results.jsonl"
     rows = _read(results) if results.exists() else []
-    if any(r["prompt_sha"] != PROMPT_SHA or r["model"] != args.model for r in rows):
+    code = finder_at(args.prompt_ref) if args.prompt_ref else documents
+    sha = prompt_sha(code)
+    if any(r["prompt_sha"] != sha or r["model"] != args.model for r in rows):
         raise SystemExit(f"{args.variant} was run with another prompt or model: use a new variant")
     done = {(r["id"], r["rep"]) for r in rows}
     todo = [(i, rep) for rep in range(args.reps) for i in ids if (i, rep) not in done]
     # The effort a call runs at comes from DocumentFinder, as in production.
     client = SubscriptionClient(args.model, "low")
-    finder = DocumentFinder([], client=cast("Any", client), model=args.model)
+    finder = code.DocumentFinder([], client=cast("Any", client), model=args.model)
 
     def work(todo_item: tuple[str, int]) -> dict[str, Any]:
         case_id, rep = todo_item
@@ -244,7 +285,8 @@ def main() -> None:
             "id": case_id,
             "rep": rep,
             "model": args.model,
-            "prompt_sha": PROMPT_SHA,
+            "prompt_sha": sha,
+            "prompt_ref": args.prompt_ref,
             "ref": ref.model_dump(),
         }
 
@@ -260,7 +302,9 @@ def main() -> None:
             f.write(json.dumps(row) + "\n")
             f.flush()
 
-    text = summarize([r for r in rows if r["id"] in ids], cases)
+    where = f"documents.py at {args.prompt_ref}" if args.prompt_ref else "this checkout"
+    text = f"Prompt: {sha}, from {where}\n"
+    text += summarize([r for r in rows if r["id"] in ids], cases)
     (out / "summary.txt").write_text(text + "\n")
     print(f"{args.variant}: {len(rows)} rows\n{text}")
 

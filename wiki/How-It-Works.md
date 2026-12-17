@@ -164,14 +164,18 @@
        words shared with the Act's title and summary. Only Acts that are already law: a bill
        still before parliament stays `other`. An Act not stored yet links on a later retry,
        within the story's week of retries. Built on made-up records; the identify prompt's
-       new kind hasn't had a live check yet. The check is
+       new kind had its first live run on 2026-12-17 (36 of 40 stories right; the misses and
+       what they mean are in pull request 343). The check is
        `backend/evals/documents/run_identify_check.py`: 40 stories, each with the answer the
        identify call should give (Acts of the four parliaments, U.S. stories that must keep
        their kind, and traps such as a bill that hasn't passed, a province's Act and a
        regulation). It runs the production call through `claude -p` on the subscription, with
        no API billing and no request to any database. From `backend/`:
        `uv run python evals/documents/run_identify_check.py --variant d1-national-act`. Run
-       it before a change to the identify prompt ships.
+       it before a change to the identify prompt ships. `--prompt-ref origin/main` runs the
+       same stories on the finder as main has it (its prompt and answer format), to tell
+       whether a miss came with the change; `--ids` and `--reps 5` narrow it to one story,
+       repeated.
 
      Congress.gov and CourtListener need keys (see [[Backend Setup]]). Stories from a primary source (the
      Federal Register, Congress.gov, Open States, city councils, other countries' parliaments)
