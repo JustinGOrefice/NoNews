@@ -1,0 +1,22 @@
+# The server's weekly upgrade: every pending package (Ubuntu's regular updates, and Docker
+# Engine and containerd from Docker's repository, which the daily security updates leave out),
+# then a reboot if an update asks for one. Started by nonews-weekly-upgrade.timer.
+# How to install it and what to check afterwards: the wiki's Hosting page, "Server upgrades".
+[Unit]
+Description=NoNews weekly upgrade: all pending packages, then a reboot if one is needed
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Never stop to ask. Where a package ships a new version of a config file that was changed on
+# this server (sshd_config, for key-only login), keep the server's version.
+Environment=DEBIAN_FRONTEND=noninteractive
+# Wait up to 10 minutes if the daily security update holds the package lock.
+ExecStart=/usr/bin/apt-get -o DPkg::Lock::Timeout=600 update
+ExecStart=/usr/bin/apt-get -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -y full-upgrade
+ExecStart=/usr/bin/apt-get -o DPkg::Lock::Timeout=600 -y autoremove
+# Old images left by updates; the ones in use stay.
+ExecStart=/usr/bin/docker image prune -f
+# A step that fails stops the run before this line, so a broken upgrade never reboots.
+ExecStart=/bin/sh -c 'if [ -e /var/run/reboot-required ]; then echo "Rebooting: an update needs it."; systemctl reboot; else echo "No reboot needed."; fi'
