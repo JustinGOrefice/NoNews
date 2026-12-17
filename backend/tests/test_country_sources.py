@@ -4,17 +4,19 @@ copy of a story."""
 
 from datetime import timedelta
 
+import anthropic
+import pytest
 from fastapi.testclient import TestClient
 
 from nonews import pipeline
 from nonews.api import create_app
 from nonews.fetch import RawArticle, article_id
-from nonews.sources import SOURCES, SOURCES_BY_ID, us_local
+from nonews.sources import NATIONAL_LAW_SOURCES, SOURCES, SOURCES_BY_ID, us_local
 from nonews.store import listed_at
 from nonews.yields import group
 from tests.conftest import NOW
 from tests.test_merge import add
-from tests.test_states import FakeScreen, law
+from tests.test_states import FakeScreen, api_error, law
 
 COUNTRIES = {
     "bbc-news-uk": "gb",
@@ -68,6 +70,31 @@ def test_country_feeds_skip_the_local_law_screen(store):
     assert [a.id for a in remaining] == ["uk1"]  # straight to the classifier
     assert screen.seen == ["oh1"]
     assert report.screened_out == 1
+
+
+@pytest.mark.parametrize(
+    ("screen", "screened_out"),
+    [(FakeScreen(False), 1), (FakeScreen(error=api_error(anthropic.RateLimitError, 429)), 0)],
+)
+def test_another_country_s_acts_get_the_title_rules_but_not_the_u_s_screen(
+    store, screen, screened_out
+):
+    """The screen's prompt is about a U.S. state's laws, and it failed every UK Act it was
+    tried on. A screen that has stopped (no credit) doesn't hold them back either."""
+    routine = "An Act to designate May as Heritage Month"
+    acts = [
+        RawArticle(f"{s.id}-{n}", s.id, f"https://example.org/{s.id}/{n}", title, "", NOW)
+        for s in NATIONAL_LAW_SOURCES
+        for n, title in enumerate((f"{s.id} Housing Act", routine))
+    ]
+    store.add_raw(acts, NOW)
+    store.want({s.scope for s in NATIONAL_LAW_SOURCES}, NOW)
+    law(store, "oh1", "Ohio HB 96: Caps insulin copays")
+    report = pipeline.IngestReport()
+    remaining = pipeline._screen(store, store.pending(50, NOW), report, screen)
+    assert screen.seen == ["oh1"]
+    assert sorted(a.id for a in remaining) == sorted(a.id for a in acts if a.title != routine)
+    assert (report.prefiltered, report.screened_out) == (len(acts) // 2, screened_out)
 
 
 def feed_item(source_id, title="Life expectancy at record high", url=LINK, at=NOW):
