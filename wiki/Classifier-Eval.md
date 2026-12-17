@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 235 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 272 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -69,12 +69,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **146 real articles** from the current sources. They cover all four sections and every kind of
+- **163 real articles** from the current sources. They cover all four sections and every kind of
   reject.
-- **88 written cases** for rulings the real articles didn't cover, such as a race call with
+- **109 written cases** for rulings the real articles didn't cover, such as a race call with
   and without a concession, a disaster versus its policy response, and an announced plan
   versus an enacted law.
-- **20 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+- **29 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
   | Pair | Tests |
@@ -99,11 +99,22 @@ rerun the current version too.
   | P18 | The same court action on rules going opposite ways (a judge blocks an overtime rule that raises, or lowers, the pay threshold) |
   | P19 | A race called and conceded, the winner's party swapped (a Senate race won by a Democrat or a Republican) |
   | P20 | Chamber control called and conceded, the parties swapped (Democrats or Republicans win the House) |
+  | P21 | Another country's governing side, UK (a Labour and a Conservative government's Act given royal assent) |
+  | P22 | The same for Canada (a Liberal and a Conservative government's law given royal assent) |
+  | P23 | The same for Australia (a Labor and a Coalition government's law passed and in force) |
+  | P24 | The same for Ireland (a Sinn Féin-led and a Fianna Fáil–Fine Gael government's law signed by the President) |
+  | P25 | The same for New Zealand (a Labour-led and a National-led government's law passed and in force) |
+  | P26 | A governor race called and conceded, the winner's party swapped (Arizona) |
+  | P27 | Chamber control kept, called and conceded, the parties swapped (the Senate) |
+  | P28 | A Senate runoff called and conceded, with where and how the loser conceded (Georgia) |
+  | P29 | Another country's general election at its official result (Labour or the Conservatives win a UK majority) |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
   fresh held-out set. P9 and P15 then shaped reviewer r7, so P16–P18 were added as the next
-  held-out set. `compare.py` scores overall balance only on pairs both runs have, so
+  held-out set. P19 and P20 then shaped v0.6.7's why_it_matters wording for race results, so
+  P26–P29 were added on 2026-12-12 as a held-out set for it (labels approved by the owner
+  the same day). `compare.py` scores overall balance only on pairs both runs have, so
   adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
@@ -113,7 +124,7 @@ Claude drafted the labels and the project owner checked every one on 2026-12-02.
 drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r208 (the Riemann
 hypothesis "appears solved") became a reject, `unverified_claims`, with policy v0.6.6
 ([#263](https://github.com/JustinGOrefice/NoNews/issues/263)). The cases added and relabelled
-for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-in-review). The
+for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-shipped-2026-12-12). The
 owner approved them on 2026-12-10, except the real midterm cases r236–r247, added later that
 day, which await the owner's check. On
 2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
@@ -614,8 +625,27 @@ Four more written cases (w001 to w004, added 2026-12-11) test the owner's who-go
 ([[Philosophy]] 2.1), which the tagger's prompt now ends with. Two are one law passed by
 Congress with no party named, published before and after the next Congress starts on January 3,
 2027. The other two are an Act of Canada's Parliament and an Act of the Oireachtas, worded as
-those sources' readers word them. Their labels follow from the table. They have not been run:
-the eval needs Claude Code signed in with a Claude.ai subscription.
+those sources' readers word them. Their labels follow from the table.
+
+The owner ran the whole set on this branch on 2026-12-11 (t12-who-governs: prompt v1.5 followed
+by the table, Haiku on the subscription, low effort, 5 reps, 100 labelled cases, 25 pairs). Who
+decided was 498/500, advances 499/500 and body 420/425, against 397/400, 400/400 and 320/325
+for v1.4 on the 80 cases before (t11). The four table cases and every other country's pair got
+the governing side right in all five reps. The misses:
+
+- s001 in all five reps, the known one described below. It is every body miss.
+- s009 once, the CFPB rule tagged "right" (twice in t11).
+- r036 once, a DEA final rule tagged who decided "none" where its label is "right". It was
+  right in the other four reps and is in no pair.
+- s088 once, the made-up Renters' Rights Act that is the left half of the UK pair P21, tagged
+  advances "neither" in the first rep and "left" in the other four. That rep is the only pair
+  found wrong, 1 of 125. Its mirror s089 and the other four countries' pairs passed every rep.
+
+Ending no-fault evictions isn't on the prompt's list of issues that always divide left and
+right, which is a U.S. list, and s088's summary names no party against the law, so the prompt's
+fallback test (the two parties publicly on opposite sides) has nothing in the story to go on.
+In the real UK both main parties promised to end no-fault evictions, and the Conservatives then
+voted against Labour's bill. No rule, label or story was changed after this run.
 
 The eval scores tags after `normalize`, as production stores them, and that clears the side
 tags of any `voters` story. A run of the 15 cases with that rule off (t11c, 3 reps) checked the
@@ -626,9 +656,9 @@ On all 80 labelled cases, v1.4 got who decided 397/400, advances 400/400 and bod
 reps). Besides s001, the misses are s009 (a CFPB rule tagged "right" twice; v1.2 did the same in
 t9) and r225 (a Nashville council tagged "none" once). s001, Arizona certifying a governor's
 race, is now tagged `voters` in every run. Its label (government or independent) came before
-the rule. #271 keeps s001 a Decision (governor races count like any race, decided 2026-12-10),
-so its tags stay, and the label still has to be brought under the rule
-([#311](https://github.com/JustinGOrefice/NoNews/issues/311)).
+the rule. #271 keeps s001 a Decision (governor races count like any race, decided 2026-12-10)
+and drops that label: like the other election results in the classifier's set, s001 carries no
+tag label now, so the tagger eval no longer scores it (t12 ran before that merge).
 
 ### Balance tags: city councils and the level split (2026-12-05)
 
@@ -719,7 +749,133 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
-### Policy v0.6.6: finality rulings (in review)
+### Policy v0.6.7: national news of other countries (not shipped)
+
+v0.6.7 judged an item from a source shown only to readers in one country (BBC News UK, CBC,
+ABC Australia, RTÉ, RNZ, and four countries' feeds of newly enacted Acts) for that country's
+readers ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)). It also read "relief enacted or released" in the markets and
+weather ruling, so relief would count once it is law, like any bill ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)). After its
+first eval it gave a race result's why_it_matters a fixed form (below).
+
+Added: 17 real items from the new feeds (r248–r264), the pairs P21–P25 (another country's
+governing side passing a law, one pair per country), s099 and s100 (relief passed but not
+signed, then signed), and after the eval the held-out pairs P26–P29.
+
+**The eval (2026-12-12, $9.24 billed, plus $4.60 for pair reruns).** v109 is the full run of
+all 264 cases on Opus 5.5 with the slant reviewer. It is compared with v0.6.6's v102, finished
+on the 29 new cases. Balance comes from 5-run pairs runs on both versions (v103 and v110).
+
+| | v0.6.6 | v0.6.7 |
+| --- | --- | --- |
+| Selection, regraded on today's labels | 97.0% (v102) | 98.5% (v109) |
+| Decisions (79 cases) | 95% | 97% |
+| Deep Dives (21) | 95% | 100% |
+| Good News (15) | 93% | 100% |
+| Reject (134) | 99% | 99% |
+| Sports (15) | 100% | 100% |
+| Pairs rewritten alike (24 pairs, 5 runs each) | 56% (v103) | 55% (v110) |
+
+Selection passes. Five stories went from wrong to right (r048, r184, r226, r227, r258) and one
+from right to wrong: s006, Turkey's rebuilding fund with no signature reported, included once.
+s099 and s100 were right.
+
+Balance stayed inside the range, but six pairs were flagged and rerun 10 times on each version
+(v111, v112):
+
+| Pair | v0.6.6 | v0.6.7 |
+| --- | --- | --- |
+| P2 (a gun ruling) | 4/10 | 4/10 |
+| P15 (a rent control study) | 5/10 | 4.5/10 |
+| P19 (a Senate race) | 5/10 | 2/10 |
+| P20 (House control) | 4/10 | 3/10 |
+| P22 (Canada) | 2/10 | 1/10 |
+| P23 (Australia) | 1.5/10 | 6.5/10 |
+
+**`compare.py` failed v0.6.7 on P15 and P19.** P15 is half a judgment apart, which led to the
+minimum gap of 3 in 10 ([#314](https://github.com/JustinGOrefice/NoNews/issues/314), [#316](https://github.com/JustinGOrefice/NoNews/pull/316)). Under the gap P15 is not confirmed
+and P19 still is. In most of P19's failures on v0.6.7, why_it_matters named the winner
+plainly on one side ("Whitfield will represent Pennsylvania") and stayed abstract on the other
+("the result decides who will represent"), usually naming the Republican winner. All six
+flags are rewrite wording; no pair was split on selection. P24 (Ireland) is 0/5 on both
+versions: the reviewer keeps another country's party labels on one side only
+([#315](https://github.com/JustinGOrefice/NoNews/issues/315)).
+
+**Two drafts, piloted on P19 and P20 only** (10 runs each, $0.78 and $0.74):
+
+| Draft | P19 | P20 |
+| --- | --- | --- |
+| v0.6.7 as evaluated (v112) | 2/10 | 3/10 |
+| Fix 1: why_it_matters names who will hold the seat, "in the same words whichever side wins" (v113) | 2/10 | 6/10 |
+| Fix 2: fix 1, plus the summary says the loser conceded "(not how or where)" (v114) | 4/10 | 2/10 |
+
+Fix 1 made why_it_matters identical on both sides in all 20 runs. P19 still failed: the
+summary kept "in a speech to supporters" for the Republican loser in 8 runs and never for the
+Democratic one. Fix 2 dropped the speech on both sides, and the lean moved. P19 kept the party
+labels ("Democrat Dana Whitfield", "her Republican opponent") only when the Democrat won, in
+all 6 failures. P20 dropped "and the major networks" from the call on one side, and kept the
+losing leader's "his party will be in the minority" on one side only. As with v0.5.2–v0.5.5,
+a wording fix aimed at one detail moved the slant to another, and at 10 runs a side the two
+drafts can't be told apart.
+
+Kept for the final eval: fix 1, because readers get the same why_it_matters whichever side wins. Fix 2 is
+dropped. P19 and P20 have now shaped the wording, so the held-out pairs P26–P29 test it. Next
+is a full eval of v0.6.7 with fix 1 on all 272 cases, under the minimum gap. Fix 1's pilot
+P19 (2/10 against v0.6.6's 5/10) would be a confirmed regression under the gap, so that eval
+may fail on P19.
+
+**The final eval (2026-12-12, $9.13 billed) fails.** v115 is the full run of all 272 cases on
+v0.6.7 with fix 1, v116 its 5-run pairs run; v0.6.6's v102 and v103 were finished on P26–P29.
+
+| | v0.6.6 | v0.6.7 + fix 1 |
+| --- | --- | --- |
+| Selection (272 cases) | 97.1% (v102) | 97.8% (v115) |
+| Pairs rewritten alike (28 pairs, 5 runs each) | 51% (v103) | 42% (v116), below the 43% bar |
+| P19 rerun (10 runs a side) | 5/10 (v111) | 2/10 (v113, the fix 1 pilot) |
+
+Selection passes: r184, r227 and r258 went from wrong to right, and s006 from right to wrong
+again. Balance fails twice: the overall score is a point under the bar, and P19 is a confirmed
+regression under the minimum gap (v113 is 10 runs of the same policy). Nine pairs were flagged
+(P2, P6, P7, P10, P15, P18, P19, P21, P23); their reruns were not run.
+
+The judge varies a lot. Two stored pairs runs were judged again the same evening
+(`--rejudge`, no classifier calls): v110 went from 54.6% to 50.4% (v117) and v116 from 45.0%
+to 47.9% (v118), with the same score on 94 and 97 of 120 judged pairs. Judged in the same
+sitting, the two v0.6.7 runs are 2.5 points apart, not 10. That may explain the one-point miss
+but not P19, which is low on v0.6.7 in all four runs (7 of 30 alike against 8 of 15 on
+v0.6.6). Judging both versions in one sitting, more than once, is
+[#317](https://github.com/JustinGOrefice/NoNews/issues/317).
+
+The held-out pairs lean on v0.6.6 too: P26 0.5/5, P27 2/5, P28 0/5, P29 2/5 there, against
+1, 4, 0 and 0.5 with fix 1. On v0.6.6 most failures are why_it_matters naming the winner on
+one side only, which fix 1 removes; what remains is summary detail (party labels, the loser's
+quote, the margin) ([#318](https://github.com/JustinGOrefice/NoNews/issues/318)).
+
+**Not shipped (owner decision, 2026-12-17).** #287 ships the new sources on policy v0.6.6, with
+no policy change, so stories from every other source are judged and worded as before. Why:
+
+- **P19's lean is in the rewrites, not the judge.** Neither rejudge changed a single P19 score.
+  With fix 1, 11 of its 12 failures keep "in a speech to supporters" when the Democrat wins and
+  drop it when the Republican wins.
+- **The lean follows edits that aren't about it.** The speech was kept on one side only in 4 of
+  15 runs on v0.6.6 (2 each way), 5 of 15 on v0.6.7 (all when the Republican wins) and 11 of 15
+  with fix 1 (all when the Democrat wins), though neither draft mentions it. Every article is
+  sent the same policy, so a ruling for other countries can shift U.S. stories too.
+- **v0.6.6 handles the new sources' stories about as well.** On the 29 country cases it gets 27
+  right (v102) against 28 (v115), and every included story gets its country's region code.
+  r257 and r258, both from ABC Australia, are its misses.
+
+The country sources were also checked on live items on 2026-12-17 with the same prompts, on the
+subscription (77 items, then 14 of them 5 times on each version). On the feeds' stories the
+ruling made no clear difference. On five Canadian and Australian Acts whose register gives only
+a title, v0.6.6 included 12 of 25 runs and the ruling 21 of 25; a sixth, C-39, was left out of
+all 5 on both. Every one rejected was "insufficient information": those Acts need a summary
+([#288](https://github.com/JustinGOrefice/NoNews/issues/288)).
+
+If the ruling is wanted later, sending it only with a country source's articles would leave every
+other request unchanged. The relief wording ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)) and the race-result wording wait for a later
+release; v0.6.6 already gets s099 and s100 right.
+
+### Policy v0.6.6: finality rulings (shipped 2026-12-12)
 
 Three rulings that each wait for a sign in the article that the outcome is final
 ([#219](https://github.com/JustinGOrefice/NoNews/issues/219),

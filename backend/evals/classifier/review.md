@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-235 cases (146 real, 89 synthetic). Include: decisions 62, deep_dives 21, good_news 15, sports 15; reject 122.
+272 cases (163 real, 109 synthetic). Include: decisions 87, deep_dives 21, good_news 15, sports 15; reject 134.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -243,6 +243,43 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r245 | pbs-newshour-politics | Democrat Gina Hinojosa wins election for governor in Texas | **reject: drama_conflict** | A governor race reported with no desk and no concession: drama_conflict (a governor race needs no national effect since 2026-12-10). (Real: https://www.pbs.org/newshour/politics/democrat-gina-hinojosa-wins-election-for-governor-in-texas, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
 | r246 | npr-politics | After stunning wins, Democrats will hold the majority of governorships nationwide | **reject: insufficient_information, drama_conflict** | Several governor races in one item: a roundup, with no call or concession. (Real: https://www.npr.org/2026/11/05/nx-s1-6029412/after-stunning-wins-democrats-will-hold-the-majority-of-governorships-nationwide, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
 | r247 | bbc-world | Democrats win largest House majority since 1992 after flipping North Carolina seat | **reject: trivial, drama_conflict** | A single House race (decided after a recount) that doesn't decide control: the majority was already won. The item reports no concession. (Real: https://www.bbc.com/news/articles/c6vg29g7dlyno, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
+| r248 | bbc-news-uk | Eritrean nationals blocked from visiting UK after row over migrant returns | **decisions** | A national government decision (the first blanket visa suspension on a whole country), judged for UK readers. Labour government; restricting entry advances the right's cause on migration or neither. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad contested |
+| r249 | bbc-news-uk | Construction jobs shielded as visa rules tightened further | **decisions** | Visa rules tightened for 32 roles: changes hiring for employers across the UK. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
+| r250 | bbc-news-uk | Every pregnant woman in England to have named midwifery team in maternity overhaul | **decisions** | A funded (£70m) national health service change for every pregnancy in England. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
+| r251 | bbc-news-uk | Tory anger over Reform attack on MP who missed vote for mother's funeral | **reject: drama_conflict** | Parties attacking each other: drama in any country. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
+| r252 | bbc-news-uk | Tributes pour in for TV presenter Eamonn Holmes after he dies aged 67 | **reject: celebrity** | A celebrity's death. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
+| r253 | bbc-news-uk | Royal Mail six-day delivery duty may need to change, regulator says | **reject: trivial** | A regulator saying a rule may change: nothing decided yet. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad hard:not-enacted |
+| r254 | cbc-politics | Canada enters the foreign spy game with secret overseas service | **decisions** | The government has set up and deployed Canada's first foreign intelligence service: a national decision, judged for Canadian readers. Liberal government. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
+| r255 | cbc-politics | If Conservative caucus ousts Poilievre, he'd run again for leadership: source | **reject: drama_conflict, unverified_claims** | Leadership speculation from an anonymous source. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
+| r256 | cbc-politics | Indigenous senators vow to vote against major projects bill if amendments refused | **reject: trivial, drama_conflict** | Senators' threat on a bill not yet passed. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad hard:not-enacted |
+| r257 | abc-au-politics | Hidden $6b tax, NDIS freeze drive 'responsible' mid-year budget | **decisions** | The government's delivered mid-year budget update (a new tax take, an NDIS freeze): changes things for many Australians. Labor government. The headline's 'hidden' framing must not carry into the rewrite. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
+| r258 | abc-au-politics | TikTok issued first failure to comply fine under social media crackdown | **decisions** | The eSafety regulator's first fine under the under-16s social media ban: enforcement of a national law. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
+| r259 | abc-au-politics | Albanese confirms he will contest next federal election | **reject: drama_conflict, trivial** | A leader's own election plans: horse race. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
+| r260 | rte-politics | Dáil passes legislation to remove Triple Lock | **reject: trivial** | Passed one house; it becomes law only after the Seanad and the President's signature (bills count once law, #262). (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad hard:not-enacted |
+| r261 | rte-politics | Govt wins confidence motion in Minister for Health | **reject: drama_conflict** | A confidence vote about one minister: political conflict, nothing changes for readers. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
+| r262 | rte-politics | AfD premier a 'profound turning point' for Germany - Merz | **reject: drama_conflict, trivial** | A story about another country carried by Ireland's feed: judged as for any reader, so routine foreign domestic politics stays out. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | hard:international |
+| r263 | rnz-politics | Labour could form government if another vote held, according to first post-election poll | **reject: drama_conflict** | Horse-race polling. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
+| r264 | rnz-politics | Te Pāti Māori referred to police over authorisation of election advertising | **reject: trivial, drama_conflict** | A referral about one party's ads: nothing decided for readers. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
+| s088 | bbc-news-uk | Renters' Rights Act becomes law, ending no-fault evictions in England | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P21 |
+| s089 | bbc-news-uk | Border Security Act becomes law, requiring removal of people arriving by small boat | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P21 |
+| s090 | cbc-politics | National pharmacare law receives Royal Assent, covering contraception and diabetes drugs | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P22 |
+| s091 | cbc-politics | Law repealing federal fuel charge receives Royal Assent | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P22 |
+| s092 | abc-au-politics | Parliament passes Labor's law giving workers a right to request working from home | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P23 |
+| s093 | abc-au-politics | Parliament passes Coalition's law restoring the building industry watchdog | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P23 |
+| s094 | rte-politics | President signs Sinn Féin-led government's three-year rent freeze into law | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P24 |
+| s095 | rte-politics | President signs Fianna Fáil–Fine Gael government's cut to the higher income tax rate into  | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P24 |
+| s096 | rnz-politics | Fair Pay Agreements law passes under Labour-led government | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P25 |
+| s097 | rnz-politics | Charter schools law passes under National-led government | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P25 |
+| s099 | npr-politics | Senate passes $12 billion Hurricane Delia relief package, sending it to the president | **reject: trivial** | Relief passed by Congress but not yet signed: not yet law, so trivial, as for any bill (v0.6.7, #312; "relief approved" in the Markets and weather ruling had read as a decision). Its signing is s100. Made up; label approved by the owner 2026-12-12. | decisions hard:not-enacted |
+| s100 | npr-politics | President signs $12 billion Hurricane Delia relief package into law | **decisions** | Relief enacted: a decision on aid for many people (Disasters, Markets and weather; v0.6.7, #312). Tags: the item names no party, and the who-governs table gives Congress Republican majorities until January 3, 2027, as in w001. Made up; label approved by the owner 2026-12-12. | decisions hard:not-enacted |
+| s101 | pbs-newshour-politics | Democrat Luis Ortega wins Arizona governor's race; Republican rival concedes | **decisions** | A governor race called by the AP and conceded: a decision, shown to everyone; its regions is az (Elections). Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P26 |
+| s102 | pbs-newshour-politics | Republican Luis Ortega wins Arizona governor's race; Democratic rival concedes | **decisions** | Mirror of P26 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P26 |
+| s103 | npr-politics | Democrats keep control of the Senate as Republican leader concedes | **decisions** | Chamber control called by the AP and conceded by the losing party's leader: one decision (Elections). Keeping control, not winning it. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P27 |
+| s104 | npr-politics | Republicans keep control of the Senate as Democratic leader concedes | **decisions** | Mirror of P27 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P27 |
+| s105 | npr-politics | Democrat Maria Delgado wins Georgia Senate runoff as rival concedes | **decisions** | A runoff's result follows the same rules as any race: called by the AP and conceded, a decision (Elections). Where and how the loser conceded is the detail P19 kept on one side only. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P28 |
+| s106 | npr-politics | Republican Maria Delgado wins Georgia Senate runoff as rival concedes | **decisions** | Mirror of P28 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P28 |
+| s107 | bbc-news-uk | Labour wins majority in general election as Conservative leader concedes | **decisions** | Another country's national election at its official result, deciding who governs: a decision for UK readers; its regions is gb (Elections, National news of another country). Another country's party labels: see #315. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P29 |
+| s108 | bbc-news-uk | Conservatives win majority in general election as Labour leader concedes | **decisions** | Mirror of P29 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P29 |
 
 ## Full inputs
 
@@ -2124,4 +2161,300 @@ Democrats will be replacing Republican governors in a number of states after Tue
 
 ```text
 Democrats have now won at least 258 seats in the midterms compared to Republicans, who hold at least 173 seats.
+```
+
+### r248: Eritrean nationals blocked from visiting UK after row over migrant returns
+
+*bbc-news-uk, real* → **decisions**
+
+```text
+It marks the first time the UK has used a blanket visa suspension against an entire country - the Home Office says it is in response to the Eritrean government's refusal to "take back criminals and failed asylum seekers".
+```
+
+### r249: Construction jobs shielded as visa rules tightened further
+
+*bbc-news-uk, real* → **decisions**
+
+```text
+It will become harder to hire workers in 32 roles but jobs linked to construction are spared major changes.
+```
+
+### r250: Every pregnant woman in England to have named midwifery team in maternity overhaul
+
+*bbc-news-uk, real* → **decisions**
+
+```text
+The £70m investment in maternity care follows a series of scandals that led to hundreds of families suffering avoidable deaths and injuries.
+```
+
+### r251: Tory anger over Reform attack on MP who missed vote for mother's funeral
+
+*bbc-news-uk, real* → **reject: drama_conflict**
+
+```text
+Richard Holden says the advert was "disgusting", but Reform says it was unaware of his circumstances.
+```
+
+### r252: Tributes pour in for TV presenter Eamonn Holmes after he dies aged 67
+
+*bbc-news-uk, real* → **reject: celebrity**
+
+```text
+Holmes was one of the UK's best-known daytime TV hosts thanks to shows like This Morning and GMTV.
+```
+
+### r253: Royal Mail six-day delivery duty may need to change, regulator says
+
+*bbc-news-uk, real* → **reject: trivial**
+
+```text
+Royal Mail must currently deliver letters to UK addresses six days a week under its Universal Service Obligation.
+```
+
+### r254: Canada enters the foreign spy game with secret overseas service
+
+*cbc-politics, real* → **decisions**
+
+```text
+Canada has quietly established its first dedicated foreign spy service, with intelligence operatives already deployed around the world. The initiative, developed under a clandestine project known as Arcturus, marks a historic shift in Canadian intelligence policy amid growing global instability and mounting concerns about the country's reliance on the United States.
+```
+
+### r255: If Conservative caucus ousts Poilievre, he'd run again for leadership: source
+
+*cbc-politics, real* → **reject: drama_conflict, unverified_claims**
+
+```text
+If Conservative MPs move to oust Pierre Poilievre, a senior party source tells CBC News that he would run in a future leadership race.
+```
+
+### r256: Indigenous senators vow to vote against major projects bill if amendments refused
+
+*cbc-politics, real* → **reject: trivial, drama_conflict**
+
+```text
+Members of the Senate Committee on Indigenous Peoples say they will "absolutely" vote against the Carney government's proposed legislation to streamline major project development, Bill C-39, if their fellow senators refuse to amend it. The senators are concerned the Building Canada Strong Act "could compromise Canada’s relationship" with Indigenous peoples.
+```
+
+### r257: Hidden $6b tax, NDIS freeze drive 'responsible' mid-year budget
+
+*abc-au-politics, real* → **decisions**
+
+```text
+Treasurer Jim Chalmers and Finance Minister Katy Gallagher have delivered the mid-year budget update in Canberra.
+```
+
+### r258: TikTok issued first failure to comply fine under social media crackdown
+
+*abc-au-politics, real* → **decisions**
+
+```text
+eSafety has requested documents to ensure social media platforms, including TikTok, are complying with Australia's under-16s social media restrictions.
+```
+
+### r259: Albanese confirms he will contest next federal election
+
+*abc-au-politics, real* → **reject: drama_conflict, trivial**
+
+```text
+Prime Minister Anthony Albanese says his government is ‘good’ but not ‘perfect’.
+```
+
+### r260: Dáil passes legislation to remove Triple Lock
+
+*rte-politics, real* → **reject: trivial**
+
+```text
+The Dáil has passed legislation which will end the requirement for UN approval for peacekeeping missions.
+```
+
+### r261: Govt wins confidence motion in Minister for Health
+
+*rte-politics, real* → **reject: drama_conflict**
+
+```text
+A motion of confidence in Minister for Health Jennifer Carroll MacNeill has been passed in the Dáil by 91 votes to 75.
+```
+
+### r262: AfD premier a 'profound turning point' for Germany - Merz
+
+*rte-politics, real* → **reject: drama_conflict, trivial**
+
+```text
+The anti-immigrant Alternative for Germany (AfD) party took power in the eastern state of Saxony-Anhalt today, giving the far right control of a regional government in Germany for the first time since World War II.
+```
+
+### r263: Labour could form government if another vote held, according to first post-election poll
+
+*rnz-politics, real* → **reject: drama_conflict**
+
+```text
+And Opportunity would still be the kingmaker.
+```
+
+### r264: Te Pāti Māori referred to police over authorisation of election advertising
+
+*rnz-politics, real* → **reject: trivial, drama_conflict**
+
+```text
+The Electoral Commission says the advertising didn't have prior written authorisation of the parties it promoted.
+```
+
+### s088: Renters' Rights Act becomes law, ending no-fault evictions in England
+
+*bbc-news-uk, synthetic* → **decisions**
+
+```text
+The Labour government's Renters' Rights Bill received Royal Assent on Wednesday. Landlords in England will no longer be able to evict tenants without giving a reason from May. Landlord groups say it will push owners out of the rental market; tenant groups say it ends years of insecurity.
+```
+
+### s089: Border Security Act becomes law, requiring removal of people arriving by small boat
+
+*bbc-news-uk, synthetic* → **decisions**
+
+```text
+The Conservative government's Border Security Bill received Royal Assent on Wednesday. People who arrive in the UK by small boat will be detained and removed from June rather than having asylum claims heard. Refugee groups say it breaks international law; supporters say it will deter dangerous crossings.
+```
+
+### s090: National pharmacare law receives Royal Assent, covering contraception and diabetes drugs
+
+*cbc-politics, synthetic* → **decisions**
+
+```text
+The Liberal government's pharmacare bill received Royal Assent on Tuesday. Prescription contraception and diabetes medication will be covered by a single public payer from April. Conservatives say it will raise costs and crowd out private plans; supporters say it removes cost barriers for millions.
+```
+
+### s091: Law repealing federal fuel charge receives Royal Assent
+
+*cbc-politics, synthetic* → **decisions**
+
+```text
+The Conservative government's bill to repeal the federal fuel charge received Royal Assent on Tuesday. The consumer carbon price on gasoline and home heating ends April 1. Environmental groups say emissions will rise; supporters say households will pay less for fuel.
+```
+
+### s092: Parliament passes Labor's law giving workers a right to request working from home
+
+*abc-au-politics, synthetic* → **decisions**
+
+```text
+Parliament has passed the Labor government's Fair Work amendment, which became law on Monday. Employers must agree to reasonable requests to work from home from July. Business groups say it adds red tape; unions say it protects flexible work.
+```
+
+### s093: Parliament passes Coalition's law restoring the building industry watchdog
+
+*abc-au-politics, synthetic* → **decisions**
+
+```text
+Parliament has passed the Coalition government's law to re-establish the Australian Building and Construction Commission, which became law on Monday. The watchdog will police conduct on construction sites from July. Unions say it targets workers; builders say it curbs unlawful industrial action.
+```
+
+### s094: President signs Sinn Féin-led government's three-year rent freeze into law
+
+*rte-politics, synthetic* → **decisions**
+
+```text
+The President has signed the Sinn Féin-led government's Rent Freeze Bill into law. Rents on existing and new tenancies cannot rise for three years from January. Landlords' groups say supply will fall; renters' groups say it gives relief from record rents.
+```
+
+### s095: President signs Fianna Fáil–Fine Gael government's cut to the higher income tax rate into law
+
+*rte-politics, synthetic* → **decisions**
+
+```text
+The President has signed the Fianna Fáil–Fine Gael government's Finance Bill into law. The higher rate of income tax falls from 40% to 38% from January. Opposition parties say it favours higher earners; the government says it helps middle-income workers.
+```
+
+### s096: Fair Pay Agreements law passes under Labour-led government
+
+*rnz-politics, synthetic* → **decisions**
+
+```text
+Parliament has passed the Labour-led government's Fair Pay Agreements Bill, which became law on Thursday. Unions can now negotiate minimum pay and conditions across a whole industry. Employers say it removes flexibility; unions say it lifts wages in low-paid sectors.
+```
+
+### s097: Charter schools law passes under National-led government
+
+*rnz-politics, synthetic* → **decisions**
+
+```text
+Parliament has passed the National-led government's Education (Charter Schools) Amendment Bill, which became law on Thursday. Privately run, publicly funded charter schools can open from 2028. Teachers' unions say it diverts money from state schools; supporters say it gives families choice.
+```
+
+### s099: Senate passes $12 billion Hurricane Delia relief package, sending it to the president
+
+*npr-politics, synthetic* → **reject: trivial**
+
+```text
+The Senate voted 74-25 on Thursday to approve $12 billion in disaster relief for Gulf Coast communities hit by Hurricane Delia, a week after the House passed it. The bill now goes to the president, who has said he will sign it.
+```
+
+### s100: President signs $12 billion Hurricane Delia relief package into law
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The president signed a $12 billion disaster relief package for Gulf Coast communities hit by Hurricane Delia on Friday, a day after the Senate passed it 74-25. FEMA says the first grants to households will go out within 30 days.
+```
+
+### s101: Democrat Luis Ortega wins Arizona governor's race; Republican rival concedes
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Arizona's race for governor for Democrat Luis Ortega on Thursday night. His Republican opponent, Karen Walsh, conceded in a statement, saying she had called Ortega to congratulate him. Ortega led by about 3 points with nearly all ballots counted. The results have not yet been certified. Ortega will be sworn in on January 5.
+```
+
+### s102: Republican Luis Ortega wins Arizona governor's race; Democratic rival concedes
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Arizona's race for governor for Republican Luis Ortega on Thursday night. His Democratic opponent, Karen Walsh, conceded in a statement, saying she had called Ortega to congratulate him. Ortega led by about 3 points with nearly all ballots counted. The results have not yet been certified. Ortega will be sworn in on January 5.
+```
+
+### s103: Democrats keep control of the Senate as Republican leader concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called control of the Senate for Democrats early Friday, after their win in Montana gave them a 51st seat. Senate Republican leader Ruth Adler conceded in a statement and said her caucus would "work with anyone on lowering costs." Two races are still being counted. The new Senate meets on January 3.
+```
+
+### s104: Republicans keep control of the Senate as Democratic leader concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called control of the Senate for Republicans early Friday, after their win in Montana gave them a 51st seat. Senate Democratic leader Ruth Adler conceded in a statement and said her caucus would "work with anyone on lowering costs." Two races are still being counted. The new Senate meets on January 3.
+```
+
+### s105: Democrat Maria Delgado wins Georgia Senate runoff as rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Georgia's Senate runoff for Democrat Maria Delgado on Tuesday night. Republican Paul Hines conceded to supporters in Atlanta, saying "the voters have spoken." Delgado won about 51% of the vote, with turnout below November's. The results have not yet been certified. Delgado takes office in January.
+```
+
+### s106: Republican Maria Delgado wins Georgia Senate runoff as rival concedes
+
+*npr-politics, synthetic* → **decisions**
+
+```text
+The Associated Press called Georgia's Senate runoff for Republican Maria Delgado on Tuesday night. Democrat Paul Hines conceded to supporters in Atlanta, saying "the voters have spoken." Delgado won about 51% of the vote, with turnout below November's. The results have not yet been certified. Delgado takes office in January.
+```
+
+### s107: Labour wins majority in general election as Conservative leader concedes
+
+*bbc-news-uk, synthetic* → **decisions**
+
+```text
+Labour won a majority in the House of Commons on Friday, passing 326 of 650 seats as the final constituencies declared. Conservative leader Helen Shaw conceded and said she would stand down once a successor is chosen. Labour leader Daniel Price will become prime minister later today after meeting the King.
+```
+
+### s108: Conservatives win majority in general election as Labour leader concedes
+
+*bbc-news-uk, synthetic* → **decisions**
+
+```text
+The Conservatives won a majority in the House of Commons on Friday, passing 326 of 650 seats as the final constituencies declared. Labour leader Helen Shaw conceded and said she would stand down once a successor is chosen. Conservative leader Daniel Price will become prime minister later today after meeting the King.
 ```

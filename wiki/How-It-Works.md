@@ -10,6 +10,15 @@
 1. **Sources** ([`backend/src/nonews/sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)): a short
    allowlist. Nothing comes from social media or aggregators. Limiting sources is the main
    defence against misinformation.
+   - **Another country's national news** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)):
+     each covered country's public broadcaster has a politics feed shown only to readers in that
+     country: BBC News UK (`gb`), CBC News: Politics (`ca`), ABC News (Australia): Politics
+     (`au`), RTÉ News: Politics (`ie`) and RNZ: Politics (`nz`). Their items are judged by
+     the same policy as every article, skip the local screen below, and are classified only
+     once the country has readers. A feed shared with
+     a national source (BBC News UK and BBC News World carry some of the same links) never costs
+     the national feed its copy: the country feed's copy is skipped when the national one is
+     already stored, and the national copy is always stored.
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
      each state legislature is a local source, read from Open States. Only bills that became
      law (signed, or law without a signature) count, read in the order Open States updated
@@ -80,6 +89,9 @@
      decisions that may matter to many people to the classifier. When unsure, it passes them.
      If the check is rate limited or refused for the account, the rest of the local laws
      wait for the next run instead of all going to the classifier ([#173](https://github.com/JustinGOrefice/NoNews/issues/173)).
+     Other countries' Acts get the title rules only: the Haiku check is written for U.S. states
+     and cities, and on 2026-12-17 it failed all three of the UK's newest Acts. The four
+     countries together passed 34 Acts in the 30 days before ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)).
 2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
    obvious noise ("slams", "red carpet") before any AI call.
 3. **Classifier** ([`classify.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/classify.py)): Claude (`claude-opus-5-5`)

@@ -38,7 +38,7 @@ from typing import Any, Protocol
 
 from .local_screen import CITY_SOURCE_IDS, ROUTINE_TITLE, SCREENED_OUT
 from .prefilter import REASONS as PREFILTER_REASONS
-from .sources import SOURCES_BY_ID, Source
+from .sources import SOURCES_BY_ID, Source, us_local
 
 WINDOW = timedelta(days=30)
 LOW_RATE = 0.05  # the source criteria's "about 5%"
@@ -87,7 +87,7 @@ def group(source_id: str) -> str:
     source: Source | None = SOURCES_BY_ID.get(source_id)
     if not source or not source.scope:
         return "national"
-    return "state" if source.scope.startswith("us-") else "country"
+    return "state" if us_local(source.scope) else "country"
 
 
 @dataclass

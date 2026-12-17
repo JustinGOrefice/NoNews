@@ -47,6 +47,7 @@ from .sources import (
     SOURCES_BY_ID,
     STATE_SOURCES,
     Source,
+    us_local,
 )
 from .states import TOO_MANY, OpenStates, Updates, daily_limit
 from .store import Store
@@ -442,9 +443,13 @@ def _screen(
             store.reject_without_llm(article.id, "results_not_classified")
             continue
         reason = prefilter_reason(article.title)
-        if source.scope and not reason:
+        # Laws and council items, from an API's records: another country's news feed is scoped
+        # too. The Haiku screen is written for U.S. states and cities, and fails national Acts
+        # that matter (all three of the UK's, 2026-12-17), so those get only the title rules.
+        if source.scope and not source.feed_url and not reason:
+            haiku = screen if us_local(source.scope) else None
             try:
-                reason = _local_reason(article, None if screen_stopped else screen)
+                reason = _local_reason(article, None if screen_stopped else haiku)
             except anthropic.RateLimitError:
                 log.warning("local screen rate limited; local laws wait for the next run")
                 screen_stopped = True
@@ -453,7 +458,7 @@ def _screen(
                 log.error("local screen: %s; local laws wait for the next run", account_problem(e))
                 screen_stopped = True
                 continue
-            if screen_stopped and screen is not None and not reason:
+            if screen_stopped and haiku is not None and not reason:
                 continue  # waits for the screen, next run
         if reason:
             store.reject_without_llm(article.id, reason)
