@@ -660,7 +660,7 @@ Congress with no party named, published before and after the next Congress start
 2027. The other two are an Act of Canada's Parliament and an Act of the Oireachtas, worded as
 those sources' readers word them. Their labels follow from the table.
 
-The owner ran the whole set on this branch on 2026-12-11 (t12-who-governs: prompt v1.5 followed
+The owner ran the whole set on this branch on 2026-12-11 (t12-who-governs-500: prompt v1.5 followed
 by the table, Haiku on the subscription, low effort, 5 reps, 100 labelled cases, 25 pairs). Who
 decided was 498/500, advances 499/500 and body 420/425, against 397/400, 400/400 and 320/325
 for v1.4 on the 80 cases before (t11). The four table cases and every other country's pair got
