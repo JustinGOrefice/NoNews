@@ -1,0 +1,41 @@
+# Serves the web version's files inside the `web` container (app/Dockerfile). HTTPS, and the
+# headers every NoNews site gets, are added by the Caddy in front of it (deploy/Caddyfile).
+# No access log: there is no `log` directive, so no record of who read which page (wiki: Privacy).
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+	header {
+		# Scripts only from this site, and data only from the API. React Native Web writes its
+		# styles into the page, hence 'unsafe-inline' for styles.
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src {$NONEWS_API_URL}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		# A source's site isn't told that its reader came from NoNews.
+		Referrer-Policy no-referrer
+	}
+
+	# Expo puts a hash of the contents in these files' names, so a browser can keep them.
+	@built {
+		path /_expo/static/* /assets/*
+		file
+	}
+	handle @built {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	# One from an older build is a plain 404, not the page below.
+	@gone path /_expo/* /assets/*
+	handle @gone {
+		error 404
+	}
+	# Every other address is a screen of the app, which reads the address itself.
+	handle {
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

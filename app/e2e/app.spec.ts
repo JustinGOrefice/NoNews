@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { CORRECTION_NOTE, STORIES } from './stories';
 
-// Readers get around by tapping, as the tests do: the web build serves only "/" directly.
+// Readers get around by tapping, as the tests do: `expo serve` answers only "/" directly.
 
 // The web stack keeps earlier screens in the page, hidden: look only at what's shown.
 const shown = (page: Page, text: string | RegExp) =>
@@ -184,4 +184,28 @@ test('every tab can be reached on a small phone', async ({ page }) => {
       name === 'Decisions' ? /\/$/ : new RegExp(`/${name.toLowerCase().replace(' ', '-')}$`)
     );
   }
+});
+
+test('the region suggestion names the browser, not a phone', async ({ page }) => {
+  await page.goto('/');
+  await expect(shown(page, 'Your browser’s region is the United States.')).toBeVisible();
+});
+
+test('a story opened by its address leads back to the sections', async ({ page }) => {
+  await page.goto('/');
+  await open(page, STORIES.farmBill.headline);
+  await expect(page).toHaveURL(/\/article\//);
+  const address = page.url();
+  // The live site answers every screen's address with the app's page (app/Caddyfile);
+  // `expo serve` doesn't, so do it here.
+  const html = await (await page.request.get('/')).text();
+  await page.route(address, (route) => route.fulfill({ contentType: 'text/html', body: html }));
+  // Chromium doesn't let a page made here call a local server, so pass its API calls on.
+  await page.route('**/v1/**', async (route) => route.fulfill({ response: await route.fetch() }));
+
+  await page.goto('about:blank');
+  await page.goto(address);
+  await expect(page.getByText('Why it matters').filter({ visible: true })).toBeVisible();
+  await page.getByRole('link', { name: /back/ }).click();
+  await expect(headline(page, STORIES.courtRuling.headline)).toBeVisible();
 });

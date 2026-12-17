@@ -6,8 +6,9 @@ folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
 
 | Service | What it does |
 | --- | --- |
-| `caddy` | HTTPS for the API's hostname. Gets and renews certificates itself. Refuses request bodies over 16 KB. |
+| `caddy` | HTTPS for the API's hostname, and the web version's. Gets and renews certificates itself. Refuses request bodies over 16 KB. |
 | `api` | `nonews serve`, reachable only through Caddy. Gets the settings it reads from `.env`, and none of the keys. |
+| `web` | The web version of the app: static files, reachable only through Caddy. Off until configured ([below](#the-web-version)). |
 | `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. |
 | `backup-offsite` | Copies the backups to S3-compatible storage every hour. Off until configured. |
 
@@ -72,6 +73,35 @@ an estimated $55–60 a month ([[Monetization]]): `nonews costs` shows the real 
    profile of `app/eas.json`. Every EAS build (preview, simulator and store) takes it from there,
    not from `.env` ([[App Setup]], [[Publishing]]). NoNews's own builds ask
    `https://api.nonews.dev` ([#154](https://github.com/JustinGOrefice/NoNews/pull/154)).
+
+## The web version
+
+The same app, in a browser, at a hostname of its own. The server builds it and serves it as
+static files (`app/Dockerfile`, `app/Caddyfile`); the reader's browser asks the API for the
+stories. It needs no store, account or extra server.
+
+1. **Add a DNS `A` record** for the hostname (for example `<your-domain>` itself), pointing at
+   the same server. With Cloudflare, set it to "DNS only", like the API's: Caddy gets the
+   certificate, and no other company sees who reads what.
+2. **Wait until the name answers** with the server's address (`getent hosts <your-domain>`), so
+   Caddy's first try for a certificate works.
+3. **Turn it on** in `deploy/.env`:
+   ```bash
+   COMPOSE_PROFILES=web
+   NONEWS_WEB_HOSTNAME=<your-domain>
+   NONEWS_EDITOR_EMAIL=editor@<your-domain>
+   ```
+4. **Start it:** `docker compose up -d --build`, then `docker compose ps` should show `web` as
+   healthy. After a change to `deploy/Caddyfile`, also `docker compose restart caddy`.
+
+- **Memory:** the build peaked at 660–780 MB with the one worker the Dockerfile sets (3.5 GB with
+  Expo's default on a 16-core machine), so it fits a 2 GB server with swap while ingest runs.
+  Docker skips it when nothing in `app/` changed.
+- **The API's address and the editor's email are built in**, so changing either needs `--build`.
+- **The link preview** (`app/public/index.html`, `app/public/preview.png`) names `nonews.dev`.
+  Change it for another site.
+- **To turn it off:** `docker compose rm -sf web`, then remove the three settings and run
+  `docker compose up -d`.
 
 ## Off-server backups
 

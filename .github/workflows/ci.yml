@@ -88,6 +88,24 @@ jobs:
           docker run --rm -e NONEWS_HOSTNAME=api.example.com \
             -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: The web image serves the app
+        run: |
+          docker build -t nonews-web --build-arg EXPO_PUBLIC_API_URL=https://api.example.com app
+          docker run -d --name web -p 8080:8080 nonews-web
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o index.html http://localhost:8080/
+          grep -q '<div id="root">' index.html
+          echo "A screen's address opens the app"
+          curl -fsS http://localhost:8080/article/x | cmp - index.html
+          echo "The built script is served, kept by browsers, and asks the API"
+          js=$(grep -o '/_expo/static/js/web/[^"]*\.js' index.html | head -1)
+          curl -fsS -D headers -o app.js "http://localhost:8080$js"
+          grep -qi 'cache-control: .*immutable' headers
+          grep -qi "connect-src https://api.example.com;" headers
+          grep -rq 'https://api.example.com' app.js
+          echo "A missing script is a 404 that browsers don't keep"
+          curl -sS -D headers -o /dev/null http://localhost:8080/_expo/static/js/web/old.js
+          head -1 headers | grep -q 404
+          ! grep -qi 'immutable' headers
 
   app:
     name: App (types, lint, format, tests)

@@ -1,0 +1,27 @@
+# The web version of the app: built once by Expo, then served as static files by a small Caddy.
+# deploy/compose.yaml runs it as `web`, behind the Caddy that has the certificates (wiki: Hosting).
+FROM node:26-slim AS build
+WORKDIR /app
+ENV CI=1 EXPO_NO_TELEMETRY=1
+
+# Dependencies first, so a code change doesn't reinstall them.
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+# Built into the JavaScript, so changing either needs a new build.
+ARG EXPO_PUBLIC_API_URL
+ARG EXPO_PUBLIC_EDITOR_EMAIL
+# One worker: the server it's built on has 2 GB of memory and is running ingest.
+RUN test -n "$EXPO_PUBLIC_API_URL" || { echo "set the build argument EXPO_PUBLIC_API_URL"; exit 1; } \
+    && npx expo export --platform web --max-workers 1 --output-dir /site
+
+FROM caddy:2
+ARG EXPO_PUBLIC_API_URL
+ENV NONEWS_API_URL=$EXPO_PUBLIC_API_URL
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /site /srv
+# Run as an unprivileged user (nobody): it only reads the files above.
+USER 65534:65534
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s \
+    CMD ["wget", "-q", "--spider", "http://127.0.0.1:8080/"]
