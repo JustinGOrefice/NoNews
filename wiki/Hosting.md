@@ -151,9 +151,7 @@ able to change them. Copies never overwrite: every backup has its own name.
   hours is canceled, restart or not. The answers that finished before the cancel are kept,
   [#88](https://github.com/JustinGOrefice/NoNews/pull/88).)
 - **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
-  emails you when it isn't. NoNews uses a DigitalOcean uptime check (`nonews-health`) with two
-  alert rules under Insights: `do.uptime.down_global` at 1 or more for 5 minutes, and
-  `do.uptime.ssl_cert_expiry` at 14 days or fewer. Besides the API not answering, it answers 503 when ingest has
+  emails you when it isn't. Besides the API not answering, `/health` answers 503 when ingest has
   stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)), so the same monitor
   also catches:
   - no source fetched for 3 hours (`last_fetch`): the `worker` container stopped or keeps
@@ -166,7 +164,13 @@ able to change them. Copies never overwrite: every backup has its own name.
   costs` shows it). To change them, set `NONEWS_HEALTH_FETCH_HOURS` or
   `NONEWS_HEALTH_PUBLISH_HOURS` in `deploy/.env`, then `docker compose up -d api`. A new server
   with nothing fetched yet counts from the API's start, so it is healthy for the first 3 hours
-  and a worker that never ran is caught too. When the monitor emails, check first:
+  and a worker that never ran is caught too.
+
+  NoNews's monitor is a DigitalOcean uptime check, `nonews-health`, with two alert rules (in the
+  control panel under Insights): `do.uptime.down_global` at 1 or more for 5 minutes, and
+  `do.uptime.ssl_cert_expiry` at 14 days or fewer.
+
+  When the monitor emails, check first:
   ```bash
   docker compose ps                          # is the worker running, or restarting?
   docker compose logs --tail 200 worker      # the latest ingest reports and errors
