@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 from http import HTTPStatus
 from time import struct_time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
 
 import feedparser
 import httpx
@@ -27,6 +28,10 @@ FETCH_TIMEOUT_S = 20
 _TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)")
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
+# NIH's dates, which feedparser can't read: "Wed, 12/16/2026 - 11:00", month first, with no zone.
+# It is the time in Bethesda: the pages' own metadata gives the same times with -05:00.
+_NIH_DATE = re.compile(r"\b\d\d/\d\d/\d{4} - \d\d:\d\d\b")
+_NIH_ZONE = ZoneInfo("America/New_York")
 
 
 def http_client(timeout: float, *, follow_redirects: bool = False) -> httpx.Client:
@@ -84,6 +89,12 @@ def entry_published(entry: feedparser.FeedParserDict) -> datetime | None:
         value: struct_time | None = entry.get(key)
         if value:
             return datetime(*value[:6], tzinfo=UTC)
+    if found := _NIH_DATE.search(entry.get("published") or ""):
+        try:
+            local = datetime.strptime(found[0], "%m/%d/%Y - %H:%M").replace(tzinfo=_NIH_ZONE)
+        except ValueError:
+            return None
+        return local.astimezone(UTC)
     return None
 
 

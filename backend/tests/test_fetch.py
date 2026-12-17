@@ -115,3 +115,26 @@ def test_an_entry_without_a_date_is_marked_undated():
     assert dated.published_at.isoformat() == "2026-11-30T10:00:00+00:00"
     assert not undated.dated
     assert undated.published_at == NOW
+
+
+@pytest.mark.parametrize(
+    ("given", "utc"),
+    [
+        ("Wed, 12/16/2026 - 11:00\n", "2026-12-16T16:00:00+00:00"),  # as the live feed has it
+        ("Wed, 07/15/2026 - 11:00", "2026-07-15T15:00:00+00:00"),  # summer time
+        ("Fri, 13/45/2026 - 11:00", None),
+    ],
+)
+def test_nih_dates_are_read_as_bethesda_time(given, utc):
+    """#340: month first, with no zone, which feedparser can't read. Without this every NIH
+    release would be dated when NoNews fetched it."""
+    from nonews.fetch import parse_feed
+    from nonews.sources import SOURCES_BY_ID
+    from tests.conftest import NOW
+
+    feed = f"""<?xml version="1.0"?><rss version="2.0"><channel><title>NIH</title>
+    <item><title>A study</title><link>https://www.nih.gov/a</link><pubDate>{given}</pubDate></item>
+    </channel></rss>"""
+    (article,) = parse_feed(SOURCES_BY_ID["nih"], feed.encode(), NOW)
+    assert article.dated == (utc is not None)
+    assert article.published_at.isoformat() == (utc or NOW.isoformat())

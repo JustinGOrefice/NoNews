@@ -13,10 +13,10 @@ const KEY = 'nonews.opened.v1';
 const DAY_MS = 24 * 3600 * 1000;
 
 /**
- * How long an opened story is remembered: the feed's window, plus a margin for a story opened
+ * How long an opened story is remembered: the longest section's window, plus a margin for one opened
  * near its end or from "Show earlier stories". Older ids are dropped, so the list stays small.
  */
-export const OPENED_FOR_MS = (RECENT_DAYS + 4) * DAY_MS;
+export const OPENED_FOR_MS = (Math.max(...Object.values(RECENT_DAYS)) + 4) * DAY_MS;
 
 /** Story id to when it was last opened, in ms. */
 export type Opened = Record<string, number>;

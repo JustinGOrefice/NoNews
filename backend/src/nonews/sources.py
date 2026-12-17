@@ -82,6 +82,15 @@ SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="decisions",
     ),
+    # On trial from 2026-12-17 for two weeks, with nih below (#340).
+    Source(
+        id="npr-health",
+        name="NPR Health",
+        feed_url="https://feeds.npr.org/1128/rss.xml",
+        homepage="https://www.npr.org/sections/health/",
+        kind="public_broadcaster",
+        leaning_category="deep_dives",
+    ),
     # --- Solutions journalism: people and places making progress ---
     Source(
         id="reasons-to-be-cheerful",
@@ -137,6 +146,14 @@ SOURCES: tuple[Source, ...] = (
         name="NASA News Releases",
         feed_url="https://www.nasa.gov/news-release/feed/",
         homepage="https://www.nasa.gov/news/",
+        kind="primary",
+        leaning_category="deep_dives",
+    ),
+    Source(
+        id="nih",
+        name="NIH News Releases",
+        feed_url="https://www.nih.gov/news-releases/feed.xml",
+        homepage="https://www.nih.gov/news-events/news-releases",
         kind="primary",
         leaning_category="deep_dives",
     ),
