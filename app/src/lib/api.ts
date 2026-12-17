@@ -189,8 +189,30 @@ export const POLICY_LINKS = {
   privacy: `${REPO}/wiki/Privacy`,
 } as const;
 
-/** The feed's quality bar (backend store.feed). */
-export const FEED_BAR = { minSubstance: 3, maxSensationalism: 2 } as const;
+/**
+ * The feed's quality bar, by section (backend store.BAR; a backend test keeps the two the same).
+ * Sensationalism scores the source's wording, and 5 is no limit: a decision is shown however it
+ * was reported.
+ */
+export const FEED_BAR: Record<string, { minSubstance: number; maxSensationalism: number }> = {
+  decisions: { minSubstance: 3, maxSensationalism: 5 },
+  good_news: { minSubstance: 3, maxSensationalism: 2 },
+  deep_dives: { minSubstance: 3, maxSensationalism: 2 },
+  sports: { minSubstance: 2, maxSensationalism: 2 },
+};
+
+/** What a story's scores had to be, for "Why is this here?". */
+export function barNotes(category: string): { substance: string; sensationalism: string } {
+  const bar = FEED_BAR[category];
+  if (!bar) return { substance: '', sensationalism: '' };
+  return {
+    substance: ` This section shows stories scoring ${bar.minSubstance} or more.`,
+    sensationalism:
+      bar.maxSensationalism >= 5
+        ? ' This scores the source’s wording, not ours, and this section has no limit.'
+        : ` This section shows stories scoring ${bar.maxSensationalism} or less.`,
+  };
+}
 
 /** Contact for the NoNews editor (Philosophy 2.6). Hidden until set. */
 export const EDITOR_EMAIL = process.env.EXPO_PUBLIC_EDITOR_EMAIL || null;
