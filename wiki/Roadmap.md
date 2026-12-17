@@ -23,7 +23,8 @@ The thinking behind these is in [[Philosophy]] (what a story is for) and [[Monet
    - ~~Decide the three stories Opus always rejects.~~ Done: relabelled in
      [#25](https://github.com/JustinGOrefice/NoNews/pull/25) (r003, r074, r132).
    - ~~Add more mirrored pairs.~~ Done: 18 pairs, each run 5 times.
-4. Host the backend (any small VM or container) and schedule `ingest`. **Setup done**
+4. ~~Host the backend (any small VM or container) and schedule `ingest`.~~ **Done**: live at
+   `https://api.nonews.dev` since 2026-12-17. Setup
    ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)): Docker Compose on a small VPS, with
    HTTPS, ingest every 30 minutes and nightly backups copied off the server. See [[Hosting]].
    The domain (`nonews.dev`) and the server are set up, and `api.nonews.dev` points at the
@@ -32,7 +33,7 @@ The thinking behind these is in [[Philosophy]] (what a story is for) and [[Monet
    monthly spend limit. Off-server backups go to a private Cloudflare R2 bucket that deletes them
    after 30 days, with a key limited to that bucket (checked with a test copy). The image is
    built, and app builds ask `https://api.nonews.dev` (step 9,
-   [#154](https://github.com/JustinGOrefice/NoNews/pull/154)). Still to do: start it (step 8).
+   [#154](https://github.com/JustinGOrefice/NoNews/pull/154)).
    - ~~Resume batches after a restart.~~ **Done**
      ([#77](https://github.com/JustinGOrefice/NoNews/pull/77)): each batch's id is saved as it's
      submitted, so a worker restarted mid-ingest (a deploy) collects the batch on its next run

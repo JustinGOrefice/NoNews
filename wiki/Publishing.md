@@ -6,7 +6,11 @@ for the iOS build.
 You'll need:
 
 - An Apple Developer account ($99/yr).
-- A Google Play developer account ($25 once).
+- A Google Play developer account ($25 once). **Parked** ([#328](https://github.com/JustinGOrefice/NoNews/issues/328), owner
+  decision 2026-12-17): a new personal account must first run a closed test with at least 12
+  testers opted in for 14 days in a row
+  ([Play Console Help](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)),
+  and NoNews has no testers yet. The Google Play parts of this page wait for that.
 
 The app's ID in both stores is `com.justingorefice.nonews`, set as `ios.bundleIdentifier` and
 `android.package` in `app/app.json`. It can't change once the app is published.
@@ -135,8 +139,7 @@ both stores have changed theirs recently.
 
 ### Screenshots
 
-Not made yet. They should show real stories, so they wait until the server is running
-([[Hosting]], step 8):
+Not made yet. They should show real stories, from the live server (started 2026-12-17):
 
 - **App Store:** iPhone screenshots at one of the sizes App Store Connect asks for (6.9" or
   6.5"); it scales them for the other iPhones. The app is iPhone-only, so no iPad screenshots

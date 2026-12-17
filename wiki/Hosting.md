@@ -151,7 +151,9 @@ able to change them. Copies never overwrite: every backup has its own name.
   hours is canceled, restart or not. The answers that finished before the cancel are kept,
   [#88](https://github.com/JustinGOrefice/NoNews/pull/88).)
 - **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
-  emails you when it isn't. Besides the API not answering, it answers 503 when ingest has
+  emails you when it isn't. NoNews uses a DigitalOcean uptime check (`nonews-health`) with two
+  alert rules under Insights: `do.uptime.down_global` at 1 or more for 5 minutes, and
+  `do.uptime.ssl_cert_expiry` at 14 days or fewer. Besides the API not answering, it answers 503 when ingest has
   stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)), so the same monitor
   also catches:
   - no source fetched for 3 hours (`last_fetch`): the `worker` container stopped or keeps
