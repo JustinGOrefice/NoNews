@@ -1,0 +1,15 @@
+# Starts nonews-weekly-upgrade.service every Sunday at 09:00 UTC: 4 AM U.S. Eastern and 1 AM
+# Pacific (an hour later in summer), on a day when legislatures, agencies and courts rarely
+# publish. It is clear of the nightly backup (03:00 to 04:00 UTC) and of Ubuntu's own daily
+# security update (06:00 to 07:00, server time).
+# To move it, change OnCalendar, then: sudo systemctl daemon-reload
+[Unit]
+Description=NoNews weekly upgrade, Sundays at 09:00 UTC
+
+[Timer]
+OnCalendar=Sun *-*-* 09:00:00 UTC
+# A week missed because the server was off is skipped, not run at the next start.
+Persistent=false
+
+[Install]
+WantedBy=timers.target
