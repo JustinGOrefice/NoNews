@@ -867,8 +867,8 @@ no policy change, so stories from every other source are judged and worded as be
 The country sources were also checked on live items on 2026-12-17 with the same prompts, on the
 subscription (77 items, then 14 of them 5 times on each version). On the feeds' stories the
 ruling made no clear difference. On five Canadian and Australian Acts whose register gives only
-a title, v0.6.6 included 12 of 25 runs and the ruling 21 of 25. The rest were rejected as
-"insufficient information": those Acts need a summary
+a title, v0.6.6 included 12 of 25 runs and the ruling 21 of 25; a sixth, C-39, was left out of
+all 5 on both. Every one rejected was "insufficient information": those Acts need a summary
 ([#288](https://github.com/JustinGOrefice/NoNews/issues/288)).
 
 If the ruling is wanted later, sending it only with a country source's articles would leave every
