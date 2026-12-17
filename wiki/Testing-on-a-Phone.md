@@ -64,8 +64,8 @@ the phone and install the APK; Android asks you to allow installs from the brows
 
 A preview build asks the live server, `https://api.nonews.dev`, not your computer:
 `EXPO_PUBLIC_API_URL` comes from `app/eas.json`, and your `.env` isn't uploaded
-([#154](https://github.com/JustinGOrefice/NoNews/pull/154)). It shows real stories once the server
-is running ([[Hosting]]). To test against the backend on your computer, use Expo Go (above).
+([#154](https://github.com/JustinGOrefice/NoNews/pull/154)). It shows the live server's
+stories. To test against the backend on your computer, use Expo Go (above).
 Your taps in a preview build count as a reader's in the live server's metrics.
 
 ### An iPhone build without a Mac
