@@ -5,6 +5,7 @@ not be reached where the reader was written."""
 
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nonews import backends, pipeline, yields
+from nonews.act_texts import NotPublishedError, UnreadableTextError
 from nonews.api import create_app
 from nonews.fetch import USER_AGENT, RawArticle
 from nonews.national_laws import COMPANION, NationalLaws, UnexpectedAnswerError
@@ -284,15 +286,24 @@ def act(source, n):
 
 
 class FakeLaws:
-    def __init__(self, errors=None):
+    def __init__(self, errors=None, summaries=None):
         self.errors = errors or {}
+        self.summaries = summaries or {}
         self.calls = []
+        self.asked = []
 
     def enacted(self, source, today):
         self.calls.append((source.id, today))
         if source.id in self.errors:
             raise self.errors[source.id]
         return [act(source, 1), act(source, 2)]
+
+    def summary(self, article):
+        self.asked.append(article.id)
+        answer = self.summaries.get(article.id, "")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
 
 def status_error(status):
@@ -352,6 +363,71 @@ def test_a_rate_limit_is_not_a_broken_source_and_waits_its_interval(store):
     laws.calls.clear()
     pipeline.fetch_national_laws(store, laws, pipeline.IngestReport(), NOW + timedelta(hours=1))
     assert laws.calls == []
+
+
+def stored(store):
+    with store._conn() as conn:
+        rows = conn.execute("SELECT id, description FROM articles WHERE source_id LIKE 'ca-%'")
+        return {r["id"]: r["description"] for r in rows}
+
+
+TITLE_ONLY = "Received Royal Assent on 2026-12-02."
+
+
+def test_a_new_act_is_stored_with_its_summary_and_asked_for_once(store):
+    laws = FakeLaws(summaries={"ca-parliament-1": "This enactment creates a registry."})
+    pipeline.fetch_national_laws(store, laws, pipeline.IngestReport(), NOW)
+    assert stored(store) == {
+        "ca-parliament-1": f"This enactment creates a registry. {TITLE_ONLY}",
+        "ca-parliament-2": TITLE_ONLY,  # nothing to add
+    }
+    assert len(laws.asked) == 8
+    again = pipeline.IngestReport()
+    pipeline.fetch_national_laws(store, laws, again, NOW + pipeline.NATIONAL_LAWS_EVERY)
+    assert (len(laws.asked), again.fetched, again.new) == (8, 8, 0)
+
+
+@pytest.mark.parametrize("problem", [NotPublishedError("c-9"), UnreadableTextError("no SUMMARY")])
+def test_an_act_waits_for_its_summary_then_goes_in_without_it(store, problem):
+    laws = FakeLaws(summaries={"ca-parliament-1": problem})
+    pipeline.fetch_national_laws(store, laws, pipeline.IngestReport(), NOW)
+    assert list(stored(store)) == ["ca-parliament-2"]
+    # Published by the next poll: it goes in, and is listed as new then (#168).
+    later = NOW + timedelta(days=3)
+    waiting = dict(laws.summaries)
+    laws.summaries = {"ca-parliament-1": "This enactment creates a registry."}
+    pipeline.fetch_national_laws(store, laws, pipeline.IngestReport(), later)
+    assert stored(store)["ca-parliament-1"].startswith("This enactment creates a registry.")
+    with store._conn() as conn:
+        row = conn.execute("SELECT listed_at FROM articles WHERE id = 'ca-parliament-1'").fetchone()
+    assert row["listed_at"] == later.isoformat()
+    # Never published: its title alone, once SUMMARY_WAIT has passed since it was enacted.
+    laws.summaries = {"au-legislation-3": waiting["ca-parliament-1"]}
+    acts = [act(AUSTRALIA, 3)]
+    enacted = acts[0].published_at
+    for wait, kept in (
+        (pipeline.SUMMARY_WAIT - timedelta(hours=1), []),
+        (pipeline.SUMMARY_WAIT, acts),
+    ):
+        assert pipeline.with_summaries(store, laws, acts, enacted + wait) == kept
+
+
+def test_a_failing_text_service_is_not_asked_again_in_that_poll(store):
+    laws = FakeLaws(summaries={"ca-parliament-1": status_error(429)})
+    report = pipeline.IngestReport()
+    pipeline.fetch_national_laws(store, laws, report, NOW)
+    assert stored(store) == {}  # both wait for a later poll
+    assert "ca-parliament-2" not in laws.asked
+    assert report.new == 6  # the other countries go on
+    assert report.source_errors == {}  # the list itself answered
+
+
+def test_the_laws_reader_takes_summaries_from_the_act_s_text():
+    laws, requests = service("<html>")
+    laws.texts.sleep = lambda _: None
+    with pytest.raises(UnreadableTextError):
+        laws.summary(replace(act(CANADA, 1), url="https://www.parl.ca/legisinfo/en/bill/45-1/c-10"))
+    assert requests[0].url.path == "/DocumentViewer/en/45-1/bill/C-10/royal-assent"
 
 
 def test_fetch_new_reads_national_laws_only_when_given(store, monkeypatch):

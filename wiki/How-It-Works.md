@@ -65,7 +65,21 @@
      Kingdom, each a source shown only to readers in that country. Canada's bills that received
      Royal Assent come from LEGISinfo, Australia's Acts from the Federal Register of
      Legislation, and Ireland's from the Houses of the Oireachtas API, whose long titles say
-     what each Act does (Canada's and Australia's give only the title and the assent date).
+     what each Act does. Canada's and Australia's lists give only the title and the assent
+     date, so what a new Act does is read once from its own text
+     ([`act_texts.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/act_texts.py),
+     [#288](https://github.com/JustinGOrefice/NoNews/issues/288)):
+     - **Canada:** the summary its drafters put at the front of the bill. The Royal Assent text
+       goes online some time after assent. Until then the summary comes from the text the first
+       chamber passed, but only if the other chamber sent nothing back: otherwise it may be out
+       of date.
+     - **Australia:** the long title, with the Act's own simplified outline if it has one, or the
+       headings of its amending schedules. A long title that only names the Act it amends is
+       left out. The explanatory memorandum would say more, but Parliament's site refuses
+       automated requests, so it isn't asked.
+     - An Act whose summary isn't there yet waits for a later check, up to 14 days from its
+       enactment, then goes in with its title alone.
+
      Australia's companion Acts (a levy, a charge or a tax imposed in its own Act, or
      consequential amendments) are left out: each comes with a main Act that is sent. The
      UK's come from legislation.gov.uk's feed of UK Public General Acts: Acts only, so no
@@ -76,7 +90,8 @@
      machine, has the fields the reader expects, but held no Act from the 30 days before, so
      the first real Acts still need checking once the server has read them
      (`nonews sources --verdicts gb-legislation`). Each country is asked at most every 6
-     hours, one request, for the Acts enacted in the last 30 days; a country that answers with
+     hours for the Acts enacted in the last 30 days: one request, and up to three more for each
+     new Canadian or Australian Act; a country that answers with
      an error waits the same 6 hours
      ([#222](https://github.com/JustinGOrefice/NoNews/issues/222),
      [#223](https://github.com/JustinGOrefice/NoNews/issues/223),

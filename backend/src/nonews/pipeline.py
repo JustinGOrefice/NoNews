@@ -9,13 +9,14 @@ import hashlib
 import logging
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import anthropic
 import httpx
 
+from .act_texts import NotPublishedError
 from .cities import OVERRIDE_LOOKBACK_DAYS, VETO_LOOKBACK_DAYS, Councils, city_of
 from .classify import (
     BatchClassifier,
@@ -327,9 +328,12 @@ def restore_overridden(
     store.mark_polled(key, now)
 
 
-# Other countries' new Acts: each country at most this often, one request each. A country
+# Other countries' new Acts: each country's list at most this often. A country
 # passes a few Acts a month, and each read looks back national_laws.LOOKBACK (30 days).
 NATIONAL_LAWS_EVERY = timedelta(hours=6)
+# An Act whose official summary can't be had yet waits this long from its enactment, then goes
+# in with its title alone (#288): the classifier sees an article once, so it's worth waiting.
+SUMMARY_WAIT = timedelta(days=14)
 
 
 def fetch_national_laws(
@@ -355,9 +359,41 @@ def fetch_national_laws(
             unexpected(store, report, source.id, e, now, key=key)
             continue
         report.fetched += len(acts)
+        acts = with_summaries(store, laws, acts, now)
         report.new += store.add_raw(acts, now, last_poll=store.last_ok(source.id))
         store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
+
+
+def with_summaries(
+    store: Store, laws: NationalLaws, acts: list[RawArticle], now: datetime
+) -> list[RawArticle]:
+    """The Acts with what each does added to its description (#288), asked once per new Act.
+    One whose summary isn't published yet, or can't be read, is left out until a later poll,
+    up to SUMMARY_WAIT. When the service fails, the rest aren't asked for in this poll."""
+    new = store.unseen([a.id for a in acts])
+    out = []
+    failed = False
+    for act in acts:
+        summary = None
+        if act.id not in new:
+            out.append(act)  # add_raw skips it
+            continue
+        if not failed:
+            try:
+                summary = laws.summary(act)
+            except NotPublishedError:
+                log.info("no final text yet for %s", act.url)
+            except httpx.HTTPError as e:
+                failed = True
+                log.warning("Act texts failed for %s: %s", act.source_id, e)
+            except Exception:
+                log.exception("unreadable Act text: %s", act.url)
+        if summary:
+            out.append(replace(act, description=f"{summary} {act.description}"))
+        elif summary is not None or now - act.published_at >= SUMMARY_WAIT:
+            out.append(act)
+    return out
 
 
 # Final scores: each league at most this often, for yesterday and today (UTC), which covers

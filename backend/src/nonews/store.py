@@ -625,6 +625,11 @@ class Store:
             rows = conn.execute(sql, params).fetchall()
         return [{**_public(r), "corrected": False, "also": []} for r in rows]
 
+    def unseen(self, ids: list[str]) -> set[str]:
+        """The ids among these that no stored article has."""
+        with self._conn() as conn:
+            return {i for i in ids if conn.execute(DUPLICATE_ID, (i,)).fetchone() is None}
+
     def want(self, scopes: set[str], now: datetime) -> None:
         """Note that readers asked for these local scopes today (see `local_scopes`)."""
         day = now.astimezone(UTC).date()
