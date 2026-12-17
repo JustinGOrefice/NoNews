@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from nonews import yields
 from nonews.api import create_app
 from nonews.sources import SOURCES_BY_ID, US_STATES
-from nonews.store import Store
+from nonews.store import BAR, Store
 from tests.integration import record, scenario
 from tests.integration.recordings import DIR, Recordings
 
@@ -115,7 +115,10 @@ def test_state_laws_reach_only_readers_in_that_state(run):
 
 def test_feeds_keep_the_quality_bar_and_order(run):
     for items in run.every_feed().values():
-        assert all(i["substance"] >= 3 and i["sensationalism"] <= 2 for i in items)
+        for i in items:
+            least_substance, most_sensationalism = BAR[i["category"]]
+            assert i["substance"] >= least_substance
+            assert i["sensationalism"] <= most_sensationalism
         times = [i["listed_at"] for i in items]
         assert times == sorted(times, reverse=True)
 
