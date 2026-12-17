@@ -323,11 +323,32 @@ def _scope_filter(region: str | None) -> tuple[str, list[str]]:
     return sql + ")", [*hidden, *here]
 
 
-# The feed's quality bar. A story's other versions must meet it too.
-VISIBLE = "status = 'included' AND retracted_at IS NULL AND substance >= ? AND sensationalism <= ?"
-MIN_SUBSTANCE, MAX_SENSATIONALISM = 3, 2
-BAR = (MIN_SUBSTANCE, MAX_SENSATIONALISM)
-FEED_CATEGORIES = ("decisions", "good_news", "deep_dives", "sports")
+# The feed's quality bar, by section: the least substance and the most sensationalism shown. A
+# story's other versions must meet it too. The app shows readers the same numbers (FEED_BAR).
+# - Decisions have no limit on sensationalism, which scores the source's framing, not NoNews's
+#   rewrite: it hid a bill becoming law behind its headline (#337). Not a limit of 3 instead: it
+#   would show one side of a mirrored pair and hide the other in some runs, where 2 and 5 don't.
+# - Sports need less substance ("lasting real-world significance"), which most sports news the
+#   policy includes doesn't have (#336).
+BAR = {
+    "decisions": (3, 5),
+    "good_news": (3, 2),
+    "deep_dives": (3, 2),
+    "sports": (2, 2),
+}
+FEED_CATEGORIES = tuple(BAR)
+
+
+def _bar(limit: int) -> str:
+    """SQL for a section's least substance (0) or most sensationalism (1)."""
+    whens = " ".join(f"WHEN '{section}' THEN {bar[limit]}" for section, bar in BAR.items())
+    return f"CASE category {whens} END"
+
+
+VISIBLE = (
+    f"status = 'included' AND retracted_at IS NULL AND substance >= {_bar(0)} "
+    f"AND sensationalism <= {_bar(1)}"
+)
 # Stories published, as the feed shows them: one per story, not one per outlet that carried it,
 # and none below the bar (#166). A story counts in each window that has one of its versions.
 SHOWN = (
@@ -379,7 +400,6 @@ class _Page:
     window), `lead` the ranked articles that are one."""
 
     category: str
-    bar: tuple[int, int]  # min_substance, max_sensationalism
     near: str
     near_params: list[Any]
     lead: str
@@ -404,11 +424,9 @@ def listed_at(article: RawArticle, fetched_at: datetime, last_poll: datetime | N
     return when
 
 
-def _page(
-    category: str, bar: tuple[int, int], region: str | None, since: str | None, before: str | None
-) -> _Page:
+def _page(category: str, region: str | None, since: str | None, before: str | None) -> _Page:
     scope, scope_params = _scope_filter(region)
-    near, near_params = f"{VISIBLE} AND category = ? AND {scope}", [*bar, category, *scope_params]
+    near, near_params = f"{VISIBLE} AND category = ? AND {scope}", [category, *scope_params]
     lead, lead_params = f"rank = 1 AND {scope}", [*scope_params]
     if since:
         near, lead = f"{near} AND listed_at >= ?", f"{lead} AND listed_at >= ?"
@@ -424,7 +442,7 @@ def _page(
     elif when:  # a bare time: the stories listed before it
         lead += " AND listed_at < ?"
         lead_params.append(when)
-    return _Page(category, bar, near, near_params, lead, lead_params)
+    return _Page(category, near, near_params, lead, lead_params)
 
 
 def cursor_after(item: dict[str, Any]) -> str:
@@ -750,7 +768,7 @@ class Store:
                 (MAX_ATTEMPTS, article_id),
             )
 
-    def feed(  # noqa: PLR0913 - keyword-only filters
+    def feed(
         self,
         category: str,
         *,
@@ -758,18 +776,16 @@ class Store:
         before: str | None = None,
         since: str | None = None,
         region: str | None = None,
-        min_substance: int = MIN_SUBSTANCE,
-        max_sensationalism: int = MAX_SENSATIONALISM,
     ) -> list[dict[str, Any]]:
         """One item per story: its lead version, with the others under "also", newest first.
         `since` (inclusive) and `before` bound the lead's listed time (listed_at). `before` is a
         cursor from cursor_after: the stories after that one. A bare time also works: the
         stories listed before it. Local stories appear only for readers in their `region`."""
-        page = _page(category, (min_substance, max_sensationalism), region, since, before)
+        page = _page(category, region, since, before)
         with self._conn() as conn:
             leads = self._leads(conn, page, limit)
             stories = [a["story"] for a in leads]
-            also = self._versions(conn, stories, min_substance, max_sensationalism, min_rank=2)
+            also = self._versions(conn, stories, min_rank=2)
             corrected = {
                 h["article_id"]
                 for h in self._history(conn, [a["id"] for a in leads] or [""])
@@ -785,12 +801,7 @@ class Store:
             for a in leads
         ]
 
-    def get(
-        self,
-        article_id: str,
-        min_substance: int = MIN_SUBSTANCE,
-        max_sensationalism: int = MAX_SENSATIONALISM,
-    ) -> dict[str, Any] | None:
+    def get(self, article_id: str) -> dict[str, Any] | None:
         """One version, with the story's other visible versions under "also". A story NoNews
         once published stays readable after a retraction or revision, with its state shown."""
         with self._conn() as conn:
@@ -804,7 +815,7 @@ class Store:
             history = self._history(conn, [article_id])
             if row["status"] != "included" and not history:
                 return None
-            others = self._versions(conn, [row["story"]], min_substance, max_sensationalism)
+            others = self._versions(conn, [row["story"]])
         found = _public(row)
         status, retracted_at = found.pop("status"), found.pop("retracted_at")
         if retracted_at:
@@ -1065,7 +1076,7 @@ class Store:
             ).fetchone()[0]
             stories = conn.execute(
                 f"SELECT {SHOWN} AND published_at >= ?",
-                (*BAR, since.isoformat()),
+                (since.isoformat(),),
             ).fetchone()[0]
         return int(reports), int(stories)
 
@@ -1105,7 +1116,7 @@ class Store:
             ).fetchall()
             published = conn.execute(
                 f"SELECT category, {SHOWN} AND published_at >= ? GROUP BY category",
-                (*BAR, start),
+                (start,),
             ).fetchall()
         summary: dict[str, Any] = {
             "published": {r["category"]: r["n"] for r in published},
@@ -1167,7 +1178,7 @@ class Store:
                 ).fetchone()[0]
                 published = conn.execute(
                     f"SELECT {SHOWN} AND published_at >= ? AND published_at < ?",
-                    (*BAR, lo, hi),
+                    (lo, hi),
                 ).fetchone()[0]
                 rows.append(
                     {
@@ -1475,7 +1486,6 @@ class Store:
                 [
                     *their_params,
                     *PRIMARY_SOURCE_IDS,
-                    *page.bar,
                     page.category,
                     *page.lead_params,
                     *([above] if above else []),
@@ -1489,17 +1499,13 @@ class Store:
         rows = conn.execute(
             f"SELECT {PUBLIC_COLUMNS}, story FROM ({STORIES} AND category = ?) "  # noqa: S608
             f"WHERE {page.lead} {order}",
-            [*PRIMARY_SOURCE_IDS, *page.bar, page.category, *page.lead_params, limit],
+            [*PRIMARY_SOURCE_IDS, page.category, *page.lead_params, limit],
         )
         return [dict(r) for r in rows]
 
     @staticmethod
     def _versions(
-        conn: sqlite3.Connection,
-        stories: list[str],
-        min_substance: int,
-        max_sensationalism: int,
-        min_rank: int = 1,
+        conn: sqlite3.Connection, stories: list[str], min_rank: int = 1
     ) -> list[dict[str, Any]]:
         """The visible versions of the given stories, oldest first; min_rank=2 skips leads."""
         if not stories:
@@ -1508,7 +1514,7 @@ class Store:
         rows = conn.execute(
             f"{their}SELECT id, source_id, url, published_at, headline, document, story "  # noqa: S608
             f"FROM ({_ranked('their')}) WHERE rank >= ? ORDER BY published_at, id",
-            [*their_params, *PRIMARY_SOURCE_IDS, min_substance, max_sensationalism, min_rank],
+            [*their_params, *PRIMARY_SOURCE_IDS, min_rank],
         )
         return [dict(r) for r in rows]
 
@@ -1722,7 +1728,7 @@ class Store:
                 "WITH recent AS (SELECT * FROM articles WHERE "  # noqa: S608
                 f"category IN ('decisions', 'good_news') AND {NOT_RESULTS} AND published_at >= ?) "
                 f"SELECT {columns} FROM ({_ranked('recent')}) WHERE rank = 1",
-                (since.isoformat(), *PRIMARY_SOURCE_IDS, *BAR),
+                (since.isoformat(), *PRIMARY_SOURCE_IDS),
             ).fetchall()
 
     def balance_rows(self, since: datetime) -> list[dict[str, Any]]:
@@ -1801,7 +1807,7 @@ class Store:
             found = [
                 row["listed_at"]
                 for category in FEED_CATEGORIES
-                if (row := conn.execute(sql, (*BAR, category, now.isoformat())).fetchone())
+                if (row := conn.execute(sql, (category, now.isoformat())).fetchone())
             ]
         return datetime.fromisoformat(max(found)) if found else None
 

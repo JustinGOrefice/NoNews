@@ -1,5 +1,6 @@
 import {
   API_URL,
+  barNotes,
   categoryInfo,
   cursorAfter,
   fetchArticle,
@@ -253,5 +254,21 @@ describe('waitingForMayor', () => {
     expect(waitingForMayor({ mayor_until: null }, noon)).toBe(false);
     expect(waitingForMayor({ mayor_until: '2026-12-16', state: 'published' }, noon)).toBe(true);
     expect(waitingForMayor({ mayor_until: '2026-12-16', state: 'retracted' }, noon)).toBe(false);
+  });
+});
+
+describe('what “Why is this here?” says of the bar', () => {
+  it('gives each section its own numbers', () => {
+    expect(barNotes('sports').substance).toContain('scoring 2 or more');
+    expect(barNotes('good_news').substance).toContain('scoring 3 or more');
+    expect(barNotes('good_news').sensationalism).toContain('scoring 2 or less');
+  });
+
+  it('says Decisions have no limit on the source’s tone', () => {
+    expect(barNotes('decisions').sensationalism).toContain('no limit');
+  });
+
+  it('says nothing of a section it doesn’t know', () => {
+    expect(barNotes('new-section')).toEqual({ substance: '', sensationalism: '' });
   });
 });

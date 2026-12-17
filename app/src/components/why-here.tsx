@@ -5,7 +5,7 @@ import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { type Article, categoryInfo, FEED_BAR, isResult, POLICY_LINKS } from '@/lib/api';
+import { type Article, barNotes, categoryInfo, isResult, POLICY_LINKS } from '@/lib/api';
 
 /** "Why is this here?": how NoNews chose this story, so readers can check it (Philosophy 2.5). */
 export function WhyHere({ article }: { article: Article }) {
@@ -14,19 +14,14 @@ export function WhyHere({ article }: { article: Article }) {
   const sectionRow: [string, string][] = section
     ? [['Section', `${section.title}: ${section.blurb}`]]
     : [];
+  const bar = barNotes(article.category);
   const result = isResult(article);
   const rows: [string, string][] = result
     ? [...sectionRow, ['Score from', 'BALLDONTLIE game data']]
     : [
         ...sectionRow,
-        [
-          'Substance',
-          `${article.substance} of 5. The feed shows stories scoring ${FEED_BAR.minSubstance} or more.`,
-        ],
-        [
-          'Sensationalism',
-          `${article.sensationalism} of 5. The feed shows stories scoring ${FEED_BAR.maxSensationalism} or less.`,
-        ],
+        ['Substance', `${article.substance} of 5.${bar.substance}`],
+        ['Sensationalism', `${article.sensationalism} of 5.${bar.sensationalism}`],
         ...(article.format
           ? [
               [
