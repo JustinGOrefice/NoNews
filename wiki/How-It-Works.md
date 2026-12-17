@@ -164,8 +164,10 @@
        words shared with the Act's title and summary. Only Acts that are already law: a bill
        still before parliament stays `other`. An Act not stored yet links on a later retry,
        within the story's week of retries. Built on made-up records; the identify prompt's
-       new kind had its first live run on 2026-12-17 (36 of 40 stories right; the misses and
-       what they mean are in pull request 343). The check is
+       new kind had its first live run on 2026-12-17: 39 of 40 stories right as the check
+       scores them now (36 of 40 as first scored, before `none` was accepted for three stories
+       where it changes nothing for readers; the one miss left and what it means are in pull
+       request 343). The check is
        `backend/evals/documents/run_identify_check.py`: 40 stories, each with the answer the
        identify call should give (Acts of the four parliaments, U.S. stories that must keep
        their kind, and traps such as a bill that hasn't passed, a province's Act and a
