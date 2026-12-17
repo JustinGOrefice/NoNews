@@ -20,10 +20,13 @@ from nonews.documents import (
     DocRef,
     DocumentFinder,
     FederalRegister,
+    StoredNationalActs,
     StoredStateLaws,
     bill_digits,
+    canadian_bill,
     congress_for,
     link_documents,
+    parliament_source,
     parse_bill_number,
     state_code,
 )
@@ -365,6 +368,7 @@ def test_keys_choose_the_databases(monkeypatch, tmp_path):
     assert names == ["the Federal Register", "Congress.gov", "CourtListener"]
     names = [r.name for r in make_document_finder(store=object()).resolvers]
     assert "the state legislature's records" in names  # state laws need only the store
+    assert "the national parliament's records" in names  # and so do other countries' Acts
     monkeypatch.setenv("NONEWS_BACKEND", "ollama")
     assert make_document_finder() is None
 
@@ -511,6 +515,164 @@ def test_state_code(issuer, name, expected):
 )
 def test_bill_digits(text, expected):
     assert bill_digits(text) == expected
+
+
+# --- other countries' Acts: matched against the Acts the parliament sources stored (#84) ------
+# Every record here is made up, in the shapes national_laws.py stores.
+
+
+def act(store, aid, source_id, title, description, *, days_ago=3):  # noqa: PLR0913
+    """An Act stored from a national parliament source, as national_laws.py stores it."""
+    article = RawArticle(
+        aid,
+        source_id,
+        f"https://parliament.example/{source_id}/{aid}",
+        title,
+        description,
+        NOW - timedelta(days=days_ago),
+    )
+    store.add_raw([article], NOW)
+
+
+def act_ref(issuer="Canada", number="", queries=(), name=""):
+    return json.dumps(
+        {
+            "kind": "national_act",
+            "name": name,
+            "number": number,
+            "issuer": issuer,
+            "search_queries": list(queries),
+        }
+    )
+
+
+def acts_found(store, **kw):
+    resolver = StoredNationalActs(store)
+    return [c.title for c in resolver.search(DocRef.model_validate_json(act_ref(**kw)), NOW.date())]
+
+
+def test_a_story_links_to_the_stored_act_by_its_bill_number(store):
+    act(
+        store,
+        "c42",
+        "ca-parliament",
+        "C-42: An Act respecting the Port of Example",
+        "Short title: Example Port Act. Received Royal Assent on 2026-12-07.",
+    )
+    act(store, "s4", "ca-parliament", "S-4: An Act to amend the Example Ports Act", "")
+    add(store, "a1", "bbc-world", "Canada's port bill, C-42, becomes law")
+    claude = FakeClaude(identify=act_ref(number="Bill C-42"), pick=1)
+    finder = DocumentFinder([StoredNationalActs(store)], client=claude)
+    assert link_documents(store, finder, NOW).linked == 1
+    assert "national_act" in claude.systems[0]  # the identify prompt offers the kind
+    doc = TestClient(create_app(store)).get("/v1/articles/a1").json()["document"]
+    assert doc == {
+        "kind": "national_act",
+        "title": "C-42: An Act respecting the Port of Example",
+        "url": "https://parliament.example/ca-parliament/c42",
+        "database": "the Parliament of Canada's records",
+    }
+
+
+def test_act_search_finds_candidates_without_requests(store):
+    act(store, "c42", "ca-parliament", "C-42: An Act respecting the Port of Example", "")
+    act(store, "c4", "ca-parliament", "C-4: An Act to amend the Example Fisheries Act", "")
+    act(
+        store,
+        "uk1",
+        "gb-legislation",
+        "Example Tenancies Act 2026",
+        "An Act to make provision about rented homes. An Act of the UK Parliament (2026 c. 30),",
+    )
+    act(store, "uk2", "gb-legislation", "Example Harbours Act 2026", "An Act about harbours.")
+    act(store, "old", "gb-legislation", "Example Tenancies Act 2025", "", days_ago=400)
+    act(store, "ie1", "ie-oireachtas", "Example Tenancies Act 2026", "Signed into law.")
+    act(store, "au1", "au-legislation", "Example Fisheries Act 2026", "Received Royal Assent.")
+
+    # Canada, with a bill number: that bill and nothing else, whatever the words say.
+    assert acts_found(store, number="c-4", queries=["port of example"]) == [
+        "C-4: An Act to amend the Example Fisheries Act"
+    ]
+    assert acts_found(store, number="C-7") == []  # not stored (yet): no other bill instead
+    # No number: Acts sharing words with the name and the queries, best first.
+    assert acts_found(store, queries=["fisheries"]) == [
+        "C-4: An Act to amend the Example Fisheries Act"
+    ]
+    assert acts_found(store, issuer="United Kingdom", name="Example Tenancies Act") == [
+        "Example Tenancies Act 2026",
+        "Example Harbours Act 2026",  # shares one word; the pick call decides
+    ]
+    assert acts_found(store, issuer="UK", queries=["rented homes"]) == [
+        "Example Tenancies Act 2026"
+    ]
+    # Each country reads its own parliament's Acts only.
+    assert acts_found(store, issuer="Ireland", queries=["tenancies", "harbours"]) == [
+        "Example Tenancies Act 2026"
+    ]
+    assert acts_found(store, issuer="Australia", queries=["fisheries"]) == [
+        "Example Fisheries Act 2026"
+    ]
+    # A number means a bill only in Canada: elsewhere the words decide.
+    assert acts_found(store, issuer="Australia", number="C-4", queries=["fisheries"]) == [
+        "Example Fisheries Act 2026"
+    ]
+    assert acts_found(store, issuer="", queries=["tenancies"]) == []  # no country named
+    assert acts_found(store, issuer="New Zealand", queries=["tenancies"]) == []  # none stored
+    # The country's name and words like "act" match every Act: they don't count.
+    assert acts_found(store, issuer="United Kingdom", queries=["UK act", "British law"]) == []
+
+
+def test_an_act_stored_later_links_on_a_retry(store):
+    add(store, "a1", "bbc-world", "UK tenancy reforms become law")
+    claude = FakeClaude(identify=act_ref(issuer="United Kingdom", queries=["tenancies"]), pick=1)
+    finder = DocumentFinder([StoredNationalActs(store)], client=claude)
+    assert link_documents(store, finder, NOW).not_found == 1
+    act(store, "uk1", "gb-legislation", "Example Tenancies Act 2026", "", days_ago=0)
+    report = link_documents(store, finder, NOW + timedelta(days=1, hours=1))
+    assert report.linked == 1
+    doc = TestClient(create_app(store)).get("/v1/articles/a1").json()["document"]
+    assert doc["database"] == "legislation.gov.uk"
+
+
+@pytest.mark.parametrize(
+    ("issuer", "expected"),
+    [
+        ("Canada", "ca-parliament"),
+        ("Parliament of Canada", "ca-parliament"),
+        ("Canadian Parliament", "ca-parliament"),
+        ("Australia", "au-legislation"),
+        ("Australian Parliament", "au-legislation"),
+        ("Ireland", "ie-oireachtas"),
+        ("Irish government", "ie-oireachtas"),
+        ("United Kingdom", "gb-legislation"),
+        ("UK Parliament", "gb-legislation"),
+        ("U.K.", "gb-legislation"),
+        ("Britain", "gb-legislation"),
+        ("Northern Ireland Assembly", None),  # neither Ireland's nor a UK Act stored here
+        ("Ukraine", None),
+        ("New Zealand", None),
+        ("", None),
+    ],
+)
+def test_parliament_source(issuer, expected):
+    ref_ = DocRef(kind="national_act", name="", number="", issuer=issuer, search_queries=[])
+    assert parliament_source(ref_) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("C-42", "C-42"),
+        ("Bill C-42", "C-42"),
+        ("c42", "C-42"),
+        ("S-004", "S-4"),
+        ("C-42: An Act respecting the Port of Example", "C-42"),
+        ("2026 c. 30", None),  # a UK chapter number, not a bill
+        ("the budget", None),
+    ],
+)
+def test_canadian_bill(text, expected):
+    assert canadian_bill(text) == expected
 
 
 # --- lookups that keep failing (#180) ------------------------------------------------------

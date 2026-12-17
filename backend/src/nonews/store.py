@@ -1608,15 +1608,20 @@ class Store:
     def state_laws(self, code: str, since: date, until: date) -> list[StoredLaw]:
         """Laws stored from one state's legislature source that became law between two days,
         whatever the classifier made of them: a story about a law can still link to it."""
+        return self._stored_laws(f"{code}-legislature", since, until)
+
+    def national_acts(self, source_id: str, since: date, until: date) -> list[StoredLaw]:
+        """Acts stored from one national parliament source (sources.NATIONAL_LAW_SOURCES) and
+        dated between two days, whatever the classifier made of them, or whether that country
+        has readers yet."""
+        return self._stored_laws(source_id, since, until)
+
+    def _stored_laws(self, source_id: str, since: date, until: date) -> list[StoredLaw]:
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT original_title, url, published_at, description FROM articles "
                 "WHERE source_id = ? AND published_at >= ? AND published_at < ?",
-                (
-                    f"{code}-legislature",
-                    since.isoformat(),
-                    (until + timedelta(days=1)).isoformat(),
-                ),
+                (source_id, since.isoformat(), (until + timedelta(days=1)).isoformat()),
             ).fetchall()
         return [
             StoredLaw(

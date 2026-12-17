@@ -135,7 +135,7 @@
    each Decisions story links to the official document behind it, so readers can check it
    themselves.
    - **Identify:** a Haiku 5.5 call names the kind of document (federal rule, executive
-     order, bill, federal or state court ruling, state law, or other) and writes short searches in its formal
+     order, bill, federal or state court ruling, state law, another country's Act, or other) and writes short searches in its formal
      wording, using only what the article says.
    - **Pick:** the searches run against the official database, and a second call picks the
      exact document, or none. An unsure match gets no link, not a guess.
@@ -155,11 +155,20 @@
        [#181](https://github.com/JustinGOrefice/NoNews/issues/181)); without one, laws sharing
        words with the searches. It looks back a year, because news often
        covers a law when it takes effect. A law the state source hasn't stored yet links on
-       a later retry.
+       a later retry;
+     - the Acts NoNews already stored from Canada's, Australia's, Ireland's and the UK's
+       parliament sources, for outlet stories about one of those Acts
+       ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)). No requests to another
+       site: the link is the page the source stored. Canada's Acts match by bill number
+       ("C-42") when the story gives one; otherwise, and for the other three countries, by
+       words shared with the Act's title and summary. Only Acts that are already law: a bill
+       still before parliament stays `other`. An Act not stored yet links on a later retry,
+       within the story's week of retries. Built on made-up records; the identify prompt's
+       new kind hasn't had a live check yet.
 
      Congress.gov and CourtListener need keys (see [[Backend Setup]]). Stories from a primary source (the
      Federal Register, Congress.gov, Open States, city councils, other countries' parliaments)
-     are skipped, because they already link to the official record. Other countries' documents ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)) get no link
+     are skipped, because they already link to the official record. Anything else from another country (a regulation, EU law, a court ruling: [#84](https://github.com/JustinGOrefice/NoNews/issues/84)) gets no link
      for now. A state law links to the legislature's page, never an API address some states
      list first.
    - **Retries:** a rule is often published days after the news, so a story not found is

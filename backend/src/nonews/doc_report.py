@@ -2,10 +2,10 @@
 
 The finder (documents.py) links a Decisions story to the official document behind it when a
 database it can search holds that kind of document. It labels the rest `other` (a document
-with no database here: another country's act, an EU regulation, a city ordinance, a governor's
-order) or `none`, and skips them. This report counts the articles the finder covers by where
-their lookup stands, and the `other` ones by country and by the issuer the finder named: which
-databases would link the most stories if they were added.
+with no database here: another country's regulation, an EU regulation, a city ordinance, a
+governor's order) or `none`, and skips them. This report counts the articles the finder covers
+by where their lookup stands, and the `other` ones by country and by the issuer the finder
+named: which databases would link the most stories if they were added.
 
 The finder only looks up stories from the last 7 days (RETRY_FOR). An older article it never
 got to, or identified while its database had no key, is counted apart: it won't be looked up.
