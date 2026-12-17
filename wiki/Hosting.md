@@ -183,6 +183,73 @@ able to change them. Copies never overwrite: every backup has its own name.
   revised in between is sent again, from the new text. (A batch still running after 3
   hours is canceled, restart or not. The answers that finished before the cancel are kept,
   [#88](https://github.com/JustinGOrefice/NoNews/pull/88).)
+- **Server upgrades.** Ubuntu installs its own security updates every day (step 4 of First
+  setup). That leaves three things out: Ubuntu's regular updates, Docker Engine and containerd
+  (they come from Docker's own repository), and reboots. The server never reboots by itself, so
+  a kernel or library fix isn't fully in use until someone reboots it. A weekly timer does all
+  three ([#327](https://github.com/JustinGOrefice/NoNews/issues/327); owner decision
+  2026-12-17: the server may reboot weekly).
+
+  **Every Sunday at 09:00 UTC** (4 AM U.S. Eastern and 1 AM Pacific; an hour later in summer)
+  it installs every pending package, keeps the server's own version of a config file changed
+  here (`sshd_config`, for key-only login), removes packages nothing needs any more, clears old
+  Docker images, and reboots **only if an update asks for it** (`/var/run/reboot-required`). A
+  step that fails stops the run there, so a broken upgrade never reboots.
+
+  What a run can interrupt: upgrading Docker restarts the containers, and a reboot takes the API
+  offline for a minute or two. Both are safe during an ingest, for the reason under Updates
+  above. The slot is clear of the nightly backup (03:00 to 04:00 UTC) and of Ubuntu's daily
+  security update (06:00 to 07:00, server time), on a day when legislatures, agencies and courts
+  rarely publish. A backup the
+  worker was down for is written after its next ingest anyway. The downtime alert emails if the
+  API stays down for 5 minutes.
+
+  1. **The first time, by hand,** so you see what a run does. Wait until the server has done
+     an ingest and written a nightly backup, and stay clear of 03:00 to 04:00 UTC:
+     ```bash
+     docker compose exec worker ls -lt /data/backups   # last night's file is there
+     sudo apt update && sudo apt full-upgrade          # read the list before saying yes
+     sudo reboot
+     ```
+     Check the backup's copy in the off-server bucket too. If `apt` asks about a config file,
+     keep the current version.
+  2. **Check it came back** (from `NoNews/deploy`, a few minutes later):
+     ```bash
+     docker compose ps                       # caddy, api, worker and backup-offsite are up (web too, if on)
+     curl https://api.<your-domain>/health   # {"ok":true,...}
+     docker compose logs --tail 50 worker    # a new ingest has started
+     ls /var/run/reboot-required             # "No such file": no reboot is pending
+     ```
+  3. **Turn the weekly timer on** (from the `NoNews` folder, after a `git pull` that brings
+     [`deploy/systemd/`](https://github.com/JustinGOrefice/NoNews/tree/main/deploy/systemd)):
+     ```bash
+     sudo cp deploy/systemd/nonews-weekly-upgrade.service deploy/systemd/nonews-weekly-upgrade.timer /etc/systemd/system/
+     sudo systemctl daemon-reload
+     sudo systemctl enable --now nonews-weekly-upgrade.timer
+     systemctl list-timers nonews-weekly-upgrade.timer   # the next run: Sunday, 09:00 UTC
+     ```
+     The two files are copies: a later change to them in the repo reaches the server only when
+     these commands are run again.
+
+  Afterwards:
+  - **What the last run did:** `journalctl -u nonews-weekly-upgrade.service -n 80 --no-pager`
+    lists what it installed and ends with "No reboot needed." or "Rebooting: an update needs
+    it." `systemctl status nonews-weekly-upgrade.service` says whether it failed. A failed run
+    emails no one, so look after the first few Sundays, and whenever the downtime alert emails
+    on a Sunday morning: then run step 2's checks.
+  - **Sooner than Sunday,** for a Docker or kernel security release:
+    `sudo systemctl start nonews-weekly-upgrade.service` runs it now, reboot included if needed.
+  - **Another day or hour:** `sudo systemctl edit --full nonews-weekly-upgrade.timer` and change
+    `OnCalendar`. Stay clear of the two windows above.
+  - **Off:** `sudo systemctl disable --now nonews-weekly-upgrade.timer`. Security updates still
+    install daily, and reboots are by hand again.
+
+  Not part of this: moving from Ubuntu 24.04 to a newer release. 24.04 has standard support
+  until 2029; when it's time, a new server restored from a backup is safer than upgrading this
+  one in place.
+
+  The timer hasn't run on the server yet. systemd accepted both files and the schedule on an
+  Ubuntu 24.04 machine (`systemd-analyze verify`), and that is all that was checked.
 - **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
   emails you when it isn't. Besides the API not answering, `/health` answers 503 when ingest has
   stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)), so the same monitor
