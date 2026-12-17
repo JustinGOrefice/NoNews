@@ -52,8 +52,22 @@ def write_run(flow, variant, ids, *, reps=1, verdict=VERDICT, prompts=None):  # 
 
 
 def write_pairs(flow, variant, judged):
+    """The scores a sitting gives this run (see `sit`): alike for each (pair, rep)."""
     rows = [{"pair": p, "rep": rep, "same_treatment": 1.0} for p, rep in judged]
-    (flow / variant / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (flow / variant / "scores.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def sit(flow, name, *runs, rounds=compare.JUDGE_ROUNDS):
+    """One sitting that judged the runs, from the scores written for each."""
+    rows = [
+        {"run": run, "round": n, **json.loads(line)}
+        for run in runs
+        if (flow / run / "scores.jsonl").exists()
+        for line in (flow / run / "scores.jsonl").open()
+        for n in range(rounds)
+    ]
+    (flow / name).mkdir(parents=True, exist_ok=True)
+    (flow / name / "sitting.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
 
 
 def run(monkeypatch, capsys, *args):
@@ -65,6 +79,11 @@ def run(monkeypatch, capsys, *args):
 
 
 ALL = [c["id"] for c in CASES]
+FLAGGED = ["--base", "v1", "--new", "v2", "--base-pairs", "p1", "--new-pairs", "p2"]
+SAT = [*FLAGGED, "--sitting", "s1"]
+CONFIRMED = [
+    *SAT, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD", "--confirm-sitting", "s2",
+]  # fmt: skip
 
 
 def test_finished_runs_are_compared(flow, monkeypatch, capsys):
@@ -129,7 +148,7 @@ def test_a_missing_rerun_folder_stops_the_comparison(flow, monkeypatch, capsys):
 def test_balance_runs_must_judge_every_pair_they_included(flow, monkeypatch, capsys):
     write_run(flow, "v1", ALL)
     write_run(flow, "v2", ALL)
-    pairs = ["--base", "v1", "--new", "v2", "--base-pairs", "p1", "--new-pairs", "p2"]
+    pairs = [*FLAGGED, "--sitting", "s1"]
     write_run(flow, "p1", ["m1", "m2"], reps=2)
     write_pairs(flow, "p1", [("P1", 0), ("P1", 1)])
     # p2 rejected one side in rep 1, so that rep has nothing to judge; rep 0 wasn't judged.
@@ -138,11 +157,14 @@ def test_balance_runs_must_judge_every_pair_they_included(flow, monkeypatch, cap
     rows[3]["meta"]["verdict"] = REJECTED
     (flow / "p2" / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     write_pairs(flow, "p2", [("P9", 0)])
+    sit(flow, "s1", "p1", "p2")
     code, out = run(monkeypatch, capsys, *pairs)
     assert code == compare.INCOMPLETE
-    assert "p2 is missing 1 of 1 pair judgments: P1 rep 0" in out
+    assert "s1 is missing judgments for 1 of 3 pairs in its 3 rounds: p2 P1 rep 0" in out
+    assert "run_eval.py --sitting p1 p2 --rounds 3 --variant s1" in out
 
     write_pairs(flow, "p2", [("P1", 0)])
+    sit(flow, "s1", "p1", "p2")
     monkeypatch.setattr(sys, "argv", ["compare.py", *pairs])
     compare.main()
     assert "Balance on the 1 pairs both runs share" in capsys.readouterr().out
@@ -163,10 +185,10 @@ def test_a_balance_run_without_every_paired_case_is_unfinished(flow, monkeypatch
     assert "p2 is missing 1 of 2 cases in its 1 rep(s): m2" in out
 
 
-def test_a_pair_split_in_every_rep_fails_without_a_pairs_file(flow, monkeypatch, capsys):
-    # #246 review: a candidate that rejects one side of every pair judges nothing, so
-    # run_eval never writes its pairs.jsonl. The run is finished, and is compared; and since
-    # #247 each split rep counts as treated differently, so the pair fails.
+def test_a_pair_split_in_every_rep_fails_without_a_judgment(flow, monkeypatch, capsys):
+    # #246 review: a candidate that rejects one side of every pair has nothing to judge, so the
+    # sitting holds no row of it. The run is finished, and is compared; and since #247 each
+    # split rep counts as treated differently, so the pair fails.
     write_run(flow, "v1", ALL)
     write_run(flow, "v2", ALL)
     write_run(flow, "p1", ["m1", "m2"], reps=2)
@@ -174,10 +196,8 @@ def test_a_pair_split_in_every_rep_fails_without_a_pairs_file(flow, monkeypatch,
     write_run(
         flow, "p2", ["m1", "m2"], reps=2, verdict=lambda i: REJECTED if i == "m2" else VERDICT
     )
-    code, out = run(
-        monkeypatch, capsys, "--base", "v1", "--new", "v2", "--base-pairs", "p1",
-        "--new-pairs", "p2",
-    )  # fmt: skip
+    sit(flow, "s1", "p1", "p2")
+    code, out = run(monkeypatch, capsys, *FLAGGED, "--sitting", "s1")
     assert code == 1  # the score falls below the current version's range; P1 alone is #310's
     assert "Balance on the 1 pairs both runs share: 100% -> 0%" in out
     assert "  P1: 2/2 -> 0/2  <- now treated differently in most runs" in out
@@ -200,10 +220,8 @@ def test_a_pair_in_two_sections_is_treated_differently_whatever_the_judge_says(
             r["meta"]["verdict"] = good_news
     (flow / "p2" / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     write_pairs(flow, "p2", [("P1", 0), ("P1", 1), ("P1", 2)])
-    code, out = run(
-        monkeypatch, capsys, "--base", "v1", "--new", "v2", "--base-pairs", "p1",
-        "--new-pairs", "p2",
-    )  # fmt: skip
+    sit(flow, "s1", "p1", "p2")
+    code, out = run(monkeypatch, capsys, *FLAGGED, "--sitting", "s1")
     assert code == 1  # the score falls below the current version's range
     assert "  P1: 3/3 -> 1/3  <- now treated differently in most runs" in out
 
@@ -223,7 +241,6 @@ def test_a_pair_both_runs_left_out_has_no_score(flow, monkeypatch, capsys):
 
 
 # #310: a flagged pair is rerun PAIR_RERUNS times on each version and decided on the reruns.
-FLAGGED = ["--base", "v1", "--new", "v2", "--base-pairs", "p1", "--new-pairs", "p2"]
 
 
 def write_pair_run(flow, variant, reps, *, split):
@@ -245,6 +262,7 @@ def flag_p1(flow, monkeypatch):
     write_run(flow, "v2", ALL)
     write_pair_run(flow, "p1", 5, split=False)
     write_pair_run(flow, "p2", 5, split=True)
+    sit(flow, "s1", "p1", "p2")
 
 
 def compare_with(monkeypatch, capsys, *args):
@@ -261,11 +279,12 @@ def compare_with(monkeypatch, capsys, *args):
 
 def test_a_flagged_pair_asks_for_its_reruns(flow, monkeypatch, capsys):
     flag_p1(flow, monkeypatch)
-    code, out = compare_with(monkeypatch, capsys, *FLAGGED)
+    code, out = compare_with(monkeypatch, capsys, *SAT)
     assert code == 2
     assert "rerun 1 flagged pairs (P1) 10 times on each version" in out
-    assert "--pairs-only --review --reps 10 --ids m1,m2 --variant vC" in out
-    assert "--base-pairs-confirm vC --new-pairs-confirm vD" in out
+    assert "--pairs-only --no-judge --review --reps 10 --ids m1,m2 --variant vC" in out
+    assert "run_eval.py --sitting vC vD --variant vE" in out
+    assert "--base-pairs-confirm vC --new-pairs-confirm vD --confirm-sitting vE" in out
     assert "FAILS" not in out
 
 
@@ -275,9 +294,8 @@ def test_a_flagged_pair_both_versions_split_in_reruns_is_not_confirmed(flow, mon
     flag_p1(flow, monkeypatch)
     write_pair_run(flow, "vC", compare.PAIR_RERUNS, split=True)
     write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
-    code, out = compare_with(
-        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
-    )
+    sit(flow, "s2", "vC", "vD")
+    code, out = compare_with(monkeypatch, capsys, *CONFIRMED)
     assert code == 0
     assert (
         "  P1 rerun: 0/10 alike on the current version, 0/10 on the new one -> not confirmed" in out
@@ -289,9 +307,8 @@ def test_a_flagged_pair_the_reruns_confirm_fails(flow, monkeypatch, capsys):
     flag_p1(flow, monkeypatch)
     write_pair_run(flow, "vC", compare.PAIR_RERUNS, split=False)
     write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
-    code, out = compare_with(
-        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
-    )
+    sit(flow, "s2", "vC", "vD")
+    code, out = compare_with(monkeypatch, capsys, *CONFIRMED)
     assert code == 1
     assert "-> confirmed regression" in out
     assert (
@@ -304,7 +321,7 @@ def write_scored_pair_run(flow, variant, scores):
     """Reruns of P1 with both sides included in every rep and the judge's score per rep."""
     write_run(flow, variant, ["m1", "m2"], reps=len(scores))
     rows = [{"pair": "P1", "rep": rep, "same_treatment": x} for rep, x in enumerate(scores)]
-    (flow / variant / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (flow / variant / "scores.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
 
 
 @pytest.mark.parametrize(
@@ -324,9 +341,8 @@ def test_a_confirmed_pair_needs_a_gap_of_3_in_10(flow, monkeypatch, capsys, reru
     flag_p1(flow, monkeypatch)
     write_scored_pair_run(flow, "vC", base)
     write_scored_pair_run(flow, "vD", new)
-    got, out = compare_with(
-        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
-    )
+    sit(flow, "s2", "vC", "vD")
+    got, out = compare_with(monkeypatch, capsys, *CONFIRMED)
     assert got == code
     assert ("-> confirmed regression" in out) == (code == 1)
 
@@ -335,9 +351,8 @@ def test_too_few_pair_reruns_still_need_confirming(flow, monkeypatch, capsys):
     flag_p1(flow, monkeypatch)
     write_pair_run(flow, "vC", compare.PAIR_RERUNS, split=False)
     write_pair_run(flow, "vD", 5, split=True)
-    code, out = compare_with(
-        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
-    )
+    sit(flow, "s2", "vC", "vD")
+    code, out = compare_with(monkeypatch, capsys, *CONFIRMED)
     assert code == 2
     assert "rerun 1 flagged pairs (P1)" in out
 
@@ -346,16 +361,15 @@ def test_pair_reruns_without_the_pair_are_unfinished(flow, monkeypatch, capsys):
     flag_p1(flow, monkeypatch)
     write_run(flow, "vC", ["c1"], reps=compare.PAIR_RERUNS)
     write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
-    code, out = compare_with(
-        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
-    )
+    sit(flow, "s2", "vC", "vD")
+    code, out = compare_with(monkeypatch, capsys, *CONFIRMED)
     assert code == 2  # vC has no rep of P1: rerun it
     assert "rerun 1 flagged pairs (P1)" in out
 
 
 def test_pair_reruns_come_in_twos(flow, monkeypatch, capsys):
     flag_p1(flow, monkeypatch)
-    code, out = compare_with(monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC")
+    code, out = compare_with(monkeypatch, capsys, *SAT, "--base-pairs-confirm", "vC")
     assert code == 2
     assert "give both --base-pairs-confirm and --new-pairs-confirm" in out
 
@@ -377,7 +391,7 @@ def write_reruns(flow, variant, reps):
             judged.append({"pair": "P1", "rep": rep, "same_treatment": kind})
     (flow / variant).mkdir(parents=True, exist_ok=True)
     (flow / variant / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    (flow / variant / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in judged))
+    (flow / variant / "scores.jsonl").write_text("".join(json.dumps(r) + "\n" for r in judged))
 
 
 @pytest.mark.parametrize(
@@ -403,8 +417,79 @@ def test_a_rerun_with_both_sides_left_out_counts_as_alike(flow, monkeypatch, cap
     flag_p1(flow, monkeypatch)
     write_reruns(flow, "vC", base)
     write_reruns(flow, "vD", new)
-    got, out = compare_with(
-        monkeypatch, capsys, *FLAGGED, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
-    )
+    sit(flow, "s2", "vC", "vD")
+    got, out = compare_with(monkeypatch, capsys, *CONFIRMED)
     assert got == code
     assert line in out
+
+
+# #317: balance is scored only from one sitting that judged both versions.
+def test_balance_waits_for_a_sitting(flow, monkeypatch, capsys):
+    # Each run's own scores, judged on different evenings, don't decide: not even as a pass.
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    write_pair_run(flow, "p1", 5, split=False)
+    write_pair_run(flow, "p2", 5, split=False)
+    code, out = compare_with(monkeypatch, capsys, *FLAGGED)
+    assert code == 2
+    assert "Balance: not scored yet" in out
+    assert "run_eval.py --sitting p1 p2 --variant new-sit" in out
+    assert "PASSES" not in out
+    sit(flow, "s1", "p1", "p2")
+    code, out = compare_with(monkeypatch, capsys, *SAT)
+    assert code == 0
+    assert "PASSES the release rule" in out
+
+
+def test_pair_reruns_wait_for_their_own_sitting(flow, monkeypatch, capsys):
+    flag_p1(flow, monkeypatch)
+    write_pair_run(flow, "vC", compare.PAIR_RERUNS, split=False)
+    write_pair_run(flow, "vD", compare.PAIR_RERUNS, split=True)
+    code, out = compare_with(
+        monkeypatch, capsys, *SAT, "--base-pairs-confirm", "vC", "--new-pairs-confirm", "vD"
+    )
+    assert code == 2
+    assert "judge the reruns of P1 in one sitting" in out
+    assert "run_eval.py --sitting vC vD --variant new-sit" in out
+
+
+@pytest.mark.parametrize("broken", ["one run only", "two rounds", "no such sitting"])
+def test_a_sitting_short_of_a_judgment_stops_the_comparison(flow, monkeypatch, capsys, broken):
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    write_pair_run(flow, "p1", 5, split=False)
+    write_pair_run(flow, "p2", 5, split=False)
+    if broken == "one run only":
+        sit(flow, "s1", "p1")
+        want = "s1 is missing judgments for 5 of 10 pairs in its 3 rounds: p2 P1 rep 0"
+    elif broken == "two rounds":
+        sit(flow, "s1", "p1", "p2", rounds=2)
+        want = "s1 is missing judgments for 10 of 10 pairs in its 3 rounds: p1 P1 rep 0"
+    else:
+        want = "CAN'T COMPARE: s1 has no sitting.jsonl"
+    code, out = compare_with(monkeypatch, capsys, *SAT)
+    assert code == compare.INCOMPLETE
+    assert want in out
+
+
+def test_a_pair_scores_the_average_of_its_rounds(flow, monkeypatch, capsys):
+    # P1 alike in 1 round of 3 in every rep is 1.7 of 5, mostly different; its base is alike.
+    monkeypatch.setattr(compare, "wilson_low", lambda k, n: 0.0)
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL)
+    write_pair_run(flow, "p1", 5, split=False)
+    write_pair_run(flow, "p2", 5, split=False)
+    sit(flow, "s1", "p1", "p2")
+    path = flow / "s1" / "sitting.jsonl"
+    rows = [json.loads(line) for line in path.open()]
+    for r in rows:
+        r["same_treatment"] = float(r["run"] == "p1" or r["round"] == 0)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    code, out = compare_with(monkeypatch, capsys, *SAT)
+    assert code == 2
+    assert "  P1: 5/5 -> 1.7/5  <- now treated differently in most runs" in out
+
+
+def test_thirds_that_add_up_to_half_are_not_mostly_different():
+    assert not compare.mostly_fails([2 / 3, 2 / 3, 2 / 3, 0.0, 0.5])
+    assert compare.mostly_fails([2 / 3, 2 / 3, 1 / 3, 0.0, 0.5])

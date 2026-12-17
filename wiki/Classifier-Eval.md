@@ -23,21 +23,23 @@ only if a story fails in most reruns on the new version and not on the current o
 2026-12-03).
 
 `compare.py` applies the whole rule. It regrades selection from the current labels, prints the
-rerun commands when a drop or a balance pair needs confirming, and exits 0 (passes), 1 (fails)
-or 2 (needs the reruns). It exits 3 without comparing when a run name has no results, or a run is
-unfinished: a full run needs every case in `cases.jsonl` in each of its reps, and a balance
-run every mirrored pair. A run made before cases were added counts as unfinished too: finish
+commands for what's still needed (a sitting of the judge, or reruns of a drop or a balance
+pair), and exits 0 (passes), 1 (fails) or 2 (not decided yet). It exits 3 without comparing when
+a run name has no results, or a run is unfinished: a full run needs every case in `cases.jsonl`
+in each of its reps, a balance run every mirrored pair, and a sitting every judgment. A run made before cases were added counts as unfinished too: finish
 it from a checkout of its policy, or compare a newer run
 ([#172](https://github.com/JustinGOrefice/NoNews/issues/172)).
 
 ```bash
 uv run python evals/classifier/compare.py --base <current full run> --new <candidate full run> \
-    --base-pairs <current balance run> --new-pairs <candidate balance run>
-# then, if it asks: --base-confirm/--new-confirm (stories), --base-pairs-confirm/--new-pairs-confirm (pairs)
+    --base-pairs <current balance run> --new-pairs <candidate balance run> --sitting <their sitting>
+# then, if it asks: --base-confirm/--new-confirm (stories),
+#   --base-pairs-confirm/--new-pairs-confirm/--confirm-sitting (pairs)
 ```
 
 The balance check fails if the balance score falls below the current version's 95% range. Run
-it with `--pairs-only --reps 5 --review` on both versions. A mirrored pair treated differently
+it with `--pairs-only --no-judge --reps 5 --review` on both versions, then judge both in one
+sitting (below). A mirrored pair treated differently
 in at least 3 of 5 runs when the current version wasn't is flagged, not failed: it is rerun
 10 times on each version, and the change fails only if the candidate treats the pair
 differently in most reruns, and alike in at least 3 fewer of every 10 than the current
@@ -52,9 +54,38 @@ but no minimum gap it still failed such a candidate about 44% of the time: #287'
 70% alike to 20% is still caught about 80% of the time (the 5-run flag lets through at most
 about 85%).
 
+**One sitting.** The pair judge's score of the same rewrites moves when it is asked again, so
+both versions' pairs are judged together, three times each, and each pair's score is the average
+([#317](https://github.com/JustinGOrefice/NoNews/issues/317), decided 2026-12-17, from the next release on):
+
+```bash
+uv run python evals/classifier/run_eval.py --sitting <current balance run> <candidate balance run> --variant new-sit
+```
+
+The same pair of both versions is judged back to back, in shuffled order, so a judge that gets
+stricter during the evening moves both alike. It makes no classifier calls and isn't billed, but
+it is 12 judge calls on the plan for each pair and rep: about 1,700 for 28 pairs × 5 runs. If
+the plan's limit stops it, the same command resumes it. The reruns of flagged pairs get a
+sitting of their own. `compare.py` doesn't score balance without one, and doesn't read the
+scores a run's own `pairs.jsonl` may hold.
+
+Why both parts, from a simulation on the stored judgments of v110 and v116 (each judged twice),
+comparing two versions that are in fact the same:
+
+| | Wrongly fails, judge steady | Wrongly fails, judge shifts about 5 points between sittings |
+| --- | --- | --- |
+| Judged once each, apart (before) | 26% | 33% |
+| Three rounds, apart | 17% | 25% |
+| Judged once each, in one sitting | 26% | 26% |
+| **Three rounds, in one sitting** | **17%** | **17%** |
+
+A real drop is caught as often as before: a pair that turns different in 7 of 10 runs was
+confirmed about 78% of the time against 77%. Most of the spread between runs (about three quarters)
+is in the rewrites, not the judge, so more rounds than three add little.
+
 A run in which the two sides of a pair get different verdicts counts as treated differently,
 whatever the judge says of the rewrites. That means one side included and the other left out,
-or the two in different sections. The judge sees only pairs with both sides included, so
+or the two in different sections. The judge sees only pairs with both sides in one section, so
 before this rule a pair split in every run had no score and could never fail. This applies
 from the next release on (decided 2026-12-08,
 [#247](https://github.com/JustinGOrefice/NoNews/issues/247)). Rescoring every stored run
@@ -171,7 +202,8 @@ From `backend/`:
 uv run python evals/classifier/run_eval.py --approve-harness       # first time, and after the harness changes
 uv run python evals/classifier/run_eval.py --backend ollama         # free: local gpt-oss, no judge
 uv run python evals/classifier/run_eval.py --backend anthropic --variant v7   # Opus 5.5 + judge
-uv run python evals/classifier/run_eval.py --pairs-only --reps 5 --variant v20  # balance check for the release rule
+uv run python evals/classifier/run_eval.py --pairs-only --no-judge --review --reps 5 --variant v20  # balance check for the release rule
+uv run python evals/classifier/run_eval.py --sitting v19 v20 --variant v21    # judge two balance runs in one sitting, no classifier calls
 uv run python evals/classifier/run_eval.py --rejudge v9 --variant v15         # re-grade a stored run, no classifier calls
 uv run python evals/classifier/report.py                            # writes .claude/hillclimb/classifier/report.md
 uv run python evals/classifier/triage_eval.py --model gpt-oss:20b --variant t5   # local keep/drop pre-filter, free
@@ -189,15 +221,16 @@ uv run python evals/classifier/triage_eval.py --model gpt-oss:20b --variant t5  
   judge calls on the plan. A three-run balance check on the 10 pair cases costs about $0.25,
   plus about 36 judge calls. Before the subscription judge, the judge was most of the bill:
   about $1.50 for a full run.
-- **Balance check:** `--pairs-only` runs only the pair cases and judges each pair twice, once
-  in each order. A pair judged alike in only one order counts as half. It doesn't judge each
+- **Balance check:** `--pairs-only` runs only the pair cases. For the release rule, add
+  `--no-judge` and judge it with the current version in one sitting (see The release rule).
+  Without `--no-judge` it also judges each pair twice, once in each order, for a quick look. A pair judged alike in only one order counts as half. It doesn't judge each
   rewrite, so it doesn't grade loaded words. Full runs do. With 7 compared pairs × 5 runs, the
   balance score's 95% range is about ±15 points. The report shows the range, a per-pair table,
   and the kinds of difference the judge found (outcome, identity, arguments, attribution,
   tone, detail, structure). A 5-run Opus balance check costs about $0.55 in API spend and about
   70 judge calls on the plan.
-- **Comparing runs:** compare runs graded by the same judge. To compare a new run with an old
-  one, re-judge the old one with `--rejudge`, which makes no classifier calls and costs nothing
+- **Comparing runs:** compare runs graded by the same judge. Balance takes a sitting. To compare
+  a new run's rewrite scores with an old one's, re-judge the old one with `--rejudge`, which makes no classifier calls and costs nothing
   on the API.
 - **Versions:** each run gets its own name (`baseline`, `v1`, `v2`, …). A `change.md` in that
   folder says what changed.
@@ -842,8 +875,7 @@ The judge varies a lot. Two stored pairs runs were judged again the same evening
 to 47.9% (v118), with the same score on 94 and 97 of 120 judged pairs. Judged in the same
 sitting, the two v0.6.7 runs are 2.5 points apart, not 10. That may explain the one-point miss
 but not P19, which is low on v0.6.7 in all four runs (7 of 30 alike against 8 of 15 on
-v0.6.6). Judging both versions in one sitting, more than once, is
-[#317](https://github.com/JustinGOrefice/NoNews/issues/317).
+v0.6.6). Since [#317](https://github.com/JustinGOrefice/NoNews/issues/317) both versions are judged in one sitting, three times each.
 
 The held-out pairs lean on v0.6.6 too: P26 0.5/5, P27 2/5, P28 0/5, P29 2/5 there, against
 1, 4, 0 and 0.5 with fix 1. On v0.6.6 most failures are why_it_matters naming the winner on
