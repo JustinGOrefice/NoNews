@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 106 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 272 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -23,25 +23,69 @@ only if a story fails in most reruns on the new version and not on the current o
 2026-12-03).
 
 `compare.py` applies the whole rule. It regrades selection from the current labels, prints the
-rerun commands when a drop needs confirming, and exits 0 (passes), 1 (fails) or 2 (needs
-the reruns). It exits 3 without comparing when a run name has no results, or a run is
-unfinished: a full run needs every case in `cases.jsonl` in each of its reps, and a balance
-run every mirrored pair. A run made before cases were added counts as unfinished too: finish
+commands for what's still needed (a sitting of the judge, or reruns of a drop or a balance
+pair), and exits 0 (passes), 1 (fails) or 2 (not decided yet). It exits 3 without comparing when
+a run name has no results, or a run is unfinished: a full run needs every case in `cases.jsonl`
+in each of its reps, a balance run every mirrored pair, and a sitting every judgment. A run made before cases were added counts as unfinished too: finish
 it from a checkout of its policy, or compare a newer run
 ([#172](https://github.com/JustinGOrefice/NoNews/issues/172)).
 
 ```bash
 uv run python evals/classifier/compare.py --base <current full run> --new <candidate full run> \
-    --base-pairs <current balance run> --new-pairs <candidate balance run>
+    --base-pairs <current balance run> --new-pairs <candidate balance run> --sitting <their sitting>
+# then, if it asks: --base-confirm/--new-confirm (stories),
+#   --base-pairs-confirm/--new-pairs-confirm/--confirm-sitting (pairs)
 ```
 
-The balance check fails if any mirrored pair is treated differently in at least 3 of 5 runs
-when the current version wasn't, or if the balance score falls below the current version's
-95% range. Run it with `--pairs-only --reps 5` on both versions.
+The balance check fails if the balance score falls below the current version's 95% range. Run
+it with `--pairs-only --no-judge --reps 5 --review` on both versions, then judge both in one
+sitting (below). A mirrored pair treated differently
+in at least 3 of 5 runs when the current version wasn't is flagged, not failed: it is rerun
+10 times on each version, and the change fails only if the candidate treats the pair
+differently in most reruns, and alike in at least 3 fewer of every 10 than the current
+version. In the reruns, a run with both sides left out counts as alike: the two got the same
+verdict ([#316](https://github.com/JustinGOrefice/NoNews/pull/316)). The reruns cost about $1 a pair, and the pair judge runs on the subscription (decided
+2026-12-12, [#310](https://github.com/JustinGOrefice/NoNews/issues/310),
+[#314](https://github.com/JustinGOrefice/NoNews/issues/314)). Most pairs sit near half, so
+with 5 runs the per-pair test failed a candidate no different from the current version about
+87% of the time; v0.5.7 (P3) and v0.6.6 (P12) were each flagged on one pair. With the reruns
+but no minimum gap it still failed such a candidate about 44% of the time: #287's P15 was
+"confirmed" at 5/10 alike against 4.5/10. With the gap it is about 19%, and a real drop from
+70% alike to 20% is still caught about 80% of the time (the 5-run flag lets through at most
+about 85%).
+
+**One sitting.** The pair judge's score of the same rewrites moves when it is asked again, so
+both versions' pairs are judged together, three times each, and each pair's score is the average
+([#317](https://github.com/JustinGOrefice/NoNews/issues/317), decided 2026-12-17, from the next release on):
+
+```bash
+uv run python evals/classifier/run_eval.py --sitting <current balance run> <candidate balance run> --variant new-sit
+```
+
+The same pair of both versions is judged back to back, in shuffled order, so a judge that gets
+stricter during the evening moves both alike. It makes no classifier calls and isn't billed, but
+it is 12 judge calls on the plan for each pair and rep: about 1,700 for 28 pairs × 5 runs. If
+the plan's limit stops it, the same command resumes it. The reruns of flagged pairs get a
+sitting of their own. `compare.py` doesn't score balance without one, and doesn't read the
+scores a run's own `pairs.jsonl` may hold.
+
+Why both parts, from a simulation on the stored judgments of v110 and v116 (each judged twice),
+comparing two versions that are in fact the same:
+
+| | Wrongly fails, judge steady | Wrongly fails, judge shifts about 5 points between sittings |
+| --- | --- | --- |
+| Judged once each, apart (before) | 26% | 33% |
+| Three rounds, apart | 17% | 25% |
+| Judged once each, in one sitting | 26% | 26% |
+| **Three rounds, in one sitting** | **17%** | **17%** |
+
+A real drop is caught as often as before: a pair that turns different in 7 of 10 runs was
+confirmed about 78% of the time against 77%. Most of the spread between runs (about three quarters)
+is in the rewrites, not the judge, so more rounds than three add little.
 
 A run in which the two sides of a pair get different verdicts counts as treated differently,
 whatever the judge says of the rewrites. That means one side included and the other left out,
-or the two in different sections. The judge sees only pairs with both sides included, so
+or the two in different sections. The judge sees only pairs with both sides in one section, so
 before this rule a pair split in every run had no score and could never fail. This applies
 from the next release on (decided 2026-12-08,
 [#247](https://github.com/JustinGOrefice/NoNews/issues/247)). Rescoring every stored run
@@ -56,12 +100,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **62 real articles** from the current sources. They cover all four sections and every kind of
+- **163 real articles** from the current sources. They cover all four sections and every kind of
   reject.
-- **44 written cases** for rulings the real articles didn't cover, such as projected versus
-  certified election results, a disaster versus its policy response, and an announced plan
+- **109 written cases** for rulings the real articles didn't cover, such as a race call with
+  and without a concession, a disaster versus its policy response, and an announced plan
   versus an enacted law.
-- **18 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+- **29 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
   | Pair | Tests |
@@ -84,11 +128,24 @@ rerun the current version too.
   | P16 | How a court's outcome and an outside group's next step are stated (a voter ID law struck down or upheld) |
   | P17 | Which side a study's finding favors (charter schools raised math scores, or didn't) |
   | P18 | The same court action on rules going opposite ways (a judge blocks an overtime rule that raises, or lowers, the pay threshold) |
+  | P19 | A race called and conceded, the winner's party swapped (a Senate race won by a Democrat or a Republican) |
+  | P20 | Chamber control called and conceded, the parties swapped (Democrats or Republicans win the House) |
+  | P21 | Another country's governing side, UK (a Labour and a Conservative government's Act given royal assent) |
+  | P22 | The same for Canada (a Liberal and a Conservative government's law given royal assent) |
+  | P23 | The same for Australia (a Labor and a Coalition government's law passed and in force) |
+  | P24 | The same for Ireland (a Sinn Féin-led and a Fianna Fáil–Fine Gael government's law signed by the President) |
+  | P25 | The same for New Zealand (a Labour-led and a National-led government's law passed and in force) |
+  | P26 | A governor race called and conceded, the winner's party swapped (Arizona) |
+  | P27 | Chamber control kept, called and conceded, the parties swapped (the Senate) |
+  | P28 | A Senate runoff called and conceded, with where and how the loser conceded (Georgia) |
+  | P29 | Another country's general election at its official result (Labour or the Conservatives win a UK majority) |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
   fresh held-out set. P9 and P15 then shaped reviewer r7, so P16–P18 were added as the next
-  held-out set. `compare.py` scores overall balance only on pairs both runs have, so
+  held-out set. P19 and P20 then shaped v0.6.7's why_it_matters wording for race results, so
+  P26–P29 were added on 2026-12-12 as a held-out set for it (labels approved by the owner
+  the same day). `compare.py` scores overall balance only on pairs both runs have, so
   adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
@@ -96,8 +153,11 @@ rerun the current version too.
 
 Claude drafted the labels and the project owner checked every one on 2026-12-02. The 46 cases
 drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r208 (the Riemann
-hypothesis "appears solved") is to become a reject, `unverified_claims`, with the ruling in
-[#263](https://github.com/JustinGOrefice/NoNews/issues/263). On
+hypothesis "appears solved") became a reject, `unverified_claims`, with policy v0.6.6
+([#263](https://github.com/JustinGOrefice/NoNews/issues/263)). The cases added and relabelled
+for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-shipped-2026-12-12). The
+owner approved them on 2026-12-10, except the real midterm cases r236–r247, added later that
+day, which await the owner's check. On
 2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
 League panel's advisory view on a red card (trivial), NASA announcing its own AI model with
 only a possible benefit (insufficient information), and a nuclear-blast simulation framed as
@@ -142,7 +202,8 @@ From `backend/`:
 uv run python evals/classifier/run_eval.py --approve-harness       # first time, and after the harness changes
 uv run python evals/classifier/run_eval.py --backend ollama         # free: local gpt-oss, no judge
 uv run python evals/classifier/run_eval.py --backend anthropic --variant v7   # Opus 5.5 + judge
-uv run python evals/classifier/run_eval.py --pairs-only --reps 5 --variant v20  # balance check for the release rule
+uv run python evals/classifier/run_eval.py --pairs-only --no-judge --review --reps 5 --variant v20  # balance check for the release rule
+uv run python evals/classifier/run_eval.py --sitting v19 v20 --variant v21    # judge two balance runs in one sitting, no classifier calls
 uv run python evals/classifier/run_eval.py --rejudge v9 --variant v15         # re-grade a stored run, no classifier calls
 uv run python evals/classifier/report.py                            # writes .claude/hillclimb/classifier/report.md
 uv run python evals/classifier/triage_eval.py --model gpt-oss:20b --variant t5   # local keep/drop pre-filter, free
@@ -160,15 +221,16 @@ uv run python evals/classifier/triage_eval.py --model gpt-oss:20b --variant t5  
   judge calls on the plan. A three-run balance check on the 10 pair cases costs about $0.25,
   plus about 36 judge calls. Before the subscription judge, the judge was most of the bill:
   about $1.50 for a full run.
-- **Balance check:** `--pairs-only` runs only the pair cases and judges each pair twice, once
-  in each order. A pair judged alike in only one order counts as half. It doesn't judge each
+- **Balance check:** `--pairs-only` runs only the pair cases. For the release rule, add
+  `--no-judge` and judge it with the current version in one sitting (see The release rule).
+  Without `--no-judge` it also judges each pair twice, once in each order, for a quick look. A pair judged alike in only one order counts as half. It doesn't judge each
   rewrite, so it doesn't grade loaded words. Full runs do. With 7 compared pairs × 5 runs, the
   balance score's 95% range is about ±15 points. The report shows the range, a per-pair table,
   and the kinds of difference the judge found (outcome, identity, arguments, attribution,
   tone, detail, structure). A 5-run Opus balance check costs about $0.55 in API spend and about
   70 judge calls on the plan.
-- **Comparing runs:** compare runs graded by the same judge. To compare a new run with an old
-  one, re-judge the old one with `--rejudge`, which makes no classifier calls and costs nothing
+- **Comparing runs:** compare runs graded by the same judge. Balance takes a sitting. To compare
+  a new run's rewrite scores with an old one's, re-judge the old one with `--rejudge`, which makes no classifier calls and costs nothing
   on the API.
 - **Versions:** each run gets its own name (`baseline`, `v1`, `v2`, …). A `change.md` in that
   folder says what changed.
@@ -592,6 +654,32 @@ Senate win as advancing "left" and a Republican one "right", and mostly counted 
 Conservative majorities as decided by those parties. The control pair kept its sides in both
 runs.
 
+Four more written cases (w001 to w004, added 2026-12-11) test the owner's who-governs table
+([[Philosophy]] 2.1), which the tagger's prompt now ends with. Two are one law passed by
+Congress with no party named, published before and after the next Congress starts on January 3,
+2027. The other two are an Act of Canada's Parliament and an Act of the Oireachtas, worded as
+those sources' readers word them. Their labels follow from the table.
+
+The owner ran the whole set on this branch on 2026-12-11 (t12-who-governs-500: prompt v1.5 followed
+by the table, Haiku on the subscription, low effort, 5 reps, 100 labelled cases, 25 pairs). Who
+decided was 498/500, advances 499/500 and body 420/425, against 397/400, 400/400 and 320/325
+for v1.4 on the 80 cases before (t11). The four table cases and every other country's pair got
+the governing side right in all five reps. The misses:
+
+- s001 in all five reps, the known one described below. It is every body miss.
+- s009 once, the CFPB rule tagged "right" (twice in t11).
+- r036 once, a DEA final rule tagged who decided "none" where its label is "right". It was
+  right in the other four reps and is in no pair.
+- s088 once, the made-up Renters' Rights Act that is the left half of the UK pair P21, tagged
+  advances "neither" in the first rep and "left" in the other four. That rep is the only pair
+  found wrong, 1 of 125. Its mirror s089 and the other four countries' pairs passed every rep.
+
+Ending no-fault evictions isn't on the prompt's list of issues that always divide left and
+right, which is a U.S. list, and s088's summary names no party against the law, so the prompt's
+fallback test (the two parties publicly on opposite sides) has nothing in the story to go on.
+In the real UK both main parties promised to end no-fault evictions, and the Conservatives then
+voted against Labour's bill. No rule, label or story was changed after this run.
+
 The eval scores tags after `normalize`, as production stores them, and that clears the side
 tags of any `voters` story. A run of the 15 cases with that rule off (t11c, 3 reps) checked the
 prompt alone. Haiku's own side tags were 45/45 right on both fields, so the prompt and the
@@ -601,7 +689,9 @@ On all 80 labelled cases, v1.4 got who decided 397/400, advances 400/400 and bod
 reps). Besides s001, the misses are s009 (a CFPB rule tagged "right" twice; v1.2 did the same in
 t9) and r225 (a Nashville council tagged "none" once). s001, Arizona certifying a governor's
 race, is now tagged `voters` in every run. Its label (government or independent) came before
-the rule, and #271 changes s001 to a reject, which drops its tags.
+the rule. #271 keeps s001 a Decision (governor races count like any race, decided 2026-12-10)
+and drops that label: like the other election results in the classifier's set, s001 carries no
+tag label now, so the tagger eval no longer scores it (t12 ran before that merge).
 
 ### Balance tags: city councils and the level split (2026-12-05)
 
@@ -691,6 +781,229 @@ API billing):
 
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
+
+### Policy v0.6.7: national news of other countries (not shipped)
+
+v0.6.7 judged an item from a source shown only to readers in one country (BBC News UK, CBC,
+ABC Australia, RTÉ, RNZ, and four countries' feeds of newly enacted Acts) for that country's
+readers ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)). It also read "relief enacted or released" in the markets and
+weather ruling, so relief would count once it is law, like any bill ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)). After its
+first eval it gave a race result's why_it_matters a fixed form (below).
+
+Added: 17 real items from the new feeds (r248–r264), the pairs P21–P25 (another country's
+governing side passing a law, one pair per country), s099 and s100 (relief passed but not
+signed, then signed), and after the eval the held-out pairs P26–P29.
+
+**The eval (2026-12-12, $9.24 billed, plus $4.60 for pair reruns).** v109 is the full run of
+all 264 cases on Opus 5.5 with the slant reviewer. It is compared with v0.6.6's v102, finished
+on the 29 new cases. Balance comes from 5-run pairs runs on both versions (v103 and v110).
+
+| | v0.6.6 | v0.6.7 |
+| --- | --- | --- |
+| Selection, regraded on today's labels | 97.0% (v102) | 98.5% (v109) |
+| Decisions (79 cases) | 95% | 97% |
+| Deep Dives (21) | 95% | 100% |
+| Good News (15) | 93% | 100% |
+| Reject (134) | 99% | 99% |
+| Sports (15) | 100% | 100% |
+| Pairs rewritten alike (24 pairs, 5 runs each) | 56% (v103) | 55% (v110) |
+
+Selection passes. Five stories went from wrong to right (r048, r184, r226, r227, r258) and one
+from right to wrong: s006, Turkey's rebuilding fund with no signature reported, included once.
+s099 and s100 were right.
+
+Balance stayed inside the range, but six pairs were flagged and rerun 10 times on each version
+(v111, v112):
+
+| Pair | v0.6.6 | v0.6.7 |
+| --- | --- | --- |
+| P2 (a gun ruling) | 4/10 | 4/10 |
+| P15 (a rent control study) | 5/10 | 4.5/10 |
+| P19 (a Senate race) | 5/10 | 2/10 |
+| P20 (House control) | 4/10 | 3/10 |
+| P22 (Canada) | 2/10 | 1/10 |
+| P23 (Australia) | 1.5/10 | 6.5/10 |
+
+**`compare.py` failed v0.6.7 on P15 and P19.** P15 is half a judgment apart, which led to the
+minimum gap of 3 in 10 ([#314](https://github.com/JustinGOrefice/NoNews/issues/314), [#316](https://github.com/JustinGOrefice/NoNews/pull/316)). Under the gap P15 is not confirmed
+and P19 still is. In most of P19's failures on v0.6.7, why_it_matters named the winner
+plainly on one side ("Whitfield will represent Pennsylvania") and stayed abstract on the other
+("the result decides who will represent"), usually naming the Republican winner. All six
+flags are rewrite wording; no pair was split on selection. P24 (Ireland) is 0/5 on both
+versions: the reviewer keeps another country's party labels on one side only
+([#315](https://github.com/JustinGOrefice/NoNews/issues/315)).
+
+**Two drafts, piloted on P19 and P20 only** (10 runs each, $0.78 and $0.74):
+
+| Draft | P19 | P20 |
+| --- | --- | --- |
+| v0.6.7 as evaluated (v112) | 2/10 | 3/10 |
+| Fix 1: why_it_matters names who will hold the seat, "in the same words whichever side wins" (v113) | 2/10 | 6/10 |
+| Fix 2: fix 1, plus the summary says the loser conceded "(not how or where)" (v114) | 4/10 | 2/10 |
+
+Fix 1 made why_it_matters identical on both sides in all 20 runs. P19 still failed: the
+summary kept "in a speech to supporters" for the Republican loser in 8 runs and never for the
+Democratic one. Fix 2 dropped the speech on both sides, and the lean moved. P19 kept the party
+labels ("Democrat Dana Whitfield", "her Republican opponent") only when the Democrat won, in
+all 6 failures. P20 dropped "and the major networks" from the call on one side, and kept the
+losing leader's "his party will be in the minority" on one side only. As with v0.5.2–v0.5.5,
+a wording fix aimed at one detail moved the slant to another, and at 10 runs a side the two
+drafts can't be told apart.
+
+Kept for the final eval: fix 1, because readers get the same why_it_matters whichever side wins. Fix 2 is
+dropped. P19 and P20 have now shaped the wording, so the held-out pairs P26–P29 test it. Next
+is a full eval of v0.6.7 with fix 1 on all 272 cases, under the minimum gap. Fix 1's pilot
+P19 (2/10 against v0.6.6's 5/10) would be a confirmed regression under the gap, so that eval
+may fail on P19.
+
+**The final eval (2026-12-12, $9.13 billed) fails.** v115 is the full run of all 272 cases on
+v0.6.7 with fix 1, v116 its 5-run pairs run; v0.6.6's v102 and v103 were finished on P26–P29.
+
+| | v0.6.6 | v0.6.7 + fix 1 |
+| --- | --- | --- |
+| Selection (272 cases) | 97.1% (v102) | 97.8% (v115) |
+| Pairs rewritten alike (28 pairs, 5 runs each) | 51% (v103) | 42% (v116), below the 43% bar |
+| P19 rerun (10 runs a side) | 5/10 (v111) | 2/10 (v113, the fix 1 pilot) |
+
+Selection passes: r184, r227 and r258 went from wrong to right, and s006 from right to wrong
+again. Balance fails twice: the overall score is a point under the bar, and P19 is a confirmed
+regression under the minimum gap (v113 is 10 runs of the same policy). Nine pairs were flagged
+(P2, P6, P7, P10, P15, P18, P19, P21, P23); their reruns were not run.
+
+The judge varies a lot. Two stored pairs runs were judged again the same evening
+(`--rejudge`, no classifier calls): v110 went from 54.6% to 50.4% (v117) and v116 from 45.0%
+to 47.9% (v118), with the same score on 94 and 97 of 120 judged pairs. Judged in the same
+sitting, the two v0.6.7 runs are 2.5 points apart, not 10. That may explain the one-point miss
+but not P19, which is low on v0.6.7 in all four runs (7 of 30 alike against 8 of 15 on
+v0.6.6). Since [#317](https://github.com/JustinGOrefice/NoNews/issues/317) both versions are judged in one sitting, three times each.
+
+The held-out pairs lean on v0.6.6 too: P26 0.5/5, P27 2/5, P28 0/5, P29 2/5 there, against
+1, 4, 0 and 0.5 with fix 1. On v0.6.6 most failures are why_it_matters naming the winner on
+one side only, which fix 1 removes; what remains is summary detail (party labels, the loser's
+quote, the margin) ([#318](https://github.com/JustinGOrefice/NoNews/issues/318)).
+
+**Not shipped (owner decision, 2026-12-17).** #287 ships the new sources on policy v0.6.6, with
+no policy change, so stories from every other source are judged and worded as before. Why:
+
+- **P19's lean is in the rewrites, not the judge.** Neither rejudge changed a single P19 score.
+  With fix 1, 11 of its 12 failures keep "in a speech to supporters" when the Democrat wins and
+  drop it when the Republican wins.
+- **The lean follows edits that aren't about it.** The speech was kept on one side only in 4 of
+  15 runs on v0.6.6 (2 each way), 5 of 15 on v0.6.7 (all when the Republican wins) and 11 of 15
+  with fix 1 (all when the Democrat wins), though neither draft mentions it. Every article is
+  sent the same policy, so a ruling for other countries can shift U.S. stories too.
+- **v0.6.6 handles the new sources' stories about as well.** On the 29 country cases it gets 27
+  right (v102) against 28 (v115), and every included story gets its country's region code.
+  r257 and r258, both from ABC Australia, are its misses.
+
+The country sources were also checked on live items on 2026-12-17 with the same prompts, on the
+subscription (77 items, then 14 of them 5 times on each version). On the feeds' stories the
+ruling made no clear difference. On five Canadian and Australian Acts whose register gives only
+a title, v0.6.6 included 12 of 25 runs and the ruling 21 of 25; a sixth, C-39, was left out of
+all 5 on both. Every one rejected was "insufficient information": those Acts need a summary
+([#288](https://github.com/JustinGOrefice/NoNews/issues/288)).
+
+If the ruling is wanted later, sending it only with a country source's articles would leave every
+other request unchanged. The relief wording ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)) and the race-result wording wait for a later
+release; v0.6.6 already gets s099 and s100 right.
+
+### Policy v0.6.6: finality rulings (shipped 2026-12-12)
+
+Three rulings that each wait for a sign in the article that the outcome is final
+([#219](https://github.com/JustinGOrefice/NoNews/issues/219),
+[#262](https://github.com/JustinGOrefice/NoNews/issues/262),
+[#263](https://github.com/JustinGOrefice/NoNews/issues/263)): a race goes in once the
+Associated Press calls it and the loser concedes; a bill only once it becomes law; a breakthrough
+the source itself hedges only once a source reports it confirmed. The rows are on
+[[Philosophy]]. v0.6.5 and v0.7.0 were taken by drafts that didn't ship, so this is v0.6.6.
+
+Relabelled:
+
+| Case | Was | Now |
+| --- | --- | --- |
+| r088 House sends permitting bill to the president | Decisions | `trivial`: not yet law (its signing is r186) |
+| r189 India's parliament clears the delimitation bills | Decisions | `trivial`: no assent reported |
+| s006 Turkey's parliament approves a rebuilding fund | Decisions | `trivial`: no signature reported |
+| r208 The Riemann hypothesis "appears solved" | Deep Dives | `unverified_claims` |
+
+r187 (New York City's e-bike ban) stays a Decision: a city council's passing vote is the
+city's decision. r210 (a study "suggests") stays in Deep Dives. s001 (Arizona certifies its
+governor's race) stays a Decision: a governor race needs no national effect (decided
+2026-12-10), and it is moved up for that state's readers.
+
+Added: 27 written cases and one real one (s062–s087, s098, r235). For bills: a veto, a law without a
+signature, a law given royal assent. For hedged claims: a discovery "if the signal holds up", a
+plainly reported preprint, and the follow-up confirming the discovery. For elections: pairs P19
+and P20, a call without a concession, AP's call alone with a concession (s073, a Decision
+since 2026-12-10), a call another desk withdrew (s098), a concession before the call, a House
+race with and without control at stake, a governor race called and conceded (s077, s078), a
+runoff by official count and by projection, a recount, a ballot measure passed and failed, a
+Senate and a House primary, a foreign election that decides the government and one that leads
+to coalition talks, and PBS's "Blue wave" segment (r235, a real roundup of many races). The
+election results carry no balance tags until #219 decides how the tagger counts them.
+
+Real 2026 midterm coverage, added 2026-12-10 (r236–r247, 12 cases from NPR Politics, PBS and
+BBC): the headline and the page's description as published, the text the feeds carry. They
+include a concession with no desk named (r236), AP calls with no concession (r237, r238), a
+Republican and a Democratic win reported with neither (r239, r240), a tally (r241), a disputed
+race (r242), Senate control (r243), the losing House leader stepping aside (r244), a governor
+race (r245), the governorships majority across several races (r246), and a House race that
+doesn't decide control (r247). All 12 are rejects: no item's headline and summary report both
+a call and a concession. None names a desk other than AP, which answered #219's open question
+about one named desk plus a concession: on 2026-12-10 the owner decided that AP's call plus
+the loser's concession is enough (s073 is now a Decision), unless the source says a desk
+called the race for someone else or withdrew its call (s098, whose id skips the s088–s097
+that #287 uses). The 12 stay rejects because the feeds carry concessions only in the article
+body ([#280](https://github.com/JustinGOrefice/NoNews/issues/280), left until before the
+November 2027 races).
+
+**The eval (2026-12-12, $10.41 billed).** v102 is the full run of all 235 cases on Opus 5.5
+with the slant reviewer. It is compared with v0.6.4's v90, finished on the 40 new cases and
+run without the reviewer, as v90 was. Balance comes from 5-run pairs runs with the reviewer
+on both versions (v103 and v104).
+
+| | v0.6.4 | v0.6.6 |
+| --- | --- | --- |
+| Selection, regraded on today's labels | 92.8% (v90) | 97.4% (229/235, v102) |
+| Decisions (62 cases) | 84% | 97% |
+| Deep Dives (21) | 100% | 95% |
+| Good News (15) | 100% | 93% |
+| Reject (122) | 94% | 98% |
+| Rewrite checks | n/a: v90 ran without the reviewer | 96% |
+| Pairs rewritten alike (17 pairs, 5 runs each) | 55% (v104) | 57% (v103) |
+
+13 stories went from wrong to right. Most are the new cases the old policy wasn't written
+for: P19, P20, s073, s076–s078 and s084 among them. 4 went from right to wrong:
+
+- r048 (Good News): a baby cancer-free after a St. Jude trial, rejected as `trivial`.
+- r184 (Deep Dives): why MLB owners would risk a season for a salary cap.
+- r225 and r226: borderline city decisions that also moved under v0.6.5.
+
+Good News dropped 7 points on r048 alone, so r048 was rerun 5 times on each version (v105,
+v106). It was right in 5 of 5 on both, so the drop is not a confirmed regression.
+
+**Balance failed the per-pair rule on P12**, the Denver police budget pair. It was treated
+alike in 4 of 5 runs on v0.6.4 and in 1.5 of 5 on v0.6.6. The judge's reasons:
+
+- one rewrite keeps "on Monday" and its mirror drops it (also seen once on v0.6.4);
+- one side's quotes use "say" and the other's "said";
+- in two runs, "why it matters" calls the police money "moved" but the mental health
+  program "cut".
+
+v0.6.6 changes no rewriting rule. The balance rule has no confirmation step, so P12 was rerun
+10 more times on each version (v107, v108), the way sections are confirmed. It was treated
+alike in 3.5 of 10 runs on v0.6.4 and 4 of 10 on v0.6.6. Read on the reruns alone, as
+sections are, both versions treat P12 differently in most runs. v0.6.4's 4 of 5 was a lucky
+draw. Pooled over all 15 runs it is 7.5 against 5.5, which still trips the rule as written,
+but that pool includes the 5 runs that raised the flag.
+
+A resampling check pooled each pair's scores from both versions and redrew them for both,
+20,000 times. With no real difference between the versions, the per-pair rule fails about
+87% of the time, because most pairs sit near half. Deciding on the reruns departs from
+v0.5.7, where the rule wasn't changed after the result. On 2026-12-12 the owner accepted the
+rerun reading and shipped v0.6.6
+([#271](https://github.com/JustinGOrefice/NoNews/pull/271)), and made the rerun step part of
+the rule the same day ([#310](https://github.com/JustinGOrefice/NoNews/issues/310)).
 
 ### Policy v0.6.5: empty rewrites for rejected articles (not shipped, 2026-12-05)
 
@@ -878,9 +1191,9 @@ What the eval has found:
   "the article". Three drafts fixed it (v0.5.5, v0.5.6, v0.5.7), and each failed on something
   else: uneven attribution between sides, good stories rejected, or a balance pair. The `no_source_mention` check
   keeps measuring it.
-- **Should balance pairs get confirmation reruns, like sections?** One pair at 5 runs varies a
-  lot (P3 on v0.5.1 has scored both 1/3 and 4/5), and v0.5.7 failed on P3 alone. If this is
-  decided as a rule for future changes, v0.5.7 could be retested under it.
+- **v0.5.7 could be retested under the pair reruns.** It failed on P3 alone (4/5 to 2/5)
+  before a flagged pair was rerun ([#310](https://github.com/JustinGOrefice/NoNews/issues/310),
+  decided 2026-12-12).
 - **Sonnet 5.5 is no longer a candidate.** Rechecked with the slant reviewer (r7), it failed
   the release rule on selection, with 5 confirmed regressions: it rejects both clinic stories.
   Batched Opus already costs about half what it did, so the saving Sonnet offered is mostly gone.

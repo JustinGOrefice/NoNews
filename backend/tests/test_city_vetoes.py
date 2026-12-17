@@ -162,13 +162,17 @@ def test_vetoes_are_checked_once_a_day(store):
     assert len(next_day.asked) == 1
 
 
-def test_a_failed_veto_check_is_reported_and_tried_next_run(store):
+def answered(status):
     request = httpx.Request("GET", "https://webapi.legistar.com/v1/seattle/matters")
-    error = httpx.HTTPStatusError(
-        "Legistar seattle answered 403",
+    return httpx.HTTPStatusError(
+        f"Legistar seattle answered {status}",
         request=request,
-        response=httpx.Response(403, request=request),
+        response=httpx.Response(status, request=request),
     )
+
+
+def test_a_failed_veto_check_is_reported_and_tried_next_run(store):
+    error = answered(500)
     report = pipeline.IngestReport()
     pipeline.fetch_city_decisions(store, Vetoes(stored=["a"], error=error), report, NOW)
     assert report.new == 1  # the decisions themselves were still stored
@@ -176,6 +180,23 @@ def test_a_failed_veto_check_is_reported_and_tried_next_run(store):
     again = Vetoes()
     pipeline.fetch_city_decisions(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
     assert len(again.asked) == 1  # not marked as checked
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_veto_check_waits_a_day(store, status):
+    """#305: a city that says no isn't asked again every run."""
+    error = answered(status)
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, Vetoes(stored=["a"], error=error), report, NOW)
+    assert report.new == 1
+    assert report.source_errors == {SEATTLE.id: f"HTTPStatusError: {error}"}
+    assert [f["source_id"] for f in store.failing_sources()] == [SEATTLE.id]
+    again = Vetoes()
+    pipeline.fetch_city_decisions(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
+    assert again.asked == []  # marked as checked
+    next_day = Vetoes()
+    pipeline.fetch_city_decisions(store, next_day, pipeline.IngestReport(), NOW + timedelta(days=1))
+    assert len(next_day.asked) == 1
 
 
 def test_chicago_vetoes_reach_the_story_stored_at_the_vote(store):

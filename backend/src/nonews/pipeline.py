@@ -9,13 +9,14 @@ import hashlib
 import logging
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import anthropic
 import httpx
 
+from .act_texts import NotPublishedError
 from .cities import OVERRIDE_LOOKBACK_DAYS, VETO_LOOKBACK_DAYS, Councils, city_of
 from .classify import (
     BatchClassifier,
@@ -47,6 +48,7 @@ from .sources import (
     SOURCES_BY_ID,
     STATE_SOURCES,
     Source,
+    us_local,
 )
 from .states import TOO_MANY, OpenStates, Updates, daily_limit
 from .store import Store
@@ -234,6 +236,15 @@ OVERRIDE_NOTE = (
 )
 
 
+def refused(e: httpx.HTTPError) -> bool:
+    """A city's service said no (401 or 403): a block, or a token it won't take. The city is
+    then marked as asked, so it waits its usual interval and is never pushed: asked every run,
+    the cities read through Legistar would send about 960 refused requests a day while it
+    turns every client away (#283, #305), against about 80 on a normal day. Any other error
+    answer, and a network error, is asked again next run."""
+    return isinstance(e, httpx.HTTPStatusError) and e.response.status_code in KEY_REFUSED
+
+
 def fetch_city_decisions(
     store: Store, cities: Councils, report: IngestReport, now: datetime | None = None
 ) -> None:
@@ -253,6 +264,8 @@ def fetch_city_decisions(
                 log.warning("City council fetch failed for %s: %s", source.id, e)
                 if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                     break  # over a rate limit: the other cities wait for a later run
+                if refused(e):
+                    store.mark_polled(key, now)
                 continue  # nor its vetoes: the service is failing
             except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
                 unexpected(store, report, source.id, e, now, key=key)
@@ -280,7 +293,9 @@ def withdraw_vetoed(
     except httpx.HTTPError as e:
         failed(store, report, source.id, e, now)
         log.warning("City veto check failed for %s: %s", source.id, e)
-        return  # tried again next run
+        if refused(e):
+            store.mark_polled(key, now)
+        return  # otherwise tried again next run
     except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
         unexpected(store, report, source.id, e, now, key=key)
         return
@@ -303,7 +318,9 @@ def restore_overridden(
         except httpx.HTTPError as e:
             failed(store, report, source.id, e, now)
             log.warning("City override check failed for %s: %s", source.id, e)
-            return  # tried again next run
+            if refused(e):
+                store.mark_polled(key, now)
+            return  # otherwise tried again next run
         except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
             unexpected(store, report, source.id, e, now, key=key)
             return
@@ -311,9 +328,12 @@ def restore_overridden(
     store.mark_polled(key, now)
 
 
-# Other countries' new Acts: each country at most this often, one request each. A country
+# Other countries' new Acts: each country's list at most this often. A country
 # passes a few Acts a month, and each read looks back national_laws.LOOKBACK (30 days).
 NATIONAL_LAWS_EVERY = timedelta(hours=6)
+# An Act whose official summary can't be had yet waits this long from its enactment, then goes
+# in with its title alone (#288): the classifier sees an article once, so it's worth waiting.
+SUMMARY_WAIT = timedelta(days=14)
 
 
 def fetch_national_laws(
@@ -339,9 +359,41 @@ def fetch_national_laws(
             unexpected(store, report, source.id, e, now, key=key)
             continue
         report.fetched += len(acts)
+        acts = with_summaries(store, laws, acts, now)
         report.new += store.add_raw(acts, now, last_poll=store.last_ok(source.id))
         store.fetch_ok(source.id, now)
         store.mark_polled(key, now)
+
+
+def with_summaries(
+    store: Store, laws: NationalLaws, acts: list[RawArticle], now: datetime
+) -> list[RawArticle]:
+    """The Acts with what each does added to its description (#288), asked once per new Act.
+    One whose summary isn't published yet, or can't be read, is left out until a later poll,
+    up to SUMMARY_WAIT. When the service fails, the rest aren't asked for in this poll."""
+    new = store.unseen([a.id for a in acts])
+    out = []
+    failed = False
+    for act in acts:
+        summary = None
+        if act.id not in new:
+            out.append(act)  # add_raw skips it
+            continue
+        if not failed:
+            try:
+                summary = laws.summary(act)
+            except NotPublishedError:
+                log.info("no final text yet for %s", act.url)
+            except httpx.HTTPError as e:
+                failed = True
+                log.warning("Act texts failed for %s: %s", act.source_id, e)
+            except Exception:
+                log.exception("unreadable Act text: %s", act.url)
+        if summary:
+            out.append(replace(act, description=f"{summary} {act.description}"))
+        elif summary is not None or now - act.published_at >= SUMMARY_WAIT:
+            out.append(act)
+    return out
 
 
 # Final scores: each league at most this often, for yesterday and today (UTC), which covers
@@ -427,9 +479,13 @@ def _screen(
             store.reject_without_llm(article.id, "results_not_classified")
             continue
         reason = prefilter_reason(article.title)
-        if source.scope and not reason:
+        # Laws and council items, from an API's records: another country's news feed is scoped
+        # too. The Haiku screen is written for U.S. states and cities, and fails national Acts
+        # that matter (all three of the UK's, 2026-12-17), so those get only the title rules.
+        if source.scope and not source.feed_url and not reason:
+            haiku = screen if us_local(source.scope) else None
             try:
-                reason = _local_reason(article, None if screen_stopped else screen)
+                reason = _local_reason(article, None if screen_stopped else haiku)
             except anthropic.RateLimitError:
                 log.warning("local screen rate limited; local laws wait for the next run")
                 screen_stopped = True
@@ -438,7 +494,7 @@ def _screen(
                 log.error("local screen: %s; local laws wait for the next run", account_problem(e))
                 screen_stopped = True
                 continue
-            if screen_stopped and screen is not None and not reason:
+            if screen_stopped and haiku is not None and not reason:
                 continue  # waits for the screen, next run
         if reason:
             store.reject_without_llm(article.id, reason)

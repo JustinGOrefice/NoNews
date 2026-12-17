@@ -214,6 +214,24 @@ def test_each_city_is_asked_at_most_every_six_hours(store):
     assert later.calls == [c for c in OPEN if c != "boston-council" and c not in daily]
 
 
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_city_that_refuses_waits_its_usual_interval(store, status):
+    """#305: asked again every run, a Legistar that turns every client away (#283) would get
+    about 960 requests a day."""
+    cities = FakeCities(fail_on={"boston-council"}, status=status)
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, cities, report, NOW)
+    assert cities.calls == OPEN  # the other cities were still asked
+    assert set(report.source_errors) == {"boston-council"}
+    assert [f["source_id"] for f in store.failing_sources()] == ["boston-council"]
+    again = FakeCities()
+    pipeline.fetch_city_decisions(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
+    assert again.calls == []  # told no, so marked as asked
+    later = FakeCities()
+    pipeline.fetch_city_decisions(store, later, pipeline.IngestReport(), NOW + timedelta(hours=6))
+    assert "boston-council" in later.calls
+
+
 def test_a_rate_limit_stops_the_other_cities(store):
     cities = FakeCities(fail_on={"boston-council"}, status=429)
     report = pipeline.IngestReport()

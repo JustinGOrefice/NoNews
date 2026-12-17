@@ -1,7 +1,7 @@
 # Privacy
 
-**Effective 10 December 2026.** This is the privacy policy of the NoNews app for iPhone and
-Android (and its web version). Questions go to the NoNews editor at
+**Effective 17 December 2026.** This is the privacy policy of the NoNews app for iPhone and
+Android, and of its web version at `nonews.dev`. Questions go to the NoNews editor at
 [editor@nonews.dev](mailto:editor@nonews.dev).
 
 **In short:** NoNews has no accounts, no ads and no tracking. What you choose in the app stays
@@ -15,13 +15,14 @@ These are kept on your phone only and never sent:
 - Your interests: the topics, sports and teams you follow, what you chose to see less of, your
   region, and whether you prefer quick updates or long reads.
 - Saved stories.
-- Which stories you opened in the last week, so the feed can show them as read.
+- Which stories you opened in the last 18 days, so the feed can show them as read.
 - Which stories and sections you already gave feedback on, so you aren't asked twice.
 - The daily digest time. The digest is a reminder your phone schedules itself; no server sends
   it, and it is off unless you turn it on.
 - Each section's latest stories, so they show at once and offline.
 
-On the web these are kept in your browser's storage instead. Deleting the app (or clearing the
+On the web these are kept in your browser's storage instead, and there is no daily digest. The
+web version sets no cookies. Deleting the app (or clearing the
 site's data in your browser) deletes all of it.
 
 **Teams you follow** never leave your phone: the app downloads every league's final scores and
@@ -29,12 +30,15 @@ picks out your teams' games itself, so the server never learns which teams you f
 
 **Your phone's Region setting** is read on the phone only, to suggest a region (for example
 "Your phone's region is the United Kingdom"). It is never sent. Your region changes only if you
-tap to accept.
+tap to accept. On the web the suggestion comes from your browser's language, in the same way.
 
 ## What the app sends, and what the server keeps
 
 The app talks only to the NoNews server (`api.nonews.dev`), over HTTPS. Nothing it sends includes
 a name, an email address, an account, a device or advertising ID, or your GPS location.
+
+The web version's pages come from the same server, at `nonews.dev`. As with any website, opening
+a page there tells the server which page you asked for. It keeps no record of that.
 
 | What the app sends | When | What the server keeps |
 | --- | --- | --- |

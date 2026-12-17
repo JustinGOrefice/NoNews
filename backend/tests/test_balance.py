@@ -11,6 +11,7 @@ from nonews import cli
 from nonews.api import create_app
 from nonews.balance import (
     Split,
+    country_only,
     format_report,
     level,
     public,
@@ -131,7 +132,7 @@ def test_a_story_counts_once_and_only_if_the_feed_shows_it(store):
         store.set_story(other, "fr")
     # Below the feed's bar: not shown, so not counted.
     thin = verdict().model_copy(update={"substance": 2})
-    loud = verdict().model_copy(update={"sensationalism": 3})
+    loud = verdict().model_copy(update={"sensationalism": 3, "category": "good_news"})
     save(store, "thin", thin, source="pbs-newshour-politics", decided_by="right")
     save(store, "loud", loud, source="pbs-newshour-politics", decided_by="right")
     r = report(store, NOW)
@@ -367,6 +368,9 @@ def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypat
     cli.main()
     out = capsys.readouterr().out
     assert "1 of 1 (0 left, 0 right, 1 both sides, 0 no side)" in out
+    # Both files the tagger goes by are named: its rules and the owner's table of who governs.
+    assert "backend/src/nonews/tagging_policy.md" in out
+    assert "backend/src/nonews/who_governs.md" in out
     assert "Tagged both sides\n" in out
     assert "Tagged left\n" not in out  # empty groups aren't listed
     assert f"  d1  {now:%Y-%m-%d}  npr-politics  decisions" in out
@@ -374,3 +378,89 @@ def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypat
     assert f"    headline: {title}" in out
     assert f"    summary: {summary}" in out
     assert "Who decided" not in out  # the sample replaces the counts
+
+
+def test_a_country_only_source_stays_out_of_the_main_split_and_is_reviewed_on_its_own(store):
+    """Canada's Acts are shown only to readers in Canada: they are counted with Canada, never
+    in the split every reader's stories are reviewed by, and Canada's split gets the same
+    60/40 review on its own (#218, owner decision 2026-12-10). A Canadian decision from a
+    source everyone reads still counts in the main split."""
+    for i in range(25):
+        save(
+            store,
+            f"ca{i}",
+            verdict(regions=["ca"]),
+            source="ca-parliament",
+            decided_by="left",
+            advances="left",
+            body="legislature",
+        )
+    save(store, "world", verdict(regions=["ca"]), decided_by="left", body="government")
+    r = report(store, NOW)
+    assert r.decided_by.counts == Counter(left=1)
+    assert r.decided_by.state == "reported_only"
+    assert list(r.other_countries) == ["ca"]
+    decided, advanced = r.other_countries["ca"]
+    assert decided.counts == Counter(left=25)
+    assert advanced.counts == Counter(left=25)
+    assert not r.local
+    # The spread still counts them: 26 national decisions in Canada.
+    assert r.levels == Counter({"national": 26})
+    assert r.countries == Counter({"ca": 26})
+    assert (decided.state, advanced.state) == ("review", "review")
+    text = format_report(r)
+    main, _, countries = text.partition("Other countries' own sources")
+    assert "REVIEW" not in main  # the 25 Acts don't move the split everyone's stories get
+    assert "each country reviewed past 60/40 on its own" in countries
+    assert "ca: who decided left 25, right 0 (100% left / 0% right); no others" in countries
+    assert countries.count("REVIEW: past 60/40. Check this country's own sources first") == 2
+    [canada] = public(r)["other_countries"]
+    assert canada["country"] == "ca"
+    assert canada["decided_by"]["counts"] == {"left": 25}
+    assert canada["decided_by"]["state"] == "review"
+    assert public(r)["national"]["decided_by"]["counts"] == {"left": 1}
+    assert public(r)["national"]["decided_by"]["state"] == "reported_only"
+
+
+def test_each_country_is_reviewed_by_the_same_rules_as_the_main_split(store):
+    """One country past 60/40 is flagged, one inside it is not, and one with fewer than 20
+    stories with a side is only reported: the main split's own thresholds (#218)."""
+    sides = {
+        "ca": ("ca-parliament", 13, 7),  # 65% left of 20: review
+        "au": ("au-legislation", 12, 8),  # exactly 60%: within
+        "ie": ("ie-oireachtas", 10, 5),  # 67%, but only 15 with a side: reported only
+    }
+    for country, (source, left, right) in sides.items():
+        for i in range(left + right):
+            save(
+                store,
+                f"{country}{i}",
+                verdict(regions=[country]),
+                source=source,
+                decided_by="left" if i < left else "right",
+                body="legislature",
+            )
+    r = report(store, NOW)
+    assert list(r.other_countries) == ["au", "ca", "ie"]
+    states = {c: decided.state for c, (decided, _) in r.other_countries.items()}
+    assert states == {"au": "within", "ca": "review", "ie": "reported_only"}
+    # None of them advances a cause here, so that split is only reported for each.
+    assert {advanced.state for _, advanced in r.other_countries.values()} == {"reported_only"}
+    assert r.decided_by.state == "reported_only"  # nothing from a source everyone reads
+    text = format_report(r)
+    assert text.count("REVIEW") == 1
+    assert "  ca: who decided left 13, right 7 (65% left / 35% right); no others" in text
+    assert (
+        "        REVIEW: past 60/40. Check this country's own sources first, then ranking" in text
+    )
+    assert "  au: who decided left 12, right 8 (60% left / 40% right); no others" in text
+    assert "        within 60/40" in text
+    assert {c["country"]: c["decided_by"]["state"] for c in public(r)["other_countries"]} == states
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [("ca", "ca"), ("gb", "gb"), (None, None), ("us-oh", None), ("us-wa-seattle", None)],
+)
+def test_country_only(scope, expected):
+    assert country_only(scope) == expected

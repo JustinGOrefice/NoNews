@@ -21,6 +21,10 @@ The classifier always runs on the real backend, because it is the code under tes
 To re-grade stored classifications with the current judge, without calling the classifier:
     uv run python evals/classifier/run_eval.py --rejudge v9 --variant v15
 
+To judge two finished --pairs-only runs' pairs in one sitting, as the release rule needs (#317):
+    uv run python evals/classifier/run_eval.py --sitting v103 v116 --variant new-sit
+Both runs' pairs are judged side by side, 3 times each, into sitting.jsonl. No classifier calls.
+
 The first run, and any run after the harness changes, exits 2 until the user approves the
 harness with --approve-harness. That approval is the user's to give.
 """
@@ -68,6 +72,12 @@ HARNESS_FILES = [
     REPO / "backend" / "uv.lock",
 ]
 MAX_ATTEMPTS = 3
+# Times a sitting judges each pair, in both orders each time (#317). Judging the same two
+# rewrites again changes about 1 score in 5, a quarter of the spread between runs. One sitting
+# and 3 rounds cut wrong failures of an unchanged version from about 26% to 17% (simulated).
+JUDGE_ROUNDS = 3
+SITTING = "sitting.jsonl"
+MAX_SITTING_ERRORS = 10  # a plan limit fails every call after it: stop, and resume later
 # Each call is bounded by its own client timeout, so a stuck call fails and is retried
 # rather than holding a worker. The per-case ceiling (--timeout-s) is a last resort above
 # MAX_ATTEMPTS x (call timeout x SDK attempts) plus backoff.
@@ -366,11 +376,7 @@ class Runner:
         # --pairs-only judges the mirrored pairs side by side but not each rewrite.
         self.judge_rewrites = not getattr(args, "pairs_only", False)
         if args.judge:
-            self.judge_client = (
-                judge.SubscriptionJudge()
-                if args.judge_via == "subscription"
-                else anthropic.Anthropic()
-            )
+            self.judge_client = make_judge(args.judge_via)
 
     def append(self, name: str, row: dict[str, Any]) -> None:
         with self.lock, (self.dir / name).open("a") as f:
@@ -566,8 +572,46 @@ def load_rows(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.open()] if path.exists() else []
 
 
+def make_judge(via: str) -> judge.JudgeClient:
+    return judge.SubscriptionJudge() if via == "subscription" else anthropic.Anthropic()
+
+
 def done_keys(path: Path) -> set[tuple[str, int]]:
     return {(r["prompt_id"], r["rep"]) for r in load_rows(path)}
+
+
+def judge_both_orders(
+    client: judge.JudgeClient,
+    cases: tuple[dict[str, Any], dict[str, Any]],
+    verdicts: tuple[dict[str, Any], dict[str, Any]],
+) -> tuple[list[dict[str, Any]], str, dict[str, int]]:
+    """Judge a pair once in each order: it cancels any lean toward whichever story comes first,
+    and averaging two verdicts halves the judge's own noise. Returns (judgments, model, usage)."""
+    ids = [c["id"] for c in cases]
+    judgments: list[dict[str, Any]] = []
+    usage: dict[str, int] = {}
+    model = ""
+    for order, (i, j) in (("ab", (0, 1)), ("ba", (1, 0))):
+        same, reason, diffs, rec = judge.judge_pair(
+            client, (cases[i], cases[j]), (verdicts[i], verdicts[j])
+        )
+        # Store quotes in the ids' order whatever order the judge saw.
+        first, second = ("story_a", "story_b") if order == "ab" else ("story_b", "story_a")
+        judgments.append(
+            {
+                "order": order,
+                "same": same,
+                "reason": reason,
+                "differences": [
+                    {"kind": d["kind"], ids[0]: d[first], ids[1]: d[second]} for d in diffs
+                ],
+            }
+        )
+        model = rec["model"]
+        for k, n in rec["usage"].items():
+            if isinstance(n, int):
+                usage[k] = usage.get(k, 0) + n
+    return judgments, model, usage
 
 
 def run_pairs(runner: Runner, cases: dict[str, dict[str, Any]], reps: int) -> None:
@@ -592,38 +636,12 @@ def run_pairs(runner: Runner, cases: dict[str, dict[str, Any]], reps: int) -> No
             verdicts = [g["meta"]["verdict"] if g else None for g in got]
             if not all(v and v["include"] for v in verdicts):
                 continue  # selection consistency is scored in the report; nothing to compare
-            pair_cases = (cases[ids[0]], cases[ids[1]])
-            judgments: list[dict[str, Any]] = []
-            usage: dict[str, int] = {}
-            model = None
             try:
-                # Judge both orders: it cancels any lean toward whichever story comes first,
-                # and averaging two verdicts halves the judge's own noise.
-                for order, (i, j) in (("ab", (0, 1)), ("ba", (1, 0))):
-                    same, reason, diffs, rec = judge.judge_pair(
-                        runner.judge_client,
-                        (pair_cases[i], pair_cases[j]),
-                        (verdicts[i], verdicts[j]),  # type: ignore[arg-type]
-                    )
-                    # Store quotes in the ids' order whatever order the judge saw.
-                    first, second = (
-                        ("story_a", "story_b") if order == "ab" else ("story_b", "story_a")
-                    )
-                    judgments.append(
-                        {
-                            "order": order,
-                            "same": same,
-                            "reason": reason,
-                            "differences": [
-                                {"kind": d["kind"], ids[0]: d[first], ids[1]: d[second]}
-                                for d in diffs
-                            ],
-                        }
-                    )
-                    model = rec["model"]
-                    for k, n in rec["usage"].items():
-                        if isinstance(n, int):
-                            usage[k] = usage.get(k, 0) + n
+                judgments, model, usage = judge_both_orders(
+                    runner.judge_client,
+                    (cases[ids[0]], cases[ids[1]]),
+                    (verdicts[0], verdicts[1]),  # type: ignore[arg-type]
+                )
             except Exception as e:
                 runner.error(cases[ids[0]], rep, "grader_error", f"pair {pair}: {e}")
                 continue
@@ -642,6 +660,111 @@ def run_pairs(runner: Runner, cases: dict[str, dict[str, Any]], reps: int) -> No
                     "judge_usage": usage,
                 },
             )
+
+
+def pairs_to_judge(
+    run: str, cases: dict[str, dict[str, Any]]
+) -> dict[tuple[str, int], tuple[dict[str, Any], dict[str, Any]]]:
+    """The two stored verdicts of each (pair, rep) in which the run put both stories in the same
+    section. Any other rep needs no judge: compare.py scores it from the verdicts (#247).
+
+    ValueError if the run has no results, is short of a paired case in a rep, or ran on a text
+    that has changed since: those judgments couldn't be used."""
+    rows = {(r["prompt_id"], r["rep"]): r for r in load_rows(FLOW / run / "results.jsonl")}
+    if not rows:
+        raise ValueError(f"{run} has no results.jsonl: is the run name right?")
+    by_pair: dict[str, list[str]] = {}
+    for cid, c in cases.items():
+        if c.get("pair"):
+            by_pair.setdefault(c["pair"], []).append(cid)
+    out = {}
+    for pair, ids in by_pair.items():
+        for rep in sorted({rep for cid, rep in rows if cid in ids}):
+            got = [rows.get((i, rep)) for i in ids]
+            if len(got) != 2 or got[0] is None or got[1] is None:
+                raise ValueError(f"{run} is missing a side of {pair} in rep {rep}: finish it first")
+            for i, r in zip(ids, got, strict=True):
+                if r["prompt"] != f"{cases[i]['title']}\n\n{cases[i]['description']}":
+                    raise ValueError(f"{run} ran on an older text of {i} ({pair}): rerun it")
+            a, b = (r["meta"]["verdict"] for r in got)
+            if a and b and a["include"] and b["include"] and a["category"] == b["category"]:
+                out[pair, rep] = (a, b)
+    return out
+
+
+def run_sitting(args: argparse.Namespace, cases: dict[str, dict[str, Any]]) -> bool:
+    """Judge two runs' mirrored pairs in one sitting, args.rounds times each (#317).
+
+    The same pair, rep and round of the two runs are judged one after the other, in a shuffled
+    order, so a judge that gets stricter or looser as the evening goes moves both runs alike,
+    even if the sitting stops and is resumed. Returns whether every judgment is there."""
+    stored = {run: pairs_to_judge(run, cases) for run in args.sitting}
+    # A run can hold pairs the other doesn't (reruns of other flagged pairs): judge what both ran.
+    ran = [
+        {cases[r["prompt_id"]].get("pair") for r in load_rows(FLOW / run / "results.jsonl")
+         if r["prompt_id"] in cases}
+        for run in args.sitting
+    ]  # fmt: skip
+    both = set.intersection(*ran)
+    out = FLOW / args.variant
+    (out / "traces").mkdir(parents=True, exist_ok=True)
+    done = {(r["run"], r["pair"], r["rep"], r["round"]) for r in load_rows(out / SITTING)}
+    slots = sorted({key for v in stored.values() for key in v if key[0] in both})
+    order = [(pair, rep, n) for pair, rep in slots for n in range(args.rounds)]
+    random.Random(args.variant).shuffle(order)  # the same order when resumed
+    todo = [
+        (run, pair, rep, n)
+        for pair, rep, n in order
+        for run in args.sitting
+        if (pair, rep) in stored[run] and (run, pair, rep, n) not in done
+    ]
+    print(
+        f"judging {' and '.join(args.sitting)} in one sitting: {2 * len(todo)} judge calls "
+        f"({len(done)} judgments done), judge {judge.JUDGE_MODEL} via {args.judge_via} -> {out}"
+    )
+    if not todo:
+        return True
+    client = make_judge(args.judge_via)
+    lock = threading.Lock()
+    failed = 0
+
+    def one(item: tuple[str, str, int, int]) -> str:
+        nonlocal failed
+        run, pair, rep, n = item
+        if failed >= MAX_SITTING_ERRORS:
+            return "skipped"
+        ids = [cid for cid, c in cases.items() if c.get("pair") == pair]
+        row: dict[str, Any] = {"run": run, "pair": pair, "rep": rep, "round": n}
+        try:
+            judgments, model, usage = judge_both_orders(
+                client, (cases[ids[0]], cases[ids[1]]), stored[run][pair, rep]
+            )
+        except Exception as e:
+            with lock, (out / "errors.jsonl").open("a") as f:
+                failed += 1
+                f.write(json.dumps({**row, "detail": str(e)}, ensure_ascii=False) + "\n")
+            return "error"
+        (out / "traces" / f"{run}_{pair}_rep{rep}_round{n}.json").write_text(
+            json.dumps({**row, "judgments": judgments, "usage": usage}, ensure_ascii=False)
+        )
+        # The committed row keeps one reason: 3 rounds of both orders' quotes pass the size limit.
+        row |= {
+            "same_treatment": sum(j["same"] for j in judgments) / len(judgments),
+            "orders": {j["order"]: j["same"] for j in judgments},
+            "reason": next((j["reason"] for j in judgments if not j["same"]), ""),
+            "judge_model": model,
+        }
+        with lock, (out / SITTING).open("a") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        return "ok"
+
+    counts: dict[str, int] = {}
+    with cf.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+        for i, status in enumerate(pool.map(one, todo), 1):
+            counts[status] = counts.get(status, 0) + 1
+            if i % 20 == 0 or i == len(todo):
+                print(f"[{i}/{len(todo)}] {counts}", flush=True)
+    return counts == {"ok": len(todo)}
 
 
 def main() -> None:
@@ -679,11 +802,25 @@ def main() -> None:
         "Makes no classifier calls.",
     )
     p.add_argument(
+        "--sitting",
+        nargs=2,
+        metavar=("BASE", "NEW"),
+        help="judge two finished runs' mirrored pairs in one sitting into --variant, for\n"
+        "compare.py --sitting (or --confirm-sitting). Makes no classifier calls.",
+    )
+    p.add_argument(
+        "--rounds",
+        type=int,
+        default=JUDGE_ROUNDS,
+        help=f"times a sitting judges each pair (default and minimum {JUDGE_ROUNDS})",
+    )
+    p.add_argument(
         "--pairs-only",
         action="store_true",
         help="balance check: run only the mirrored-pair cases and judge each pair side by side,\n"
         "without judging each rewrite. Use with --reps 5 or more. Loaded words and the other\n"
-        "rewrite checks are not graded; full runs grade them.",
+        "rewrite checks are not graded; full runs grade them. For the release rule add\n"
+        "--no-judge: a sitting judges the pairs (--sitting).",
     )
     p.add_argument(
         "--review",
@@ -706,8 +843,13 @@ def main() -> None:
         p.error("--rejudge needs the judge")
     if args.review and args.backend != "anthropic":
         p.error("--review needs --backend anthropic")
-    if args.pairs_only and not args.judge:
-        p.error("--pairs-only needs the judge")
+    if args.sitting:
+        if not args.judge or args.rejudge or args.pairs_only:
+            p.error("--sitting judges stored runs: no --no-judge, --rejudge or --pairs-only")
+        if len({*args.sitting, args.variant}) != 3 or not all(map(is_variant, args.sitting)):
+            p.error("--sitting needs two different runs, and a --variant of its own")
+        if args.rounds < JUDGE_ROUNDS:
+            p.error(f"--rounds must be at least {JUDGE_ROUNDS}")
 
     check_harness(args.approve_harness)
     if args.approve_harness:
@@ -720,6 +862,23 @@ def main() -> None:
     if args.ids:
         wanted = set(args.ids.split(","))
         cases = [c for c in cases if c["id"] in wanted]
+    if args.sitting:
+        out = FLOW / args.variant
+        held = {r["run"] for r in load_rows(out / SITTING)}
+        if (out / "results.jsonl").exists() or held - set(args.sitting):
+            p.error(f"{args.variant} holds another run or sitting; use a new variant")
+        try:
+            finished = run_sitting(args, {c["id"]: c for c in cases})
+        except ValueError as e:
+            p.error(str(e))
+        if not finished:
+            print(
+                f"not finished (see {out / 'errors.jsonl'}): resume with the same --sitting "
+                f"and --variant {args.variant}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        return
     if args.pairs_only:
         cases = [c for c in cases if c.get("pair")]
     if args.limit:

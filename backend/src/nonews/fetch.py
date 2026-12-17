@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime
 from http import HTTPStatus
 from time import struct_time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
 
 import feedparser
 import httpx
@@ -27,6 +28,10 @@ FETCH_TIMEOUT_S = 20
 _TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)")
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
+# NIH's dates, which feedparser can't read: "Wed, 12/16/2026 - 11:00", month first, with no zone.
+# It is the time in Bethesda: the pages' own metadata gives the same times with -05:00.
+_NIH_DATE = re.compile(r"\b\d\d/\d\d/\d{4} - \d\d:\d\d\b")
+_NIH_ZONE = ZoneInfo("America/New_York")
 
 
 def http_client(timeout: float, *, follow_redirects: bool = False) -> httpx.Client:
@@ -65,8 +70,12 @@ def canonical_url(url: str) -> str:
     )
 
 
-def article_id(url: str) -> str:
-    return hashlib.sha256(canonical_url(url).encode()).hexdigest()[:16]
+def article_id(url: str, scope: str | None = None) -> str:
+    """An article's id, from its URL. A feed scoped to another country gets its own id for a
+    URL a national feed also carries (BBC News UK and BBC News World share links), so the
+    national copy is never taken for a duplicate of it (store.add_raw)."""
+    key = canonical_url(url) + (f"|{scope}" if scope else "")
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
 def clean_text(raw: str | None, max_chars: int = 2000) -> str:
@@ -74,12 +83,18 @@ def clean_text(raw: str | None, max_chars: int = 2000) -> str:
     return _WS_RE.sub(" ", text).strip()[:max_chars]
 
 
-def _published(entry: feedparser.FeedParserDict) -> datetime | None:
+def entry_published(entry: feedparser.FeedParserDict) -> datetime | None:
     """The entry's own date, or None if it gives none."""
     for key in ("published_parsed", "updated_parsed"):
         value: struct_time | None = entry.get(key)
         if value:
             return datetime(*value[:6], tzinfo=UTC)
+    if found := _NIH_DATE.search(entry.get("published") or ""):
+        try:
+            local = datetime.strptime(found[0], "%m/%d/%Y - %H:%M").replace(tzinfo=_NIH_ZONE)
+        except ValueError:
+            return None
+        return local.astimezone(UTC)
     return None
 
 
@@ -94,10 +109,10 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
         if not url or not title:
             continue
         description = clean_text(entry.get("summary") or entry.get("description"))
-        published = _published(entry)
+        published = entry_published(entry)
         articles.append(
             RawArticle(
-                id=article_id(url),
+                id=article_id(url, source.scope),
                 source_id=source.id,
                 url=canonical_url(url),
                 title=title,

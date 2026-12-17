@@ -10,6 +10,15 @@
 1. **Sources** ([`backend/src/nonews/sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)): a short
    allowlist. Nothing comes from social media or aggregators. Limiting sources is the main
    defence against misinformation.
+   - **Another country's national news** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)):
+     each covered country's public broadcaster has a politics feed shown only to readers in that
+     country: BBC News UK (`gb`), CBC News: Politics (`ca`), ABC News (Australia): Politics
+     (`au`), RTÉ News: Politics (`ie`) and RNZ: Politics (`nz`). Their items are judged by
+     the same policy as every article, skip the local screen below, and are classified only
+     once the country has readers. A feed shared with
+     a national source (BBC News UK and BBC News World carry some of the same links) never costs
+     the national feed its copy: the country feed's copy is skipped when the national one is
+     already stored, and the national copy is always stored.
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
      each state legislature is a local source, read from Open States. Only bills that became
      law (signed, or law without a signature) count, read in the order Open States updated
@@ -52,17 +61,42 @@
      first look back, or a gap while the worker was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
-     the Acts newly enacted by the parliaments of Canada, Australia and Ireland, each a source
-     shown only to readers in that country. Canada's bills that received Royal Assent come from
-     LEGISinfo, Australia's Acts from the Federal Register of Legislation, and Ireland's from
-     the Houses of the Oireachtas API, whose long titles say what each Act does (Canada's and
-     Australia's give only the title and the assent date). Australia's companion Acts (a levy,
-     a charge or a tax imposed in its own Act, or consequential amendments) are left out: each
-     comes with a main Act that is sent. Each country is asked at most every 6 hours, one
-     request, for the Acts enacted in the last 30 days; a country that answers with an error
-     waits the same 6 hours ([#222](https://github.com/JustinGOrefice/NoNews/issues/222),
+     the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United
+     Kingdom, each a source shown only to readers in that country. Canada's bills that received
+     Royal Assent come from LEGISinfo, Australia's Acts from the Federal Register of
+     Legislation, and Ireland's from the Houses of the Oireachtas API, whose long titles say
+     what each Act does. Canada's and Australia's lists give only the title and the assent
+     date, so what a new Act does is read once from its own text
+     ([`act_texts.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/act_texts.py),
+     [#288](https://github.com/JustinGOrefice/NoNews/issues/288)):
+     - **Canada:** the summary its drafters put at the front of the bill. The Royal Assent text
+       goes online some time after assent. Until then the summary comes from the text the first
+       chamber passed, but only if the other chamber sent nothing back: otherwise it may be out
+       of date.
+     - **Australia:** the long title, with the Act's own simplified outline if it has one, or the
+       headings of its amending schedules. A long title that only names the Act it amends is
+       left out. The explanatory memorandum would say more, but Parliament's site refuses
+       automated requests, so it isn't asked.
+     - An Act whose summary isn't there yet waits for a later check, up to 14 days from its
+       enactment, then goes in with its title alone.
+
+     Australia's companion Acts (a levy, a charge or a tax imposed in its own Act, or
+     consequential amendments) are left out: each comes with a main Act that is sent. The
+     UK's come from legislation.gov.uk's feed of UK Public General Acts: Acts only, so no
+     statutory instruments, and no Acts of the Scottish Parliament, the Senedd or the Northern
+     Ireland Assembly (owner decision 2026-12-10). Its feed dates an Act by when the site
+     published it, not by Royal Assent. The UK reader was written without reaching the site
+     and tested on made-up records. The real feed, read on 2026-12-10 from a development
+     machine, has the fields the reader expects, but held no Act from the 30 days before, so
+     the first real Acts still need checking once the server has read them
+     (`nonews sources --verdicts gb-legislation`). Each country is asked at most every 6
+     hours for the Acts enacted in the last 30 days: one request, and up to three more for each
+     new Canadian or Australian Act; a country that answers with
+     an error waits the same 6 hours
+     ([#222](https://github.com/JustinGOrefice/NoNews/issues/222),
      [#223](https://github.com/JustinGOrefice/NoNews/issues/223),
-     [#224](https://github.com/JustinGOrefice/NoNews/issues/224)).
+     [#224](https://github.com/JustinGOrefice/NoNews/issues/224),
+     [#218](https://github.com/JustinGOrefice/NoNews/issues/218)).
    - **Local screen** ([`local_screen.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/local_screen.py)):
      states enact thousands of routine laws (naming roads, designating days), and city
      councils pass even more routine items (contracts, grants accepted, easements, honors).
@@ -70,6 +104,9 @@
      decisions that may matter to many people to the classifier. When unsure, it passes them.
      If the check is rate limited or refused for the account, the rest of the local laws
      wait for the next run instead of all going to the classifier ([#173](https://github.com/JustinGOrefice/NoNews/issues/173)).
+     Other countries' Acts get the title rules only: the Haiku check is written for U.S. states
+     and cities, and on 2026-12-17 it failed all three of the UK's newest Acts. The four
+     countries together passed 34 Acts in the 30 days before ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)).
 2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
    obvious noise ("slams", "red carpet") before any AI call.
 3. **Classifier** ([`classify.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/classify.py)): Claude (`claude-opus-5-5`)
@@ -130,7 +167,22 @@
      database rejects, an answer in an unexpected shape) is tried again next run, at most
      three times, and never after a week. A network error, a server error or a rate limit
      doesn't count toward the three ([#180](https://github.com/JustinGOrefice/NoNews/issues/180)).
-6. **Feed**: the API shows only included stories with substance ≥ 3 and sensationalism ≤ 2.
+6. **Feed**: the API shows only included stories that meet their section's bar:
+
+   | Section | Substance, at least | Sensationalism, at most |
+   | --- | --- | --- |
+   | Decisions | 3 | no limit |
+   | Good News, Deep Dives | 3 | 2 |
+   | Sports | 2 | 2 |
+
+   - **Why Sports differs:** substance is "lasting real-world significance", which most sports
+     news doesn't have. A bar of 3 hid 6 of the 14 sports stories the policy included in an eval
+     run, and all 4 on the first day live ([#336](https://github.com/JustinGOrefice/NoNews/issues/336)).
+   - **Why Decisions have no tone limit:** sensationalism scores the source's wording, and
+     readers see NoNews's rewrite. A limit of 2 hid a bill becoming law while its veto was shown
+     ([#337](https://github.com/JustinGOrefice/NoNews/issues/337)). A limit of 3 would be worse than either: in 238 stored runs of a
+     mirrored pair with both sides included, it showed one side only in 3, against 0 with a limit
+     of 2 or with none.
    - **The lead version:** each story is led by a primary source when there is one, then the
      most substantive version, then the earliest.
    - **Other versions:** listed as "Also reported by", if they meet the same bar. That gives

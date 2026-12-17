@@ -71,6 +71,13 @@ How to get balanced counts without lowering the bar for one side:
   count toward the 60/40 trigger. State and city splits are reported on their own, never acted
   on: most big cities are run by one party, so the local split follows which places NoNews
   covers, not a choice NoNews makes. A story from a city council source counts as city level.
+- **Sources shown to one country** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)): a story from a source that only one
+  country's readers get, such as Canada's Acts, is counted with that country, apart from the
+  split above: readers elsewhere never see the story. Each country's split gets the same
+  review on its own (decided 2026-12-10): past 60/40 with 20 or more stories with a side, the
+  editor reviews that country's sources first, then ranking. A country's split also follows
+  who governs it, which the review has to weigh. The same country's decision from a source
+  everyone reads still counts toward the main 60/40 trigger.
 - **Party facts** (decided 2026-12-05): the tagger may use what the model knows about who holds
   an office and their party. The tags are never shown in a story, and story text still uses only
   the source's facts (2.2).
@@ -91,6 +98,8 @@ How to get balanced counts without lowering the bar for one side:
     left/right shares with the story counts; "reported only" below 20 stories with a side;
   - the 60/40 rule, and when a split is past it, that a review of the sources is under way;
   - state and city splits on their own, with why they're never acted on (#91);
+  - the splits of sources shown to one country, by country, each held to the same 60/40 and
+    under-20 rules on its own (#218);
   - the spread by kind of body, level of government and country, as counts only;
   - every topic's 30-day reject rate next to the overall rate (2.3).
 
@@ -113,6 +122,19 @@ the classifier chose. It gives each published Decisions and Good News story:
 The tags live in hidden columns and are never served. They are kept out of the classifier on
 purpose: asking the classifier for them made its rewrites of mirrored stories drift apart
 ([[Classifier Eval]]). The tagger's rules are in `backend/src/nonews/tagging_policy.md`.
+
+**Who governs** (decided 2026-12-11): which party governs a country changes, and the model's
+memory of it goes stale without anyone noticing: a prime minister is replaced, a chamber changes
+hands in January, a coalition is still being negotiated. So the owner keeps a table,
+`backend/src/nonews/who_governs.md`, with one row per country whose national news or laws NoNews
+carries: the government, its side, the legislature's majority and the day the row was checked.
+The tagger's prompt ends with one line per row, and it is told to go by the list unless the
+article itself says a different party decided. A row can carry a date (the U.S. row says when the
+next Congress starts), because the tagger sees each story's publication date. States, provinces
+and cities still come from what the model knows. When a government, its leader or a majority
+changes, edit the row and its date. The tests fail on a malformed row and on a country that has a
+source but no row. The table changes the tagger's prompt, not the editorial policy, so a change
+needs no paid classifier run. The tagger's own eval ([[Classifier Eval]]) is the check.
 
 ### 2.2 Facts from the source, and only the source
 
@@ -259,11 +281,18 @@ A cheaper model replaces Opus 5.5 only if it matches Opus 5.5's eval results. Se
   drop of more than 5 points triggers a rerun of the stories that flipped, 5 times on each
   version. The change fails only if a story fails in most reruns on the new version and not
   on the current one.
-- **Balance part of the release rule** (changed 2026-12-02): a change fails on balance if any
-  mirrored pair is treated differently in at least 3 of 5 runs when the current version
-  wasn't, or if its balance score falls below the current version's 95% range. A fixed
-  5-point limit couldn't be enforced: with the number of pairs the eval can afford, a 5-point
-  drop can't be told apart from chance.
+- **Balance part of the release rule** (changed 2026-12-02): a change fails on balance if its
+  balance score falls below the current version's 95% range. A fixed 5-point limit couldn't be
+  enforced: with the number of pairs the eval can afford, a 5-point drop can't be told apart
+  from chance.
+- **Confirming a balance pair** (decided 2026-12-12,
+  [#310](https://github.com/JustinGOrefice/NoNews/issues/310)): a mirrored pair treated
+  differently in at least 3 of 5 runs when the current version wasn't is rerun 10 times on
+  each version. The change fails only if the candidate treats the pair differently in most
+  reruns, and alike in at least 3 fewer of every 10 than the current version
+  ([#314](https://github.com/JustinGOrefice/NoNews/issues/314)). Most pairs sit near half, so
+  5 runs alone failed a candidate no different from the current version about 87% of the time;
+  with the reruns but no minimum gap, about 44%; with the gap, about 19%.
 
 ## 3. Hard cases and rulings
 
@@ -275,15 +304,18 @@ each should become an eval-set entry with the agreed answer.
 | Death of a major sports figure | Include as Sports, for major figures only, written around career facts. Nothing about the cause of death beyond what the source states plainly, and no personal life. |
 | A court ruling on a culture-war issue | Include final rulings that affect everyday life, rewritten without framing (the 2.3 decision). |
 | A disaster with a policy response | Include the policy response as Decisions. The disaster itself stays out. |
-| Election results | Certified results only. Projections, calls and election-night tallies stay out. |
+| Election results | A race for President, Senate, House or governor, its primary, or control of a chamber goes in once the source reports both that the Associated Press has called it and that the loser has conceded. Other desks need not have called it yet, but a desk calling it for someone else or withdrawing its call keeps it out. The headline names the winner and the concession; the summary says who called it, and that it isn't certified yet when the source says so. A call alone, a concession before the call, tallies, projections, disputed races and a recount being ordered stay out. A single House race goes in only if the article says it decides control of the House, at the call and at certification alike. A governor race goes in like any other race, shown to everyone and moved up for that state's readers. A runoff goes in once the official count confirms it. Ballot measures and other offices: certified or official results only. Another country's national election: its official result when it decides who governs; coalition talks stay out. Several races in one article are a roundup (decided 2026-12-08 and 2026-12-09; AP's call alone counts, decided 2026-12-10; policy v0.6.6, [#219](https://github.com/JustinGOrefice/NoNews/issues/219)). |
 | A company's product that solves a real problem | Good News only if the source is independent of the company and reports a measured result. Otherwise reject as `commercial`. |
 | A government announcement, not yet in effect | Only final, enacted decisions. An announced plan is included when it takes legal effect. |
-| International decisions | US first for national decisions. Include international decisions that affect many people, such as treaties and major foreign laws. What gets in is unchanged, but since [#251](https://github.com/JustinGOrefice/NoNews/pull/251) readers outside the US get stories only about the US last, labelled "About the United States" (decided 2026-12-08, [#218](https://github.com/JustinGOrefice/NoNews/issues/218)). |
+| A bill passed by a legislature | A Decision only once it becomes law: signed, given assent, law without a signature, or passed over a veto. Until then `trivial`, in every country, including where assent follows automatically. A veto is a Decision. A city council's passing vote stays the city's Decision (decided 2026-12-09, policy v0.6.6, [#262](https://github.com/JustinGOrefice/NoNews/issues/262)). |
+| International decisions | For everyone: international decisions that affect many people, such as treaties and major foreign laws; routine foreign domestic politics stays out. Since [#251](https://github.com/JustinGOrefice/NoNews/pull/251) readers outside the US get stories only about the US last, labelled "About the United States" (decided 2026-12-08, [#218](https://github.com/JustinGOrefice/NoNews/issues/218)). |
+| Another country's national news | Readers in the UK, Canada, Australia, Ireland and New Zealand also get their country's public broadcaster's politics feed, shown only to them, plus the UK's, Canada's, Australia's and Ireland's newly enacted Acts (the UK's reader is [#301](https://github.com/JustinGOrefice/NoNews/pull/301), Acts only, decided 2026-12-10). Those items are judged by the same rules as every other article: a national law, budget or ruling that affects many people is a Decision; party conflict, polls and proposals are rejected (decided 2026-12-10, [#218](https://github.com/JustinGOrefice/NoNews/issues/218)). A separate ruling to judge them for that country's people was drafted as policy v0.6.7 and not shipped (owner decision 2026-12-17, [#287](https://github.com/JustinGOrefice/NoNews/pull/287)). India waits for a source that meets the criteria ([#226](https://github.com/JustinGOrefice/NoNews/issues/226)). |
 | A law from a state legislature | Shown only to readers in that state, and judged for that state's people: a law that changes things for many people there is a Decision even when it wouldn't matter nationally. Laws that name or commemorate things, make technical fixes, or touch only a few officials are `trivial` (decided 2026-12-04, policy v0.6.1, [#63](https://github.com/JustinGOrefice/NoNews/pull/63)). |
 | A city council decision | Shown only to readers in that city, and judged for its residents: an ordinance, budget, tax, fee or rate change, citywide rule or new public program is a Decision. Contracts, grants, purchases, one claim, one property's zoning, appointments and honors are `trivial` (decided 2026-12-05, policy v0.6.4, [#79](https://github.com/JustinGOrefice/NoNews/pull/79)). |
 | A scientific preprint | Allowed in Deep Dives, labelled "not yet peer-reviewed" in the summary. |
+| A claimed breakthrough the source itself hedges ("appears solved", "if confirmed") | `unverified_claims` until a source reports it confirmed: accepted by the field, peer-reviewed, or independently replicated. It applies when the source doubts whether the result is real, not how far it reaches: a study that "suggests" and a plainly reported preprint stay in. The same for every claimant, AI included (decided 2026-12-09, policy v0.6.6, [#263](https://github.com/JustinGOrefice/NoNews/issues/263)). |
 | A technical correction to a rule (Federal Register) | Always reject (`trivial`). |
-| A notice that a rule took effect, or a leadership election | Judge the change, not the document. Include the notice only if the rule itself changes things for many people. Leadership elections inside a party or chamber are internal appointments: reject. |
+| A notice that a rule took effect, or a leadership election | Judge the change, not the document. Include the notice only if the rule itself changes things for many people. Leadership elections inside a party or chamber are internal appointments: reject. Primaries are elections, under the elections ruling. |
 | A roundup covering several stories (e.g. a PBS segment) | Reject. A story must be about one thing. |
 | A regular-season game | Trivial for everyone, however close or dramatic, unless it sets a record or reaches a career milestone. Readers who follow a team get its regular-season final scores from team results. Postseason games, finals, major tournaments and international competitions are included (decided 2026-12-04, policy v0.6.3). |
 | A completed trade, transfer or signing | Sports, stated as fact, when the team, league or player announced it. Talks and anonymous reports stay out as `unverified_claims` (decided 2026-12-04, policy v0.6.3). |
@@ -342,6 +374,30 @@ City decisions rulings (rows in section 3). Items from a state legislature or a 
 source are judged for the people of that place, and only readers there see them, so a law that
 matters to one state can be a Decision without mattering nationally. Results are on
 [[Classifier Eval]].
+
+Policy v0.6.6 ([#219](https://github.com/JustinGOrefice/NoNews/issues/219), [#262](https://github.com/JustinGOrefice/NoNews/issues/262), [#263](https://github.com/JustinGOrefice/NoNews/issues/263)) asks for the same thing three
+times: a sign in the article that the outcome is final.
+
+- **Elections.** With certified results only, NoNews reported the result everyone was waiting
+  for weeks after readers had heard it elsewhere. A call alone isn't enough, because our feeds
+  don't confirm each other: NPR and PBS both report AP's calls, so "several sources say so"
+  usually means "AP said so". The loser's concession is the independent check, and since the
+  classifier judges one article at a time, both have to be in the article. Certification is
+  still its own Decision. A single House race matters nationally only when the article says it
+  decides control of the House, and that test applies at the call and at certification alike,
+  so a race is never left out on election night and included weeks later. A governor is a
+  decision for a whole state, so a governor race goes in like any other race and is moved up
+  for that state's readers, as a state law is (decided 2026-12-10). A call that's later withdrawn
+  goes through `nonews correct` or `nonews retract`, with no new rule.
+- **Bills.** A bill sent for signature can still be vetoed, and when it's signed the same law
+  would show up a second time. So a bill counts only once it's law. Assent counts the same way
+  in every country: the classifier can't know from one article whether a country's assent is a
+  formality, and the filter applies one rule to all countries. City councils are the exception:
+  a city's records are its council votes, and whether a mayor can veto varies by city.
+- **Claimed breakthroughs.** The classifier can't check a result; the source's own hedge is
+  the only signal it has. "Appears solved" is the source saying it might not be, so it waits
+  for a source that reports it confirmed. A finding stated with care ("suggests") is real but
+  limited, and keeps its certainty under the rewriting rules.
 
 The political-actor tags for balance counts (2.1) are not in the classifier: a separate tagger
 gives them ([#89](https://github.com/JustinGOrefice/NoNews/pull/89)). Putting them in the classifier (a v0.7.0 draft) failed the release rule;

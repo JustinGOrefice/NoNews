@@ -85,7 +85,7 @@ def make_city_fetcher() -> Councils:
 
 
 def make_national_law_fetcher() -> NationalLaws:
-    """Acts newly enacted in Canada, Australia and Ireland. Their APIs need no key."""
+    """Acts newly enacted in Canada, Australia, Ireland and the UK. Their services need no key."""
     return NationalLaws()
 
 

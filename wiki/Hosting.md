@@ -6,8 +6,9 @@ folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
 
 | Service | What it does |
 | --- | --- |
-| `caddy` | HTTPS for the API's hostname. Gets and renews certificates itself. Refuses request bodies over 16 KB. |
+| `caddy` | HTTPS for the API's hostname, and the web version's. Gets and renews certificates itself. Refuses request bodies over 16 KB. |
 | `api` | `nonews serve`, reachable only through Caddy. Gets the settings it reads from `.env`, and none of the keys. |
+| `web` | The web version of the app: static files, reachable only through Caddy. Off until configured ([below](#the-web-version)). |
 | `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. |
 | `backup-offsite` | Copies the backups to S3-compatible storage every hour. Off until configured. |
 
@@ -73,6 +74,35 @@ an estimated $55–60 a month ([[Monetization]]): `nonews costs` shows the real 
    not from `.env` ([[App Setup]], [[Publishing]]). NoNews's own builds ask
    `https://api.nonews.dev` ([#154](https://github.com/JustinGOrefice/NoNews/pull/154)).
 
+## The web version
+
+The same app, in a browser, at a hostname of its own. The server builds it and serves it as
+static files (`app/Dockerfile`, `app/Caddyfile`); the reader's browser asks the API for the
+stories. It needs no store, account or extra server.
+
+1. **Add a DNS `A` record** for the hostname (for example `<your-domain>` itself), pointing at
+   the same server. With Cloudflare, set it to "DNS only", like the API's: Caddy gets the
+   certificate, and no other company sees who reads what.
+2. **Wait until the name answers** with the server's address (`getent hosts <your-domain>`), so
+   Caddy's first try for a certificate works.
+3. **Turn it on** in `deploy/.env`:
+   ```bash
+   COMPOSE_PROFILES=web
+   NONEWS_WEB_HOSTNAME=<your-domain>
+   NONEWS_EDITOR_EMAIL=editor@<your-domain>
+   ```
+4. **Start it:** `docker compose up -d --build`, then `docker compose ps` should show `web` as
+   healthy. After a change to `deploy/Caddyfile`, also `docker compose restart caddy`.
+
+- **Memory:** the build peaked at 660–780 MB with the one worker the Dockerfile sets (3.5 GB with
+  Expo's default on a 16-core machine), so it fits a 2 GB server with swap while ingest runs.
+  Docker skips it when nothing in `app/` changed.
+- **The API's address and the editor's email are built in**, so changing either needs `--build`.
+- **The link preview** (`app/public/index.html`, `app/public/preview.png`) names `nonews.dev`.
+  Change it for another site.
+- **To turn it off:** `docker compose rm -sf web`, then remove the three settings and run
+  `docker compose up -d`.
+
 ## Off-server backups
 
 The nightly backups on the server don't survive losing the server. To copy them off it:
@@ -119,20 +149,23 @@ able to change them. Copies never overwrite: every backup has its own name.
      compaction that fills the disk fails and ingest's writes fail with it: free some space,
      then run it again.
 
-     How long it holds off ingest, measured on the development container (not the server) on
-     a made-up archive with a scattering of deleted rows: 3.4 s for 438,000 articles (700 MB),
-     8 s for twice that. Ingest waits up to 30 s for the lock.
+     **How long it holds off ingest,** measured on the server on 2026-12-17 ([#277](https://github.com/JustinGOrefice/NoNews/issues/277)):
+     under a second for the real database on its first day (1 MB), and 23 s for a made-up archive
+     of 438,000 articles (1 GB), in a separate container held to 80% of the CPU. Ingest waits up
+     to 30 s for the lock, so a compact is safe until the database nears 1 GB, which is years
+     away at a few hundred articles a day. Nothing else needs to hold ingest until then.
 
-     To measure it on the server without holding off ingest, after the first start (#277):
+     **Once the database passes 700 MB,** time it first. This doesn't hold off ingest:
      ```bash
      docker compose exec api nonews compact --trial
      ```
      It copies the database beside itself, compacts the copy, prints the database's size, the
      free disk and the seconds it took, then deletes the copy. The database itself isn't
      changed. It needs free disk of about three times the database's size (the copy, and room
-     to compact it) and stops before starting if there's less. If the time comes out longer
-     than the 30 s ingest waits, ingest has to be held during a compact; write the numbers
-     here either way.
+     to compact it) and stops before starting if there's less. If the time comes out near
+     30 s, run `docker compose stop worker` **before** step 2, because `delete-report` compacts
+     as soon as it has deleted, and `docker compose start worker` afterwards. Until then there is
+     no ingest and no nightly backup.
   4. Reply to the reader that it's deleted, and that backups still hold it until they age out:
      the server's nightly backups after 7 days, the off-server copies after 30 days (the
      bucket's lifecycle rule). Backups aren't edited: the off-server copier can't change them.
@@ -151,7 +184,7 @@ able to change them. Copies never overwrite: every backup has its own name.
   hours is canceled, restart or not. The answers that finished before the cancel are kept,
   [#88](https://github.com/JustinGOrefice/NoNews/pull/88).)
 - **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
-  emails you when it isn't. Besides the API not answering, it answers 503 when ingest has
+  emails you when it isn't. Besides the API not answering, `/health` answers 503 when ingest has
   stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)), so the same monitor
   also catches:
   - no source fetched for 3 hours (`last_fetch`): the `worker` container stopped or keeps
@@ -164,7 +197,13 @@ able to change them. Copies never overwrite: every backup has its own name.
   costs` shows it). To change them, set `NONEWS_HEALTH_FETCH_HOURS` or
   `NONEWS_HEALTH_PUBLISH_HOURS` in `deploy/.env`, then `docker compose up -d api`. A new server
   with nothing fetched yet counts from the API's start, so it is healthy for the first 3 hours
-  and a worker that never ran is caught too. When the monitor emails, check first:
+  and a worker that never ran is caught too.
+
+  NoNews's monitor is a DigitalOcean uptime check, `nonews-health`, with two alert rules (in the
+  control panel under Insights): `do.uptime.down_global` at 1 or more for 5 minutes, and
+  `do.uptime.ssl_cert_expiry` at 14 days or fewer.
+
+  When the monitor emails, check first:
   ```bash
   docker compose ps                          # is the worker running, or restarting?
   docker compose logs --tail 200 worker      # the latest ingest reports and errors

@@ -1,4 +1,5 @@
-# NoNews on one small server: HTTPS (Caddy), the API, the scheduled ingest and off-server backups.
+# NoNews on one small server: HTTPS (Caddy), the API, the web version, the scheduled ingest and
+# off-server backups.
 # Setup, updates and restores are on the wiki's Hosting page. Run from this folder:
 #   docker compose up -d --build
 # Settings and secrets go in deploy/.env (start from .env.example; git ignores .env).
@@ -19,6 +20,7 @@ services:
       - "443:443/udp"
     environment:
       NONEWS_HOSTNAME: ${NONEWS_HOSTNAME:?set NONEWS_HOSTNAME in deploy/.env}
+      NONEWS_WEB_HOSTNAME: ${NONEWS_WEB_HOSTNAME:-http://web.invalid} # off: see the Caddyfile
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data # certificates
@@ -42,6 +44,20 @@ services:
     command: ["nonews", "serve", "--host", "0.0.0.0", "--behind-proxy"]
     volumes:
       - data:/data
+    logging: *logging
+
+  # The web version of the app: static files, which ask the API above from the reader's browser.
+  # Off unless deploy/.env has COMPOSE_PROFILES=web and NONEWS_WEB_HOSTNAME. Its port isn't
+  # published: only Caddy reaches it.
+  web:
+    build:
+      context: ../app
+      args:
+        EXPO_PUBLIC_API_URL: https://${NONEWS_HOSTNAME}
+        EXPO_PUBLIC_EDITOR_EMAIL: ${NONEWS_EDITOR_EMAIL:-}
+    image: nonews-web
+    profiles: ["web"]
+    restart: unless-stopped
     logging: *logging
 
   # Ingest every 30 minutes (one at a time) and a nightly backup to /data/backups.

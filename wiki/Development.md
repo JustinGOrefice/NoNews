@@ -64,7 +64,8 @@ cd app && npm run e2e
 
 - **First time:** `npx playwright install chromium`, and on Linux or WSL its system libraries:
   `sudo env "PATH=$PATH" npx playwright install-deps chromium` (the `env` keeps nvm's Node).
-- **Navigate by tapping** tabs, cards and links: the web build serves only `/` directly.
+- **Navigate by tapping** tabs, cards and links: `expo serve` answers only `/`, not a
+  screen's own address (the live site answers both, `app/Caddyfile`).
 - **Match visible text only** (the `shown` helper): the web stack keeps earlier screens in the
   page, hidden.
 - **Stories** are in `app/e2e/stories.ts` and must match the seed. A backend test checks the

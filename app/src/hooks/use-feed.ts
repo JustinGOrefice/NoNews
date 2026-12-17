@@ -12,8 +12,17 @@ import {
 import { type Interests, interestsReady, rank, type Ranked, useInterests } from '@/lib/interests';
 import { keepFeed, readKeptFeed, remember } from '@/lib/kept-feeds';
 
-/** A section shows the last few days, then ends: "You're caught up" (Philosophy 2.4). */
-export const RECENT_DAYS = 3;
+/**
+ * A section shows the last few days, then ends: "You're caught up" (Philosophy 2.4). Good News
+ * goes back further: few stories report a real result, and they don't go out of date in days
+ * (#340).
+ */
+export const RECENT_DAYS: Record<Category, number> = {
+  decisions: 3,
+  good_news: 14,
+  deep_dives: 3,
+  sports: 3,
+};
 const RECENT_LIMIT = 100;
 const EARLIER_PAGE = 20;
 const HOUR_MS = 3600 * 1000;
@@ -21,11 +30,11 @@ const HOUR_MS = 3600 * 1000;
 export const STALE_AFTER_MS = 15 * 60 * 1000;
 
 /**
- * Where the recent window starts: three days ago, rounded down to the hour. Every load in the
+ * Where a section's recent window starts, rounded down to the hour. Every load in the
  * same hour asks for the same URL, so an answer the device kept can be used again (#109).
  */
-export function recentSince(now: number): string {
-  const start = now - RECENT_DAYS * 24 * HOUR_MS;
+export function recentSince(category: Category, now: number): string {
+  const start = now - RECENT_DAYS[category] * 24 * HOUR_MS;
   return new Date(Math.floor(start / HOUR_MS) * HOUR_MS).toISOString();
 }
 
@@ -112,7 +121,7 @@ export function useFeed(category: Category) {
   const load = useCallback(
     async (fresh = false) => {
       const controller = start();
-      const since = recentSince(Date.now());
+      const since = recentSince(category, Date.now());
       const options = { signal: controller.signal, fresh };
       const shownFor = `${category}|${region ?? ''}`;
       // Scores are extra: if they fail to load, the section still shows its stories.

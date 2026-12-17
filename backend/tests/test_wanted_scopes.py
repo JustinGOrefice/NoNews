@@ -29,8 +29,11 @@ def test_local_scopes_are_what_a_reader_in_the_region_reads():
     assert local_scopes("us-oh-columbus") == {"us-oh", "us-oh-columbus"}
     assert local_scopes("us-oh") == {"us-oh"}
     # The nation and countries without their own sources yet unlock nothing; nor does nonsense.
-    for region in ("us", "gb", "zz-qq", None):
+    for region in ("us", "in", "zz-qq", None):
         assert local_scopes(region) == set()
+    # Countries with their own national sources (#218) unlock them.
+    for country in ("gb", "ca", "au", "ie", "nz"):
+        assert local_scopes(country) == {country}
 
 
 def test_a_wanted_scope_lasts_its_window_and_then_is_forgotten(store):
@@ -136,7 +139,7 @@ def test_the_feed_notes_the_reader_s_scopes_once_a_day(store, monkeypatch):
         store, "want", lambda scopes, now: (calls.append(scopes), real_want(scopes, now))
     )
     api = TestClient(create_app(store))
-    for params in ({}, {"region": "us"}, {"region": "gb"}):
+    for params in ({}, {"region": "us"}, {"region": "in"}):
         assert api.get("/v1/feed/decisions", params=params).status_code == 200
     assert calls == []  # no local scope asked for: nothing noted
 

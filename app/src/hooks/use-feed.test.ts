@@ -79,6 +79,20 @@ describe('useFeed', () => {
     expect(result.current.hasEarlier).toBe(true);
   });
 
+  it('goes back 14 days in Good News (#340)', async () => {
+    const { feed, fetchFeed } = load(async () => []);
+    await renderHook(() => feed.useFeed('good_news'));
+    const since = feed.recentSince('good_news', NOW);
+    expect(Date.parse(THREE_DAYS_AGO) - Date.parse(since)).toBe(11 * 24 * 3600 * 1000);
+    await waitFor(() =>
+      expect(fetchFeed).toHaveBeenCalledWith(
+        'good_news',
+        { since, limit: 100, region: null },
+        expect.anything()
+      )
+    );
+  });
+
   it('shows earlier stories a page at a time, only on request', async () => {
     const recent = [article('r1', { published_at: '2026-12-02T10:00:00Z' })];
     const pages = [page('p', 20), page('q', 3, '2026-11-20')];
@@ -222,9 +236,13 @@ describe('useFeed', () => {
 
   it('asks for the same window all hour, so a kept answer can be used again', async () => {
     const { feed } = load(async () => []);
-    expect(feed.recentSince(Date.parse('2026-12-04T12:00:00Z'))).toBe(THREE_DAYS_AGO);
-    expect(feed.recentSince(Date.parse('2026-12-04T12:59:59.999Z'))).toBe(THREE_DAYS_AGO);
-    expect(feed.recentSince(Date.parse('2026-12-04T13:00:00Z'))).toBe('2026-12-01T13:00:00.000Z');
+    expect(feed.recentSince('decisions', Date.parse('2026-12-04T12:00:00Z'))).toBe(THREE_DAYS_AGO);
+    expect(feed.recentSince('decisions', Date.parse('2026-12-04T12:59:59.999Z'))).toBe(
+      THREE_DAYS_AGO
+    );
+    expect(feed.recentSince('decisions', Date.parse('2026-12-04T13:00:00Z'))).toBe(
+      '2026-12-01T13:00:00.000Z'
+    );
   });
 
   it('may use a kept answer when it opens, but a pull to refresh asks the server', async () => {

@@ -27,6 +27,26 @@ item 1).
 
 ## Source criteria
 
+**Another country's sources (2026-12-10, [#218](https://github.com/JustinGOrefice/NoNews/issues/218), [#222](https://github.com/JustinGOrefice/NoNews/issues/222)–[#225](https://github.com/JustinGOrefice/NoNews/issues/225)):**
+the source checks are in each country's issue. CBC, ABC and RNZ publish a corrections policy and
+a record of corrections. RTÉ was kept by the owner on 2026-12-10 after reading its Journalism &
+Content Guidelines (2020): §3.2 commits to correcting mistakes, §14.2 answers complaints within
+four weeks, §14.3 corrects significant mistakes on RTÉ's own initiative, and §14.4 carries a
+statement when the regulator upholds a complaint. That meets criterion 3. The gap: the guidelines
+are written for broadcast, a corrected online article isn't marked as corrected, and there's no
+public corrections log (editors log amendments internally). The two-week trial watches for RTÉ
+articles revised without a note. India waits for a source that meets the criteria ([#226](https://github.com/JustinGOrefice/NoNews/issues/226)).
+
+**NPR Health and NIH (2026-12-17, [#340](https://github.com/JustinGOrefice/NoNews/issues/340)):** on a two-week trial, after a
+check of 12 candidates for Good News. NPR was already a source. NIH is a primary source, with two
+things to watch: it announces its own work, and its site sometimes answers automated readers with
+a bot check (it let the server through). If that happens to the server, the feed shows as failing
+and NoNews doesn't try to get past it. No corrections policy was found for its releases, so
+criterion 3 is judged on the trial. Both were added for Good News but mostly report research, so
+expect more Deep Dives than Good News. Also checked: Good Good Good partly republishes other
+outlets (criterion 2), bioGraphic's terms forbid aggregating, The Better India has no corrections
+policy, and Positive News blocks the server.
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
    solutions journalism, or sports media.
@@ -68,4 +88,4 @@ now and marks any broken for two weeks or more
 | Obituaries of sports figures | The policy's sports rules |
 | Corrections when a source updates or retracts | Shipped: revisions are reclassified, and public corrections are listed at `/v1/corrections` |
 | Links to primary documents | Shipped: Decisions stories link to the bill, rule or ruling when one is found |
-| Versioning, eval set, report button | Shipped: each article records its policy version and model; the eval set has 195 labelled cases (December 2026); the app has "Report a problem" |
+| Versioning, eval set, report button | Shipped: each article records its policy version and model; the eval set has 272 labelled cases (December 2026); the app has "Report a problem" |

@@ -29,8 +29,9 @@ class Source:
     kind: SourceKind
     # Hint only; the classifier makes the final category decision.
     leaning_category: Literal["decisions", "good_news", "deep_dives", "sports"]
-    # Local sources only: the region whose readers see these stories ("us-oh", or a city:
-    # "us-wa-seattle"; or another country: "ca"). National sources (None) are shown to everyone.
+    # Scoped sources only: the region whose readers see these stories: a U.S. state ("us-oh")
+    # or city ("us-wa-seattle"), or another country ("gb"). Sources with None are shown to
+    # everyone.
     scope: str | None = None
     # Results sources only: the league of these final scores. They go only to readers who
     # follow one of the teams, through /v1/feed/sports/results, never the main feed.
@@ -80,6 +81,15 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.pbs.org/newshour/politics",
         kind="public_broadcaster",
         leaning_category="decisions",
+    ),
+    # On trial from 2026-12-17 for two weeks, with nih below (#340).
+    Source(
+        id="npr-health",
+        name="NPR Health",
+        feed_url="https://feeds.npr.org/1128/rss.xml",
+        homepage="https://www.npr.org/sections/health/",
+        kind="public_broadcaster",
+        leaning_category="deep_dives",
     ),
     # --- Solutions journalism: people and places making progress ---
     Source(
@@ -138,6 +148,62 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.nasa.gov/news/",
         kind="primary",
         leaning_category="deep_dives",
+    ),
+    Source(
+        id="nih",
+        name="NIH News Releases",
+        feed_url="https://www.nih.gov/news-releases/feed.xml",
+        homepage="https://www.nih.gov/news-events/news-releases",
+        kind="primary",
+        leaning_category="deep_dives",
+    ),
+    # --- Another country's national news, shown only to readers in that country (#218,
+    # #222-#225). Judged by the same policy as any article, and classified only once the country
+    # has readers (#227). ---
+    Source(
+        id="bbc-news-uk",
+        name="BBC News UK",
+        feed_url="https://feeds.bbci.co.uk/news/uk/rss.xml",
+        homepage="https://www.bbc.co.uk/news/uk",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="gb",
+    ),
+    Source(
+        id="cbc-politics",
+        name="CBC News: Politics",
+        feed_url="https://www.cbc.ca/webfeed/rss/rss-politics",
+        homepage="https://www.cbc.ca/news/politics",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="ca",
+    ),
+    Source(
+        id="abc-au-politics",
+        name="ABC News (Australia): Politics",
+        feed_url="https://www.abc.net.au/news/feed/1534/rss.xml",
+        homepage="https://www.abc.net.au/news/politics",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="au",
+    ),
+    Source(
+        id="rte-politics",
+        name="RTÉ News: Politics",
+        feed_url="https://www.rte.ie/feeds/rss/?index=/news/politics/",
+        homepage="https://www.rte.ie/news/politics/",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="ie",
+    ),
+    Source(
+        id="rnz-politics",
+        name="RNZ: Politics",
+        feed_url="https://www.rnz.co.nz/rss/political.xml",
+        homepage="https://www.rnz.co.nz/news/political",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="nz",
     ),
     # --- Sports: results, achievements, and decisions by governing bodies ---
     Source(
@@ -374,7 +440,7 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
 )
 
 # --- Other countries: Acts newly enacted by their national parliaments (national_laws.py),
-# shown only to readers in that country (#222, #223, #224). Each name says the country: the
+# shown only to readers in that country (#222, #223, #224, #218). Each name says the country: the
 # classifier sees a source's name and kind, not its scope. ---
 NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
     Source(
@@ -404,6 +470,15 @@ NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
         leaning_category="decisions",
         scope="ie",
     ),
+    Source(
+        id="gb-legislation",
+        name="legislation.gov.uk (United Kingdom)",
+        feed_url="",  # its Atom feed of UK Public General Acts is read by national_laws.py
+        homepage="https://www.legislation.gov.uk/ukpga",
+        kind="primary",
+        leaning_category="decisions",
+        scope="gb",
+    ),
 )
 
 # Regular-season final scores from BALLDONTLIE (results.py), for followers of the teams.
@@ -422,6 +497,12 @@ RESULTS_SOURCES: tuple[Source, ...] = tuple(
     )
     for league, label in RESULTS_LEAGUES.items()
 )
+
+
+def us_local(scope: str | None) -> bool:
+    """Whether a scope is a U.S. state or city ("us-oh"), not another country ("gb")."""
+    return scope is not None and scope.startswith("us-")
+
 
 SOURCES_BY_ID: dict[str, Source] = {
     s.id: s
