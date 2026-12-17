@@ -1,0 +1,12 @@
+# Keep the build to what Expo needs. .env holds a developer's own API address: the image gets
+# its address from deploy/compose.yaml.
+.env*
+.expo/
+node_modules/
+dist/
+coverage/
+e2e/
+test/
+test-results/
+playwright-report/
+*.md

@@ -4,6 +4,10 @@ import { AppState, useColorScheme } from 'react-native';
 
 import { checkIn } from '@/lib/checkin';
 
+// A story or screen opened by its address (a link to the web version, a reload) gets the tabs
+// beneath it, so it has a way back to the rest of NoNews.
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   useEffect(() => {

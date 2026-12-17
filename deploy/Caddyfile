@@ -1,4 +1,4 @@
-# HTTPS for the NoNews API. Caddy gets and renews the certificate itself, once the hostname's
+# HTTPS for the NoNews API and its web version. Caddy gets and renews the certificate itself, once each hostname's
 # DNS points at this server and ports 80 and 443 are open.
 #
 # No access log: there is no `log` directive, and Caddy logs requests only with one. Its own log
@@ -27,6 +27,17 @@
 		max_size 16KB
 	}
 	reverse_proxy api:8000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+# The web version (the `web` service), once NONEWS_WEB_HOSTNAME is set. Until then this stands
+# for a name that can't exist, over plain HTTP, so Caddy asks for no certificate.
+{$NONEWS_WEB_HOSTNAME:http://web.invalid} {
+	reverse_proxy web:8080
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
