@@ -45,7 +45,10 @@
           "color": "#2F5D62",
           "enableRemoteNotifications": false
         }
-      ]
+      ],
+      "expo-font",
+      "expo-localization",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
