@@ -1,6 +1,7 @@
 from dataclasses import replace
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from nonews import pipeline
@@ -129,6 +130,28 @@ def test_low_substance_stories_are_hidden(store, raw_articles):
 
     _ingest(store, raw_articles, FakeClient(verdict_json(substance=2)))
     assert TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"] == []
+
+
+@pytest.mark.parametrize(
+    ("category", "scores", "shown"),  # scores: substance, sensationalism
+    [
+        ("decisions", (3, 4), True),  # a bill became law behind a loud headline (#337)
+        ("decisions", (2, 1), False),
+        ("good_news", (3, 2), True),
+        ("good_news", (3, 3), False),
+        ("deep_dives", (2, 1), False),
+        ("sports", (2, 2), True),  # a transfer, a first-round win (#336)
+        ("sports", (1, 1), False),
+        ("sports", (2, 3), False),
+    ],
+)
+def test_each_section_has_its_own_bar(store, raw_articles, category, scores, shown):
+    from tests.fakes import verdict_json
+
+    answer = verdict_json(category=category, substance=scores[0], sensationalism=scores[1])
+    _ingest(store, raw_articles, FakeClient(answer))
+    items = TestClient(create_app(store)).get(f"/v1/feed/{category}").json()["items"]
+    assert bool(items) == shown
 
 
 def test_sports_section_is_served(store, raw_articles):

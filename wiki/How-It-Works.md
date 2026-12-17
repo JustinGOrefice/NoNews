@@ -167,7 +167,22 @@
      database rejects, an answer in an unexpected shape) is tried again next run, at most
      three times, and never after a week. A network error, a server error or a rate limit
      doesn't count toward the three ([#180](https://github.com/JustinGOrefice/NoNews/issues/180)).
-6. **Feed**: the API shows only included stories with substance ≥ 3 and sensationalism ≤ 2.
+6. **Feed**: the API shows only included stories that meet their section's bar:
+
+   | Section | Substance, at least | Sensationalism, at most |
+   | --- | --- | --- |
+   | Decisions | 3 | no limit |
+   | Good News, Deep Dives | 3 | 2 |
+   | Sports | 2 | 2 |
+
+   - **Why Sports differs:** substance is "lasting real-world significance", which most sports
+     news doesn't have. A bar of 3 hid 6 of the 14 sports stories the policy included in an eval
+     run, and all 4 on the first day live ([#336](https://github.com/JustinGOrefice/NoNews/issues/336)).
+   - **Why Decisions have no tone limit:** sensationalism scores the source's wording, and
+     readers see NoNews's rewrite. A limit of 2 hid a bill becoming law while its veto was shown
+     ([#337](https://github.com/JustinGOrefice/NoNews/issues/337)). A limit of 3 would be worse than either: in 238 stored runs of a
+     mirrored pair with both sides included, it showed one side only in 3, against 0 with a limit
+     of 2 or with none.
    - **The lead version:** each story is led by a primary source when there is one, then the
      most substantive version, then the earliest.
    - **Other versions:** listed as "Also reported by", if they meet the same bar. That gives

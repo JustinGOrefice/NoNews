@@ -132,7 +132,7 @@ def test_a_story_counts_once_and_only_if_the_feed_shows_it(store):
         store.set_story(other, "fr")
     # Below the feed's bar: not shown, so not counted.
     thin = verdict().model_copy(update={"substance": 2})
-    loud = verdict().model_copy(update={"sensationalism": 3})
+    loud = verdict().model_copy(update={"sensationalism": 3, "category": "good_news"})
     save(store, "thin", thin, source="pbs-newshour-politics", decided_by="right")
     save(store, "loud", loud, source="pbs-newshour-politics", decided_by="right")
     r = report(store, NOW)

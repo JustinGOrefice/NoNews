@@ -4,9 +4,11 @@ on made-up archives full of the awkward cases: shared timestamps, stories whose 
 straddle a window, retracted and weak versions, local sources."""
 
 import random
+import re
 import sqlite3
 from contextlib import closing
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +17,7 @@ from nonews import store as store_module
 from nonews.api import create_app
 from nonews.sources import SOURCES_BY_ID
 from nonews.store import (
+    BAR,
     DUPLICATE,
     DUPLICATE_ANY_AGE,
     PRIMARY_SOURCE_IDS,
@@ -28,7 +31,6 @@ from nonews.store import (
 from tests.conftest import NOW
 from tests.test_merge import add
 
-BAR = (3, 2)  # the feed's defaults: min_substance, max_sensationalism
 EVERYTHING = 10**6
 
 
@@ -107,7 +109,7 @@ def full_ranking(store, category, *, limit, since=None, before=None, region=None
     """The feed's lead ids the plain way: rank every visible story of the section, then cut."""
     scope, scope_params = _scope_filter(region)
     sql = f"SELECT id FROM ({STORIES} AND category = ?) WHERE rank = 1 AND {scope}"  # noqa: S608
-    params = [*PRIMARY_SOURCE_IDS, *BAR, category, *scope_params]
+    params = [*PRIMARY_SOURCE_IDS, category, *scope_params]
     if since:
         sql += " AND listed_at >= ?"
         params.append(since)
@@ -131,7 +133,7 @@ def versions(store, article_id, min_rank=1):
             f"SELECT id FROM ({STORIES}) WHERE story = "  # noqa: S608
             "(SELECT coalesce(story_id, id) FROM articles WHERE id = ?) AND rank >= ? "
             "ORDER BY published_at, id",
-            [*PRIMARY_SOURCE_IDS, *BAR, article_id, min_rank],
+            [*PRIMARY_SOURCE_IDS, article_id, min_rank],
         )
         return [r[0] for r in rows]
 
@@ -265,7 +267,7 @@ def test_an_older_database_swaps_its_title_index(tmp_path):
 
 
 def test_feed_queries_look_stories_up_and_never_scan_the_table(store):
-    page = _page("decisions", BAR, "us-oh", None, None)
+    page = _page("decisions", "us-oh", None, None)
     newest = plan(
         store,
         f"SELECT listed_at FROM articles WHERE {page.near} ORDER BY listed_at DESC LIMIT ?",  # noqa: S608
@@ -278,3 +280,10 @@ def test_feed_queries_look_stories_up_and_never_scan_the_table(store):
     assert any("idx_story" in step for step in lookups), lookups
     assert any("sqlite_autoindex_articles_1" in step for step in lookups), lookups
     assert not any(step.startswith("SCAN articles") for step in lookups), lookups
+
+
+def test_the_app_explains_the_same_bar():
+    """ "Why is this here?" tells readers each section's bar from the app's own copy of it."""
+    app = Path(__file__).parents[2] / "app" / "src" / "lib" / "api.ts"
+    found = re.findall(r"(\w+): \{ minSubstance: (\d), maxSensationalism: (\d) \}", app.read_text())
+    assert {section: (int(low), int(high)) for section, low, high in found} == BAR

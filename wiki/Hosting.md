@@ -149,20 +149,23 @@ able to change them. Copies never overwrite: every backup has its own name.
      compaction that fills the disk fails and ingest's writes fail with it: free some space,
      then run it again.
 
-     How long it holds off ingest, measured on the development container (not the server) on
-     a made-up archive with a scattering of deleted rows: 3.4 s for 438,000 articles (700 MB),
-     8 s for twice that. Ingest waits up to 30 s for the lock.
+     **How long it holds off ingest,** measured on the server on 2026-12-17 ([#277](https://github.com/JustinGOrefice/NoNews/issues/277)):
+     under a second for the real database on its first day (1 MB), and 23 s for a made-up archive
+     of 438,000 articles (1 GB), in a separate container held to 80% of the CPU. Ingest waits up
+     to 30 s for the lock, so a compact is safe until the database nears 1 GB, which is years
+     away at a few hundred articles a day. Nothing else needs to hold ingest until then.
 
-     To measure it on the server without holding off ingest, after the first start (#277):
+     **Once the database passes 700 MB,** time it first. This doesn't hold off ingest:
      ```bash
      docker compose exec api nonews compact --trial
      ```
      It copies the database beside itself, compacts the copy, prints the database's size, the
      free disk and the seconds it took, then deletes the copy. The database itself isn't
      changed. It needs free disk of about three times the database's size (the copy, and room
-     to compact it) and stops before starting if there's less. If the time comes out longer
-     than the 30 s ingest waits, ingest has to be held during a compact; write the numbers
-     here either way.
+     to compact it) and stops before starting if there's less. If the time comes out near
+     30 s, run `docker compose stop worker` **before** step 2, because `delete-report` compacts
+     as soon as it has deleted, and `docker compose start worker` afterwards. Until then there is
+     no ingest and no nightly backup.
   4. Reply to the reader that it's deleted, and that backups still hold it until they age out:
      the server's nightly backups after 7 days, the off-server copies after 30 days (the
      bucket's lifecycle rule). Backups aren't edited: the off-server copier can't change them.
