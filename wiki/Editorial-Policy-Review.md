@@ -37,6 +37,16 @@ are written for broadcast, a corrected online article isn't marked as corrected,
 public corrections log (editors log amendments internally). The two-week trial watches for RTÉ
 articles revised without a note. India waits for a source that meets the criteria ([#226](https://github.com/JustinGOrefice/NoNews/issues/226)).
 
+**NPR Health and NIH (2026-12-17, [#340](https://github.com/JustinGOrefice/NoNews/issues/340)):** on a two-week trial, after a
+check of 12 candidates for Good News. NPR was already a source. NIH is a primary source, with two
+things to watch: it announces its own work, and its site sometimes answers automated readers with
+a bot check (it let the server through). If that happens to the server, the feed shows as failing
+and NoNews doesn't try to get past it. No corrections policy was found for its releases, so
+criterion 3 is judged on the trial. Both were added for Good News but mostly report research, so
+expect more Deep Dives than Good News. Also checked: Good Good Good partly republishes other
+outlets (criterion 2), bioGraphic's terms forbid aggregating, The Better India has no corrections
+policy, and Positive News blocks the server.
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
    solutions journalism, or sports media.

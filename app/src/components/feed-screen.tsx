@@ -213,8 +213,8 @@ function EarlierFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
   );
 }
 
-function caughtUpNote(empty: boolean, stalled: boolean): string {
-  if (!empty) return `That’s everything from the last ${RECENT_DAYS} days.`;
+function caughtUpNote(category: Category, empty: boolean, stalled: boolean): string {
+  if (!empty) return `That’s everything from the last ${RECENT_DAYS[category]} days.`;
   if (stalled) return 'NoNews only shows stories that pass its filter.';
   return 'NoNews only shows stories that pass its filter. Quiet days are a feature.';
 }
@@ -235,10 +235,10 @@ function CaughtUp({
   return (
     <View style={styles.caughtUp}>
       <ThemedText type="smallBold">
-        {empty ? `Nothing new in the last ${RECENT_DAYS} days.` : 'You’re caught up.'}
+        {empty ? `Nothing new in the last ${RECENT_DAYS[category]} days.` : 'You’re caught up.'}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        {caughtUpNote(empty, stalled)}
+        {caughtUpNote(category, empty, stalled)}
       </ThemedText>
       <AmountQuestion category={category} />
     </View>

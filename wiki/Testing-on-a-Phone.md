@@ -24,7 +24,7 @@ need a development build: `npx expo run:ios|android` locally, or `eas build --pr
 
 ## Stories to test with
 
-The feed shows the last three days. If your database has nothing that recent, fill a separate
+The feed shows the last three days (Good News, the last 14). If your database has nothing that recent, fill a separate
 one with the end-to-end tests' stories instead of running `ingest`, which calls Claude. From
 `backend/`:
 

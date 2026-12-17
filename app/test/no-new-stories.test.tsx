@@ -120,7 +120,7 @@ describe('an empty section', () => {
     // Waits for the server's empty answer, not the feed a case before kept.
     serve(ago(3 * 24), null);
     await render(<FeedScreen category="good_news" />);
-    expect(await screen.findByText('Nothing new in the last 3 days.')).toBeTruthy();
+    expect(await screen.findByText('Nothing new in the last 14 days.')).toBeTruthy();
     expect(screen.getByText(NO_NEW)).toBeTruthy();
     expect(screen.getByText(FILTER)).toBeTruthy();
     expect(screen.queryByText(QUIET)).toBeNull();

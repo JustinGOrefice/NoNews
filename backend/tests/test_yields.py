@@ -152,7 +152,7 @@ def test_the_report_reads_as_a_table_with_group_totals(archive):
     everything = row(out, "all sources")
     assert everything[:7] == ["60", "7", "5", "4", "41", "8", "19.5%"]
     assert everything[8] == "$0.0194"  # $0.155 over 8 stories
-    assert "Nothing fetched: 13 national (bbc-sport, bbc-world, " in out
+    assert "Nothing fetched: 15 national (bbc-sport, bbc-world, " in out
     assert (
         "; 50 state legislatures; 23 city councils; 9 other countries (abc-au-politics, "
         "au-legislation, "

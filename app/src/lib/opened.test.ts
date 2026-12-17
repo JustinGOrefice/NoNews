@@ -20,7 +20,7 @@ describe('opened stories', () => {
 
   it('drops ids older than the feed’s window plus a margin', async () => {
     const { mod, storage } = load();
-    expect(mod.OPENED_FOR_MS).toBeGreaterThan(3 * DAY); // longer than the feed's last 3 days
+    expect(mod.OPENED_FOR_MS).toBeGreaterThan(14 * DAY); // longer than Good News goes back
     const now = Date.now();
     await storage.setItem(
       KEY,

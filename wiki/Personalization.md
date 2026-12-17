@@ -21,8 +21,8 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   were too messy for a picker: 122 different tags on 87 eval stories.
 - **First version:** topics, sports leagues, teams, region (country, U.S. state), and following
   or "see less" from any story's tags. Stored on the device only, with no account.
-- **Feeds end:** each section shows the last 3 days, then "You're caught up", with a "Show
-  earlier stories" button that loads one more page per tap.
+- **Feeds end:** each section shows the last 3 days (Good News the last 14), then "You're caught
+  up", with a "Show earlier stories" button that loads one more page per tap.
 
 ## How it works (shipped in #55 and #56)
 - **Tags.** The classifier picks 1-4 topics from a fixed list of 23
@@ -89,7 +89,8 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   `expo-localization` and never sent; only a tap sets it. On the web it comes from the browser's
   language, and may be missing.
 - **Feeds end:** the last 3 days, then "You're caught up", then "Show earlier stories" one page
-  per tap. "Last 3 days" counts from when a story is listed: a local decision NoNews got more
+  per tap. Good News goes back 14 days: few stories report a real result, and they don't go out
+  of date in days (decided 2026-12-17, [#340](https://github.com/JustinGOrefice/NoNews/issues/340)). "Last 3 days" counts from when a story is listed: a local decision NoNews got more
   than a day late, posted after NoNews last checked its source, is listed when NoNews got it
   (#168). When no section has had a new story for more than 2 days, the top of every section
   also says "No new stories since Tuesday" (the date instead, a week or more back), so a quiet
@@ -99,8 +100,8 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
 - **Stories already opened** ([#257](https://github.com/JustinGOrefice/NoNews/issues/257)): a story the reader has opened keeps its
   place on its card, more quietly: the headline in the secondary text color and "Read" after the
   date, which screen readers also say. It is never hidden or moved down. The device keeps only
-  the story ids and when each was opened (`nonews.opened.v1`), and drops ids opened more than 7
-  days ago (the feed's 3 days plus a margin). Nothing is sent to the server.
+  the story ids and when each was opened (`nonews.opened.v1`), and drops ids opened more than
+  18 days ago (the 14 days Good News shows, plus a margin). Nothing is sent to the server.
 - **Kept on the device only**, with no account: the reader's interests (topics, sports, teams,
   region, format), saved stories, opened stories, the daily digest setting, feedback answers, the
   last week the app checked in, and each section's last feed.
