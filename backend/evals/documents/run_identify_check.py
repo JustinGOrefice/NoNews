@@ -35,8 +35,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
-import anthropic
-
 from nonews.documents import (
     DOC_MODEL,
     IDENTIFY_PROMPT,
@@ -237,7 +235,7 @@ def main() -> None:
     todo = [(i, rep) for rep in range(args.reps) for i in ids if (i, rep) not in done]
     # The effort a call runs at comes from DocumentFinder, as in production.
     client = SubscriptionClient(args.model, "low")
-    finder = DocumentFinder([], client=cast("anthropic.Anthropic", client), model=args.model)
+    finder = DocumentFinder([], client=cast("Any", client), model=args.model)
 
     def work(todo_item: tuple[str, int]) -> dict[str, Any]:
         case_id, rep = todo_item
