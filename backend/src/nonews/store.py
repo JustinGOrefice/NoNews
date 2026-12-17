@@ -188,11 +188,21 @@ DUPLICATE_ANY_AGE = (
     "SELECT 1 FROM articles WHERE id = ? OR "  # noqa: S608 - source ids from the allowlist
     f"(lower(original_title) = lower(?) AND {_NOT_ABROAD})"
 )
-# A copy in another country's feed: the national copy is enough, for its readers too.
-DUPLICATE_ABROAD = (
-    "SELECT 1 FROM articles WHERE id IN (?, ?) OR "
-    "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ?)"
-)
+
+
+def _duplicate_abroad(scope: str | None) -> str:
+    """For an article in another country's feed: the national copy is enough, for its readers
+    too. A headline counts only from a source those readers also get (a national one, or their
+    country's own), never from another country's or a U.S. state's or city's."""
+    elsewhere = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope != scope]
+    return (
+        "SELECT 1 FROM articles WHERE id IN (?, ?) OR "  # noqa: S608 - ids from the allowlist
+        "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? "
+        f"AND source_id NOT IN ({', '.join(repr(i) for i in elsewhere)}))"
+    )
+
+
+DUPLICATE_ABROAD = {i: _duplicate_abroad(SOURCES_BY_ID[i].scope) for i in ABROAD_SOURCE_IDS}
 TITLE_WINDOW = timedelta(days=7)
 # A local decision dated more than this before NoNews got it (minutes posted weeks after the
 # meeting, a signing recorded late) may be listed in the feed when NoNews got it (#168).
@@ -522,7 +532,7 @@ class Store:
                 if source is not None and source.id in ABROAD_SOURCE_IDS:
                     national = feed_article_id(a.url)  # the same link in a national feed
                     dup = conn.execute(
-                        DUPLICATE_ABROAD, (a.id, national, a.title, *window)
+                        DUPLICATE_ABROAD[source.id], (a.id, national, a.title, *window)
                     ).fetchone()
                 elif source is not None and source.scope is not None:
                     dup = conn.execute(DUPLICATE_ID, (a.id,)).fetchone()

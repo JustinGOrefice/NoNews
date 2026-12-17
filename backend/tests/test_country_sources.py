@@ -98,6 +98,18 @@ def test_a_country_feed_s_copy_of_a_national_story_is_skipped(store):
     assert store.add_raw([mine, mine], NOW) == 1
 
 
+def test_a_headline_elsewhere_never_costs_a_country_its_copy(store):
+    """Two countries' feeds, or a country's and a U.S. state's records, have no readers in
+    common, so the same headline in one is no duplicate in the other."""
+    title = "Budget passes the Senate"
+    urls = {s: f"https://example.org/{s}" for s in COUNTRIES}
+    law(store, "oh1", title)
+    for source_id, url in urls.items():
+        assert store.add_raw([feed_item(source_id, title, url)], NOW) == 1, source_id
+        # Its own feed repeating the headline at a new link is still one story.
+        assert store.add_raw([feed_item(source_id, title, url + "-2")], NOW) == 0, source_id
+
+
 def test_country_feed_ids_differ_only_for_scoped_feeds():
     assert article_id(LINK) == article_id(LINK, None)
     assert article_id(LINK, "gb") != article_id(LINK)
