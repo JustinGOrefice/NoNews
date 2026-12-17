@@ -8,9 +8,10 @@ stored. Each country passes a few Acts a month (#222, #223, #224, #218).
 
 - Canada: bills that received Royal Assent, from LEGISinfo's JSON list of the current
   session's bills (https://www.parl.ca/legisinfo/en/bills/json). It gives no summary for
-  enacted bills, only the long title.
+  enacted bills, only the long title, so the summary comes from the bill's text (act_texts.py).
 - Australia: Acts from the Federal Register of Legislation's API, by the time they were
-  registered (https://api.prod.legislation.gov.au/v1/titles). No summary either. Companion
+  registered (https://api.prod.legislation.gov.au/v1/titles). No summary either, so what the
+  Act covers comes from its text (act_texts.py). Companion
   Acts that only impose a levy, a charge or a tax, or make consequential amendments, for a main
   Act sent anyway, are left out (COMPANION).
 - Ireland: Acts from the Houses of the Oireachtas API (https://api.oireachtas.ie/v1/
@@ -39,6 +40,7 @@ from typing import Any
 import feedparser
 import httpx
 
+from .act_texts import ActTexts
 from .fetch import RawArticle, article_id, clean_text, entry_published, http_client
 from .sources import Source
 
@@ -89,10 +91,16 @@ Reader = Callable[[date, date], list[Act]]
 
 
 class NationalLaws:
-    """Reads each country's newly enacted Acts: one request per country per call."""
+    """Reads each country's newly enacted Acts: one request per country per call, and the
+    official summary of one Act at a time, for the countries whose list gives only a title."""
 
-    def __init__(self, http: httpx.Client | None = None) -> None:
+    def __init__(self, http: httpx.Client | None = None, texts: ActTexts | None = None) -> None:
         self.http = http or http_client(HTTP_TIMEOUT_S)
+        self.texts = texts or ActTexts(self.http)
+
+    def summary(self, act: RawArticle) -> str:
+        """What the Act does, from its own text (act_texts.py)."""
+        return self.texts.summary(act)
 
     def enacted(self, source: Source, today: date) -> list[RawArticle]:
         """The source's Acts enacted from LOOKBACK before `today` to `today`. Raises
