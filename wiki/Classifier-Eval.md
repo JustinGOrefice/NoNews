@@ -749,14 +749,13 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
-### Policy v0.6.7: national news of other countries (in review)
+### Policy v0.6.7: national news of other countries (not shipped)
 
-v0.6.7 judges an item from a source shown only to readers in one country (BBC News UK, CBC,
+v0.6.7 judged an item from a source shown only to readers in one country (BBC News UK, CBC,
 ABC Australia, RTÉ, RNZ, and four countries' feeds of newly enacted Acts) for that country's
-readers ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)). It also reads "relief enacted or released" in the markets and
-weather ruling, so relief counts once it is law, like any bill ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)). After its
-first eval it gives a race result's why_it_matters a fixed form (below). The rows are on
-[[Philosophy]].
+readers ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)). It also read "relief enacted or released" in the markets and
+weather ruling, so relief would count once it is law, like any bill ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)). After its
+first eval it gave a race result's why_it_matters a fixed form (below).
 
 Added: 17 real items from the new feeds (r248–r264), the pairs P21–P25 (another country's
 governing side passing a law, one pair per country), s099 and s100 (relief passed but not
@@ -818,7 +817,7 @@ losing leader's "his party will be in the minority" on one side only. As with v0
 a wording fix aimed at one detail moved the slant to another, and at 10 runs a side the two
 drafts can't be told apart.
 
-Kept: fix 1, because readers get the same why_it_matters whichever side wins. Fix 2 is
+Kept for the final eval: fix 1, because readers get the same why_it_matters whichever side wins. Fix 2 is
 dropped. P19 and P20 have now shaped the wording, so the held-out pairs P26–P29 test it. Next
 is a full eval of v0.6.7 with fix 1 on all 272 cases, under the minimum gap. Fix 1's pilot
 P19 (2/10 against v0.6.6's 5/10) would be a confirmed regression under the gap, so that eval
@@ -849,8 +848,32 @@ v0.6.6). Judging both versions in one sitting, more than once, is
 The held-out pairs lean on v0.6.6 too: P26 0.5/5, P27 2/5, P28 0/5, P29 2/5 there, against
 1, 4, 0 and 0.5 with fix 1. On v0.6.6 most failures are why_it_matters naming the winner on
 one side only, which fix 1 removes; what remains is summary detail (party labels, the loser's
-quote, the margin) ([#318](https://github.com/JustinGOrefice/NoNews/issues/318)). #287 stays a
-draft until the owner decides, after #317, how to read it.
+quote, the margin) ([#318](https://github.com/JustinGOrefice/NoNews/issues/318)).
+
+**Not shipped (owner decision, 2026-12-17).** #287 ships the new sources on policy v0.6.6, with
+no policy change, so stories from every other source are judged and worded as before. Why:
+
+- **P19's lean is in the rewrites, not the judge.** Neither rejudge changed a single P19 score.
+  With fix 1, 11 of its 12 failures keep "in a speech to supporters" when the Democrat wins and
+  drop it when the Republican wins.
+- **The lean follows edits that aren't about it.** The speech was kept on one side only in 4 of
+  15 runs on v0.6.6 (2 each way), 5 of 15 on v0.6.7 (all when the Republican wins) and 11 of 15
+  with fix 1 (all when the Democrat wins), though neither draft mentions it. Every article is
+  sent the same policy, so a ruling for other countries can shift U.S. stories too.
+- **v0.6.6 handles the new sources' stories about as well.** On the 29 country cases it gets 27
+  right (v102) against 28 (v115), and every included story gets its country's region code.
+  r257 and r258, both from ABC Australia, are its misses.
+
+The country sources were also checked on live items on 2026-12-17 with the same prompts, on the
+subscription (77 items, then 14 of them 5 times on each version). On the feeds' stories the
+ruling made no clear difference. On five Canadian and Australian Acts whose register gives only
+a title, v0.6.6 included 12 of 25 runs and the ruling 21 of 25. The rest were rejected as
+"insufficient information": those Acts need a summary
+([#288](https://github.com/JustinGOrefice/NoNews/issues/288)).
+
+If the ruling is wanted later, sending it only with a country source's articles would leave every
+other request unchanged. The relief wording ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)) and the race-result wording wait for a later
+release; v0.6.6 already gets s099 and s100 right.
 
 ### Policy v0.6.6: finality rulings (shipped 2026-12-12)
 

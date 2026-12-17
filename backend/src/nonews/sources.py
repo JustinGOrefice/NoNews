@@ -141,8 +141,8 @@ SOURCES: tuple[Source, ...] = (
         leaning_category="deep_dives",
     ),
     # --- Another country's national news, shown only to readers in that country (#218,
-    # #222-#225). Judged for that country's people under the policy's "National news of another
-    # country" ruling, and classified only once the country has readers (#227). ---
+    # #222-#225). Judged by the same policy as any article, and classified only once the country
+    # has readers (#227). ---
     Source(
         id="bbc-news-uk",
         name="BBC News UK",

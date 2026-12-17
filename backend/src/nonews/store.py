@@ -17,7 +17,8 @@ from typing import Any
 from .classify import SavedBatch, Verdict
 from .costs import BATCH_DISCOUNT, CACHE_WRITE_1H, CEILING, Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef, StoredLaw
-from .fetch import RawArticle, article_id
+from .fetch import RawArticle
+from .fetch import article_id as feed_article_id
 from .merge import Item
 from .sources import SOURCES_BY_ID, us_local
 from .tagger import Tags
@@ -519,7 +520,7 @@ class Store:
                 when = a.published_at.astimezone(UTC)
                 window = ((when - TITLE_WINDOW).isoformat(), (when + TITLE_WINDOW).isoformat())
                 if source is not None and source.id in ABROAD_SOURCE_IDS:
-                    national = article_id(a.url)  # the same link in a national feed
+                    national = feed_article_id(a.url)  # the same link in a national feed
                     dup = conn.execute(
                         DUPLICATE_ABROAD, (a.id, national, a.title, *window)
                     ).fetchone()
