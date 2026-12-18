@@ -1,10 +1,12 @@
 """`nonews regulation-titles --country ca`: a sample of Canada's regulation titles (#289).
 
 The feed, the index page of the issue of 2 December 2026 and the site's not-found page are the
-Gazette's own, saved on 17 December 2026 (fixtures/recorded/gazette/). The other feeds and
-index pages here are written in their shape. The page of a regulation in an extra edition is
-made up: nobody has saved one, so the reader is also tested against pages it can't read,
-which must show in the report."""
+Gazette's own, saved on 17 December 2026 (fixtures/recorded/gazette/). The index page isn't an
+exact copy: the site's inline search-box script was taken out of it, because the code scan
+reads a saved page's scripts as this repository's code (a comment in the file marks the place).
+The other feeds and index pages here are written in their shape. The page of a regulation in
+an extra edition is made up: nobody has saved one, so the reader is also tested against pages
+it can't read, which must show in the report."""
 
 import sys
 from datetime import date

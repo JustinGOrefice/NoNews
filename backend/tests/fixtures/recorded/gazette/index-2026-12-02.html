@@ -90,24 +90,7 @@
                     </div>
                 </div>
             </form>
-            <script>
-const searchForm = document.getElementById('searchForm');
-const searchTarget = document.getElementById('searchTarget');
-const searchLabel = document.getElementById('searchLabel');
-const searchInput = document.getElementById('wb-srch-q');
-
-searchTarget.addEventListener('change', function() {
-    searchForm.action = this.value;
-
-    if (this.value.includes("gazette")) {
-        searchLabel.textContent = "Search Canada Gazette";
-        searchInput.placeholder = "Search Canada Gazette";
-    } else {
-        searchLabel.textContent = "Search Canada.ca";
-        searchInput.placeholder = "Search Canada.ca";
-    }
-});
-</script> 
+            <!-- NoNews: the site's inline search-box script stood here; it was taken out of this saved copy. -->
         </section>
     </div>
 </div>
