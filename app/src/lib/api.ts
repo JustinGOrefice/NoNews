@@ -48,7 +48,8 @@ export type DocumentKind =
   | 'us_bill'
   | 'federal_court_ruling'
   | 'state_court_ruling'
-  | 'state_law';
+  | 'state_law'
+  | 'national_act';
 
 /** The official document a Decisions story comes from (backend documents.py). */
 export type PrimaryDocument = {
@@ -66,6 +67,7 @@ export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   federal_court_ruling: 'Read the ruling',
   state_court_ruling: 'Read the ruling',
   state_law: 'Read the law',
+  national_act: 'Read the Act',
 };
 
 /**
