@@ -1,27 +1,39 @@
 """A sample of Canada's regulation titles: `nonews regulation-titles --country ca` (#289).
 
-Canada's regulations are published in Canada Gazette Part II, about one a day. Its feed has one
-item per issue, not per regulation (#222's source check), so this reads the feed for the issues
-in the window, then each issue's index page for the regulations in it. It takes their titles
-only: the report (regulation_titles.format_sample) counts how many each candidate title rule
-would reject and lists the rest. It doesn't open a regulation's own page, calls no classifier,
-reads no database and stores nothing. Regulations aren't a source.
+Canada's regulations are published in Canada Gazette Part II, about one a day. Its feed lists
+editions, not regulations, so this reads the feed for the editions in the window, then each
+regular issue's index page for the regulations in it, and each regulation of an extra edition
+at its own page. It takes their titles only: the report (regulation_titles.format_sample)
+counts how many each candidate title rule would reject and lists the rest. It calls no
+classifier, reads no database and stores nothing. Regulations aren't a source.
 
-Not checked against the real Gazette: gazette.gc.ca couldn't be reached from where this was
-written. What it rests on:
+What it rests on is the Gazette's own feed and pages as they were on 17 December 2026, kept in
+tests/fixtures/recorded/gazette/:
 
-- #222's source check, which did read the site: the feed's address, one item per issue, and an
-  issue's index page at /rp-pr/p2/<year>/<date>/html/index-eng.html.
-- Not seen: how the index page is marked up. So the reader assumes little. It takes every link
-  to a page named sor-dors<number>-eng.html or si-tr<number>-eng.html (the Gazette's names for a
-  regulation's and a statutory instrument's page, from memory) as one regulation, and its title
-  from the words around the link: the paragraph, list item or table row that holds that link
-  and no other regulation's, or else the link's own words.
+- The feed. A regular issue has one item, which links the issue's index page at
+  /rp-pr/p2/<year>/<date>/html/index-eng.html. An extra edition has no index page: it has an
+  item for each regulation in it, which links that regulation's own page in the folder
+  <date>-x<n>. The quarterly consolidated indexes are items too (folders <date>-c<n>) and
+  aren't issues. The feed is kept by hand: a folder is written 2025-03-15x2, a page
+  sor-dor242-eng.html or sor-dors236-eng..html. Those are read as what they stand for.
+- A regular issue's index page: a list item for each regulation. Its link holds the title,
+  a line break, then the statute it is made under. After the link come the registration
+  number, the registration date and a comment ("new", "erratum"). Only the title and the
+  number are taken. The index writes a title in the order it is sorted by, its subject first
+  ("Employment Equity Regulations — Regulations Amending the"); the reader puts the words
+  back in the order they are read in.
+- The page the site answers for an address it doesn't have.
+- Not seen: the page of a regulation in an extra edition. Its title is taken from the page's
+  main heading, and only when that heading carries the regulation's own registration number
+  ("...: SOR/2026-242"). The index page's main heading is the page's name in that way.
+  Otherwise the regulation is a gap in the report, by its number.
 
 A wrong guess must show and never pass as a quiet fortnight, and must cost one issue, not the
-run. Redirects are followed. An issue whose index page isn't there, an index with no such link,
-and an entry with no title each go in the report as a gap by the issue's date. An answer that
-isn't the feed raises, and so does a Gazette that fails (a server error, or no answer).
+run. Redirects are followed. An issue whose index page isn't there, an index with no
+regulation, an entry with no title, a regulation of an extra edition whose page or title
+can't be read, and an item of the feed that fits none of the above each go in the report as a
+gap. An answer that isn't the feed raises, and so does a Gazette that fails (a server error,
+or no answer).
 
 The candidate rules (CANDIDATES) are the titles #222's source check found routine among the 21
 regulations in the issue of 2 December 2026. They are applied to nothing else.
@@ -44,16 +56,28 @@ from .regulation_titles import Instrument, Register, Sample
 
 FEED = "https://gazette.gc.ca/rss/p2-eng.xml"
 INDEX = "https://gazette.gc.ca/rp-pr/p2/{year}/{issue}/html/index-eng.html"
-MAX_ISSUES = 60  # index pages read in one run: two years of fortnightly issues and extras
+REGULATION = "https://gazette.gc.ca/rp-pr/p2/{year}/{issue}/html/{kind}{number}-eng.html"
+MAX_ISSUES = 60  # editions read in one run: two years of fortnightly issues and extras
 
-# An issue's folder in any address the feed gives for it (its index page, or its PDF). An extra
-# edition's folder is taken to be the date with a suffix.
-ISSUE = re.compile(r"/rp-pr/p2/(\d{4})/((\d{4}-\d{2}-\d{2})(?:-[A-Za-z0-9]+)?)/")
-REGULATION_PAGE = re.compile(r"(?:^|/)(sor-dors|si-tr)(\d+)-eng\.html?$", re.IGNORECASE)
-# The address the feed itself gives for an issue's index page, used before one is built.
-INDEX_ADDRESS = re.compile(r"https://(?:www\.)?gazette\.gc\.ca/[^\s?#]*/index-eng\.html")
+# An edition's folder in any address the feed gives for it: its date, then x<n> for an extra
+# edition and c<n> for a consolidated index, with or without a hyphen.
+ISSUE = re.compile(r"/rp-pr/p2/+(\d{4})/((\d{4}-\d{2}-\d{2})(?:-?([A-Za-z])[A-Za-z0-9]*)?)/")
+# A regulation's and a statutory instrument's page. The feed has written sor-dor and "..html".
+REGULATION_PAGE = re.compile(r"(?:^|/)(sor-dors?|si-tr)(\d+)-eng\.+html?$", re.IGNORECASE)
+# A page of the Gazette's that the feed itself links, read before an address is built. An
+# address anywhere else isn't asked for.
+PAGE_ADDRESS = re.compile(r"https://(?:www\.)?gazette\.gc\.ca/[^\s?#]*\.html")
 NUMBER = re.compile(r"\b(SOR|SI)/(\d{4})-(\d+)\b")
 KINDS = {"sor-dors": "SOR", "si-tr": "SI"}
+# The site's page for an address it doesn't have, whatever status it comes with.
+NOT_FOUND = re.compile(r"<title>[^<]*\((?:Error|Erreur) 404\)", re.IGNORECASE)
+# A title in the index's sorting order: its subject, a dash, then the words that lead to it,
+# which end on a word that needs the subject after it.
+SORTED_TITLE = re.compile(
+    r"^(?P<subject>.+)\s[\u2014\u2013]\s"
+    r"(?P<lead>[^\u2014\u2013]*(?:\b(?:the|a|an|of|to|in|for|from|under|on|by|with|that)|ing))$",
+    re.IGNORECASE,
+)
 
 # A title can match more than one. Names are for the report.
 CANDIDATES: dict[str, re.Pattern[str]] = {
@@ -77,46 +101,50 @@ CANADA = Register(
 )
 
 
+@dataclass
+class _Edition:
+    """A regular issue or an extra edition, as the feed lists it."""
+
+    day: date
+    page: str  # its index page, read when the feed links none of its regulations
+    regulations: dict[tuple[str, str], str] = field(default_factory=dict)  # each one's page
+
+
 def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
-    """The regulations in the issues of Part II dated from `since` to `today`, newest issue
+    """The regulations in the editions of Part II dated from `since` to `today`, newest edition
     first. Raises httpx.HTTPError when the Gazette fails (its feed, a server error, no answer),
     and UnexpectedAnswerError when its feed isn't one of Part II's issues. What it knows it
     couldn't read, an issue with no index page where it looked among them, is in the sample's
     gaps."""
-    # The addresses are guesses, so a move (to www, to a renamed page) is followed.
+    # A built address is a guess, so a move (to www, to a renamed page) is followed.
     http = http or http_client(HTTP_TIMEOUT_S, follow_redirects=True)
-    issues = _issues(http)
+    editions, unplaced = _editions(http, since, today)
     gaps = []
-    oldest = min(day for day, _ in issues.values())
+    oldest = min(edition.day for edition in editions.values())
     if oldest > since:
         gaps.append(
             f"the feed's oldest issue is {oldest.isoformat()}, "
             "so anything published before it isn't counted"
         )
+    if unplaced:
+        gaps.append(
+            f"{unplaced} of the feed's items dated in the window link no issue this reader "
+            "can place"
+        )
     wanted = sorted(
-        ((day, issue, index) for issue, (day, index) in issues.items() if since <= day <= today),
+        ((issue, edition) for issue, edition in editions.items() if since <= edition.day <= today),
+        key=lambda found: (found[1].day, found[0]),
         reverse=True,
     )
     if len(wanted) > MAX_ISSUES:
         gaps.append(f"only the newest {MAX_ISSUES} of {len(wanted)} issues were read")
         wanted = wanted[:MAX_ISSUES]
     regulations: dict[str, Instrument] = {}
-    for day, issue, index in wanted:
-        resp = http.get(index)
-        # A wrong guess at one issue's address isn't a failing Gazette. Nor is a redirect that
-        # is left over: one a client didn't follow, or one that led nowhere.
-        if resp.is_client_error or resp.is_redirect:
-            gaps.append(f"the issue of {issue} has no index page at {index} ({resp.status_code})")
-            continue
-        resp.raise_for_status()
-        found, untitled = _regulations(resp.text, day)
-        if not found and not untitled:
-            gaps.append(f"the issue of {issue} lists no regulation this reader can find")
-        elif untitled:
-            gaps.append(
-                f"{untitled} of the {len(found) + untitled} regulations in the issue of {issue} "
-                "have no title this reader can find"
-            )
+    for issue, edition in wanted:
+        found, missing = (
+            _extra(http, issue, edition) if edition.regulations else _issue(http, issue, edition)
+        )
+        gaps += missing
         for regulation in found:
             # A number with no year on the page ("SOR 246") is the same regulation only
             # within its issue: next year's SOR 246 is another one.
@@ -125,31 +153,118 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
     return Sample(since, today, list(regulations.values()), not gaps, None, CANADA, tuple(gaps))
 
 
-def _issues(http: httpx.Client) -> dict[str, tuple[date, str]]:
-    """Each issue the feed lists: its folder, with its date and its index page's address. The
-    address is the feed's own when the feed links the index page, and built from the folder
-    when it links something else (the issue's PDF, say)."""
+def _editions(http: httpx.Client, since: date, today: date) -> tuple[dict[str, _Edition], int]:
+    """Each edition the feed lists, by its folder, and how many of the feed's items dated in
+    the window fit no edition. An edition's index page is at the address the feed gives when
+    the feed links a page that isn't one of its regulations, and at an address built from the
+    folder when it links something else (the issue's PDF, say)."""
     resp = http.get(FEED)
     resp.raise_for_status()
     # As a stream: feedparser takes a bare string for an address or a file name.
     feed = feedparser.parse(io.BytesIO(resp.content)) if resp.content.strip() else None
     entries = list(feed.entries) if feed is not None and feed.get("version") else []
-    issues: dict[str, tuple[date, str]] = {}
+    editions: dict[str, _Edition] = {}
+    unplaced = 0
     for entry in entries:
-        for address in (entry.get("link"), entry.get("id")):
-            m = ISSUE.search(str(address or ""))
+        for address in (str(entry.get("link") or "").strip(), str(entry.get("id") or "").strip()):
+            m = ISSUE.search(address)
             try:
                 day = date.fromisoformat(m[3]) if m else None
             except ValueError:
                 day = None
-            if m and day:
-                given = INDEX_ADDRESS.fullmatch(str(address).strip())
-                index = given[0] if given else INDEX.format(year=m[1], issue=m[2])
-                issues.setdefault(m[2], (day, index))
-                break
-    if not issues:
+            if not m or not day:
+                continue
+            if (m[4] or "").lower() != "c":  # a consolidated index isn't an issue
+                _place(editions, address, m, day)
+            break
+        else:
+            published = entry.get("published_parsed")
+            if published and since <= date(*published[:3]) <= today:
+                unplaced += 1
+    if not editions:
         raise UnexpectedAnswerError("gazette.gc.ca answered no feed of Canada Gazette Part II")
-    return issues
+    return editions, unplaced
+
+
+def _place(editions: dict[str, _Edition], address: str, folder: re.Match[str], day: date) -> None:
+    """Add what one of the feed's items links to its edition: the edition's index page, or
+    one of an extra edition's regulations."""
+    theirs = PAGE_ADDRESS.fullmatch(address)
+    regulation = REGULATION_PAGE.search(address)
+    index = INDEX.format(year=folder[1], issue=folder[2])
+    edition = editions.setdefault(
+        folder[2], _Edition(day, address if theirs and not regulation else index)
+    )
+    if regulation:
+        kind, number = _key(regulation)
+        built = REGULATION.format(year=folder[1], issue=folder[2], kind=kind, number=number)
+        edition.regulations.setdefault((kind, number), address if theirs else built)
+
+
+def _key(page: re.Match[str]) -> tuple[str, str]:
+    """A regulation's kind and number from its page's name."""
+    return ("si-tr" if page[1].lower() == "si-tr" else "sor-dors", page[2])
+
+
+def _absent(resp: httpx.Response) -> str | None:
+    """Why an answer isn't the page asked for, or None when it is. A wrong guess at one
+    address isn't a failing Gazette. Nor is a redirect that is left over: one a client didn't
+    follow, or one that led nowhere. A failing Gazette raises."""
+    if resp.is_client_error or resp.is_redirect:
+        return str(resp.status_code)
+    resp.raise_for_status()
+    return "the site's not-found page" if NOT_FOUND.search(resp.text) else None
+
+
+def _issue(http: httpx.Client, issue: str, edition: _Edition) -> tuple[list[Instrument], list[str]]:
+    """The regulations on an issue's index page, and what couldn't be read of it."""
+    resp = http.get(edition.page)
+    if absent := _absent(resp):
+        return [], [f"the issue of {issue} has no index page at {edition.page} ({absent})"]
+    found, untitled = _regulations(resp.text, edition.day)
+    if not found and not untitled:
+        return [], [f"the issue of {issue} lists no regulation this reader can find"]
+    if untitled:
+        return found, [
+            f"{untitled} of the {len(found) + untitled} regulations in the issue of {issue} "
+            "have no title this reader can find"
+        ]
+    return found, []
+
+
+def _extra(http: httpx.Client, issue: str, edition: _Edition) -> tuple[list[Instrument], list[str]]:
+    """The regulations of an extra edition, each read at its own page, and what couldn't be."""
+    found, gaps = [], []
+    for (kind, number), address in edition.regulations.items():
+        resp = http.get(address)
+        absent = _absent(resp)
+        named = f"{address.rsplit('/', 1)[0]}/{kind}{number}-eng.html"
+        if absent and named != address:  # the feed misspelt the page's name
+            resp = http.get(named)
+            absent = _absent(resp)
+        which = f"the extra issue of {issue} publishes {KINDS[kind]} {int(number)}"
+        if absent:
+            gaps.append(f"{which}, and its page isn't at {address} ({absent})")
+            continue
+        if headed := _heading(resp.text, kind, number):
+            found.append(Instrument(*headed, edition.day))
+        else:
+            gaps.append(f"{which}, and its page's heading doesn't give its title and number")
+    return found, gaps
+
+
+def _heading(page: str, kind: str, number: str) -> tuple[str, str] | None:
+    """A regulation's number and title from its own page's main heading, when the heading
+    carries both."""
+    headings = _Headings()
+    headings.feed(page)
+    headings.close()
+    for words in map(_words, headings.all):
+        own = _own(words, kind, number)
+        name = _title(words, kind, number)
+        if own and name:
+            return own[0][0], name
+    return None
 
 
 def _regulations(page: str, published: date) -> tuple[list[Instrument], int]:
@@ -163,20 +278,19 @@ def _regulations(page: str, published: date) -> tuple[list[Instrument], int]:
     for link in index.links:
         key = (link.kind, link.number)
         seen.add(key)
-        if key in titled:
+        name = _natural(_title(_words(link.title), *key))
+        if key in titled or not name:
             continue
-        # The blocks around the link that hold no other regulation's, smallest first, then
-        # the link's own words.
-        texts = []
+        # The number is after the link: in the blocks around the link that hold no other
+        # regulation's, smallest first. A link can hold it too.
+        texts = [_words(link.text)]
         block = link.block
         while block is not None and len(block.regulations) == 1:
             texts.append(_words(block.text))
             block = block.parent
-        for text in [*texts, _words(link.text)]:
-            name, number = _title(text, *key)
-            if name:
-                titled[key] = Instrument(number, name, published)
-                break
+        numbers = [own[0][0] for text in texts if (own := _own(text, *key))]
+        number = numbers[0] if numbers else f"{KINDS[link.kind]} {int(link.number)}"
+        titled[key] = Instrument(number, name, published)
     return list(titled.values()), len(seen) - len(titled)
 
 
@@ -184,14 +298,25 @@ def _words(parts: list[str]) -> str:
     return " ".join("".join(parts).split())
 
 
-def _title(text: str, kind: str, number: str) -> tuple[str, str]:
-    """A regulation's title and registration number from the words around its link. The year in
-    the number comes from the page: an issue in January publishes December's regulations."""
-    own = [m for m in NUMBER.finditer(text) if m[1] == KINDS[kind] and int(m[3]) == int(number)]
-    for m in reversed(own):
+def _own(text: str, kind: str, number: str) -> list[re.Match[str]]:
+    """Where a regulation's registration number is written in some words. The year in the
+    number comes from the page: an issue in January publishes December's regulations."""
+    return [m for m in NUMBER.finditer(text) if m[1] == KINDS[kind] and int(m[3]) == int(number)]
+
+
+def _title(text: str, kind: str, number: str) -> str:
+    """A regulation's title from words that may hold its number too."""
+    for m in reversed(_own(text, kind, number)):
         text = text[: m.start()] + " " + text[m.end() :]
-    name = " ".join(text.split()).strip(" -\u2013\u2014:\u00b7|,;")
-    return name, own[0][0] if own else f"{KINDS[kind]} {int(number)}"
+    return " ".join(text.split()).strip(" -\u2013\u2014:\u00b7|,;")
+
+
+def _natural(title: str) -> str:
+    """A title in the order it is read in: the index writes "Employment Equity Regulations —
+    Regulations Amending the" for the Regulations Amending the Employment Equity Regulations.
+    A title with a dash of its own, whose last part doesn't lead anywhere, is left as it is."""
+    m = SORTED_TITLE.match(title)
+    return f"{m['lead']} {m['subject']}" if m else title
 
 
 @dataclass(eq=False)
@@ -207,18 +332,21 @@ class _Link:
     number: str
     block: _Block | None
     text: list[str] = field(default_factory=list)
+    title: list[str] = field(default_factory=list)  # its words before its first line break
+    broken: bool = False
 
 
-_BLOCKS = {"p", "li", "tr"}
-_CONTAINERS = {"ul", "ol", "table"}
+_BLOCKS = {"p", "li"}
+_CONTAINERS = {"ul", "ol"}
 # A start tag that ends an open paragraph, and a tag that parts two words.
-_ENDS_P = _BLOCKS | _CONTAINERS | {"div", "section", "dl", "dt", "dd", "h1", "h2", "h3", "h4"}
-_PARTS_WORDS = _ENDS_P | {"td", "th", "br"}
+_ENDS_P = _BLOCKS | _CONTAINERS | {"div", "section", "table", "dl", "dt", "dd", "h1", "h2", "h3"}
+_PARTS_WORDS = _ENDS_P | {"tr", "td", "th", "br"}
 
 
 class _Index(HTMLParser):
     """The links to regulations on an index page, each with the blocks it sits in. End tags
-    HTML lets a page leave out (</p>, </li>, </tr>) are allowed for."""
+    HTML lets a page leave out (</p>, </li>) are allowed for. An entry the page has
+    commented out isn't read."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -244,26 +372,29 @@ class _Index(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in _PARTS_WORDS:
             self._space()
+        if tag == "br" and self._link is not None:
+            self._link.broken = True
         if tag in _ENDS_P:
-            self._close("p", {"li", "tr"} | _CONTAINERS)
+            self._close("p", {"li"} | _CONTAINERS)
         if tag == "li":
-            self._close("li", {"ul", "ol"})
-        elif tag == "tr":
-            self._close("tr", {"table"})
+            self._close("li", _CONTAINERS)
         if tag in _BLOCKS:
             self._open.append((tag, _Block(self._innermost())))
         elif tag in _CONTAINERS:
             self._open.append((tag, None))
         elif tag == "a":
-            href = (dict(attrs).get("href") or "").split("#")[0].split("?")[0]
-            m = REGULATION_PAGE.search(href)
-            if m:
-                self._link = _Link(m[1].lower(), m[2], self._innermost())
-                self.links.append(self._link)
-                block = self._link.block
-                while block is not None:
-                    block.regulations.add((self._link.kind, self._link.number))
-                    block = block.parent
+            self._follow((dict(attrs).get("href") or "").split("#")[0].split("?")[0])
+
+    def _follow(self, href: str) -> None:
+        """Start a link, when it is one to a regulation's page."""
+        m = REGULATION_PAGE.search(href)
+        if m:
+            self._link = _Link(*_key(m), self._innermost())
+            self.links.append(self._link)
+            block = self._link.block
+            while block is not None:
+                block.regulations.add((self._link.kind, self._link.number))
+                block = block.parent
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _PARTS_WORDS:
@@ -276,6 +407,32 @@ class _Index(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._link is not None:
             self._link.text.append(data)
+            if not self._link.broken:
+                self._link.title.append(data)
         for _, block in self._open:
             if block is not None:
                 block.text.append(data)
+
+
+class _Headings(HTMLParser):
+    """The words of each main heading (h1) on a page."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.all: list[list[str]] = []
+        self._in = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "h1":
+            self._in = True
+            self.all.append([])
+        elif tag == "br" and self._in:
+            self.all[-1].append(" ")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "h1":
+            self._in = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in:
+            self.all[-1].append(data)

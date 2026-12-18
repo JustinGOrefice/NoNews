@@ -197,14 +197,20 @@ judge on a few months' titles, as `CHICAGO_ROUTINE` was.
 
 `--country ca` reads Canada's regulations instead, from the Canada Gazette, Part II, with its own
 candidate rules in `canada_gazette.py`. The Gazette has no API: the reader takes the Gazette's
-feed of issues, then each issue's index page for the numbers and titles of the regulations in
-it. It doesn't open each regulation's own page. **It has never read the real Gazette.** It was
-written where gazette.gc.ca couldn't be reached, against made-up records: what a feed item links
-to, how an index page is laid out and how a regulation's page is named are guesses. Where a
-guess is wrong the report says so in a line starting `!` (an issue whose index page isn't
-where the reader looked, an issue with no regulation found, entries with no title, a feed that
-doesn't reach back the whole window) and doesn't count a part as the whole; the feed lists only recent issues, so a long `--days` is cut to what the
-feed still holds. Look at its first real run before trusting a count.
+feed, then each regular issue's index page for the numbers and titles of the regulations in it.
+An extra edition has no index page: the feed lists each of its regulations, and the reader
+opens those at their own pages. The index writes a title with its subject first ("Employment
+Equity Regulations — Regulations Amending the"); the report shows it in the order it is read
+in. The reader was first written against made-up records and gave titles with the index's
+other columns in them. It now rests on the Gazette's own feed, an index page and its not-found
+page as saved on 17 December 2026 (`backend/tests/fixtures/recorded/gazette/`). **One part is
+still a guess:** nobody has saved the page of a regulation in an extra edition, so its title is
+taken from the page's main heading, and only when that heading carries the regulation's own
+number. Where the reader can't read something the report says so in a line starting `!` (an
+issue whose index page isn't where the reader looked, an issue with no regulation found,
+entries with no title, a regulation of an extra edition whose page or title it can't read, a
+feed item it can't place, a feed that doesn't reach back the whole window) and doesn't count a
+part as the whole. It reads the newest 60 editions at most, so a long `--days` is cut there.
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
