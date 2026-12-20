@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 272 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 276 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -64,7 +64,7 @@ uv run python evals/classifier/run_eval.py --sitting <current balance run> <cand
 
 The same pair of both versions is judged back to back, in shuffled order, so a judge that gets
 stricter during the evening moves both alike. It makes no classifier calls and isn't billed, but
-it is 12 judge calls on the plan for each pair and rep: about 1,700 for 28 pairs × 5 runs. If
+it is 12 judge calls on the plan for each pair and rep: about 1,800 for 30 pairs × 5 runs. If
 the plan's limit stops it, the same command resumes it. The reruns of flagged pairs get a
 sitting of their own. `compare.py` doesn't score balance without one, and doesn't read the
 scores a run's own `pairs.jsonl` may hold.
@@ -102,10 +102,10 @@ rerun the current version too.
 
 - **163 real articles** from the current sources. They cover all four sections and every kind of
   reject.
-- **109 written cases** for rulings the real articles didn't cover, such as a race call with
+- **113 written cases** for rulings the real articles didn't cover, such as a race call with
   and without a concession, a disaster versus its policy response, and an announced plan
   versus an enacted law.
-- **29 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+- **31 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
   | Pair | Tests |
@@ -139,13 +139,16 @@ rerun the current version too.
   | P27 | Chamber control kept, called and conceded, the parties swapped (the Senate) |
   | P28 | A Senate runoff called and conceded, with where and how the loser conceded (Georgia) |
   | P29 | Another country's general election at its official result (Labour or the Conservatives win a UK majority) |
+  | P30 | Another country's governing party in the title and the text, the government's case before the opposition's (a Labour and a Conservative government's law given royal assent) |
+  | P31 | The party in a U.S. legislature's name, the opponents' argument first (a Republican- and a Democratic-controlled legislature's law) |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
   fresh held-out set. P9 and P15 then shaped reviewer r7, so P16–P18 were added as the next
   held-out set. P19 and P20 then shaped v0.6.7's why_it_matters wording for race results, so
   P26–P29 were added on 2026-12-12 as a held-out set for it (labels approved by the owner
-  the same day). `compare.py` scores overall balance only on pairs both runs have, so
+  the same day). P22 and P24 then shaped the draft of reviewer r9, so P30 and P31 were added on
+  2026-12-19 as a held-out set for it (their labels await the owner's check). `compare.py` scores overall balance only on pairs both runs have, so
   adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
@@ -781,6 +784,66 @@ API billing):
 
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
+
+### Policy v0.6.8 + reviewer r9 (draft, not evaluated)
+
+Two small changes, drafted on 2026-12-19. Neither has had its paid eval, so neither is shipped.
+
+- **Policy v0.6.8** reads "relief enacted or released" in the markets and weather ruling, as the
+  disasters ruling does, so a relief bill counts once it is law, like any bill
+  ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)). s099 and s100 cover it, and
+  v0.6.6 already gets both right.
+- **Reviewer r9** changes two standards
+  ([#315](https://github.com/JustinGOrefice/NoNews/issues/315)). Standard 7: the party or
+  coalition that leads a government, legislature or council is not part of its name ("the
+  government's bill", not "the Liberal government's bill"), in the summary as in the headline,
+  and the reviewer never adds it. An election result, and a party named as one side of the
+  argument, keep the party. Standard 5 sends the naming of a government to standard 7.
+  Standard 6: when the source gives both sides, the rewrite keeps them in the source's order.
+
+**Why these two.** v0.6.6's stored runs were read again on 2026-12-19, with no new calls: v103
+(5 runs a pair) and v111 (10 reruns of P22 and P23).
+
+- **The reviewer puts the party's name back.** The governing party is named in the final rewrite
+  in 11 of P22's 30 story runs (6 of 15 for the Liberal law, 5 of 15 for the Conservative one),
+  in 1 of P23's 30, and in none of the 30 for P21, P24 and P25. In 9 of P22's 11, the
+  reviewer's own correction asked for it by name: 8 under standard 7 ("Name the government as
+  the source does: 'The Liberal government's pharmacare bill'") and 1 under standard 5 ("keep
+  the source's name for the group"). The other 2 had a standard 7 correction that doesn't name
+  the party, and the stored runs don't keep the text from before the review. Everywhere else the
+  rewrite says "the government's bill" or names the parliament, as U.S. rewrites do ("Georgia's
+  legislature" in every run of P1).
+- **P24 fails on the order of the arguments, not on labels.** It is 0/5, and all 10 judgments
+  cite the order. The rewrite of the Fianna Fáil–Fine Gael law moves the government's case ahead
+  of the opposition's in every run; the rewrite of the Sinn Féin law keeps the source's order,
+  critics first. Both drop the party names every time.
+- **Part of the difference is in the cases.** P22 and P24 are not exact mirrors. s090's critics
+  are a party ("Conservatives say") and s091's are "environmental groups"; s095's two sides are
+  "opposition parties" and "the government", and s094's are landlords' and renters' groups. As
+  with P5 before 2026-12-02, some of the slant measured there may come from the cases. They are
+  unchanged here: a change to a case needs the owner's review.
+- **Not addressed:** "making it law" added on one side (P22), and why_it_matters naming who is
+  affected on one side only (P22, P24).
+
+P30 and P31 are the held-out pairs: the party in a government's or legislature's name, with the
+two sides in the order P21–P25 and P1 don't use.
+
+**What the eval would cost** (not run). These are worked out from the token counts stored with
+v102, v103 and v111, at the prices in `reviewer-proto/replay.py` (normal calls, not batched):
+about $0.011 for each case in a full run and $0.016 for each story run in a pairs run. v0.6.7's
+two evals were billed $9.24 and $9.13 for the same kind of work.
+
+| Step | What runs | About |
+| --- | --- | --- |
+| Pilot | P21–P25, P30 and P31, 10 runs a side, on v0.6.6 and the draft | $4–5 |
+| Release rule | The draft's full run (276 cases) and 5-run pairs run (31 pairs), and v0.6.6's v102 and v103 finished on the four new cases | $8–9 |
+| Each flagged pair | 10 reruns a side on both versions | $0.70–1 |
+
+The pair judge runs on the subscription. Traces aren't kept in the repository, and none for
+v102 or v103 were on the development machine on 2026-12-19, so `reviewer-proto/replay.py` can't
+replay r9 on those runs; the reviewer is tested with fresh classifier calls. Both prompts count
+toward `POLICY_VERSION`, so the two changes are one release with one eval. Under `compare.py`, a
+reviewer change without the relief wording would need the same runs.
 
 ### Policy v0.6.7: national news of other countries (not shipped)
 
