@@ -203,12 +203,15 @@ opens those at their own pages. The index writes a title with its subject first 
 Equity Regulations — Regulations Amending the"); the report shows it in the order it is read
 in. The reader was first written against made-up records and gave titles with the index's
 other columns in them. It now rests on the Gazette's own feed, an index page and its not-found
-page as saved on 17 December 2026 (`backend/tests/fixtures/recorded/gazette/`). The saved index
-page isn't an exact copy: the site's inline search-box script was taken out, because the code
-scan reads a saved page's scripts as this repository's code. **One part is
-still a guess:** nobody has saved the page of a regulation in an extra edition, so its title is
-taken from the page's main heading, and only when that heading carries the regulation's own
-number. Where the reader can't read something the report says so in a line starting `!` (an
+page as saved on 17 December 2026, and on the page of the one regulation in the extra edition of
+7 December 2026 as saved on 20 December (`backend/tests/fixtures/recorded/gazette/`). The saved
+index page and regulation's page aren't exact copies: the site's inline search-box script was
+taken out of each, because the code scan reads a saved page's scripts as this repository's code.
+A regulation of an extra edition gets its title from its own page's main heading, and only when
+that heading carries the regulation's own number, as the saved page's does ("…: SOR/2026-242").
+**That part rests on one real page:** a page whose heading is written another way shows as a
+`!` line, not as a wrong title. Where the reader can't read something the report says so in a
+line starting `!` (an
 issue whose index page isn't where the reader looked, an issue with no regulation found,
 entries with no title, a regulation of an extra edition whose page or title it can't read, a
 feed item it can't place, a feed that doesn't reach back the whole window) and doesn't count a

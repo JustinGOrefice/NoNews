@@ -1,12 +1,13 @@
 """`nonews regulation-titles --country ca`: a sample of Canada's regulation titles (#289).
 
 The feed, the index page of the issue of 2 December 2026 and the site's not-found page are the
-Gazette's own, saved on 17 December 2026 (fixtures/recorded/gazette/). The index page isn't an
-exact copy: the site's inline search-box script was taken out of it, because the code scan
-reads a saved page's scripts as this repository's code (a comment in the file marks the place).
-The other feeds and index pages here are written in their shape. The page of a regulation in
-an extra edition is made up: nobody has saved one, so the reader is also tested against pages
-it can't read, which must show in the report."""
+Gazette's own, saved on 17 December 2026 (fixtures/recorded/gazette/). So is the page of the
+one regulation in the extra edition of 7 December 2026, saved on 20 December 2026. The index
+page and the regulation's page aren't exact copies: the site's inline search-box script was
+taken out of each, because the code scan reads a saved page's scripts as this repository's
+code (a comment in each file marks the place). The other feeds, index pages and regulations'
+pages here are written in their shape. Only one regulation's page has been saved, so the
+reader is also tested against pages it can't read, which must show in the report."""
 
 import sys
 from datetime import date
@@ -26,6 +27,7 @@ RECORDED = Path(__file__).parent / "fixtures" / "recorded" / "gazette"
 REAL_FEED = (RECORDED / "p2-feed.xml").read_bytes()
 REAL_INDEX = (RECORDED / "index-2026-12-02.html").read_bytes()
 NOT_FOUND = (RECORDED / "not-found.html").read_bytes()
+REAL_REGULATION = (RECORDED / "regulation-2026-12-07-x2.html").read_bytes()
 
 SINCE, TODAY = date(2026, 11, 10), date(2026, 12, 10)
 P2 = "https://gazette.gc.ca/rp-pr/p2/"
@@ -60,7 +62,8 @@ def listed(*entries):
 
 
 def regulation_page(heading):
-    """Made up: the page of a regulation in an extra edition, by its main heading."""
+    """The page of a regulation in an extra edition, by its main heading: written in the
+    shape of the real one (REAL_REGULATION)."""
     return (
         f'<html><body><main><h1 id="wb-cont">{heading}</h1><p>Registration</p></main></body></html>'
     )
@@ -178,16 +181,33 @@ def test_the_real_index_page_gives_each_regulation_its_number_and_its_title_alon
     ]
 
 
+def test_the_real_page_of_an_extra_edition_s_regulation_gives_its_number_and_its_title_alone():
+    # Its main heading is the title, a colon, a no-break space, then the number. The title is
+    # there again in a second heading with no number, and its footnotes write the numbers of
+    # other regulations (SOR/2018-126).
+    http, asked = gazette({FEED: feed_of(DEC_7, NOV_4), DEC_7: REAL_REGULATION})
+    sample = read(date(2026, 12, 1), TODAY, http)
+    assert asked == [FEED, DEC_7]
+    assert (sample.complete, sample.gaps) == (True, ())
+    # The day is the extra edition's: the page gives the day it was registered, November 20.
+    assert [(i.id, i.name, i.registered) for i in sample.instruments] == [
+        (
+            "SOR/2026-242",
+            "Regulations Amending the Marine Mammal Regulations (Southern Resident Killer "
+            "Whale Approach Distance)",
+            date(2026, 12, 7),
+        )
+    ]
+
+
 def test_the_real_feed_gives_the_extra_edition_by_its_regulation_and_no_index_page():
     # The feed misspells the page's name (sor-dor242), and the site answers its not-found
     # page for that with no error status: the reader then asks for the page by its usual name.
+    # Every page here is the Gazette's own.
     pages = {
         FEED: REAL_FEED,
         DEC_7_IN_THE_FEED: NOT_FOUND,
-        DEC_7: regulation_page(
-            "Regulations Amending the Marine Mammal Regulations (Southern Resident Killer "
-            "Whale Approach Distance): SOR/2026-242"
-        ),
+        DEC_7: REAL_REGULATION,
         DEC_2: REAL_INDEX,
     }
     http, asked = gazette(pages)
