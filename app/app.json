@@ -8,7 +8,10 @@
     "scheme": "nonews",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.justingorefice.nonews"
+      "bundleIdentifier": "com.justingorefice.nonews",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.justingorefice.nonews",
