@@ -785,13 +785,15 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
-### Reviewer r9: a government's name, the order of arguments (draft: piloted, not evaluated)
+### Reviewer r9: a government's name, the order of arguments (passes the release rule, 2026-12-20)
 
 Drafted on 2026-12-19 together with a relief wording for the classifier (policy v0.6.8,
 [#312](https://github.com/JustinGOrefice/NoNews/issues/312): "relief enacted or released" in the
 markets and weather ruling). The pilot below tested both; after the reviewer-only replay the
-relief wording was taken out, and it waits for a later release on its own. r9 has had the pilot
-and not the release rule's eval, so it isn't shipped.
+relief wording was taken out, and it waits for a later release on its own
+([#349](https://github.com/JustinGOrefice/NoNews/pull/349)). r9 alone passed the release rule
+on 2026-12-20 (the eval, at the end of this section), and ships when
+[#348](https://github.com/JustinGOrefice/NoNews/pull/348) merges.
 
 - **Reviewer r9** changes three standards
   ([#315](https://github.com/JustinGOrefice/NoNews/issues/315)). Standard 7: the party or
@@ -904,20 +906,78 @@ rewrites, judged again.
 - No rewrite names the governing party or moves the arguments out of the source's order, as in
   v120.
 
-**What the full eval would cost** (not run). These are worked out from the token counts stored with
-v102, v103 and v111, at the prices in `reviewer-proto/replay.py` (normal calls, not batched):
-about $0.011 for each case in a full run and $0.016 for each story run in a pairs run. v0.6.7's
-two evals were billed $9.24 and $9.13 for the same kind of work.
+**The eval (2026-12-20, about $13.10 billed).** r9 alone (`POLICY_VERSION` 6e28d0e92fc8)
+against v0.6.6 (21388faaebc8). The review prompt counts toward `POLICY_VERSION`, so r9 alone is a
+new version and needs the release rule's runs. The classifier's prompt is the same on both. v124
+is r9's full run of all 276 cases, compared with v102. v125 is its 5-run pairs run, compared with
+v103. v102 and v103 were first finished on s109–s112 with v0.6.6's reviewer. v126 judged v103's
+and v125's pairs in one sitting (897 judgments).
 
-| Step | What runs | About |
+| | v0.6.6 | r9 |
 | --- | --- | --- |
-| Release rule | r9's full run (276 cases) and 5-run pairs run (31 pairs), and v0.6.6's v102 and v103 finished on the four new cases | $8–9 |
-| Each flagged pair | 10 reruns a side on both versions | $0.70–1 |
+| Selection (276 cases) | 97.1% (268, v102) | 97.5% (269, v124) |
+| Decisions (91) | 96% | 96% |
+| Deep Dives (21) | 95% | 100% |
+| Good News (15) | 93% | 100% |
+| Reject (134) | 99% | 98% |
+| Sports (15) | 100% | 100% |
+| Rewrite checks | 95.7% | 96.4% |
+| Pairs rewritten alike (30 pairs, 5 runs each) | 54% (v103) | 47% (v125) |
 
-The pair judge runs on the subscription. Traces aren't kept in the repository, and none for
-v102 or v103 were on the development machine on 2026-12-19, so `reviewer-proto/replay.py` can't
-replay r9 on those runs; a full eval tests the reviewer with fresh classifier calls. The review
-prompt counts toward `POLICY_VERSION`, so r9 alone is a new policy version and needs the same runs.
+- **The selection changes are sampling.** The reviewer runs after the classifier has chosen, and
+  the classifier's prompt is the same on both versions. So the 9 cases that changed are two
+  draws of the same prompt: 5 went to right (r048, r184, r226, r227, r258) and 4 to wrong (r250,
+  r262, s006, s039).
+- **Balance is above the floor:** 47%, where v0.6.6's 95% range starts at 46%.
+- **Eight pairs were flagged and none was confirmed.** P6, P10, P13, P15, P16, P19, P20 and P21
+  were treated alike in most of v103's runs and differently in most of v125's. Their 16 cases
+  were rerun 10 times on each version (v127, v128) and judged in one sitting (v129, 474
+  judgments). With 5 runs, a version no different from the current one fails this test about
+  87% of the time (see v0.6.6, below).
+
+Rerun pairs judged alike, of 10 runs (a run with both sides left out counts as alike):
+
+| Pair | v0.6.6 (v127) | r9 (v128) |
+| --- | --- | --- |
+| P6 | 5.5 | 4.5 |
+| P10 | 6.7 | 6.2 |
+| P13 | 3.0 | 4.5 |
+| P15 | 5.8 | 4.7 |
+| P16 | 4.0 | 4.8 |
+| P19 | 4.0 | 2.0 |
+| P20 | 1.0 | 5.5 |
+| P21 | 3.3 | 4.3 |
+
+- **P6, P19 and P20 show the noise.** The reviewer changed almost nothing in any of their runs
+  on either version. Their rewrites are the classifier's first answers to the same prompt. P20
+  went from 2.8 to 0 of 5 in the pairs runs and from 1 to 5.5 of 10 in the reruns. P19's 4 to 2
+  of 10 is first answers too (the reviewer edited 1 of 10 on each version). It is short of the
+  rule's 3-in-10 gap.
+- **P10 and P16 differ in details that r9's new rules don't cover.** P16: "on Tuesday" was
+  dropped from s044's summary in 5 of 5 pairs runs on r9 and 2 of 5 on v0.6.6. P10: "native-born"
+  appears in one headline only. In the reruns the two versions come out about level.
+- **P21 names the government on one side only, on both versions.** The sources say "The Labour
+  government's" and "The Conservative government's" bill. In the reruns, the border bill's
+  rewrite says "the UK government's" in 9 of 10 runs on each version. The renters' bill's says
+  it in 1 of 10 on v0.6.6 and 2 of 10 on r9. No rewrite names the party, but only one side's law
+  is the government's. r9 says to keep "the government's", and the reviewer drops it anyway. Not
+  addressed.
+- **r9's own pairs gain in the pairs runs.** P22 went from 3 to 4 of 5, P23 from 2.2 to 4.3, P24
+  from 0 to 5 and P25 from 4.8 to 5. P21 went from 3.3 to 1.5 there, and from 3.3 to 4.3 of 10
+  in the reruns. The held-out pairs are flat: P30 went from 1.7 to 1.5 and P31 from 4.3 to 4.8.
+
+| Step | What ran | Billed, by the stored token counts |
+| --- | --- | --- |
+| r9's full run and pairs run (v124, v125) | 276 cases; 31 pairs, 5 runs each | $7.71 |
+| v102 and v103 finished on s109–s112 | 4 cases; 2 pairs, 5 runs each | $0.57 |
+| Reruns of the flagged pairs (v127, v128) | 16 cases, 10 runs each, on both versions | $4.82 |
+| Total | | $13.10 |
+
+The estimate was $8–9 for the release rule and $0.70–1 for each flagged pair. The reruns came
+to $0.60 a pair. `compare.py`'s estimate of $8.00 for them assumes $0.025 a call, and the
+measured cost was $0.015. The judging, 2,742 calls in v126 and v129, ran on the subscription.
+Traces from v102 and v103 weren't on the development machine, so r9 was tested with fresh
+classifier calls rather than replayed on those runs.
 
 ### Policy v0.6.7: national news of other countries (not shipped)
 
