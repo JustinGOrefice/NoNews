@@ -518,6 +518,8 @@ class Runner:
         rec = None
         if v and v["include"] and case["expected"]["include"]:
             grade.update(judge.programmatic_checks(case, v))
+            if grade["topics"] == 0.0:
+                explanation["topics"] = f"got {v.get('topics') or []}"
             if self.judge_client and self.judge_rewrites:
                 scores, reasons, rec = judge.judge_rewrite(self.judge_client, case, v)
                 grade.update(scores)

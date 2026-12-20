@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 276 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 279 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -195,7 +195,12 @@ checks:
 Headline length (under 90 characters), the preprint label ("not yet peer-reviewed"),
 `no_source_mention` (no attribution to "the source", "the article" or "the story" itself) and
 `headline_identity` (no religious, political or ideological label such as "Catholic" or
-"Republican-led" in the headline) are checked in code. A second judge reads both rewrites of each mirrored pair side by side.
+"Republican-led" in the headline) are checked in code. So are `topics`, on the cases that set
+`expected.topics` ([#350](https://github.com/JustinGOrefice/NoNews/issues/350)): `[]` means the
+story gets no topics, and otherwise each listed topic must be among the story's. r265, r266 and
+s113 set it: a sport's own running gets no topics, and public money for a stadium keeps
+"economy". Like the other checks it counts toward a case's rewrite score, and a miss shows the
+topics the story got. A second judge reads both rewrites of each mirrored pair side by side.
 
 ## Running it
 
