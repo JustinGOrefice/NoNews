@@ -790,7 +790,7 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
-### Policy v0.6.9: a sport's own running gets no topics (2026-12-20)
+### Policy v0.6.9: a sport's own running gets no topics (shipped 2026-12-20)
 
 [#350](https://github.com/JustinGOrefice/NoNews/issues/350): two BBC Sport cricket stories went
 out tagged "work" (a club's conduct case about its staff) and "economy" (the ECB's financial
@@ -809,7 +809,8 @@ two stories, and s113 (written) keeps public money for a stadium as "economy".
 **The eval** ($12.49 billed). v138 is the full run of all 279 cases, compared with v124. v124 was
 first finished on the three new cases with r9's policy. v139 is the 5-run pairs run, compared
 with v125, and v140 judged both in one sitting (891 judgments). The plan's usage limit stopped
-v140 after 587 judgments; it resumed when the limit reset. `compare.py` passes it:
+v140 after 587 judgments; it resumed when the limit reset. `compare.py` passes it, and it shipped in
+[#354](https://github.com/JustinGOrefice/NoNews/pull/354):
 
 | | r9 (v0.6.6 policy) | v0.6.9 |
 | --- | --- | --- |
