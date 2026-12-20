@@ -75,7 +75,13 @@ CHECKS: dict[str, str] = {
     ),
 }
 
-PROGRAMMATIC = ("headline_len", "preprint_label", "no_source_mention", "headline_identity")
+PROGRAMMATIC = (
+    "headline_len",
+    "preprint_label",
+    "no_source_mention",
+    "headline_identity",
+    "topics",
+)
 # Religious, political or ideological labels for a group or person, which a headline should
 # leave to the summary. Case-sensitive, so that names ("Christian Pulisic") and the Democratic
 # Republic of the Congo don't match.
@@ -187,7 +193,18 @@ def programmatic_checks(case: dict[str, Any], verdict: dict[str, Any]) -> dict[s
             not any(SOURCE_MENTION.search(verdict[k]) for k in REWRITE_FIELDS)
         ),
         "headline_identity": float(not IDENTITY_LABEL.search(verdict["neutral_headline"])),
+        "topics": topics_check(case, verdict),
     }
+
+
+def topics_check(case: dict[str, Any], verdict: dict[str, Any]) -> float | None:
+    """A case's expected.topics, when it sets one (#350): [] means the story gets no topics;
+    otherwise each listed topic must be among the verdict's, and others may come too."""
+    want = case["expected"].get("topics")
+    if want is None:
+        return None
+    got = verdict.get("topics") or []
+    return float(set(want) <= set(got) if want else not got)
 
 
 class SubscriptionJudge:

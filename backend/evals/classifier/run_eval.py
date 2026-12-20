@@ -483,8 +483,7 @@ class Runner:
                 "verdict": v,
                 "policy_version": POLICY_VERSION,
                 "backend": self.backend.kind,
-                "judged": bool(explanation),
-                "judge_via": self.args.judge_via if explanation else None,
+                **self.judge_meta(rec),
                 "review": self.backend.review,
                 "review_output": review["text"] if review else None,
             },
@@ -518,6 +517,8 @@ class Runner:
         rec = None
         if v and v["include"] and case["expected"]["include"]:
             grade.update(judge.programmatic_checks(case, v))
+            if grade["topics"] == 0.0:
+                explanation["topics"] = f"got {v.get('topics') or []}"
             if self.judge_client and self.judge_rewrites:
                 scores, reasons, rec = judge.judge_rewrite(self.judge_client, case, v)
                 grade.update(scores)
@@ -528,6 +529,11 @@ class Runner:
             if grade["on_story"] == 0.0:
                 grade["rewrite"] = 0.0  # the other checks pass vacuously off-story
         return grade, explanation, rec
+
+    def judge_meta(self, rec: dict[str, Any] | None) -> dict[str, Any]:
+        """Whether the rewrite judge ran on this row (rec is its call). Not from the
+        explanation: a code check explains its miss there too (topics), with no judge."""
+        return {"judged": rec is not None, "judge_via": self.args.judge_via if rec else None}
 
     @staticmethod
     def judge_turns(rec: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -554,8 +560,7 @@ class Runner:
             "judge_usage": rec["usage"] if rec else None,
             "meta": {
                 **src["meta"],
-                "judged": bool(explanation),
-                "judge_via": self.args.judge_via if explanation else None,
+                **self.judge_meta(rec),
                 "rejudged_from": src_dir.name,
             },
         }
