@@ -790,6 +790,52 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
+### Policy v0.6.9: a sport's own running gets no topics (2026-12-20)
+
+[#350](https://github.com/JustinGOrefice/NoNews/issues/350): two BBC Sport cricket stories went
+out tagged "work" (a club's conduct case about its staff) and "economy" (the ECB's financial
+framework for county clubs). The sports topics rule's only example was money. v0.6.9 adds that a
+league's or governing body's rules, finances and discipline, and a club's owners, staff and
+contracts, are sports alone. Policy `37b614aed031`, against r9 (`6e28d0e92fc8`). The eval now
+checks a story's topics on the cases that set them (see the checks above): r265 and r266 are the
+two stories, and s113 (written) keeps public money for a stadium as "economy".
+
+**Pilot** (v132 and v133, $1.00). On the 46 sports cases, 2 runs each, no reviewer or judge:
+
+- **Selection:** 92 of 92 right.
+- **The two stories:** r265 got "work" in both runs on r9's policy, and r266 "economy" in 1 of 2. On v0.6.9 neither got a topic, in any of the four runs.
+- **s113** kept "economy" on both versions.
+
+**The eval** ($12.49 billed). v138 is the full run of all 279 cases, compared with v124. v124 was
+first finished on the three new cases with r9's policy. v139 is the 5-run pairs run, compared
+with v125, and v140 judged both in one sitting (891 judgments). The plan's usage limit stopped
+v140 after 587 judgments; it resumed when the limit reset. `compare.py` passes it:
+
+| | r9 (v0.6.6 policy) | v0.6.9 |
+| --- | --- | --- |
+| Selection (279 cases) | 97.5% | 97.5% |
+| Decisions (91) | 96% | 97% |
+| Deep Dives (21) | 100% | 95% |
+| Good News (15) | 100% | 93% |
+| Reject (134) | 98% | 99% |
+| Sports (18) | 100% | 100% |
+| Pairs rewritten alike (30 pairs, 5 runs each) | 46% | 52% |
+
+- **Good News's 7 points are r048,** a story that has flipped between runs before. Rerun 5 times
+  on each version (v145, v146), it was right in 4 on r9 and 5 on v0.6.9: not confirmed.
+- **Four pairs were flagged and none was confirmed.** Rerun 10 times on each version (v147, v148)
+  and judged in one sitting (v149). Runs judged alike, of 10, r9 then v0.6.9: P11 3.7 and 2.5,
+  P17 3.5 and 4.8, P22 5.3 and 7, P23 3.3 and 2.3. The rule allows the gap on P11 and P23. The
+  sports wording doesn't touch these pairs: a router ban, a study and two laws.
+
+| Step | What ran | Billed |
+| --- | --- | --- |
+| Full run and pairs run (v138, v139) | 279 cases; 31 pairs, 5 runs each | $8.69 |
+| v124 finished on r265, r266, s113 | 3 cases | $0.08 |
+| r048 reruns (v145, v146) | 1 case, 5 runs on each version | $0.34 |
+| Flagged pair reruns (v147, v148) | 8 cases, 10 runs on each version | $3.36 |
+| Total | | $12.49 |
+
 ### Reviewer r9: a government's name, the order of arguments (shipped 2026-12-20)
 
 Drafted on 2026-12-19 together with a relief wording for the classifier (policy v0.6.8,
