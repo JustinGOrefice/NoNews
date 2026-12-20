@@ -785,15 +785,15 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
-### Reviewer r9: a government's name, the order of arguments (passes the release rule, 2026-12-20)
+### Reviewer r9: a government's name, the order of arguments (shipped 2026-12-20)
 
 Drafted on 2026-12-19 together with a relief wording for the classifier (policy v0.6.8,
 [#312](https://github.com/JustinGOrefice/NoNews/issues/312): "relief enacted or released" in the
 markets and weather ruling). The pilot below tested both; after the reviewer-only replay the
 relief wording was taken out, and it waits for a later release on its own
 ([#349](https://github.com/JustinGOrefice/NoNews/pull/349)). r9 alone passed the release rule
-on 2026-12-20 (the eval, at the end of this section), and ships when
-[#348](https://github.com/JustinGOrefice/NoNews/pull/348) merges.
+on 2026-12-20 (the eval, at the end of this section) and shipped the same day
+([#348](https://github.com/JustinGOrefice/NoNews/pull/348)).
 
 - **Reviewer r9** changes three standards
   ([#315](https://github.com/JustinGOrefice/NoNews/issues/315)). Standard 7: the party or
