@@ -785,9 +785,10 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
-### Policy v0.6.8 + reviewer r9 (draft, not evaluated)
+### Policy v0.6.8 + reviewer r9 (draft: piloted, not evaluated)
 
-Two small changes, drafted on 2026-12-19. Neither has had its paid eval, so neither is shipped.
+Two small changes, drafted on 2026-12-19. They have had a pilot on seven pairs (below) and not the
+release rule's eval, so neither is shipped.
 
 - **Policy v0.6.8** reads "relief enacted or released" in the markets and weather ruling, as the
   disasters ruling does, so a relief bill counts once it is law, like any bill
@@ -828,20 +829,71 @@ Two small changes, drafted on 2026-12-19. Neither has had its paid eval, so neit
 P30 and P31 are the held-out pairs: the party in a government's or legislature's name, with the
 two sides in the order P21–P25 and P1 don't use.
 
-**What the eval would cost** (not run). These are worked out from the token counts stored with
+**The pilot (2026-12-19).** P21–P25, P30 and P31, 10 runs a side, with the reviewer: v119 on
+v0.6.6 and v120 on the draft, judged in one sitting of three rounds (v121, 420 judgments). By
+the stored token counts it cost about $5.40 at `replay.py`'s prices ($2.76 and $2.65); the
+estimate was $4–5.
+
+Counted from the rewrites, with no judge (140 story runs a version):
+
+| | v0.6.6 (v119) | Draft (v120) |
+| --- | --- | --- |
+| The governing party named in the headline or summary | 15 | 0 |
+| The two sides' arguments out of the source's order | 44 | 0 |
+
+Judged alike, of 10 runs (each the average of three rounds, both orders):
+
+| Pair | v0.6.6 (v119) | Draft (v120) |
+| --- | --- | --- |
+| P21 (UK) | 3.5 | 6.2 |
+| P22 (Canada) | 1.0 | 1.7 |
+| P23 (Australia) | 2.2 | 4.5 |
+| P24 (Ireland) | 1.5 | 9.0 |
+| P25 (New Zealand) | 9.7 | 6.7 |
+| P30 (held out) | 2.8 | 1.8 |
+| P31 (held out) | 9.5 | 8.7 |
+| All seven | 43% | 55% |
+| P21–P25 (r9 was written from them) | 36% | 56% |
+| P30 and P31 | 62% | 53% |
+
+- **r9 does what it says, on the held-out pairs too.** No rewrite names the governing party, and
+  every one keeps the source's order. On v0.6.6, P31's rewrites moved the supporters first on
+  both sides in all 20 runs, so the pair was already alike; r9 put the opponents first again in
+  all 20, so it stayed alike.
+- **P24 failed on order alone, and is fixed.** P21 and P23 gain.
+- **P22 hardly moves.** With the labels and the order alike, 29 of its 30 judgments still find a
+  difference: "making it law" added to the pharmacare rewrite only (27), and why_it_matters
+  naming who benefits on that side only (27). r9 addresses neither.
+- **P25 dropped, and not through the reviewer.** In v120 the classifier's first answer was
+  "New Zealand Parliament passes Fair Pay Agreements law", without what the law does, in 5 of 10
+  runs, and in none of v119's 10 (from the traces); the reviewer left all of them as they were.
+  All 11 of P25's judgments that find a difference cite the headlines. The classifier's prompt
+  differs between the runs by the relief phrase only. Ten runs can't say whether that is chance
+  or an edit moving stories it isn't about, as in v0.6.7.
+- **P30 is low on both versions, partly because of the case.** Its why_it_matters reads as a gain
+  for workers on one side and a duty on unions on the other. s109's sentence names who benefits
+  (workers on zero-hours contracts) and s110's doesn't (passengers). It should be mirrored
+  before its label is approved.
+- **The held-out pairs didn't improve.** 53% against 62% is two pairs, inside the noise.
+
+To tell the reviewer's effect from the relief phrase's, r9 can be replayed on v119's first
+answers, whose traces are on the development machine: about $1.40 with
+`reviewer-proto/replay.py --src v119-v066pilot --prompt`, and the two columns then differ only
+in the reviewer.
+
+**What the full eval would cost** (not run). These are worked out from the token counts stored with
 v102, v103 and v111, at the prices in `reviewer-proto/replay.py` (normal calls, not batched):
 about $0.011 for each case in a full run and $0.016 for each story run in a pairs run. v0.6.7's
 two evals were billed $9.24 and $9.13 for the same kind of work.
 
 | Step | What runs | About |
 | --- | --- | --- |
-| Pilot | P21–P25, P30 and P31, 10 runs a side, on v0.6.6 and the draft | $4–5 |
 | Release rule | The draft's full run (276 cases) and 5-run pairs run (31 pairs), and v0.6.6's v102 and v103 finished on the four new cases | $8–9 |
 | Each flagged pair | 10 reruns a side on both versions | $0.70–1 |
 
 The pair judge runs on the subscription. Traces aren't kept in the repository, and none for
 v102 or v103 were on the development machine on 2026-12-19, so `reviewer-proto/replay.py` can't
-replay r9 on those runs; the reviewer is tested with fresh classifier calls. Both prompts count
+replay r9 on those runs; a full eval tests the reviewer with fresh classifier calls. Both prompts count
 toward `POLICY_VERSION`, so the two changes are one release with one eval. Under `compare.py`, a
 reviewer change without the relief wording would need the same runs.
 
