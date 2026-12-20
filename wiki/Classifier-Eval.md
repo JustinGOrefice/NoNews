@@ -876,10 +876,33 @@ Judged alike, of 10 runs (each the average of three rounds, both orders):
   before its label is approved.
 - **The held-out pairs didn't improve.** 53% against 62% is two pairs, inside the noise.
 
-To tell the reviewer's effect from the relief phrase's, r9 can be replayed on v119's first
-answers, whose traces are on the development machine: about $1.40 with
-`reviewer-proto/replay.py --src v119-v066pilot --prompt`, and the two columns then differ only
-in the reviewer.
+**The reviewer alone (2026-12-19).** r9 was replayed on v119's stored first answers (v122,
+$1.54), so v119 and v122 differ only in the reviewer, and the two were judged in a sitting of
+their own (v123, 420 judgments). v119 scored 45.5% there against 43.1% in v121: the same
+rewrites, judged again.
+
+| Pair | v0.6.6 (v119, in v123) | r9 only (v122) | Draft (v120, in v121) |
+| --- | --- | --- | --- |
+| P21 (UK) | 4.0 | 7.0 | 6.2 |
+| P22 (Canada) | 0.8 | 7.0 | 1.7 |
+| P23 (Australia) | 3.3 | 3.2 | 4.5 |
+| P24 (Ireland) | 1.2 | 8.8 | 9.0 |
+| P25 (New Zealand) | 9.7 | 9.8 | 6.7 |
+| P30 (held out) | 3.2 | 3.7 | 1.8 |
+| P31 (held out) | 9.7 | 8.0 | 8.7 |
+| All seven | 46% | **68%** | 55% |
+| P21–P25 | 38% | 72% | 56% |
+| P30 and P31 | 64% | 58% | 52% |
+
+- **P25's drop came from the classifier's first answers, not r9:** with v119's first answers, r9
+  keeps it at 9.8.
+- **P22's 7.0 is mostly the first answers too.** "Making it law" is in 9 of v122's pharmacare
+  rewrites and 10 of v120's, so that isn't the difference; the judge cites it in 11 of v122's
+  30 judgments against 27 of v120's. P22 moves a lot between sets of first answers.
+- **The held-out pairs are flat** (58% against 64%, two pairs). P31 lost 1.7 points on
+  headline detail (a start date on one side) that r9 doesn't touch.
+- No rewrite names the governing party or moves the arguments out of the source's order, as in
+  v120.
 
 **What the full eval would cost** (not run). These are worked out from the token counts stored with
 v102, v103 and v111, at the prices in `reviewer-proto/replay.py` (normal calls, not batched):
