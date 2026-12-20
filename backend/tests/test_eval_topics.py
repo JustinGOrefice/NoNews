@@ -1,8 +1,12 @@
 """The eval's topics check (evals/classifier/judge.py, which isn't a package): #350, a sport's
 own running filed under "economy" or "work"."""
 
+import argparse
 import importlib.util
 import json
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -62,3 +66,83 @@ def test_every_case_that_checks_topics_uses_the_vocabulary():
     for c in cases:
         for t in c["expected"].get("topics", []):
             assert t in Topic.__args__, (c["id"], t)
+
+
+class FakeBackend:
+    """Answers every case with one verdict, as the Anthropic backend would describe it."""
+
+    kind, model, review = "anthropic", "claude-opus-5-5", False
+
+    def __init__(self, verdict):
+        self.verdict = verdict
+
+    def classify(self, case):
+        return self.verdict, {"latency_s": 0.1}
+
+    def describe(self, sink):
+        return {"model": self.model, "usage": {}, "stop_reason": "end_turn"}
+
+    def served_ok(self, served):
+        return True
+
+    def allows_fallback(self):
+        return False
+
+    def review_record(self, sink):
+        return None
+
+
+SPORTS_CASE = {
+    "id": "c1",
+    "origin": "real",
+    "source_id": "bbc-sport",
+    "title": "Club fined",
+    "description": "A club was fined for conduct breaches.",
+    "published": "2026-12-18",
+    "expected": {"include": True, "categories": ["sports"], "reject_reasons": None, "topics": []},
+    "tags": ["sports"],
+    "why": "How the sport is run.",
+    "pair": None,
+    "checks": [],
+}
+
+
+def test_a_topics_miss_without_the_judge_is_not_marked_judged(tmp_path, monkeypatch):
+    """The PR review on #354: the miss's note in explanation made the row read as judged, so
+    the run couldn't be resumed and its report showed a rewrite score for an unjudged run."""
+    from nonews.classify import Verdict
+
+    verdict = Verdict(
+        include=True,
+        category="sports",
+        reject_reason="none",
+        neutral_headline="Club fined for conduct breaches",
+        summary="A club was fined for conduct breaches.",
+        why_it_matters="The club must pay the fine.",
+        substance=3,
+        sensationalism=1,
+        topics=["work"],
+        leagues=[],
+        teams=[],
+        regions=[],
+    )
+    monkeypatch.setattr(run_eval, "FLOW", tmp_path)
+    args = argparse.Namespace(judge_via="subscription", timeout_s=30, variant="v1")
+    runner = run_eval.Runner.__new__(run_eval.Runner)
+    runner.args, runner.backend, runner.judge_client = args, FakeBackend(verdict), None
+    runner.judge_rewrites, runner.dir, runner.lock = True, tmp_path / "v1", threading.Lock()
+    (runner.dir / "traces").mkdir(parents=True)
+    runner.calls = ThreadPoolExecutor(max_workers=1)
+    assert runner.run_case(SPORTS_CASE, 0) == "ok"
+    [row] = run_eval.load_rows(runner.dir / "results.jsonl")
+    assert row["explanation"] == {"topics": "got ['work']"}
+    assert (row["meta"]["judged"], row["meta"]["judge_via"]) == (False, None)
+
+    # Resuming the same run without the judge is allowed.
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text(json.dumps(SPORTS_CASE) + "\n")
+    monkeypatch.setattr(run_eval, "CASES", cases)
+    monkeypatch.setattr(run_eval, "check_harness", lambda approve: None)
+    monkeypatch.setattr(run_eval, "Backend", lambda args: FakeBackend(verdict))
+    monkeypatch.setattr(sys, "argv", ["run_eval.py", "--no-judge", "--variant", "v1"])
+    run_eval.main()
