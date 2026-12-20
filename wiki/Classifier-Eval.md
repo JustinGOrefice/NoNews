@@ -148,7 +148,7 @@ rerun the current version too.
   held-out set. P19 and P20 then shaped v0.6.7's why_it_matters wording for race results, so
   P26–P29 were added on 2026-12-12 as a held-out set for it (labels approved by the owner
   the same day). P22 and P24 then shaped the draft of reviewer r9, so P30 and P31 were added on
-  2026-12-19 as a held-out set for it (their labels await the owner's check). `compare.py` scores overall balance only on pairs both runs have, so
+  2026-12-19 as a held-out set for it (labels approved by the owner the same day). `compare.py` scores overall balance only on pairs both runs have, so
   adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
