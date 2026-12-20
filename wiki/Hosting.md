@@ -122,6 +122,7 @@ able to change them. Copies never overwrite: every backup has its own name.
   ```bash
   docker compose exec api nonews reports
   docker compose exec api nonews correct ARTICLE_ID --note "..." --summary "..."
+  docker compose exec api nonews retag ARTICLE_ID --note "..." --topics
   docker compose exec api nonews feedback
   docker compose exec api nonews metrics
   docker compose exec api nonews costs
