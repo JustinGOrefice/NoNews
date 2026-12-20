@@ -12,13 +12,14 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from .classify import SavedBatch, Verdict
 from .costs import BATCH_DISCOUNT, CACHE_WRITE_1H, CEILING, Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef, StoredLaw
 from .fetch import RawArticle
 from .fetch import article_id as feed_article_id
+from .interests import MAX_TAGS, REGION, Topic
 from .merge import Item
 from .sources import SOURCES_BY_ID, us_local
 from .tagger import Tags
@@ -61,9 +62,10 @@ CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at 
 CREATE INDEX IF NOT EXISTS idx_title_lower ON articles (lower(original_title));
 
 -- Every change to a story NoNews published, so none is silent. "before" keeps the wording
--- readers saw and the section it was in. Kinds: source_correction, editor_correction and
--- retraction are shown to readers; source_update (the source revised its text without noting a
--- correction) is kept for the record.
+-- readers saw and the section it was in. Kinds: source_correction, editor_correction,
+-- retraction and restoration are shown to readers; source_update (the source revised its text
+-- without noting a correction) and editor_retag (the editor fixed its topics or regions) are
+-- kept for the record.
 CREATE TABLE IF NOT EXISTS corrections (
     id          INTEGER PRIMARY KEY,
     article_id  TEXT NOT NULL,
@@ -258,6 +260,8 @@ VETOED = "vetoed"
 # "restoration": a retracted story back in the feed (restore_overridden).
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction", "restoration")
 REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
+# The tags the editor can fix without a public correction (retag): they only order the feed.
+RETAG_COLUMNS = ("topics", "regions")
 # What a correction record keeps of the story as readers saw it. A revised story that is then
 # rejected has the rejecting verdict's fields on its row, so keep the published verdict too.
 BEFORE_COLUMNS = (
@@ -865,6 +869,39 @@ class Store:
                 f"UPDATE articles SET {sets} WHERE id = ?",  # noqa: S608 - names checked above
                 (*fields.values(), article_id),
             )
+
+    def retag(
+        self, article_id: str, note: str, tags: dict[str, list[str] | None], now: datetime
+    ) -> list[dict[str, Any]]:
+        """The editor's fix of a published story's topics or regions (#350), such as a sport's
+        own finances tagged "economy". An empty list clears them. Not a public correction: the
+        tags order the feed and aren't NoNews's reporting. The record keeps the old tags and
+        the note, privately. A source revision reclassifies the story, and its tags then come
+        from the new verdict.
+
+        Only this version changes. Returns the story's other published versions, with their
+        tags, so the editor can fix those too."""
+        given = {k: v for k, v in tags.items() if v is not None}
+        if not given or set(given) - set(RETAG_COLUMNS):
+            raise ValueError(f"give at least one of {', '.join(RETAG_COLUMNS)}")
+        checked = {column: _checked_tags(column, values) for column, values in given.items()}
+        with self._conn() as conn:
+            row = self._published(conn, article_id)
+            self._record(conn, row, now, "editor_retag", note)
+            sets = ", ".join(f"{k} = ?" for k in checked)
+            conn.execute(
+                f"UPDATE articles SET {sets} WHERE id = ?",  # noqa: S608 - names checked above
+                (*(json.dumps(v) for v in checked.values()), article_id),
+            )
+            story = row["story_id"] or row["id"]
+            others = conn.execute(
+                "SELECT id, topics, regions FROM articles WHERE (story_id = ? OR id = ?) "
+                "AND id != ? AND status = 'included' AND retracted_at IS NULL ORDER BY id",
+                (story, story, article_id),
+            ).fetchall()
+        return [
+            {"id": o["id"], **{c: json.loads(o[c] or "[]") for c in RETAG_COLUMNS}} for o in others
+        ]
 
     def retract(self, article_id: str, note: str, now: datetime) -> None:
         """Take a story out of the feed. Its page stays, marked retracted, with the note."""
@@ -1820,6 +1857,22 @@ class Store:
         with self._conn() as conn:
             rows = conn.execute("SELECT status, count(*) n FROM articles GROUP BY status")
             return {r["status"]: r["n"] for r in rows}
+
+
+def _checked_tags(column: str, values: list[str]) -> list[str]:
+    """The editor's topics or regions, refused rather than quietly dropped when one isn't in the
+    vocabulary (interests.py), and at most as many as the classifier may give."""
+    if column == "topics":
+        bad = [v for v in values if v not in get_args(Topic)]
+    else:
+        values = [v.strip().lower() for v in values]
+        bad = [v for v in values if not REGION.fullmatch(v)]
+    if bad:
+        raise ValueError(f"not {'a topic' if column == 'topics' else 'a region'}: {', '.join(bad)}")
+    unique = list(dict.fromkeys(values))
+    if len(unique) > MAX_TAGS:
+        raise ValueError(f"at most {MAX_TAGS} {column}")
+    return unique
 
 
 def _public(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
