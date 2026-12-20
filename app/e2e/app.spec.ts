@@ -208,4 +208,7 @@ test('a story opened by its address leads back to the sections', async ({ page }
   await expect(page.getByText('Why it matters').filter({ visible: true })).toBeVisible();
   await page.getByRole('link', { name: /back/ }).click();
   await expect(headline(page, STORIES.courtRuling.headline)).toBeVisible();
+  // The feed may still be refreshing through route.fetch; ending the test under it is an error
+  // outside any test, and fails the run.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
