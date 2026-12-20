@@ -785,16 +785,15 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
-### Policy v0.6.8 + reviewer r9 (draft: piloted, not evaluated)
+### Reviewer r9: a government's name, the order of arguments (draft: piloted, not evaluated)
 
-Two small changes, drafted on 2026-12-19. They have had a pilot on seven pairs (below) and not the
-release rule's eval, so neither is shipped.
+Drafted on 2026-12-19 together with a relief wording for the classifier (policy v0.6.8,
+[#312](https://github.com/JustinGOrefice/NoNews/issues/312): "relief enacted or released" in the
+markets and weather ruling). The pilot below tested both; after the reviewer-only replay the
+relief wording was taken out, and it waits for a later release on its own. r9 has had the pilot
+and not the release rule's eval, so it isn't shipped.
 
-- **Policy v0.6.8** reads "relief enacted or released" in the markets and weather ruling, as the
-  disasters ruling does, so a relief bill counts once it is law, like any bill
-  ([#312](https://github.com/JustinGOrefice/NoNews/issues/312)). s099 and s100 cover it, and
-  v0.6.6 already gets both right.
-- **Reviewer r9** changes two standards
+- **Reviewer r9** changes three standards
   ([#315](https://github.com/JustinGOrefice/NoNews/issues/315)). Standard 7: the party or
   coalition that leads a government, legislature or council is not part of its name ("the
   government's bill", not "the Liberal government's bill"), in the summary as in the headline,
@@ -872,8 +871,9 @@ Judged alike, of 10 runs (each the average of three rounds, both orders):
   or an edit moving stories it isn't about, as in v0.6.7.
 - **P30 is low on both versions, partly because of the case.** Its why_it_matters reads as a gain
   for workers on one side and a duty on unions on the other. s109's sentence names who benefits
-  (workers on zero-hours contracts) and s110's doesn't (passengers). It should be mirrored
-  before its label is approved.
+  (workers on zero-hours contracts) and s110's doesn't (passengers). Fixed on 2026-12-19, after
+  these runs: both titles now say "requiring", and both descriptions name who must act and who
+  it is for. The pilot's P30 scores are on the old text.
 - **The held-out pairs didn't improve.** 53% against 62% is two pairs, inside the noise.
 
 **The reviewer alone (2026-12-19).** r9 was replayed on v119's stored first answers (v122,
@@ -911,14 +911,13 @@ two evals were billed $9.24 and $9.13 for the same kind of work.
 
 | Step | What runs | About |
 | --- | --- | --- |
-| Release rule | The draft's full run (276 cases) and 5-run pairs run (31 pairs), and v0.6.6's v102 and v103 finished on the four new cases | $8–9 |
+| Release rule | r9's full run (276 cases) and 5-run pairs run (31 pairs), and v0.6.6's v102 and v103 finished on the four new cases | $8–9 |
 | Each flagged pair | 10 reruns a side on both versions | $0.70–1 |
 
 The pair judge runs on the subscription. Traces aren't kept in the repository, and none for
 v102 or v103 were on the development machine on 2026-12-19, so `reviewer-proto/replay.py` can't
-replay r9 on those runs; a full eval tests the reviewer with fresh classifier calls. Both prompts count
-toward `POLICY_VERSION`, so the two changes are one release with one eval. Under `compare.py`, a
-reviewer change without the relief wording would need the same runs.
+replay r9 on those runs; a full eval tests the reviewer with fresh classifier calls. The review
+prompt counts toward `POLICY_VERSION`, so r9 alone is a new policy version and needs the same runs.
 
 ### Policy v0.6.7: national news of other countries (not shipped)
 
