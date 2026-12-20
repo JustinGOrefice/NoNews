@@ -108,6 +108,7 @@ git ignores it. A variable already set in your shell wins over the file.
 ```bash
 uv run nonews correct ARTICLE_ID --note "The vote was 6-3, not 7-2." --summary "The council voted 6-3 ..."
 uv run nonews retract ARTICLE_ID --note "The source withdrew its report."
+uv run nonews retag ARTICLE_ID --note "A club's staff is sports, not work." --topics
 ```
 
 Readers' problem reports (the app's "Report a problem" form):
@@ -127,6 +128,15 @@ to be removed ([[Privacy]]); the steps are on [[Hosting]] ("A request to delete 
 `--why`); `retract` takes the story out of the feed. Both publish the note and keep the earlier
 wording; nothing is changed silently. See them at `/v1/corrections` or on the app's Corrections
 page.
+
+`retag` fixes a story's topics or regions (`--topics`, `--regions`; the flag with nothing after it
+clears them) when the classifier filed it wrongly, such as a sport's own finances under "Economy
+& business" ([#350](https://github.com/JustinGOrefice/NoNews/issues/350)). Tags only decide where
+a story sorts and which chips it shows, so this isn't a public correction: the old tags and the
+note are kept in the database, and readers see no notice. It changes the one version named and
+lists the story's other versions with their tags, to fix those too. A topic must be one of the
+followable topics (`interests.py`). A source revision reclassifies the story, and its tags then
+come from the new verdict.
 
 An election result that later changes uses the same two commands
 ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)). If the desks withdraw a race call,

@@ -1,5 +1,6 @@
 """Transparency: "Why is this here?" data, source revisions, editor corrections, retractions."""
 
+import json
 import sys
 from datetime import timedelta
 
@@ -202,6 +203,86 @@ def test_retraction_leaves_the_feed_but_not_the_record(store):
         store.retract("a1", "again", LATER)
     with pytest.raises(LookupError):
         store.correct("nope", "note", {"headline": "x"}, LATER)
+
+
+def tagged(store, aid="a1", topics=("work",), regions=("gb",)):
+    add(store, aid, "npr-politics", f"Club fined for conduct breaches ({aid})")
+    with store._conn() as conn:
+        conn.execute(
+            "UPDATE articles SET topics = ?, regions = ? WHERE id = ?",
+            (json.dumps(list(topics)), json.dumps(list(regions)), aid),
+        )
+
+
+def test_retag_changes_the_tags_without_a_public_correction(store):
+    """#350: a sport's own discipline tagged "work". The fix isn't a correction readers see."""
+    tagged(store)
+    note = "A club's staff is sports."
+    assert store.retag("a1", note, {"topics": [], "regions": None}, LATER) == []
+    page = api(store).get("/v1/articles/a1").json()
+    assert (page["topics"], page["regions"]) == ([], ["gb"])  # regions not given: unchanged
+    assert (page["state"], page["corrections"]) == ("published", [])
+    assert api(store).get("/v1/corrections").json() == []
+    [item] = api(store).get("/v1/feed/decisions").json()["items"]
+    assert (item["topics"], item["corrected"]) == ([], False)
+    with store._conn() as conn:
+        [record] = store._history(conn, ["a1"])
+    assert (record["kind"], record["note"]) == ("editor_retag", note)
+    assert (record["before"]["topics"], record["before"]["regions"]) == (["work"], ["gb"])
+
+
+def test_retag_returns_the_storys_other_versions(store):
+    tagged(store, "a1")
+    tagged(store, "a2", topics=("economy",), regions=())
+    store.set_story("a1", "a1")
+    store.set_story("a2", "a1")
+    others = store.retag("a1", "n", {"topics": ["courts"], "regions": ["GB", "gb"]}, LATER)
+    assert others == [{"id": "a2", "topics": ["economy"], "regions": []}]
+    assert store.retag("a2", "n", {"topics": []}, LATER) == [
+        {"id": "a1", "topics": ["courts"], "regions": ["gb"]}  # lowercased, once
+    ]
+
+
+@pytest.mark.parametrize(
+    ("tags", "error"),
+    [
+        ({"topics": None, "regions": None}, "give at least one of topics, regions"),
+        ({"teams": ["Middlesex"]}, "give at least one of topics, regions"),
+        ({"topics": ["sports"]}, "not a topic: sports"),
+        ({"regions": ["england"]}, "not a region: england"),
+        ({"topics": ["work", "economy", "health", "science", "space"]}, "at most 4 topics"),
+    ],
+)
+def test_retag_refuses_what_the_vocabulary_doesnt_have(store, tags, error):
+    tagged(store)
+    with pytest.raises(ValueError, match=error):
+        store.retag("a1", "n", tags, LATER)
+    with store._conn() as conn:
+        assert store._history(conn, ["a1"]) == []  # nothing recorded either
+
+
+def test_retag_needs_a_published_story(store):
+    tagged(store)
+    store.retract("a1", "withdrawn", LATER)
+    with pytest.raises(LookupError, match="not a published story"):
+        store.retag("a1", "n", {"topics": []}, LATER)
+
+
+def test_cli_retag(store, monkeypatch, capsys):
+    tagged(store, "a1")
+    tagged(store, "a2", topics=("economy",), regions=())
+    store.set_story("a2", "a1")
+    run = ["nonews", "--db", store.path, "retag", "a1", "--note", "n"]
+    monkeypatch.setattr(sys, "argv", [*run, "--topics"])
+    cli.main()
+    out = capsys.readouterr().out
+    assert "retagged a1; the record is private" in out
+    assert "a2 (topics: economy; regions: none)" in out
+    assert api(store).get("/v1/articles/a1").json()["topics"] == []
+    monkeypatch.setattr(sys, "argv", [*run, "--topics", "sports"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert "not a topic: sports" in capsys.readouterr().err
 
 
 def test_ingest_counts_revisions(store, raw_articles, monkeypatch):
