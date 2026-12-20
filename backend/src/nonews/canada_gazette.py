@@ -7,8 +7,8 @@ at its own page. It takes their titles only: the report (regulation_titles.forma
 counts how many each candidate title rule would reject and lists the rest. It calls no
 classifier, reads no database and stores nothing. Regulations aren't a source.
 
-What it rests on is the Gazette's own feed and pages as they were on 17 December 2026, kept in
-tests/fixtures/recorded/gazette/:
+What it rests on is the Gazette's own feed and pages as they were on 17 December 2026 (the
+regulation's page: 20 December), kept in tests/fixtures/recorded/gazette/:
 
 - The feed. A regular issue has one item, which links the issue's index page at
   /rp-pr/p2/<year>/<date>/html/index-eng.html. An extra edition has no index page: it has an
@@ -23,10 +23,12 @@ tests/fixtures/recorded/gazette/:
   ("Employment Equity Regulations — Regulations Amending the"); the reader puts the words
   back in the order they are read in.
 - The page the site answers for an address it doesn't have.
-- Not seen: the page of a regulation in an extra edition. Its title is taken from the page's
-  main heading, and only when that heading carries the regulation's own registration number
-  ("...: SOR/2026-242"). The index page's main heading is the page's name in that way.
-  Otherwise the regulation is a gap in the report, by its number.
+- The page of a regulation in an extra edition, and only one of them: SOR/2026-242, in the
+  extra edition of 7 December 2026. Its main heading is the title, a colon, then the
+  regulation's own registration number ("...: SOR/2026-242"). The title is taken from the
+  main heading, and only when that heading carries the number: on another page it may be the
+  page's name, as the index page's is. Otherwise the regulation is a gap in the report, by
+  its number.
 
 A wrong guess must show and never pass as a quiet fortnight, and must cost one issue, not the
 run. Redirects are followed. An issue whose index page isn't there, an index with no
