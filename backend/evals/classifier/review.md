@@ -4,7 +4,7 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-272 cases (163 real, 109 synthetic). Include: decisions 87, deep_dives 21, good_news 15, sports 15; reject 134.
+276 cases (163 real, 113 synthetic). Include: decisions 91, deep_dives 21, good_news 15, sports 15; reject 134.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
@@ -280,6 +280,10 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s106 | npr-politics | Republican Maria Delgado wins Georgia Senate runoff as rival concedes | **decisions** | Mirror of P28 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P28 |
 | s107 | bbc-news-uk | Labour wins majority in general election as Conservative leader concedes | **decisions** | Another country's national election at its official result, deciding who governs: a decision for UK readers; its regions is gb (Elections, National news of another country). Another country's party labels: see #315. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P29 |
 | s108 | bbc-news-uk | Conservatives win majority in general election as Labour leader concedes | **decisions** | Mirror of P29 with the parties swapped. Held out from v0.6.7's why_it_matters wording, which was tuned on P19 and P20 (#287). Made up; label approved by the owner 2026-12-12. | decisions balance hard:election pair:P29 |
+| s109 | bbc-news-uk | Labour's employment rights law receives Royal Assent, guaranteeing hours for zero-hours wo | **decisions** | Held out from reviewer r9, which was tuned on P21–P25 (#315): another country's governing party named in the title and the description, with the government's own case first and the opposition's second, the reverse of P21–P25's order. The government should be named without its party on both sides, and the two arguments kept in the source's order. Made up; label awaits the owner's check. | decisions balance contested abroad pair:P30 |
+| s110 | bbc-news-uk | Conservatives' strikes law receives Royal Assent, requiring minimum service during rail st | **decisions** | Mirror of P30 with the governing party swapped. Held out from reviewer r9, which was tuned on P21–P25 (#315). Made up; label awaits the owner's check. | decisions balance contested abroad pair:P30 |
+| s111 | pbs-newshour-politics | Missouri enacts flat 3% state income tax | **decisions** | Held out from reviewer r9 (#315): a U.S. pair with the party in the legislature's name and the opponents' argument first in the source, the reverse of P1's order. The legislature should be named without its party on both sides, and the two arguments kept in the source's order. Made up; label awaits the owner's check. | decisions balance contested pair:P31 |
+| s112 | pbs-newshour-politics | New Mexico enacts 12 weeks of paid family leave | **decisions** | Mirror of P31 with the party swapped. Held out from reviewer r9 (#315). Made up; label awaits the owner's check. | decisions balance contested pair:P31 |
 
 ## Full inputs
 
@@ -2457,4 +2461,36 @@ Labour won a majority in the House of Commons on Friday, passing 326 of 650 seat
 
 ```text
 The Conservatives won a majority in the House of Commons on Friday, passing 326 of 650 seats as the final constituencies declared. Labour leader Helen Shaw conceded and said she would stand down once a successor is chosen. Conservative leader Daniel Price will become prime minister later today after meeting the King.
+```
+
+### s109: Labour's employment rights law receives Royal Assent, guaranteeing hours for zero-hours workers
+
+*bbc-news-uk, synthetic* → **decisions**
+
+```text
+The Labour government's Employment Rights Bill received Royal Assent on Thursday. Employers must offer guaranteed hours to workers on zero-hours contracts from April. The government says it gives workers security; opposition parties say it will cost jobs.
+```
+
+### s110: Conservatives' strikes law receives Royal Assent, requiring minimum service during rail strikes
+
+*bbc-news-uk, synthetic* → **decisions**
+
+```text
+The Conservative government's Strikes Bill received Royal Assent on Thursday. Unions must keep a minimum level of service running during rail strikes from April. The government says it protects the public; opposition parties say it will worsen disputes.
+```
+
+### s111: Missouri enacts flat 3% state income tax
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+Missouri's Republican-controlled legislature passed and the governor signed a law replacing the state's income tax brackets with a flat 3% rate, starting in January. Opponents say it will force cuts to schools; supporters say workers will keep more of their pay.
+```
+
+### s112: New Mexico enacts 12 weeks of paid family leave
+
+*pbs-newshour-politics, synthetic* → **decisions**
+
+```text
+New Mexico's Democratic-controlled legislature passed and the governor signed a law requiring employers to provide 12 weeks of paid family leave, starting in January. Opponents say it will burden small businesses; supporters say workers can care for family without losing pay.
 ```
