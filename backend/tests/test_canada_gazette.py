@@ -445,6 +445,11 @@ def test_each_rule_matches_its_kind_of_title_and_leaves_the_rest():
             ["agencies' by-laws"],
         ),
         ("Malek Batal Remission Order", ["a named person's remission order"]),
+        # Made up, in the shape of real ones: two words, and not a person's name.
+        ("Disability Benefits Remission Order", []),
+        ("Certain Goods Remission Order", []),
+        ("Ukraine Goods Remission Order", []),
+        ("honda canada Remission Order", []),  # not capitalised as a name is
         # Remission for many people.
         ("Remission Order in Respect of Canadian Dental Care Plan Eligibility Issues", []),
         ("Proclamation Designating “Fire Prevention Week”", ["proclaimed days and weeks"]),

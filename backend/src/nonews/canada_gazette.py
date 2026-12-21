@@ -129,7 +129,15 @@ ROUTINE: dict[str, re.Pattern[str]] = {
             r".*\b(?:Licensing|Levies)\b"
         ),
         "agencies' by-laws": r"^By-laws? Amending\b",
-        "a named person's remission order": r"^[A-Z][a-z]+ [A-Z][a-z]+ Remission Order$",
+        # A given name and a family name, capitalised (the flag above ignores case, so this
+        # part doesn't), and none of the words that name what is remitted instead: in the two
+        # years to 21 December 2026 only two orders were a person's, and "Ukraine Goods" and
+        # "China Surtax" are two words too.
+        "a named person's remission order": (
+            r"^(?!.*\b(?:Certain|Goods|Products?|Imports?|Steel|Aluminum|Vehicles?|Surtax|Duty"
+            r"|Duties|Tax|Taxes|Fees?|Charges?|Levy|Levies|Debts?|Benefits?|Pension)\b)"
+            r"(?-i:[A-Z][a-z]+ [A-Z][a-z]+) Remission Order$"
+        ),
         "proclaimed days and weeks": r"^Proclamation Designating\b",
         "conference privileges and immunities": r"\bPrivileges and Immunities Order\b",
         "circulation coins": r"\bCirculation Coins?\b|\bRoyal Canadian Mint Act\b",
