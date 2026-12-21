@@ -160,6 +160,20 @@ def reserve_variant(tag: str) -> str:
 # --- recording wrappers: capture the raw call without changing the classifier ---------------
 
 
+def call_fingerprint(request: dict[str, Any] | None) -> str | None:
+    """A fingerprint of the classifier's first call for a case: its model, prompt, output schema
+    and article, as sent. Where two runs' fingerprints for a case match, both drew the case's
+    selection from the same request, so compare.py treats a flip there as sampling (#361). The
+    slant reviewer's call isn't part of it: the reviewer never changes what was selected."""
+    if request is None:
+        return None
+    try:
+        blob = json.dumps(request, sort_keys=True, ensure_ascii=False)
+    except TypeError:  # not plain JSON: no fingerprint, so a flip is rerun as before
+        return None
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
 class _RecordingMessages:
     def __init__(self, real: Any, sink: dict[str, Any]) -> None:
         self.real, self.sink = real, sink
@@ -482,6 +496,7 @@ class Runner:
                 "pair": case.get("pair"),
                 "verdict": v,
                 "policy_version": POLICY_VERSION,
+                "classifier_call": call_fingerprint(sink.get("request")),
                 "backend": self.backend.kind,
                 **self.judge_meta(rec),
                 "review": self.backend.review,

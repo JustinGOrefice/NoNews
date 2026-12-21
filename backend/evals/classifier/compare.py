@@ -12,7 +12,9 @@ The release rule (wiki: Philosophy 2.6, Classifier Eval):
   5 points on a section, isn't failed straight away: sections are small, so one story moves
   them a lot. The stories that flipped are rerun 5 times on each version (--base-confirm,
   --new-confirm). It fails only if a story fails in most reruns on the new version and not
-  on the current one.
+  on the current one. A story whose classifier call was the same on both versions (the same
+  model, prompt and article, as when only the reviewer changed) flipped by chance: it's
+  listed but not rerun (#361). Runs from before calls were fingerprinted are rerun as before.
 - Balance, from --pairs-only runs. It fails if the balance score falls below the current
   version's 95% range. A pair that the current version treats alike in most runs and the
   candidate treats differently in most runs isn't failed straight away: most pairs sit near
@@ -125,6 +127,20 @@ def section(case: dict[str, Any]) -> str:
     return e["categories"][0] if e["include"] else "reject"
 
 
+def classifier_calls(variant: str) -> dict[str, set[str]]:
+    """Each case's classifier-call fingerprints in a run (run_eval.call_fingerprint). A case
+    any of whose rows has none, as in runs from before #361, is left out."""
+    calls: dict[str, set[str]] = defaultdict(set)
+    unknown: set[str] = set()
+    for r in run_rows(variant):
+        fingerprint = r.get("meta", {}).get("classifier_call")
+        if fingerprint:
+            calls[r["prompt_id"]].add(fingerprint)
+        else:
+            unknown.add(r["prompt_id"])
+    return {i: fps for i, fps in calls.items() if i not in unknown}
+
+
 def selection_by_id(
     variant: str, cases: dict[str, dict[str, Any]], *, full: bool = True
 ) -> dict[str, list[float]]:
@@ -167,6 +183,10 @@ def compare_selection(
     n_all = [mean(new[i]) for i in shared]
     lines.append(f"  overall: {100 * mean(b_all):.1f}% -> {100 * mean(n_all):.1f}%")
     flipped = [i for i in shared if mean(new[i]) < mean(base[i])]
+    # The same classifier call on both versions: the flip is sampling, not the change (#361).
+    base_calls, new_calls = classifier_calls(args.base), classifier_calls(args.new)
+    by_chance = [i for i in flipped if i in base_calls and base_calls[i] == new_calls.get(i)]
+    flipped = [i for i in flipped if i not in by_chance]
     suspect: set[str] = set()
     if mean(n_all) < mean(b_all):
         suspect |= set(flipped)
@@ -180,6 +200,11 @@ def compare_selection(
             flag = f"  <- drops {b - n:.0f} points"
             suspect |= {i for i in flipped if i in ids}
         lines.append(f"  {sec}: {b:.0f}% -> {n:.0f}% ({len(ids)} cases){flag}")
+    if by_chance:
+        lines.append(
+            "Flipped by chance, the same classifier call on both versions (not rerun): "
+            + ", ".join(by_chance)
+        )
     failures: list[str] = []
     pending: list[str] = []
     if suspect:

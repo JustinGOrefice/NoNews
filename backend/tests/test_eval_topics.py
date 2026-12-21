@@ -146,3 +146,13 @@ def test_a_topics_miss_without_the_judge_is_not_marked_judged(tmp_path, monkeypa
     monkeypatch.setattr(run_eval, "Backend", lambda args: FakeBackend(verdict))
     monkeypatch.setattr(sys, "argv", ["run_eval.py", "--no-judge", "--variant", "v1"])
     run_eval.main()
+
+
+def test_a_call_fingerprint_ignores_key_order_and_changes_with_the_request():
+    request = {"model": "m", "system": [{"text": "policy"}], "messages": [{"content": "a"}]}
+    reordered = {"messages": [{"content": "a"}], "system": [{"text": "policy"}], "model": "m"}
+    fingerprint = run_eval.call_fingerprint(request)
+    assert fingerprint == run_eval.call_fingerprint(reordered)
+    assert fingerprint != run_eval.call_fingerprint({**request, "system": [{"text": "other"}]})
+    assert run_eval.call_fingerprint(None) is None
+    assert run_eval.call_fingerprint({"model": object()}) is None  # not plain JSON

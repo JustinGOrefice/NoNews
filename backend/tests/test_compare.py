@@ -35,14 +35,18 @@ def flow(tmp_path, monkeypatch):
     return tmp_path / "runs"
 
 
-def write_run(flow, variant, ids, *, reps=1, verdict=VERDICT, prompts=None):  # noqa: PLR0913
+def write_run(flow, variant, ids, *, reps=1, verdict=VERDICT, prompts=None, calls=None):  # noqa: PLR0913
+    """calls: each case's classifier-call fingerprint (#361); runs before it have none."""
     by_id = {c["id"]: c for c in CASES}
     rows = [
         {
             "prompt_id": i,
             "rep": rep,
             "prompt": (prompts or {}).get(i, f"{by_id[i]['title']}\n\n{by_id[i]['description']}"),
-            "meta": {"verdict": verdict(i) if callable(verdict) else verdict},
+            "meta": {
+                "verdict": verdict(i) if callable(verdict) else verdict,
+                **({"classifier_call": calls[i]} if calls and i in calls else {}),
+            },
         }
         for rep in range(reps)
         for i in ids
@@ -129,6 +133,51 @@ def test_a_case_whose_text_changed_is_left_out_but_not_missing(flow, monkeypatch
     monkeypatch.setattr(sys, "argv", ["compare.py", "--base", "v1", "--new", "v2"])
     compare.main()
     assert "Selection on the 3 cases both runs share" in capsys.readouterr().out
+
+
+def flips_c1(i):
+    return REJECTED if i == "c1" else VERDICT
+
+
+SAME_CALLS = {i: f"call-{i}" for i in ALL}
+
+
+def test_a_flip_with_the_same_classifier_call_is_not_rerun(flow, monkeypatch, capsys):
+    # Only the reviewer changed: both versions sent c1 the same request, so its flip is chance.
+    write_run(flow, "v1", ALL, calls=SAME_CALLS)
+    write_run(flow, "v2", ALL, verdict=flips_c1, calls=SAME_CALLS)
+    monkeypatch.setattr(sys, "argv", ["compare.py", "--base", "v1", "--new", "v2"])
+    compare.main()  # a pass returns without exiting
+    out = capsys.readouterr().out
+    assert "PASSES the release rule on selection" in out
+    assert "Flipped by chance, the same classifier call on both versions (not rerun): c1" in out
+    assert "Stories that flipped" not in out
+
+
+def test_a_flip_with_a_different_classifier_call_is_rerun(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL, calls=SAME_CALLS)
+    write_run(flow, "v2", ALL, verdict=flips_c1, calls={**SAME_CALLS, "c1": "a new prompt"})
+    code, out = run(monkeypatch, capsys, "--base", "v1", "--new", "v2")
+    assert code == 2
+    assert "Stories that flipped: c1" in out
+
+
+def test_a_flip_without_fingerprints_on_both_sides_is_rerun(flow, monkeypatch, capsys):
+    # A run from before #361 has no fingerprints: nothing shows the call was the same.
+    write_run(flow, "v1", ALL)
+    write_run(flow, "v2", ALL, verdict=flips_c1, calls=SAME_CALLS)
+    code, out = run(monkeypatch, capsys, "--base", "v1", "--new", "v2")
+    assert code == 2
+    assert "Stories that flipped: c1" in out
+
+
+def test_a_story_with_a_row_missing_its_fingerprint_is_rerun(flow, monkeypatch, capsys):
+    write_run(flow, "v1", ALL, calls=SAME_CALLS)
+    without_c1 = {i: f for i, f in SAME_CALLS.items() if i != "c1"}
+    write_run(flow, "v2", ALL, verdict=flips_c1, calls=without_c1)
+    code, out = run(monkeypatch, capsys, "--base", "v1", "--new", "v2")
+    assert code == 2
+    assert "Stories that flipped: c1" in out
 
 
 def test_a_missing_rerun_folder_stops_the_comparison(flow, monkeypatch, capsys):
