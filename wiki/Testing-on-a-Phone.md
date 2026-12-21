@@ -5,19 +5,30 @@ server and the backend:
 
 - Start the API with `uv run nonews serve --host 0.0.0.0`. By default it only accepts
   connections from this computer.
-- Set `EXPO_PUBLIC_API_URL` to your computer's LAN IP (e.g. `http://192.168.1.20:8000`).
+- Set `EXPO_PUBLIC_API_URL` to your computer's LAN IP (e.g. `http://192.168.1.20:8000`). To use
+  the live server's stories instead, without running the API, set it to `https://api.nonews.dev`.
+  Restart Expo after changing `.env`.
 - WSL2 hides its ports from your network by default. Either enable mirrored networking
   (add `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run
   `wsl --shutdown`), or start Expo with `npx expo start --tunnel`. The tunnel only covers the
   Expo dev server, so the backend still needs to be reachable.
-- If the app opens but says "Couldn't reach the NoNews server", open
-  `http://<your IP>:8000/v1/sources` in the phone's browser. If that doesn't load either, a
-  firewall is in the way. With WSL2's mirrored networking, Windows' firewall for WSL blocks
-  incoming connections; allow the port in PowerShell, as administrator:
+- With mirrored networking, Windows' firewall for WSL still blocks incoming connections. Allow
+  Expo's port (8081) and the API's (8000) in PowerShell, as administrator:
 
   ```powershell
+  New-NetFirewallHyperVRule -Name ExpoMetro -DisplayName "Expo Metro" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8081
   New-NetFirewallHyperVRule -Name NoNewsAPI -DisplayName "NoNews API" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8000
   ```
+
+  Without the first, Expo Go can't reach the project. `Get-NetFirewallHyperVRule -Name
+  ExpoMetro,NoNewsAPI` shows whether they're there.
+- If the app opens but says "Couldn't reach the NoNews server", open
+  `http://<your IP>:8000/v1/sources` in the phone's browser. If that doesn't load either, the
+  API isn't reachable: check it was started with `--host 0.0.0.0` and the firewall rule above.
+- "Project is incompatible with this version of Expo Go" means the phone's Expo Go is for an
+  older Expo SDK than the app's (`expo` in `app/package.json`). Update Expo Go. Its store
+  version only runs the latest SDK, so if the store hasn't caught up yet, use a preview build
+  (below).
 
 Expo Go only includes its bundled native modules. After adding a library with native code, you
 need a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
