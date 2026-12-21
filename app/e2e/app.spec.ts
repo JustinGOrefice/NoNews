@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { CORRECTION_NOTE, STORIES } from './stories';
 
@@ -76,6 +76,54 @@ test('a reader in a city also sees what its council passes', async ({ page }) =>
   await expect(headline(page, STORIES.columbusFees.headline)).toBeVisible();
   await expect(page.getByText('Because you’re in Columbus')).toBeVisible();
   await expect(headline(page, STORIES.ohioLaw.headline)).toBeVisible(); // the state's laws too
+});
+
+/**
+ * Where each choice sits in the group that holds `chip`, measured from the group, with its size.
+ * Measuring from the group leaves out anything above it that may change, like the region
+ * suggestion, which goes once a region is picked.
+ */
+async function choices(chip: Locator) {
+  const group = chip.locator('..');
+  const origin = (await group.boundingBox())!;
+  return Promise.all(
+    (await group.locator('[role=checkbox], [role=radio]').all()).map(async (c) => {
+      const b = (await c.boundingBox())!;
+      return [
+        await c.getAttribute('aria-label'),
+        b.x - origin.x,
+        b.y - origin.y,
+        b.width,
+        b.height,
+      ];
+    })
+  );
+}
+
+test('picking a choice moves no other choice (#357)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Choose interests' }).click();
+
+  // Each tap, then the chip that should be picked after it. The first chip of a group moves the
+  // most chips if it grows.
+  const taps: [role: 'checkbox' | 'radio', name: string][] = [
+    ['checkbox', 'Economy & business'], // Topics: pick
+    ['checkbox', 'Economy & business'], // and unpick
+    ['checkbox', 'NFL'], // Sports
+    ['checkbox', 'NFL'],
+    ['radio', 'Quick updates'], // Format
+    ['radio', 'No preference'],
+    ['radio', 'United Kingdom'], // Your region
+    ['radio', 'None'],
+  ];
+  for (const [role, name] of taps) {
+    const chip = page.getByRole(role, { name, exact: true });
+    const before = await choices(chip);
+    const picked = await chip.isChecked();
+    await chip.click();
+    await expect(chip).toBeChecked({ checked: role === 'radio' || !picked });
+    expect(await choices(chip), `after tapping ${name}`).toEqual(before);
+  }
 });
 
 test('a section seen before still shows its stories offline, and says how old', async ({
