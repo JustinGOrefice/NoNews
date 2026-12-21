@@ -1,14 +1,16 @@
 """A sample of Canada's regulation titles: `nonews regulation-titles --country ca` (#289).
 
 Canada's regulations are published in Canada Gazette Part II, about one a day. Its feed lists
-editions, not regulations, so this reads the feed for the editions in the window, then each
-regular issue's index page for the regulations in it, and each regulation of an extra edition
-at its own page. It takes their titles only: the report (regulation_titles.format_sample)
-counts how many each candidate title rule would reject and lists the rest. It calls no
-classifier, reads no database and stores nothing. Regulations aren't a source.
+editions, not regulations, so this reads the feed and the page of each year's issues for the
+editions in the window, then each regular issue's index page for the regulations in it, and
+each regulation of an extra edition at its own page. It takes their titles only: the report
+(regulation_titles.format_sample) counts how many each candidate title rule would reject and
+lists the rest. It calls no classifier, reads no database and stores nothing. Regulations
+aren't a source.
 
 What it rests on is the Gazette's own feed and pages as they were on 17 December 2026 (the
-regulation's page: 20 December), kept in tests/fixtures/recorded/gazette/:
+regulation's page: 20 December; the page of the year's issues: 21 December), kept in
+tests/fixtures/recorded/gazette/:
 
 - The feed. A regular issue has one item, which links the issue's index page at
   /rp-pr/p2/<year>/<date>/html/index-eng.html. An extra edition has no index page: it has an
@@ -16,6 +18,13 @@ regulation's page: 20 December), kept in tests/fixtures/recorded/gazette/:
   <date>-x<n>. The quarterly consolidated indexes are items too (folders <date>-c<n>) and
   aren't issues. The feed is kept by hand: a folder is written 2025-03-15x2, a page
   sor-dor242-eng.html or sor-dors236-eng..html. Those are read as what they stand for.
+- The page of a year's issues, /rp-pr/p2/<year>/index-eng.html. It links each edition the way
+  the feed does (a regular issue's index page, an extra edition's regulations, the
+  consolidated indexes), and each one's PDF. The feed falls behind: on 21 December 2026 its
+  newest issue was 2 December's, though the issue of 16 December was on the year's page. So
+  the reader takes the editions on both: this year's page, and last year's when the window
+  reaches into it. The feed has the older issues. The page of a year with no issue yet isn't
+  there (2027's on 21 December 2026).
 - A regular issue's index page: a list item for each regulation. Its link holds the title,
   a line break, then the statute it is made under. After the link come the registration
   number, the registration date and a comment ("new", "erratum"). Only the title and the
@@ -33,8 +42,9 @@ regulation's page: 20 December), kept in tests/fixtures/recorded/gazette/:
 A wrong guess must show and never pass as a quiet fortnight, and must cost one issue, not the
 run. Redirects are followed. An issue whose index page isn't there, an index with no
 regulation, an entry with no title, a regulation of an extra edition whose page or title
-can't be read, and an item of the feed that fits none of the above each go in the report as a
-gap. An answer that isn't the feed raises, and so does a Gazette that fails (a server error,
+can't be read, an item of the feed that fits none of the above, and a year's page that isn't
+there (once the feed lists an issue of that year) or lists no edition each go in the report as
+a gap. An answer that isn't the feed raises, and so does a Gazette that fails (a server error,
 or no answer).
 
 The candidate rules (CANDIDATES) are the titles #222's source check found routine among the 21
@@ -57,6 +67,7 @@ from .national_laws import HTTP_TIMEOUT_S, UnexpectedAnswerError
 from .regulation_titles import Instrument, Register, Sample
 
 FEED = "https://gazette.gc.ca/rss/p2-eng.xml"
+YEAR = "https://gazette.gc.ca/rp-pr/p2/{year}/index-eng.html"  # the page of a year's issues
 INDEX = "https://gazette.gc.ca/rp-pr/p2/{year}/{issue}/html/index-eng.html"
 REGULATION = "https://gazette.gc.ca/rp-pr/p2/{year}/{issue}/html/{kind}{number}-eng.html"
 MAX_ISSUES = 60  # editions read in one run: two years of fortnightly issues and extras
@@ -122,10 +133,14 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
     http = http or http_client(HTTP_TIMEOUT_S, follow_redirects=True)
     editions, unplaced = _editions(http, since, today)
     gaps = []
+    # The feed falls behind at its newest end: this year's page, and last year's for an issue
+    # of late December that the feed doesn't have yet.
+    for year in range(max(since.year, today.year - 1), today.year + 1):
+        gaps += _year(http, year, editions)
     oldest = min(edition.day for edition in editions.values())
     if oldest > since:
         gaps.append(
-            f"the feed's oldest issue is {oldest.isoformat()}, "
+            f"the oldest issue found is {oldest.isoformat()}, "
             "so anything published before it isn't counted"
         )
     if unplaced:
@@ -151,7 +166,11 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
             # A number with no year on the page ("SOR 246") is the same regulation only
             # within its issue: next year's SOR 246 is another one.
             known = regulation.id if "/" in regulation.id else f"{regulation.id} in {issue}"
-            regulations.setdefault(known, regulation)
+            # A regular issue lists again what an extra edition before it published
+            # (SOR/2026-242: 7 December 2026, then 16 December). It keeps the day it was first
+            # published, from the older edition, which is read later.
+            regulations.pop(known, None)
+            regulations[known] = regulation
     return Sample(since, today, list(regulations.values()), not gaps, None, CANADA, tuple(gaps))
 
 
@@ -186,6 +205,33 @@ def _editions(http: httpx.Client, since: date, today: date) -> tuple[dict[str, _
     if not editions:
         raise UnexpectedAnswerError("gazette.gc.ca answered no feed of Canada Gazette Part II")
     return editions, unplaced
+
+
+def _year(http: httpx.Client, year: int, editions: dict[str, _Edition]) -> list[str]:
+    """Add the editions on the page of a year's issues to those from the feed, and say what
+    couldn't be read of it. A page that isn't there is a gap only once the feed lists an issue
+    of that year: until a year's first issue, it has no page."""
+    address = YEAR.format(year=year)
+    resp = http.get(address)
+    if absent := _absent(resp):
+        if any(edition.day.year == year for edition in editions.values()):
+            return [f"the page of {year}'s issues isn't at {address} ({absent})"]
+        return []
+    links = _Links()
+    links.feed(resp.text)
+    links.close()
+    placed = False
+    for href in links.hrefs:
+        link = str(resp.url.join(href))
+        m = ISSUE.search(link)
+        try:
+            day = date.fromisoformat(m[3]) if m else None
+        except ValueError:
+            day = None
+        if m and day and (m[4] or "").lower() != "c":
+            _place(editions, link, m, day)
+            placed = True
+    return [] if placed else [f"the page of {year}'s issues lists no edition this reader can find"]
 
 
 def _place(editions: dict[str, _Edition], address: str, folder: re.Match[str], day: date) -> None:
@@ -414,6 +460,18 @@ class _Index(HTMLParser):
         for _, block in self._open:
             if block is not None:
                 block.text.append(data)
+
+
+class _Links(HTMLParser):
+    """Where each link on a page leads, as written."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.hrefs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a" and (href := dict(attrs).get("href")):
+            self.hrefs.append(href.split("#")[0].split("?")[0].strip())
 
 
 class _Headings(HTMLParser):

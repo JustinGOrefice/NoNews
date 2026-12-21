@@ -206,16 +206,21 @@ away. The rules live in `regulation_titles.py` and reject nothing: they are cand
 judge on a few months' titles, as `CHICAGO_ROUTINE` was.
 
 `--country ca` reads Canada's regulations instead, from the Canada Gazette, Part II, with its own
-candidate rules in `canada_gazette.py`. The Gazette has no API: the reader takes the Gazette's
-feed, then each regular issue's index page for the numbers and titles of the regulations in it.
-An extra edition has no index page: the feed lists each of its regulations, and the reader
-opens those at their own pages. The index writes a title with its subject first ("Employment
+candidate rules in `canada_gazette.py`. The Gazette has no API: the reader takes the editions
+listed in the Gazette's feed and on its page of the year's issues, then each regular issue's
+index page for the numbers and titles of the regulations in it. The feed falls behind: on 21
+December 2026 it still ended at the issue of 2 December, and the issue of 16 December was only
+on the year's page. So the reader reads this year's page, and last year's when the window
+reaches into it. An extra edition has no index page: the feed and the year's page list each of
+its regulations, and the reader opens those at their own pages. A regular issue lists again a
+regulation an extra edition published before it; the report dates it by the extra edition. The index writes a title with its subject first ("Employment
 Equity Regulations — Regulations Amending the"); the report shows it in the order it is read
 in. The reader was first written against made-up records and gave titles with the index's
 other columns in them. It now rests on the Gazette's own feed, an index page and its not-found
 page as saved on 17 December 2026, and on the page of the one regulation in the extra edition of
-7 December 2026 as saved on 20 December (`backend/tests/fixtures/recorded/gazette/`). The saved
-index page and regulation's page aren't exact copies: the site's inline search-box script was
+7 December 2026 as saved on 20 December, and the page of 2026's issues as saved on 21 December
+(`backend/tests/fixtures/recorded/gazette/`). The saved index page, regulation's page and
+year's page aren't exact copies: the site's inline search-box script was
 taken out of each, because the code scan reads a saved page's scripts as this repository's code.
 A regulation of an extra edition gets its title from its own page's main heading, and only when
 that heading carries the regulation's own number, as the saved page's does ("…: SOR/2026-242").
@@ -224,8 +229,9 @@ that heading carries the regulation's own number, as the saved page's does ("…
 line starting `!` (an
 issue whose index page isn't where the reader looked, an issue with no regulation found,
 entries with no title, a regulation of an extra edition whose page or title it can't read, a
-feed item it can't place, a feed that doesn't reach back the whole window) and doesn't count a
-part as the whole. It reads the newest 60 editions at most, so a long `--days` is cut there.
+feed item it can't place, a year's page that isn't there once the feed lists an issue of that
+year or that lists no edition, issues that don't reach back the whole window) and doesn't count
+a part as the whole. It reads the newest 60 editions at most, so a long `--days` is cut there.
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
