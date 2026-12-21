@@ -212,7 +212,9 @@ index page for the numbers and titles of the regulations in it. The feed falls b
 December 2026 it still ended at the issue of 2 December, and the issue of 16 December was only
 on the year's page. So the reader reads this year's page, and last year's when the window
 reaches into it. An extra edition has no index page: the feed and the year's page list each of
-its regulations, and the reader opens those at their own pages. A regular issue lists again a
+its regulations, and the reader opens those at their own pages. The feed is kept by hand and has
+misspelt folders and pages (`2025-03-15x2`, `sor-dor242`), so an edition is matched across the
+two lists by its folder in one spelling, and the year's page's addresses are used first. A regular issue lists again a
 regulation an extra edition published before it; the report dates it by the extra edition. The index writes a title with its subject first ("Employment
 Equity Regulations — Regulations Amending the"); the report shows it in the order it is read
 in. The reader was first written against made-up records and gave titles with the index's

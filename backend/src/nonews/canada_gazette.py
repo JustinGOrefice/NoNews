@@ -229,24 +229,45 @@ def _year(http: httpx.Client, year: int, editions: dict[str, _Edition]) -> list[
         except ValueError:
             day = None
         if m and day and (m[4] or "").lower() != "c":
-            _place(editions, link, m, day)
+            _place(editions, link, m, day, own=True)
             placed = True
     return [] if placed else [f"the page of {year}'s issues lists no edition this reader can find"]
 
 
-def _place(editions: dict[str, _Edition], address: str, folder: re.Match[str], day: date) -> None:
-    """Add what one of the feed's items links to its edition: the edition's index page, or
-    one of an extra edition's regulations."""
+def _place(
+    editions: dict[str, _Edition],
+    address: str,
+    folder: re.Match[str],
+    day: date,
+    *,
+    own: bool = False,
+) -> None:
+    """Add what a link of the feed's or of a year's page leads to, to its edition: the
+    edition's index page, or one of an extra edition's regulations. A link on the year's page
+    (`own`) is the site's own, so its address is taken over the feed's, which is kept by hand
+    and has been misspelt."""
     theirs = PAGE_ADDRESS.fullmatch(address)
     regulation = REGULATION_PAGE.search(address)
     index = INDEX.format(year=folder[1], issue=folder[2])
     edition = editions.setdefault(
-        folder[2], _Edition(day, address if theirs and not regulation else index)
+        _edition(folder), _Edition(day, address if theirs and not regulation else index)
     )
+    if theirs and not regulation and own:
+        edition.page = address
     if regulation:
         kind, number = _key(regulation)
         built = REGULATION.format(year=folder[1], issue=folder[2], kind=kind, number=number)
-        edition.regulations.setdefault((kind, number), address if theirs else built)
+        if theirs and own:
+            edition.regulations[(kind, number)] = address
+        else:
+            edition.regulations.setdefault((kind, number), address if theirs else built)
+
+
+def _edition(folder: re.Match[str]) -> str:
+    """An edition's folder in one spelling, whichever way a link writes it: the feed has
+    written 2025-03-15x2 for the site's 2025-03-15-x2."""
+    rest = folder[2][len(folder[3]) :].lstrip("-")
+    return f"{folder[3]}-{rest}" if rest else folder[3]
 
 
 def _key(page: re.Match[str]) -> tuple[str, str]:

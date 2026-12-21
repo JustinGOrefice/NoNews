@@ -278,8 +278,9 @@ def test_the_real_page_of_the_year_s_issues_gives_an_issue_the_real_feed_does_no
     http, asked = gazette(pages)
     sample = read(date(2026, 11, 25), date(2026, 12, 21), http)
     # The extra edition and the issue of December 2 aren't asked for twice, and the year's
-    # consolidated indexes aren't issues.
-    assert asked == [FEED, YEAR_2026, DEC_16, DEC_7_IN_THE_FEED, DEC_7, DEC_2]
+    # consolidated indexes aren't issues. The regulation of December 7 is asked for at the
+    # year's page's address, not at the one the feed misspells (sor-dor242).
+    assert asked == [FEED, YEAR_2026, DEC_16, DEC_7, DEC_2]
     assert (len(sample.instruments), sample.complete, sample.gaps) == (23, True, ())
     assert [(i.id, i.registered) for i in sample.instruments[:3]] == [
         ("SOR/2026-230", date(2026, 12, 16)),
@@ -293,6 +294,17 @@ def test_the_real_page_of_the_year_s_issues_alone_gives_each_edition_of_the_wind
     http, asked = gazette({FEED: feed_of(NOV_4), YEAR_2026: REAL_YEAR})
     read(date(2026, 11, 25), date(2026, 12, 21), http)
     assert asked == [FEED, YEAR_2026, DEC_16, DEC_7, DEC_2]
+
+
+def test_an_edition_whose_folder_the_feed_and_the_year_s_page_spell_apart_is_read_once():
+    # The feed has written an extra edition's folder 2025-03-15x2; the site's pages write
+    # 2025-03-15-x2.
+    in_the_feed = P2 + "2026/2026-12-07x2/html/sor-dor242-eng.html"
+    pages = {FEED: feed_of(in_the_feed, NOV_4), YEAR_2026: year_of(DEC_7), DEC_7: REAL_REGULATION}
+    http, asked = gazette(pages)
+    sample = read(date(2026, 12, 1), TODAY, http)
+    assert asked == [FEED, YEAR_2026, DEC_7]
+    assert ([i.id for i in sample.instruments], sample.gaps) == (["SOR/2026-242"], ())
 
 
 @pytest.mark.parametrize("answer", [404, NOT_FOUND])
