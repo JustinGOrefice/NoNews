@@ -7,7 +7,8 @@ server and the backend:
   connections from this computer.
 - Set `EXPO_PUBLIC_API_URL` to your computer's LAN IP (e.g. `http://192.168.1.20:8000`). To use
   the live server's stories instead, without running the API, set it to `https://api.nonews.dev`.
-  Restart Expo after changing `.env`.
+  As in a preview build, your taps then count as a reader's in the live server's metrics, and a
+  reported problem goes to the editor. Restart Expo after changing `.env`.
 - WSL2 hides its ports from your network by default. Either enable mirrored networking
   (add `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run
   `wsl --shutdown`), or start Expo with `npx expo start --tunnel`. The tunnel only covers the
