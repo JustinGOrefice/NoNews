@@ -17,7 +17,7 @@ import pytest
 from nonews import cli, regulation_titles
 from nonews.fetch import USER_AGENT
 from nonews.national_laws import UnexpectedAnswerError
-from nonews.regulation_titles import CANDIDATES, PAGE, format_sample, read, rules_matching
+from nonews.regulation_titles import PAGE, ROUTINE, format_sample, read, rules_matching
 
 FIXTURE = Path(__file__).parent / "fixtures" / "national_laws"
 MADE_UP = json.loads((FIXTURE / "legislation_gov_au_instruments_made_up.json").read_text())
@@ -80,34 +80,184 @@ def test_names_nonews_to_the_register():
     assert regulation_titles.http_client(1).headers["User-Agent"] == USER_AGENT
 
 
-def test_each_candidate_rule_matches_its_kind_of_title_and_leaves_the_rest():
+def test_each_rule_matches_its_kind_of_title_and_leaves_the_rest():
     sample = read(SINCE, TODAY, register(MADE_UP["value"])[0])
-    assert {rule: len(sample.matching(rule)) for rule in CANDIDATES} == {
+    counts = {rule: len(sample.matching(rule)) for rule in ROUTINE}
+    assert {rule: n for rule, n in counts.items() if n} == {
         "reporting standard determinations": 1,
         "prudential standard determinations": 1,
         "Financial Framework (Supplementary Powers)": 1,
         "charges, levies and fees": 3,
         "Defence Determinations": 1,
-        "repeals": 1,
         "sunsetting": 1,
-        "notices under a section": 1,
     }
+    # Repeals and notices under a section were candidates, and aren't rules (#289).
     assert [i.name for i in sample.unmatched] == [
         "Migration Amendment (Bridging Visa Reform) Regulations 2026",
         "Children's Online Privacy Code 2026",
         "Aged Care (Funding) Amendment Rules 2026",
+        "Spent and Redundant Instruments Repeal Instrument 2026",
+        "Notice under section 45 of the Airports Act 1996",
         "Fair Work Amendment (Casual Employment) Regulations 2026",
     ]
 
 
+# Real titles, from the instruments registered in the 90 days to 21 December 2026, except where
+# made up (marked). Each rule has one it matches; a title a rule must leave to the classifier
+# says why.
 @pytest.mark.parametrize(
     ("name", "rules"),
     [
-        ("Levy Repeal Instrument 2026", ["charges, levies and fees", "repeals"]),
-        ("Defence Determinations Review Rules 2026", []),  # the plural isn't the series
-        ("Levying of Rates Rules 2026", []),
-        ("Notice under section 12", ["notices under a section"]),
-        ("Amendment of a Notice under section 12", []),
+        ("Levy Repeal Instrument 2026", ["charges, levies and fees"]),  # made up
+        ("Defence Determinations Review Rules 2026", []),  # made up: the plural isn't the series
+        ("Levying of Rates Rules 2026", []),  # made up
+        (
+            "Life insurance (prudential standards) determination No. 4 of 2026",
+            ["prudential standard determinations"],
+        ),
+        (
+            "Primary Industries Levies and Charges Disbursement Amendment (Passionfruit) "
+            "Rules 2026",
+            ["charges, levies and fees"],
+        ),
+        ("ASIC Corporations (Horse Schemes) Instrument 2026/723", ["ASIC instruments"]),
+        (
+            "Australian Prudential Regulation Authority (confidentiality) determination "
+            "No. 2 of 2026",
+            ["APRA confidentiality determinations"],
+        ),
+        (
+            "National Health (Minimum Stockholding) Amendment Determination (No. 12) 2026",
+            ["PBS supply, prices and monthly program updates"],
+        ),
+        (
+            "National Health (IVF Program) Special Arrangement Amendment (December Update) "
+            "Instrument 2026",
+            ["PBS supply, prices and monthly program updates"],
+        ),
+        # The month's new medicines on the PBS.
+        (
+            "National Health (Listing of Pharmaceutical Benefits) Amendment (December Update) "
+            "Instrument 2026",
+            [],
+        ),
+        (
+            "Health Insurance (Provider Numbers) Instrument 2026",
+            ["Medicare quality assurance, pathology and provider numbers"],
+        ),
+        ("Health Insurance (Extended Medicare Safety Net) Determination 2026", []),
+        (
+            "Private Health Insurance (Medical Devices and Human Tissue Products) Rules "
+            "(No. 4) 2026",
+            ["prostheses list"],
+        ),
+        (
+            "Statement of Principles concerning scrub typhus (Balance of Probabilities) "
+            "(No. 69 of 2026)",
+            ["veterans' Statements of Principles"],
+        ),
+        (
+            "Defence (RAAF Base Richmond Defence Aviation Area) Declaration 2026",
+            ["service benefits, allowances and areas"],
+        ),
+        (
+            "Veterans\u2019 Entitlements (Non-warlike Service) Amendment Determination "
+            "(No. 4) 2026",
+            ["service benefits, allowances and areas"],
+        ),
+        # Repeals aren't a rule: this one ends a long-running veterans' issue.
+        (
+            "Veterans\u2019 Entitlements Act 1986 (Determination of Hazardous Service Rifle "
+            "Company Butterworth) Repeal Instrument 2026",
+            [],
+        ),
+        (
+            "Migration (LIN 20/158: Class of Persons for Student (Temporary) (Class TU) Visa "
+            "Applications) Amendment Instrument 2026",
+            ["visa application arrangements"],
+        ),
+        ("Migration Amendment (Student Visa Reform) Regulations 2026", []),
+        (
+            "Federal Financial Relations (General Purpose Financial Assistance—2026-27 Payment "
+            "No. 4) Determination 2026",
+            ["numbered payments to the states"],
+        ),
+        (
+            "Federal Financial Relations Amendment (Temporary Energy Bill Relief Payments) "
+            "Determination 2026",
+            [],
+        ),
+        (
+            "Public Governance, Performance and Accountability (Section 75 Transfers) Amendment "
+            "Determination 2025-2026 (No. 7)",
+            ["section 75 transfers"],
+        ),
+        (
+            "Higher Education Support Amendment (Maximum Payments for Commonwealth Scholarships) "
+            "Determination 2026",
+            ["university payment caps and approval notices"],
+        ),
+        (
+            "Higher Education Support Provider Approval (Canberra Institute of Technology) "
+            "Revocation 2026",
+            [],
+        ),
+        (
+            "Southern Bluefin Tuna Fishery (Fishing Season) Determination 2026",
+            ["fishery catch and season settings"],
+        ),
+        (
+            "Torres Strait Fisheries (Quotas for Tropical Rock Lobster (Kaiar)) (Total Allowable "
+            "Catch) Amendment (2026-27 season) Determination 2026",
+            ["fishery catch and season settings"],
+        ),
+        (
+            "List of Exempt Native Specimens Amendment (Australia\u2019s High Seas Permits) "
+            "Instrument, October 2026",
+            ["exempt native specimens"],
+        ),
+        (
+            "Australia New Zealand Food Standards Code — Schedule 20 — Maximum residue limits "
+            "Variation Instrument No. APVMA 6, 2026",
+            ["food residue limits and processing aids"],
+        ),
+        (
+            "Food Standards (Application A1341 \u2013 Cell-cultured duck (Anas platyrhynchos "
+            "domesticus) biomass) Variation",
+            [],
+        ),
+        (
+            "AD/CESSNA 400/121 Wing spar lower cap inspection and modification",
+            ["aviation technical instruments"],
+        ),
+        (
+            "CASA ADCX 005/26 — Fatigue Life Limitation Airworthiness Directives Repeal "
+            "Instrument 2026",
+            ["aviation technical instruments"],
+        ),
+        (
+            "Part 101 (Unmanned Aircraft and Rockets) Manual of Standards Amendment "
+            "Instrument 2026",
+            ["aviation technical instruments"],
+        ),
+        (
+            "Greenhouse and Energy Minimum Standards (Deemed Compliance—Dishwashers) Declaration "
+            "2026",
+            ["appliance deemed-compliance declarations"],
+        ),
+        (
+            "Accounting Standard AASB 20 Regulatory Assets and Regulatory Liabilities",
+            ["accounting standards"],
+        ),
+        (
+            "Currency (Australian Coins) Amendment (2026 Perth Mint No. 7) Determination 2026",
+            ["Australian coins"],
+        ),
+        (
+            "Woomera Prohibited Area (Exclusion Period for the Green Zone for 26 October 2026 to "
+            "29 November 2026) Determination 2026",
+            ["Woomera exclusion periods"],
+        ),
     ],
 )
 def test_rules_matching(name, rules):
@@ -208,10 +358,13 @@ def test_the_report_counts_each_rule_and_lists_what_is_left():
         "Australia's legislative instruments registered since 2026-12-01 (9 days): 14, "
         "about 1.6 a day"
     )
-    assert "  charges, levies and fees                        3" in text
-    assert "  any of them                                    10  (71%)" in text
-    assert "  none: left for the classifier                   4  (about 0.4 a day)" in text
-    assert "Matched by no rule (4), newest first:" in text
+    assert "  charges, levies and fees                                        3" in text
+    assert "  any of them                                                     8  (57%)" in text
+    assert (
+        "  none: left for the classifier                                   6  (about 0.7 a day)"
+        in text
+    )
+    assert "Matched by no rule (6), newest first:" in text
     assert "  2026-12-08  Children's Online Privacy Code 2026  [F2026L01526]" in text
     assert "Therapeutic Goods (Charges)" not in text
     assert "Not the whole window" not in text
