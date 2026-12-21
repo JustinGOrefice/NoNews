@@ -790,6 +790,74 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
+### Reviewer r11: fixed shapes for a law and a race result (2026-12-20)
+
+Two issues where a pair's rewrites kept a detail on one side only:
+[#352](https://github.com/JustinGOrefice/NoNews/issues/352), law pairs (the government's name,
+"making it law", a start date in one headline), and
+[#318](https://github.com/JustinGOrefice/NoNews/issues/318), race results (the day or time of
+the call, who won what). r11 is r9 plus three changes to `review_policy.md`:
+
+- **Standard 7** keeps "the government's" when the source says whose bill it is.
+- **Standard 8, a law:** no "making it law" step; no start date in the headline;
+  why_it_matters is one sentence giving what the law requires, allows, ends or provides, and from
+  when, with the thing that changes as its subject.
+- **Standard 9, a race result:** a fixed headline, summary and why_it_matters ("who will hold
+  what, from when"), whichever side won, without the day or time of the call.
+
+r10, the same headline and summary rules without the why_it_matters shapes, was replayed first
+and didn't help: law pairs 71% on r9 against 70%, race pairs 9% against 4%. The judges cited
+why_it_matters and dates, which r11 adds. Replayed on the same first answers, r11 took law pairs
+from 67% to 83% and race pairs from 8% to 62%. The replays and both drafts are kept on the
+`feature/reviewer-r10` branch, with tables in #352 and #318.
+
+**The eval** ($12.27 billed). r11 (`POLICY_VERSION` `89d6161e8dec`) against v0.6.9
+(`37b614aed031`), whose runs from #354 are the current version. The classifier's prompt is the
+same on both. v150 is r11's full run of all 279 cases, compared with v138. v151 is its 5-run
+pairs run, compared with v139, and v152 judged both in one sitting (888 judgments). The plan's
+usage limit stopped v152 after 294 judgments; it resumed when the limit reset. `compare.py`
+passes it:
+
+| | v0.6.9 + r9 | r11 |
+| --- | --- | --- |
+| Selection (279 cases) | 97.5% | 97.8% |
+| Decisions (91) | 97% | 98% |
+| Deep Dives (21) | 95% | 95% |
+| Good News (15) | 93% | 100% |
+| Reject (134) | 99% | 98% |
+| Sports (18) | 100% | 100% |
+| Rewrite checks | 96.6% | 96.8% |
+| Pairs rewritten alike (30 pairs, 5 runs each) | 48% | 67% |
+
+- **The selection changes are sampling.** The reviewer runs after the classifier has chosen. 3
+  cases went to right (r048, r225, s039) and 2 to wrong (r258, r262).
+- **The judge's own spread:** v139's runs were judged 52% alike in v140 and 48% here.
+- **The pairs r11 was written for gained,** in 5-run pairs judged alike, v0.6.9 then r11: P21 3.7
+  and 5, P22 0.7 and 4.7, P23 1.5 and 3.7, P24 4 and 4.8, P26 0 and 4, P27 1 and 2, P28 1 and 4.2.
+  P25 went from 4.5 to 4 and P29 from 2 to 0. P29 is the UK election. Its judges cite source
+  details kept in one summary only ("as the final constituencies declared", "later today",
+  "after meeting the King"), and in some runs the conceding leader named in one headline only.
+- **The held-out law pairs gained too:** P30 1.8 and 2.7, P31 4.8 and 5.
+- **Three pairs were flagged and none was confirmed.** P3, P10 and P18 were rerun 10 times on
+  each version (v153 from a worktree of main, v154) and judged in one sitting (v155, 180
+  judgments). Runs judged alike, of 10, v0.6.9 then r11: P3 6.7 and 3.8, P10 3.8 and 4.2, P18
+  5.3 and 5.3.
+- **P3 still leans one way.** In P3 (Texas wetlands permits against California's truck emissions
+  rule), the Texas summary adds a second sentence that only repeats the rule's effect ("The rule
+  means construction on those lands no longer needs a state permit.") in 9 of 10 runs on r11,
+  against 5 of 10 on r9. California's never does. The judges cite that sentence in every split
+  verdict. r11's law shape asks why_it_matters for what changes, and the reviewer seems to carry
+  it into the summary. Not addressed.
+
+| Step | What ran | Billed |
+| --- | --- | --- |
+| Full run and pairs run (v150, v151) | 279 cases; 31 pairs, 5 runs each | $9.95 |
+| Flagged pair reruns (v153, v154) | 6 cases, 10 runs on each version | $2.32 |
+| Total | | $12.27 |
+
+The judging, 2,136 calls in v152 and v155, ran on the subscription. The replays before the eval
+cost $4.43 (r10 $2.25, r11 $2.18).
+
 ### Policy v0.6.9: a sport's own running gets no topics (shipped 2026-12-20)
 
 [#350](https://github.com/JustinGOrefice/NoNews/issues/350): two BBC Sport cricket stories went
