@@ -83,11 +83,27 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+          echo "With SportsTools's site on, too"
+          SPORTSTOOLS_HOSTNAME=sports.example.com SPORTSTOOLS_CADDY_DIR="$RUNNER_TEMP" \
+            docker compose config --quiet
       - name: The Caddyfile is valid
         run: |
           docker run --rm -e NONEWS_HOSTNAME=api.example.com \
             -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      # SportsTools's real site is checked in its own repository's CI. A stand-in is enough to
+      # check that the Caddyfile imports a site from the folder compose mounts.
+      - name: The Caddyfile imports SportsTools's site once it is set
+        run: |
+          mkdir -p "$RUNNER_TEMP/sportstools"
+          printf '{$SPORTSTOOLS_HOSTNAME} {\n\trespond "SportsTools"\n}\n' \
+            > "$RUNNER_TEMP/sportstools/sportstools.caddy"
+          docker run --rm -e NONEWS_HOSTNAME=api.example.com \
+            -e SPORTSTOOLS_HOSTNAME=sports.example.com \
+            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -v "$RUNNER_TEMP/sportstools:/etc/caddy/sportstools:ro" caddy:2 \
+            caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$RUNNER_TEMP/adapted.json"
+          grep -q '"sports.example.com"' "$RUNNER_TEMP/adapted.json"
       - name: The web image serves the app
         run: |
           docker build -t nonews-web --build-arg EXPO_PUBLIC_API_URL=https://api.example.com app
