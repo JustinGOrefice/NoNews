@@ -34,6 +34,12 @@
 	}
 }
 
+# SportsTools, the owner's own tool, on this server too (wiki: Hosting). Its site is kept in its
+# own repository (github.com/JustinGOrefice/SportsTools, deploy/caddy/), which compose mounts
+# here once SPORTSTOOLS_CADDY_DIR is set; it lets in only the owner's devices. Until then the
+# folder mounted here has no site in it, and Caddy only notes that nothing matched.
+import /etc/caddy/sportstools/*.caddy
+
 # The web version (the `web` service), once NONEWS_WEB_HOSTNAME is set. Until then this stands
 # for a name that can't exist, over plain HTTP, so Caddy asks for no certificate.
 {$NONEWS_WEB_HOSTNAME:http://web.invalid} {
