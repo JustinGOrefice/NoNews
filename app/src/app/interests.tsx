@@ -286,6 +286,10 @@ const ROLES = { check: 'checkbox', radio: 'radio', remove: 'button' } as const;
  * - check: pick any number (Topics, Sports)
  * - radio: pick one (Format, region)
  * - remove: an active pick that a tap removes (Teams, Seeing less of)
+ *
+ * A chip is the same size picked or not, so picking one moves no other chip in the wrapped rows
+ * (#357): the label keeps its weight, and the ✓ is drawn in every check and radio chip, unseen
+ * until it's picked.
  */
 function Chip({
   label,
@@ -312,12 +316,17 @@ function Chip({
       <View
         style={[
           styles.chip,
+          kind !== 'remove' && styles.chipMarked,
           selected
             ? { backgroundColor: theme.accent, borderColor: theme.accent }
             : { backgroundColor: theme.backgroundElement, borderColor: theme.border },
         ]}>
-        {selected && kind !== 'remove' && <Mark color={color}>✓</Mark>}
-        <ThemedText type={selected ? 'smallBold' : 'small'} style={{ color }}>
+        {kind !== 'remove' && (
+          <Mark color={color} unseen={!selected}>
+            ✓
+          </Mark>
+        )}
+        <ThemedText type="small" style={{ color }}>
           {label}
         </ThemedText>
         {kind === 'remove' && <Mark color={color}>×</Mark>}
@@ -326,12 +335,23 @@ function Chip({
   );
 }
 
-/** ✓ or ×: the chip's label, role and state already tell screen readers, so they skip it. */
-function Mark({ color, children }: { color: string; children: string }) {
+/**
+ * ✓ or ×: the chip's label, role and state already tell screen readers, so they skip it.
+ * An unseen mark still takes its space.
+ */
+function Mark({
+  color,
+  unseen = false,
+  children,
+}: {
+  color: string;
+  unseen?: boolean;
+  children: string;
+}) {
   return (
     <ThemedText
       type="smallBold"
-      style={{ color }}
+      style={[{ color }, unseen && styles.unseen]}
       accessible={false}
       importantForAccessibility="no"
       aria-hidden>
@@ -361,6 +381,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
+  // The ✓'s slot is always there: a narrower edge before it keeps an unpicked chip's label
+  // nearer the middle.
+  chipMarked: { paddingLeft: Spacing.two },
+  unseen: { opacity: 0 },
   bar: { borderTopWidth: StyleSheet.hairlineWidth },
   barRow: {
     flexDirection: 'row',
