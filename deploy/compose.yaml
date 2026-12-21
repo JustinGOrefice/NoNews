@@ -21,7 +21,7 @@ services:
     environment:
       NONEWS_HOSTNAME: ${NONEWS_HOSTNAME:?set NONEWS_HOSTNAME in deploy/.env}
       NONEWS_WEB_HOSTNAME: ${NONEWS_WEB_HOSTNAME:-http://web.invalid} # off: see the Caddyfile
-      SPORTSTOOLS_HOSTNAME: ${SPORTSTOOLS_HOSTNAME:-}
+      SPORTSTOOLS_HOSTNAME: ${SPORTSTOOLS_HOSTNAME:-sportstools.localhost} # off: see SportsTools's site
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data # certificates
