@@ -140,7 +140,10 @@ ROUTINE: dict[str, re.Pattern[str]] = {
         ),
         "proclaimed days and weeks": r"^Proclamation Designating\b",
         "conference privileges and immunities": r"\bPrivileges and Immunities Order\b",
-        "circulation coins": r"\bCirculation Coins?\b|\bRoyal Canadian Mint Act\b",
+        "circulation coins": (
+            r"\bCirculation Coins?\b"
+            r"|^Order Amending (?:Part \d+ of )?the Schedule to the Royal Canadian Mint Act\b"
+        ),
     }.items()
 }
 

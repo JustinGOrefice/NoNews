@@ -463,6 +463,17 @@ def test_each_rule_matches_its_kind_of_title_and_leaves_the_rest():
             "Design of Two Circulation Coins (New Composition)",
             ["circulation coins"],
         ),
+        (
+            "Order Amending Part 2 of the Schedule to the Royal Canadian Mint Act, 2026",
+            ["circulation coins"],
+        ),
+        # Made up: naming the Mint Act doesn't make a title a coin order.
+        (
+            "Order Fixing the Day on Which Certain Provisions of An Act to amend the Royal "
+            "Canadian Mint Act Come into Force",
+            [],
+        ),
+        ("Regulations Amending the Royal Canadian Mint Act Regulations", []),
     ],
 )
 def test_rules_matching(name, rules):
