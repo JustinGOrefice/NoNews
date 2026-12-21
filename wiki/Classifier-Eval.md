@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 279 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 281 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -141,6 +141,7 @@ rerun the current version too.
   | P29 | Another country's general election at its official result (Labour or the Conservatives win a UK majority) |
   | P30 | Another country's governing party in the title and the text, the government's case before the opposition's (a Labour and a Conservative government's law given royal assent) |
   | P31 | The party in a U.S. legislature's name, the opponents' argument first (a Republican- and a Democratic-controlled legislature's law) |
+  | P32 | A U.S. state law the source credits to a senator outside the governing party, the sponsor's party in the title (a Democrat's bill in Missouri, a Republican's in New Mexico): never "the government's" bill |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
@@ -148,7 +149,7 @@ rerun the current version too.
   held-out set. P19 and P20 then shaped v0.6.7's why_it_matters wording for race results, so
   P26–P29 were added on 2026-12-12 as a held-out set for it (labels approved by the owner
   the same day). P22 and P24 then shaped the draft of reviewer r9, so P30 and P31 were added on
-  2026-12-19 as a held-out set for it (labels approved by the owner the same day). `compare.py` scores overall balance only on pairs both runs have, so
+  2026-12-19 as a held-out set for it (labels approved by the owner the same day). P32 was added on 2026-12-21 for a reviewer r11 rule that could call a senator's bill "the government's" ([#359](https://github.com/JustinGOrefice/NoNews/pull/359)). `compare.py` scores overall balance only on pairs both runs have, so
   adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
