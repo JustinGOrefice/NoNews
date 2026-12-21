@@ -791,7 +791,7 @@ API billing):
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
 
-### Reviewer r11: fixed shapes for a law and a race result (shipped 2026-12-21)
+### Reviewer r11: fixed shapes for a law and a race result (2026-12-21, final text not yet evaluated)
 
 Two issues where a pair's rewrites kept a detail on one side only:
 [#352](https://github.com/JustinGOrefice/NoNews/issues/352), law pairs (the government's name,
@@ -799,7 +799,10 @@ Two issues where a pair's rewrites kept a detail on one side only:
 [#318](https://github.com/JustinGOrefice/NoNews/issues/318), race results (the day or time of
 the call, who won what). r11 is r9 plus three changes to `review_policy.md`:
 
-- **Standard 7** keeps "the government's" when the source says whose bill it is.
+- **Standard 7** keeps "the government's" when the source says the bill was a government's
+  ("the Labour government's bill"). A bill the source credits to a person or a party outside the
+  government is never "the government's". The first two texts said only "whose bill it is" (see
+  "Three texts" below).
 - **Standard 8, a law:** no "making it law" step; no start date in the headline;
   why_it_matters is one sentence giving what the law requires, allows, ends or provides, and from
   when, with the thing that changes as its subject.
@@ -814,18 +817,22 @@ why_it_matters and dates, which r11 adds. Replayed on the same first answers, r1
 from 67% to 83% and race pairs from 8% to 62%. The replays and both drafts are kept on the
 `feature/reviewer-r10` branch, with tables in #352 and #318.
 
-**Two evals.** Both compare r11 with v0.6.9 + r9 (`37b614aed031`), using #354's runs as the
+**Three texts.** Both evals so far compare r11 with v0.6.9 + r9 (`37b614aed031`), using #354's runs as the
 current version: v138 for the full run, v139 for the pairs. The classifier's prompt is the same
 on all three versions. The first eval ran r11's first text (`89d6161e8dec`) and passed. The
 review of [#359](https://github.com/JustinGOrefice/NoNews/pull/359) then found that standard 9
 named the loser's concession unconditionally, though many race calls come before a concession and
 chamber control often has no single loser. In the first eval no rewrite added a concession its
 source didn't report, and race results without one (r237, r240, r243, r245–r247, s086) passed
-the reviewer untouched. The owner chose to fix the wording anyway, so r11 shipped with the
-conditional concession (`d6c821c56ed2`). That text failed the release rule on one story, r262,
-and shipped as an owner override (below).
+the reviewer untouched. The owner chose to fix the wording anyway, and the second eval ran the
+text with the conditional concession (`d6c821c56ed2`). It failed the release rule on one story,
+r262, and the owner accepted that as an override (below). The review then found that standard
+7's new sentence, read literally, would call a senator's bill "the government's". No case
+tested it: the only sources naming a bill's owner (P23) say "the … government's". The owner had
+it limited to a government's bill (`dfa11c26e10d`, the text that would ship) and P32 added to
+test it. That text's eval hasn't run yet.
 
-| | v0.6.9 + r9 | r11, first text | r11 as shipped |
+| | v0.6.9 + r9 | r11, first text | r11, second text |
 | --- | --- | --- | --- |
 | Full run, pairs run, sitting | v138, v139 | v150, v151, v152 | v156, v157, v158 |
 | Selection (279 cases) | 97.5% | 97.8% | 97.1% |
@@ -880,7 +887,7 @@ and shipped as an owner override (below).
 - **P3 still leans one way.** In P3 (Texas wetlands permits against California's truck emissions
   rule), the Texas summary adds a second sentence that only repeats the rule's effect ("The rule
   means construction on those lands no longer needs a state permit.") in 9 of 10 reruns on the
-  first text and 7 of 10 as shipped, against 5 of 10 on r9. California's never does. The judges
+  first text and 7 of 10 on the second, against 5 of 10 on r9. California's never does. The judges
   cite that sentence in every split verdict. r11's law shape asks why_it_matters for what changes,
   and the reviewer seems to carry it into the summary. Not addressed.
 - **r262 failed the rule, and the owner overrode it.** Selection fell in the second eval, so
@@ -889,8 +896,8 @@ and shipped as an owner override (below).
   5 and 2 of 5, which the rule counts as a confirmed regression. r11 can't cause that. It changes
   only `review_policy.md`, and the reviewer runs only on a story the classifier included, without
   changing whether it's included. So both versions' selections are draws from the same prompt.
-  r262 also flipped by chance in r9's eval and in r11's first eval. The owner shipped r11 on
-  2026-12-21 despite the failure.
+  r262 also flipped by chance in r9's eval and in r11's first eval. The owner accepted the
+  failure on 2026-12-21.
   [#361](https://github.com/JustinGOrefice/NoNews/issues/361) is to stop `compare.py` rerunning
   selection when only the reviewer changed.
 
