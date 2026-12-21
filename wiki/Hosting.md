@@ -6,7 +6,7 @@ folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
 
 | Service | What it does |
 | --- | --- |
-| `caddy` | HTTPS for the API's hostname, and the web version's. Gets and renews certificates itself. Refuses request bodies over 16 KB. |
+| `caddy` | HTTPS for the API's hostname, and the web version's, and SportsTools's once configured ([below](#sportstools)). Gets and renews certificates itself. Refuses request bodies over 16 KB. |
 | `api` | `nonews serve`, reachable only through Caddy. Gets the settings it reads from `.env`, and none of the keys. |
 | `web` | The web version of the app: static files, reachable only through Caddy. Off until configured ([below](#the-web-version)). |
 | `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. |
@@ -102,6 +102,46 @@ stories. It needs no store, account or extra server.
   Change it for another site.
 - **To turn it off:** `docker compose rm -sf web`, then remove the three settings and run
   `docker compose up -d`.
+
+## SportsTools
+
+[SportsTools](https://github.com/JustinGOrefice/SportsTools), the owner's fantasy football
+and betting tool, runs on this server too, in a compose project of its own, behind this
+Caddy, at a subdomain of the owner's. Only the owner can reach it: Caddy asks each device
+for a client certificate signed by the owner's own certificate authority and refuses a
+device without one in the TLS handshake. With that on, Caddy also refuses a request whose
+`Host` differs from the name the device connected to, so NoNews's hostnames are no way
+around it.
+
+NoNews keeps only the hook. SportsTools's repository keeps its site, the certificate
+authority's certificate beside it, its container and the steps (its README, Hosting):
+
+- The Caddyfile imports `/etc/caddy/sportstools/*.caddy`. Compose mounts the folder that
+  `SPORTSTOOLS_CADDY_DIR` names there, or, until it is set, `deploy/sportstools/`, which has
+  no site in it.
+- Caddy joins the `sportstools-proxy` network, which this compose file makes and
+  SportsTools's joins. Nothing else of NoNews's is on it, and SportsTools's container
+  reaches nothing of NoNews's.
+
+To turn it on, after SportsTools's own setup has put its site and the CA's certificate in
+place:
+
+1. **Add a DNS `A` record** for its hostname, pointing at this server ("DNS only" with
+   Cloudflare).
+2. **Set both** in `deploy/.env`:
+   ```bash
+   SPORTSTOOLS_HOSTNAME=<its hostname>
+   SPORTSTOOLS_CADDY_DIR=/home/<you>/SportsTools/deploy/caddy
+   ```
+3. **Check Caddy's configuration first**, so a mistake there can't take NoNews's sites
+   down, then start it. This recreates Caddy, so the API is unreachable for a few seconds:
+   ```bash
+   docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   docker compose up -d
+   ```
+
+A change to SportsTools's site needs `docker compose restart caddy` here, like a change to
+`deploy/Caddyfile`. To turn it off, remove both settings and run `docker compose up -d`.
 
 ## Off-server backups
 
