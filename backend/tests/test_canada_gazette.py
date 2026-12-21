@@ -19,7 +19,7 @@ import httpx
 import pytest
 
 from nonews import canada_gazette, cli
-from nonews.canada_gazette import CANDIDATES, FEED, read
+from nonews.canada_gazette import FEED, ROUTINE, read
 from nonews.fetch import USER_AGENT
 from nonews.national_laws import UnexpectedAnswerError
 from nonews.regulation_titles import format_sample, rules_matching
@@ -372,18 +372,19 @@ def test_names_nonews_to_the_gazette():
     assert canada_gazette.http_client(1).headers["User-Agent"] == USER_AGENT
 
 
-def test_each_candidate_rule_matches_its_kind_of_title_and_leaves_the_rest():
+def test_each_rule_matches_its_kind_of_title_and_leaves_the_rest():
     sample = one_issue(REAL_INDEX)
-    assert {rule: len(sample.matching(rule)) for rule in CANDIDATES} == {
+    counts = {rule: len(sample.matching(rule)) for rule in ROUTINE}
+    assert {rule: n for rule, n in counts.items() if n} == {
         "Domestic Substances List orders": 2,
         "quota regulations": 2,
         "exemption orders": 1,
         "import permits and control lists": 2,
         "Weights and Measures schedule orders": 1,
-        "coming-into-force orders": 3,
+        "agencies' by-laws": 1,
     }
+    # Coming-into-force orders were candidates, and are left to the classifier (#289).
     assert [i.id for i in sample.unmatched] == [
-        "SOR/2026-252",
         "SOR/2026-238",
         "SOR/2026-239",
         "SOR/2026-241",
@@ -391,6 +392,9 @@ def test_each_candidate_rule_matches_its_kind_of_title_and_leaves_the_rest():
         "SOR/2026-250",
         "SOR/2026-253",
         "SOR/2026-249",
+        "SI/2026-75",
+        "SI/2026-76",
+        "SI/2026-74",
         "SOR/2026-243",
     ]
 
@@ -407,14 +411,57 @@ def test_each_candidate_rule_matches_its_kind_of_title_and_leaves_the_rest():
             ["Weights and Measures schedule orders"],
         ),
         ("Weights and Measures Regulations", []),
-        ("Order Fixing the Day on Which That Act Comes into Force", ["coming-into-force orders"]),
-        ("Regulations Amending the Regulations That Come into Force on Royal Assent", []),
+        # The day a law takes effect can be news, though the Act was covered.
+        ("Order Fixing the Day on Which That Act Comes into Force", []),
         ("Exemption Order for Certain Licences (Firearms)", ["exemption orders"]),
         ("Regulations Amending the Firearms Licences Regulations", []),
+        # Real titles from here, from the regulations published in the 90 days to 21 December
+        # 2026. Each rule has one it matches; a title a rule must leave to the classifier says
+        # why.
+        (
+            "Order Transferring from the Minister of Transport to the Minister of Infrastructure "
+            "and Communities the Powers, Duties and Functions Under the Northumberland Strait "
+            "Crossing Act",
+            ["ministers' and departments' duties"],
+        ),
+        (
+            "Order Acknowledging Receipt of the Assessment Done Under Subsection 23(1) of the "
+            "Species at Risk Act (Striped Bass)",
+            ["species assessments received"],
+        ),
+        # The decision itself.
+        ("List of Wildlife Species at Risk (Decision Not to Add the Striped Bass) Order", []),
+        (
+            "Order Amending the Indian Bands Council Elections Order (Nazko First Nation)",
+            ["band council elections"],
+        ),
+        (
+            "Order Amending the Canadian Chicken Marketing Levies Order",
+            ["marketing agencies' licensing and levies"],
+        ),
+        (
+            "By-law Amending the Canada Deposit Insurance Corporation Deposit Insurance "
+            "Information By-law",
+            ["agencies' by-laws"],
+        ),
+        ("Malek Batal Remission Order", ["a named person's remission order"]),
+        # Remission for many people.
+        ("Remission Order in Respect of Canadian Dental Care Plan Eligibility Issues", []),
+        ("Proclamation Designating “Fire Prevention Week”", ["proclaimed days and weeks"]),
+        (
+            "Second International Conference on Returning Ukrainian Children, Detained Civilians, "
+            "and Prisoners of War Privileges and Immunities Order",
+            ["conference privileges and immunities"],
+        ),
+        (
+            "Order Authorizing the Issue, Specifying the Characteristics and Determining the "
+            "Design of Two Circulation Coins (New Composition)",
+            ["circulation coins"],
+        ),
     ],
 )
 def test_rules_matching(name, rules):
-    assert rules_matching(name, CANDIDATES) == rules
+    assert rules_matching(name, ROUTINE) == rules
 
 
 @pytest.mark.parametrize(
@@ -771,10 +818,10 @@ def test_the_report_counts_each_rule_and_lists_what_is_left():
         "Canada's regulations published in Canada Gazette Part II since 2026-11-10 (30 days): "
         "24, about 0.8 a day"
     )
-    assert "  import permits and control lists          3" in text
-    assert "  any of them                              12  (50%)" in text
-    assert "  none: left for the classifier            12  (about 0.4 a day)" in text
-    assert "Matched by no rule (12), newest first:" in text
+    assert "  import permits and control lists              3" in text
+    assert "  any of them                                  10  (42%)" in text
+    assert "  none: left for the classifier                14  (about 0.5 a day)" in text
+    assert "Matched by no rule (14), newest first:" in text
     assert (
         "  2026-12-02  Certain Canned Vegetable Goods Surtax Refund Order  [SOR/2026-239]" in text
     )

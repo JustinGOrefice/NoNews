@@ -4,8 +4,8 @@ Canada's regulations are published in Canada Gazette Part II, about one a day. I
 editions, not regulations, so this reads the feed and the page of each year's issues for the
 editions in the window, then each regular issue's index page for the regulations in it, and
 each regulation of an extra edition at its own page. It takes their titles only: the report
-(regulation_titles.format_sample) counts how many each candidate title rule would reject and
-lists the rest. It calls no classifier, reads no database and stores nothing. Regulations
+(regulation_titles.format_sample) counts how many each rule for routine titles would reject
+and lists the rest. It calls no classifier, reads no database and stores nothing. Regulations
 aren't a source.
 
 What it rests on is the Gazette's own feed and pages as they were on 17 December 2026 (the
@@ -47,8 +47,9 @@ there (once the feed lists an issue of that year) or lists no edition each go in
 a gap. An answer that isn't the feed raises, and so does a Gazette that fails (a server error,
 or no answer).
 
-The candidate rules (CANDIDATES) are the titles #222's source check found routine among the 21
-regulations in the issue of 2 December 2026. They are applied to nothing else.
+The rules (ROUTINE) were chosen by the owner on 21 December 2026 from the 120 regulations
+published in the 90 days before (#289). They are applied to nothing else until regulations
+become a source.
 """
 
 from __future__ import annotations
@@ -98,8 +99,11 @@ SORTED_TITLE = re.compile(
     re.IGNORECASE,
 )
 
-# A title can match more than one. Names are for the report.
-CANDIDATES: dict[str, re.Pattern[str]] = {
+# A title can match more than one. Names are for the report. Left out on purpose, for the
+# classifier to judge: orders fixing the day an Act comes into force (the day a law takes effect
+# can be news, though the Act was covered), and remission orders for many people (dental care,
+# disability benefits).
+ROUTINE: dict[str, re.Pattern[str]] = {
     name: re.compile(pattern, re.IGNORECASE)
     for name, pattern in {
         "Domestic Substances List orders": r"\bDomestic Substances List\b",
@@ -109,14 +113,33 @@ CANDIDATES: dict[str, re.Pattern[str]] = {
         "Weights and Measures schedule orders": (
             r"^(?=.*\bWeights and Measures\b)(?=.*\bOrder Amending (?:the )?Schedule\b)"
         ),
-        "coming-into-force orders": r"^Order Fixing\b.*\bComes? into Force\b",
+        "ministers' and departments' duties": (
+            r"^Order (?:Transferring from|Designating the Minister|Assigning the Minister"
+            r"|Terminating the Assignment of the Minister)\b"
+        ),
+        "species assessments received": (
+            r"^Order Acknowledging Receipt of the Assessments? Done Under\b"
+        ),
+        "band council elections": (
+            r"\bIndian Bands Council Elections Order\b"
+            r"|\bSchedule to the First Nations Elections Act\b"
+        ),
+        "marketing agencies' licensing and levies": (
+            r"^(?:Regulations|Order) Amending the Canadian (?:Chicken|Egg|Turkey|Hatching Egg)\b"
+            r".*\b(?:Licensing|Levies)\b"
+        ),
+        "agencies' by-laws": r"^By-laws? Amending\b",
+        "a named person's remission order": r"^[A-Z][a-z]+ [A-Z][a-z]+ Remission Order$",
+        "proclaimed days and weeks": r"^Proclamation Designating\b",
+        "conference privileges and immunities": r"\bPrivileges and Immunities Order\b",
+        "circulation coins": r"\bCirculation Coins?\b|\bRoyal Canadian Mint Act\b",
     }.items()
 }
 
 CANADA = Register(
     "Canada's regulations published in Canada Gazette Part II",
     "No regulations published in Canada Gazette Part II since {since}, by its feed of issues.",
-    CANDIDATES,
+    ROUTINE,
 )
 
 

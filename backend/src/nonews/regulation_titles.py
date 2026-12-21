@@ -1,17 +1,19 @@
 """A sample of another country's regulation titles, for the editor: `nonews regulation-titles`
 (#289). This module reads Australia's and writes the report; canada_gazette.py reads Canada's.
 
-Regulations aren't a source. Australia's Federal Register of Legislation registers about seven
-legislative instruments a day, about half of them routine by their titles alone (#223's source
-check). Before they could be a source, a list of routine titles has to come from a few months
-of real titles, as Chicago's did (sources.CHICAGO_ROUTINE). This command reads those titles
-from the register's API, the one national_laws.py reads Acts from, and counts how many each
-candidate rule would reject. Then it lists the titles no rule matches: what the classifier
-would be sent, to judge whether they're worth a source and to find rules still missing.
+Regulations aren't a source yet. Australia's Federal Register of Legislation registers about
+six legislative instruments a day, about half of them routine by their titles alone. Before
+they could be a source, a list of routine titles had to come from a few months of real titles,
+as Chicago's did (sources.CHICAGO_ROUTINE). This command reads those titles from the register's
+API, the one national_laws.py reads Acts from, and counts how many each rule would reject.
+Then it lists the titles no rule matches: what the classifier would be sent, to judge whether
+they're worth a source and to find rules still missing.
 
-It calls no classifier, reads no database and stores nothing. The candidate rules (CANDIDATES)
-are the titles #223's source check found routine among the 60 instruments registered since
-1 December 2026. They are applied to nothing else.
+It calls no classifier, reads no database and stores nothing. The rules (ROUTINE) were chosen
+by the owner on 21 December 2026 from the 510 instruments registered in the 90 days before
+(#289): each is a family of titles that never changes things for many people, and a title that
+might is left to the classifier. They are applied to nothing else until regulations become a
+source.
 """
 
 from __future__ import annotations
@@ -28,27 +30,84 @@ from .national_laws import AUSTRALIA_TITLES, HTTP_TIMEOUT_S, UnexpectedAnswerErr
 PAGE = 100  # titles asked for in a request
 MAX_PAGES = 100  # requests: two years of instruments, if the register caps a page at 50
 
-# A title can match more than one. Names are for the report.
-CANDIDATES: dict[str, re.Pattern[str]] = {
+MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+
+# A title can match more than one. Names are for the report. Left out on purpose, for the
+# classifier to judge: repeals (the Rifle Company Butterworth determinations were repealed in
+# 2026), the monthly listing of PBS medicines, payments to the states other than the numbered
+# instalments (energy bill relief), a university's approval being revoked, food standards other
+# than residue limits and processing aids (cell-cultured meat), and visa reforms.
+ROUTINE: dict[str, re.Pattern[str]] = {
     name: re.compile(pattern, re.IGNORECASE)
     for name, pattern in {
         "reporting standard determinations": r"\(reporting standard\) determination",
-        "prudential standard determinations": r"\(prudential standard\) determination",
+        "prudential standard determinations": r"\(prudential standards?\) determination",
         "Financial Framework (Supplementary Powers)": (
             r"^Financial Framework \(Supplementary Powers\) Amendment"
         ),
-        "charges, levies and fees": r"\(Charges\)|\bLevy\b|\bFees\b",
+        "charges, levies and fees": r"\(Charges\)|\bLev(?:y|ies)\b|\bFees\b",
         "Defence Determinations": r"^Defence Determination\b",
-        "repeals": r"\bRepeals? (Instrument|Determination)\b",
         "sunsetting": r"\bSunsetting\b",
-        "notices under a section": r"^Notice under section\b",
+        "ASIC instruments": r"^ASIC (?:Corporations|Market Integrity Rules|Credit)\b",
+        "APRA confidentiality determinations": (
+            r"^Australian Prudential Regulation Authority \(confidentiality\) determination"
+        ),
+        "PBS supply, prices and monthly program updates": (
+            r"^National Health \((?:Minimum Stockholding|Price and Special Patient Contribution"
+            r"|Commonwealth Price and Conditions|Listed Drugs on F1 or F2|Originator Brand"
+            r"|Pharmaceutical Benefits Scheme-Exempt items|Prescriber Bag Supplies)\b"
+            r"|^National Health \((?!Listing of Pharmaceutical Benefits).*\bAmendment "
+            rf"\({MONTH} Update\)"
+        ),
+        "Medicare quality assurance, pathology and provider numbers": (
+            r"^Health Insurance \((?:Quality Assurance Activity|Approved Pathology"
+            r"|Provider Numbers)\b"
+        ),
+        "prostheses list": (
+            r"^Private Health Insurance \(Medical Devices and Human Tissue Products\)"
+        ),
+        "veterans' Statements of Principles": r"\bStatement of Principles concerning\b",
+        "service benefits, allowances and areas": (
+            r"^Defence \((?:Individual benefits|Deployment Allowance"
+            r"|[^)]*Defence (?:Aviation )?Area)\b"
+            r"|\(Non-warlike Service\)"
+        ),
+        "visa application arrangements": (
+            r"^Migration \((?:Arrangements for|LIN \d+|Specified Classes of Persons"
+            r"|Fields of Education|Manner for|Complying Entrepreneur Activity|Health Criteria)\b"
+        ),
+        "numbered payments to the states": (
+            r"^Federal Financial Relations \([^)]*Payment No\. \d+\)"
+        ),
+        "section 75 transfers": r"\(Section 75 Transfers\)",
+        "university payment caps and approval notices": (
+            r"^Higher Education Support\b.*\((?:Maximum Payments|Notice of Approval)\b"
+        ),
+        "fishery catch and season settings": (
+            r"^(?=.*\bFisher(?:y|ies)\b)(?=.*\b(?:Total Allowable|Fishing Season|overcatch"
+            r"|Catch Allocation|Live Weight Value|Transfer Weighing)\b)"
+        ),
+        "exempt native specimens": r"^List of Exempt Native Specimens\b",
+        "food residue limits and processing aids": (
+            r"\bMaximum residue limits\b|\(MRL Standard\b|\bfor use as a processing aid\b"
+        ),
+        "aviation technical instruments": (
+            r"^AD/|\bAirworthiness Directives?\b|^Part \d+ (?:\([^)]*\) )?Manual of Standards\b"
+            r"|^CASA EX\d+/\d+\b|^Civil Aviation Order \d"
+        ),
+        "appliance deemed-compliance declarations": (
+            r"^Greenhouse and Energy Minimum Standards \(Deemed Compliance\b"
+        ),
+        "accounting standards": r"^Accounting Standard AASB\b",
+        "Australian coins": r"^Currency \(Australian Coins\)",
+        "Woomera exclusion periods": r"^Woomera Prohibited Area \(Exclusion Periods?\b",
     }.items()
 }
 
 
 @dataclass(frozen=True)
 class Register:
-    """Where a sample comes from: the report's words for it, and its candidate rules."""
+    """Where a sample comes from: the report's words for it, and its rules for routine titles."""
 
     counted: str  # the report's first words, before "since <day>"
     nothing: str  # the whole report when there is nothing to count; takes {since}
@@ -59,7 +118,7 @@ AUSTRALIA = Register(
     "Australia's legislative instruments registered",
     "No legislative instruments registered since {since}, "
     "by the Federal Register of Legislation's API.",
-    CANDIDATES,
+    ROUTINE,
 )
 
 
@@ -92,7 +151,7 @@ class Sample:
         return [i for i in self.instruments if not rules_matching(i.name, self.register.rules)]
 
 
-def rules_matching(name: str, rules: dict[str, re.Pattern[str]] = CANDIDATES) -> list[str]:
+def rules_matching(name: str, rules: dict[str, re.Pattern[str]] = ROUTINE) -> list[str]:
     return [rule for rule, pattern in rules.items() if pattern.search(name)]
 
 
@@ -177,7 +236,7 @@ def format_sample(s: Sample, *, matched: bool = False) -> str:
         f"{s.register.counted} since {s.since.isoformat()} "
         f"({s.days} days): {total}, about {per_day:.1f} a day",
         "",
-        "Candidate title rules (#289; a title can match more than one):",
+        "Rules for routine titles (#289; a title can match more than one):",
     ]
     width = max(len("none: left for the classifier"), *(len(rule) for rule in rules))
     lines += [f"  {rule:<{width}}  {len(s.matching(rule)):>5}" for rule in rules]
