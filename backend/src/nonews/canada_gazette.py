@@ -56,7 +56,7 @@ from __future__ import annotations
 import io
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from html.parser import HTMLParser
 
 import feedparser
@@ -82,6 +82,12 @@ REGULATION_PAGE = re.compile(r"(?:^|/)(sor-dors?|si-tr)(\d+)-eng\.+html?$", re.I
 PAGE_ADDRESS = re.compile(r"https://(?:www\.)?gazette\.gc\.ca/[^\s?#]*\.html")
 NUMBER = re.compile(r"\b(SOR|SI)/(\d{4})-(\d+)\b")
 KINDS = {"sor-dors": "SOR", "si-tr": "SI"}
+# A registration number as an instrument's id is written: "SOR/2026-242", or "SOR 242" when the
+# page gives no year.
+ID = re.compile(r"^(SOR|SI)(?:/\d{4}-| )0*(\d+)$")
+# How long after an extra edition a regular issue may list its regulations again. Regular issues
+# are fortnightly; a number comes round again only a year later.
+RELISTED_WITHIN = timedelta(days=31)
 # The site's page for an address it doesn't have, whatever status it comes with.
 NOT_FOUND = re.compile(r"<title>[^<]*\((?:Error|Erreur) 404\)", re.IGNORECASE)
 # A title in the index's sorting order: its subject, a dash, then the words that lead to it,
@@ -156,6 +162,13 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
     if len(wanted) > MAX_ISSUES:
         gaps.append(f"only the newest {MAX_ISSUES} of {len(wanted)} issues were read")
         wanted = wanted[:MAX_ISSUES]
+    # Each regulation an extra edition publishes, by its kind and number, with the edition's day:
+    # every extra edition the feed or a year's page lists, in the window or not.
+    extras = [
+        (edition.day, KINDS[kind], int(number))
+        for edition in editions.values()
+        for kind, number in edition.regulations
+    ]
     regulations: dict[str, Instrument] = {}
     for issue, edition in wanted:
         found, missing = (
@@ -166,11 +179,9 @@ def read(since: date, today: date, http: httpx.Client | None = None) -> Sample:
             # A number with no year on the page ("SOR 246") is the same regulation only
             # within its issue: next year's SOR 246 is another one.
             known = regulation.id if "/" in regulation.id else f"{regulation.id} in {issue}"
-            # A regular issue lists again what an extra edition before it published
-            # (SOR/2026-242: 7 December 2026, then 16 December). It keeps the day it was first
-            # published, from the older edition, which is read later.
-            regulations.pop(known, None)
-            regulations[known] = regulation
+            if not edition.regulations and _relisted(regulation, edition.day, extras):
+                continue
+            regulations.setdefault(known, regulation)
     return Sample(since, today, list(regulations.values()), not gaps, None, CANADA, tuple(gaps))
 
 
@@ -205,6 +216,20 @@ def _editions(http: httpx.Client, since: date, today: date) -> tuple[dict[str, _
     if not editions:
         raise UnexpectedAnswerError("gazette.gc.ca answered no feed of Canada Gazette Part II")
     return editions, unplaced
+
+
+def _relisted(regulation: Instrument, day: date, extras: list[tuple[date, str, int]]) -> bool:
+    """Whether a regulation on a regular issue's index was published before, by an extra
+    edition: the index lists it again (SOR/2026-242: the extra edition of 7 December 2026, then
+    the issue of 16 December). It is counted from the extra edition when that is in the window,
+    and not at all when it was published before the window."""
+    m = ID.match(regulation.id)
+    if not m:
+        return False
+    return any(
+        kind == m[1] and number == int(m[2]) and day - RELISTED_WITHIN <= published < day
+        for published, kind, number in extras
+    )
 
 
 def _year(http: httpx.Client, year: int, editions: dict[str, _Edition]) -> list[str]:

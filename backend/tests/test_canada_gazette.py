@@ -504,6 +504,19 @@ def test_a_regulation_a_later_issue_lists_again_keeps_the_day_it_was_first_publi
         ("SOR/2026-242", date(2026, 12, 7)),
     ]
     assert sample.instruments[1].name.startswith("Regulations Amending the Marine Mammal ")
+    # A window that starts after the extra edition counts it in neither: it was published before.
+    later = read(date(2026, 12, 10), date(2026, 12, 21), gazette(pages)[0])
+    assert [(i.id, i.registered) for i in later.instruments] == [
+        ("SOR/2026-254", date(2026, 12, 16))
+    ]
+    # A number a regular issue lists long after an extra edition published it is another one.
+    long_after = {
+        **pages,
+        FEED: feed_of(DEC_16, P2 + "2025/2025-12-07-x2/html/sor-dors242-eng.html"),
+    }
+    assert (
+        len(read(date(2026, 12, 10), date(2026, 12, 21), gazette(long_after)[0]).instruments) == 2
+    )
 
 
 def test_a_number_with_no_year_is_the_same_regulation_only_within_its_issue():
