@@ -20,7 +20,7 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   type Article,
   categoryInfo,
-  DOCUMENT_LABEL,
+  documentLabel,
   fetchArticle,
   formatDate,
   isResult,
@@ -167,7 +167,7 @@ export default function ArticleScreen() {
               pressed && styles.pressed,
             ]}>
             <ThemedText type="smallBold">
-              {DOCUMENT_LABEL[doc.kind]} in {doc.database}
+              {documentLabel(doc.kind)} in {doc.database}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
               {doc.title}

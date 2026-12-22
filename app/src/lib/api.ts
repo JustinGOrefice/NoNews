@@ -44,6 +44,7 @@ export type OtherVersion = {
 
 export type DocumentKind =
   | 'federal_rule'
+  | 'federal_notice'
   | 'executive_order'
   | 'us_bill'
   | 'federal_court_ruling'
@@ -51,7 +52,10 @@ export type DocumentKind =
   | 'state_law'
   | 'national_act';
 
-/** The official document a Decisions story comes from (backend documents.py). */
+/**
+ * The official document a Decisions story comes from (backend documents.py). A newer backend can
+ * send a kind this build doesn't know: documentLabel reads it as a plain document.
+ */
 export type PrimaryDocument = {
   kind: DocumentKind;
   title: string;
@@ -62,6 +66,7 @@ export type PrimaryDocument = {
 
 export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   federal_rule: 'Read the rule',
+  federal_notice: 'Read the notice',
   executive_order: 'Read the executive order',
   us_bill: 'Read the bill',
   federal_court_ruling: 'Read the ruling',
@@ -69,6 +74,13 @@ export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   state_law: 'Read the law',
   national_act: 'Read the Act',
 };
+
+/** The link's label, for a kind this build knows, or a plain one for a kind added later. */
+export function documentLabel(kind: string): string {
+  return Object.hasOwn(DOCUMENT_LABEL, kind)
+    ? DOCUMENT_LABEL[kind as DocumentKind]
+    : 'Read the document';
+}
 
 /**
  * A change to a story NoNews published. `before` is the wording readers saw until then. A

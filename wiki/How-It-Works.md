@@ -141,7 +141,11 @@
      exact document, or none. An unsure match gets no link, not a guess.
    - **Databases:**
      - the Federal Register for rules and executive orders
-       ([#48](https://github.com/JustinGOrefice/NoNews/pull/48));
+       ([#48](https://github.com/JustinGOrefice/NoNews/pull/48)), and for an agency's action
+       published as a notice rather than a rule, such as the end of a country's Temporary
+       Protected Status ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)). A rule's
+       searches read notices too, 3 per search, after every rule found, so a notice can't take
+       a rule's place. A notice links as "Read the notice";
      - Congress.gov for bills ([#49](https://github.com/JustinGOrefice/NoNews/pull/49)). The
        candidates are bills whose title has the searches' words, from the last 90 days (a veto
        can be overridden weeks after the bill passed), and every bill that passed both chambers
