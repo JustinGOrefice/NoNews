@@ -2,13 +2,15 @@
 
 The feed, the index page of the issue of 2 December 2026 and the site's not-found page are the
 Gazette's own, saved on 17 December 2026 (fixtures/recorded/gazette/). So is the page of the
-one regulation in the extra edition of 7 December 2026, saved on 20 December 2026. The index
-page and the regulation's page aren't exact copies: the site's inline search-box script was
-taken out of each, because the code scan reads a saved page's scripts as this repository's
-code (a comment in each file marks the place). The other feeds, index pages and regulations'
-pages here are written in their shape. Only one regulation's page has been saved, so the
-reader is also tested against pages it can't read, which must show in the report."""
+one regulation in the extra edition of 7 December 2026, saved on 20 December 2026, and the page
+of 2026's issues, saved on 21 December 2026. The index page, the regulation's page and the
+year's page aren't exact copies: the site's inline search-box script was taken out of each,
+because the code scan reads a saved page's scripts as this repository's code (a comment in each
+file marks the place). The other feeds, index pages and regulations' pages here are written in
+their shape. Only one regulation's page has been saved, so the reader is also tested against
+pages it can't read, which must show in the report."""
 
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -17,7 +19,7 @@ import httpx
 import pytest
 
 from nonews import canada_gazette, cli
-from nonews.canada_gazette import CANDIDATES, FEED, read
+from nonews.canada_gazette import FEED, ROUTINE, read
 from nonews.fetch import USER_AGENT
 from nonews.national_laws import UnexpectedAnswerError
 from nonews.regulation_titles import format_sample, rules_matching
@@ -28,16 +30,20 @@ REAL_FEED = (RECORDED / "p2-feed.xml").read_bytes()
 REAL_INDEX = (RECORDED / "index-2026-12-02.html").read_bytes()
 NOT_FOUND = (RECORDED / "not-found.html").read_bytes()
 REAL_REGULATION = (RECORDED / "regulation-2026-12-07-x2.html").read_bytes()
+REAL_YEAR = (RECORDED / "year-2026.html").read_bytes()
 
 SINCE, TODAY = date(2026, 11, 10), date(2026, 12, 10)
 P2 = "https://gazette.gc.ca/rp-pr/p2/"
 DEC_7 = P2 + "2026/2026-12-07-x2/html/sor-dors242-eng.html"
 DEC_7_IN_THE_FEED = P2 + "2026/2026-12-07-x2/html/sor-dor242-eng.html"
+DEC_16 = P2 + "2026/2026-12-16/html/index-eng.html"
 DEC_2 = P2 + "2026/2026-12-02/html/index-eng.html"
 NOV_20_SI_99 = P2 + "2026/2026-11-20-x4/html/si-tr99-eng.html"
 NOV_20_SOR_232 = P2 + "2026/2026-11-20-x4/html/sor-dors232-eng.html"
 NOV_18 = P2 + "2026/2026-11-18/html/index-eng.html"
 NOV_4 = P2 + "2026/2026-11-04/html/index-eng.html"
+YEAR_2026 = P2 + "2026/index-eng.html"
+YEAR_PAGE = re.compile(re.escape(P2) + r"\d{4}/index-eng\.html")
 
 
 def feed_of(*links):
@@ -93,14 +99,28 @@ PAGES = {
 }
 
 
+def year_of(*links):
+    """A page of a year's issues that links each of `links`, the way the Gazette's does."""
+    items = "".join(f'<li><a href="{link}">Part II</a></li>' for link in links)
+    return f"<html><body><main><ul>{items}</ul></main></body></html>"
+
+
 def gazette(pages=PAGES, *, follow_redirects=True):
     """A client whose Gazette holds `pages` (an address to a page, to a status, or to the
-    address it has moved to), and the addresses it was asked for."""
+    address it has moved to), and the addresses it was asked for. Unless `pages` gives one,
+    the page of a year's issues lists what the feed does, as the Gazette's did until its feed
+    fell behind."""
     asked = []
+    feed = pages.get(FEED)
+    while isinstance(feed, str) and feed.startswith("https://"):  # moved
+        feed = pages.get(feed)
+    if isinstance(feed, bytes):
+        feed = feed.decode()
+    agrees = year_of(*re.findall(r"<link>(.*?)</link>", feed)) if isinstance(feed, str) else 404
 
     def handler(request):
         asked.append(str(request.url))
-        page = pages.get(str(request.url), 404)
+        page = pages.get(str(request.url), agrees if YEAR_PAGE.fullmatch(str(request.url)) else 404)
         if isinstance(page, int):
             return httpx.Response(page)
         if isinstance(page, bytes):
@@ -187,7 +207,7 @@ def test_the_real_page_of_an_extra_edition_s_regulation_gives_its_number_and_its
     # other regulations (SOR/2018-126).
     http, asked = gazette({FEED: feed_of(DEC_7, NOV_4), DEC_7: REAL_REGULATION})
     sample = read(date(2026, 12, 1), TODAY, http)
-    assert asked == [FEED, DEC_7]
+    assert asked == [FEED, YEAR_2026, DEC_7]
     assert (sample.complete, sample.gaps) == (True, ())
     # The day is the extra edition's: the page gives the day it was registered, November 20.
     assert [(i.id, i.name, i.registered) for i in sample.instruments] == [
@@ -212,7 +232,7 @@ def test_the_real_feed_gives_the_extra_edition_by_its_regulation_and_no_index_pa
     }
     http, asked = gazette(pages)
     sample = read(date(2026, 11, 25), TODAY, http)
-    assert asked == [FEED, DEC_7_IN_THE_FEED, DEC_7, DEC_2]
+    assert asked == [FEED, YEAR_2026, DEC_7_IN_THE_FEED, DEC_7, DEC_2]
     assert (len(sample.instruments), sample.complete, sample.gaps) == (21, True, ())
     first = sample.instruments[0]
     assert (first.id, first.registered) == ("SOR/2026-242", date(2026, 12, 7))
@@ -230,6 +250,7 @@ def test_the_real_feed_lists_each_regulation_of_an_extra_edition_and_no_consolid
     sample = read(date(2025, 3, 10), date(2025, 3, 31), http)
     assert asked == [
         FEED,
+        P2 + "2025/index-eng.html",
         P2 + "2025/2025-03-26/html/index-eng.html",
         P2 + "2025/2025-03-24-x3/html/si-tr57-eng.html",
         P2 + "2025/2025-03-24-x3/html/si-tr58-eng.html",
@@ -243,13 +264,87 @@ def test_the_real_feed_lists_each_regulation_of_an_extra_edition_and_no_consolid
     assert not any("-c" in gap for gap in sample.gaps)
 
 
+def test_the_real_page_of_the_year_s_issues_gives_an_issue_the_real_feed_does_not_have():
+    # The feed's newest issue is 2 December's, and the year's page also has 16 December's. Every
+    # page here is the Gazette's own, but the index of December 16 (its shape, not its entries).
+    pages = {
+        FEED: REAL_FEED,
+        YEAR_2026: REAL_YEAR,
+        DEC_16: NOV,
+        DEC_7_IN_THE_FEED: NOT_FOUND,
+        DEC_7: REAL_REGULATION,
+        DEC_2: REAL_INDEX,
+    }
+    http, asked = gazette(pages)
+    sample = read(date(2026, 11, 25), date(2026, 12, 21), http)
+    # The extra edition and the issue of December 2 aren't asked for twice, and the year's
+    # consolidated indexes aren't issues. The regulation of December 7 is asked for at the
+    # year's page's address, not at the one the feed misspells (sor-dor242).
+    assert asked == [FEED, YEAR_2026, DEC_16, DEC_7, DEC_2]
+    assert (len(sample.instruments), sample.complete, sample.gaps) == (23, True, ())
+    assert [(i.id, i.registered) for i in sample.instruments[:3]] == [
+        ("SOR/2026-230", date(2026, 12, 16)),
+        ("SOR/2026-231", date(2026, 12, 16)),
+        ("SOR/2026-242", date(2026, 12, 7)),
+    ]
+
+
+def test_the_real_page_of_the_year_s_issues_alone_gives_each_edition_of_the_window():
+    # A feed that has none of them: the year's page links each by its own address.
+    http, asked = gazette({FEED: feed_of(NOV_4), YEAR_2026: REAL_YEAR})
+    read(date(2026, 11, 25), date(2026, 12, 21), http)
+    assert asked == [FEED, YEAR_2026, DEC_16, DEC_7, DEC_2]
+
+
+def test_an_edition_whose_folder_the_feed_and_the_year_s_page_spell_apart_is_read_once():
+    # The feed has written an extra edition's folder 2025-03-15x2; the site's pages write
+    # 2025-03-15-x2.
+    in_the_feed = P2 + "2026/2026-12-07x2/html/sor-dor242-eng.html"
+    pages = {FEED: feed_of(in_the_feed, NOV_4), YEAR_2026: year_of(DEC_7), DEC_7: REAL_REGULATION}
+    http, asked = gazette(pages)
+    sample = read(date(2026, 12, 1), TODAY, http)
+    assert asked == [FEED, YEAR_2026, DEC_7]
+    assert ([i.id for i in sample.instruments], sample.gaps) == (["SOR/2026-242"], ())
+
+
+@pytest.mark.parametrize("answer", [404, NOT_FOUND])
+def test_a_year_s_page_that_is_not_there_is_a_gap_once_the_feed_lists_an_issue_of_that_year(
+    answer,
+):
+    sample = read(SINCE, TODAY, gazette({**PAGES, YEAR_2026: answer})[0])
+    assert len(sample.instruments) == 24  # the feed's issues are still read
+    why = "404" if answer == 404 else "the site's not-found page"
+    assert sample.gaps == (f"the page of 2026's issues isn't at {YEAR_2026} ({why})",)
+
+
+def test_a_new_year_with_no_issue_yet_has_no_page_and_that_is_no_gap():
+    # 2027's page wasn't there on 21 December 2026.
+    year_2027 = P2 + "2027/index-eng.html"
+    http, asked = gazette({FEED: feed_of(DEC_2, NOV_4), DEC_2: REAL_INDEX})
+    sample = read(date(2026, 12, 1), date(2027, 1, 5), http)
+    assert asked == [FEED, YEAR_2026, year_2027, DEC_2]
+    assert (len(sample.instruments), sample.complete, sample.gaps) == (20, True, ())
+
+
+def test_a_year_s_page_that_lists_no_edition_is_a_gap():
+    sample = read(SINCE, TODAY, gazette({**PAGES, YEAR_2026: "<p>This page has moved.</p>"})[0])
+    assert len(sample.instruments) == 24
+    assert sample.gaps == ("the page of 2026's issues lists no edition this reader can find",)
+
+
+def test_only_this_year_s_page_and_last_year_s_are_read():
+    http, asked = gazette()
+    read(date(2020, 1, 1), TODAY, http)
+    assert [a for a in asked if YEAR_PAGE.fullmatch(a)] == [P2 + "2025/index-eng.html", YEAR_2026]
+
+
 def test_a_page_name_the_feed_misspells_is_asked_for_as_written_first():
     # December 2024: the feed links sor-dors236-eng..html.
     written = P2 + "2024/2024-12-02-x2/html/sor-dors236-eng..html"
     page = regulation_page("Order Amending the Import Control List: SOR/2024-236")
     http, asked = gazette({FEED: REAL_FEED, written: page})
     sample = read(date(2024, 12, 1), date(2024, 12, 3), http)
-    assert asked == [FEED, written]
+    assert asked == [FEED, P2 + "2024/index-eng.html", written]
     assert [(i.id, i.name) for i in sample.instruments] == [
         ("SOR/2024-236", "Order Amending the Import Control List")
     ]
@@ -259,7 +354,7 @@ def test_reads_the_feed_then_each_edition_in_the_window():
     http, asked = gazette()
     sample = read(SINCE, TODAY, http)
     # The issue of November 4 is before the window: its index isn't asked for.
-    assert asked == [FEED, DEC_2, NOV_20_SI_99, NOV_20_SOR_232, NOV_18]
+    assert asked == [FEED, YEAR_2026, DEC_2, NOV_20_SI_99, NOV_20_SOR_232, NOV_18]
     assert (len(sample.instruments), sample.complete, sample.gaps) == (24, True, ())
     assert [(i.id, i.name, i.registered) for i in sample.instruments[-4:]] == [
         ("SI/2026-99", "Proclamation Summoning Parliament to Meet", date(2026, 11, 20)),
@@ -277,18 +372,19 @@ def test_names_nonews_to_the_gazette():
     assert canada_gazette.http_client(1).headers["User-Agent"] == USER_AGENT
 
 
-def test_each_candidate_rule_matches_its_kind_of_title_and_leaves_the_rest():
+def test_each_rule_matches_its_kind_of_title_and_leaves_the_rest():
     sample = one_issue(REAL_INDEX)
-    assert {rule: len(sample.matching(rule)) for rule in CANDIDATES} == {
+    counts = {rule: len(sample.matching(rule)) for rule in ROUTINE}
+    assert {rule: n for rule, n in counts.items() if n} == {
         "Domestic Substances List orders": 2,
         "quota regulations": 2,
         "exemption orders": 1,
         "import permits and control lists": 2,
         "Weights and Measures schedule orders": 1,
-        "coming-into-force orders": 3,
+        "agencies' by-laws": 1,
     }
+    # Coming-into-force orders were candidates, and are left to the classifier (#289).
     assert [i.id for i in sample.unmatched] == [
-        "SOR/2026-252",
         "SOR/2026-238",
         "SOR/2026-239",
         "SOR/2026-241",
@@ -296,6 +392,9 @@ def test_each_candidate_rule_matches_its_kind_of_title_and_leaves_the_rest():
         "SOR/2026-250",
         "SOR/2026-253",
         "SOR/2026-249",
+        "SI/2026-75",
+        "SI/2026-76",
+        "SI/2026-74",
         "SOR/2026-243",
     ]
 
@@ -312,14 +411,73 @@ def test_each_candidate_rule_matches_its_kind_of_title_and_leaves_the_rest():
             ["Weights and Measures schedule orders"],
         ),
         ("Weights and Measures Regulations", []),
-        ("Order Fixing the Day on Which That Act Comes into Force", ["coming-into-force orders"]),
-        ("Regulations Amending the Regulations That Come into Force on Royal Assent", []),
+        # The day a law takes effect can be news, though the Act was covered.
+        ("Order Fixing the Day on Which That Act Comes into Force", []),
         ("Exemption Order for Certain Licences (Firearms)", ["exemption orders"]),
         ("Regulations Amending the Firearms Licences Regulations", []),
+        # Real titles from here, from the regulations published in the 90 days to 21 December
+        # 2026. Each rule has one it matches; a title a rule must leave to the classifier says
+        # why.
+        (
+            "Order Transferring from the Minister of Transport to the Minister of Infrastructure "
+            "and Communities the Powers, Duties and Functions Under the Northumberland Strait "
+            "Crossing Act",
+            ["ministers' and departments' duties"],
+        ),
+        (
+            "Order Acknowledging Receipt of the Assessment Done Under Subsection 23(1) of the "
+            "Species at Risk Act (Striped Bass)",
+            ["species assessments received"],
+        ),
+        # The decision itself.
+        ("List of Wildlife Species at Risk (Decision Not to Add the Striped Bass) Order", []),
+        (
+            "Order Amending the Indian Bands Council Elections Order (Nazko First Nation)",
+            ["band council elections"],
+        ),
+        (
+            "Order Amending the Canadian Chicken Marketing Levies Order",
+            ["marketing agencies' licensing and levies"],
+        ),
+        (
+            "By-law Amending the Canada Deposit Insurance Corporation Deposit Insurance "
+            "Information By-law",
+            ["agencies' by-laws"],
+        ),
+        ("Malek Batal Remission Order", ["a named person's remission order"]),
+        # Made up, in the shape of real ones: two words, and not a person's name.
+        ("Disability Benefits Remission Order", []),
+        ("Certain Goods Remission Order", []),
+        ("Ukraine Goods Remission Order", []),
+        ("honda canada Remission Order", []),  # not capitalised as a name is
+        # Remission for many people.
+        ("Remission Order in Respect of Canadian Dental Care Plan Eligibility Issues", []),
+        ("Proclamation Designating “Fire Prevention Week”", ["proclaimed days and weeks"]),
+        (
+            "Second International Conference on Returning Ukrainian Children, Detained Civilians, "
+            "and Prisoners of War Privileges and Immunities Order",
+            ["conference privileges and immunities"],
+        ),
+        (
+            "Order Authorizing the Issue, Specifying the Characteristics and Determining the "
+            "Design of Two Circulation Coins (New Composition)",
+            ["circulation coins"],
+        ),
+        (
+            "Order Amending Part 2 of the Schedule to the Royal Canadian Mint Act, 2026",
+            ["circulation coins"],
+        ),
+        # Made up: naming the Mint Act doesn't make a title a coin order.
+        (
+            "Order Fixing the Day on Which Certain Provisions of An Act to amend the Royal "
+            "Canadian Mint Act Come into Force",
+            [],
+        ),
+        ("Regulations Amending the Royal Canadian Mint Act Regulations", []),
     ],
 )
 def test_rules_matching(name, rules):
-    assert rules_matching(name, CANDIDATES) == rules
+    assert rules_matching(name, ROUTINE) == rules
 
 
 @pytest.mark.parametrize(
@@ -390,6 +548,40 @@ def test_a_regulation_linked_twice_is_counted_once():
     ]
 
 
+def test_a_regulation_a_later_issue_lists_again_keeps_the_day_it_was_first_published():
+    # The issue of 16 December 2026 lists SOR/2026-242 again, which the extra edition of
+    # 7 December published.
+    dec_16 = listed(
+        (
+            "sor-dors242-eng.html",
+            "SOR/2026-242",
+            "Marine mammal Regulations&nbsp;&mdash;&nbsp;Regulations Amending the",
+            "Fisheries Act",
+        ),
+        ("sor-dors254-eng.html", "SOR/2026-254", "Retail Payment Activities Regulations", ""),
+    )
+    pages = {FEED: feed_of(DEC_16, DEC_7, NOV_4), DEC_16: dec_16, DEC_7: REAL_REGULATION}
+    sample = read(date(2026, 12, 1), date(2026, 12, 21), gazette(pages)[0])
+    assert [(i.id, i.registered) for i in sample.instruments] == [
+        ("SOR/2026-254", date(2026, 12, 16)),
+        ("SOR/2026-242", date(2026, 12, 7)),
+    ]
+    assert sample.instruments[1].name.startswith("Regulations Amending the Marine Mammal ")
+    # A window that starts after the extra edition counts it in neither: it was published before.
+    later = read(date(2026, 12, 10), date(2026, 12, 21), gazette(pages)[0])
+    assert [(i.id, i.registered) for i in later.instruments] == [
+        ("SOR/2026-254", date(2026, 12, 16))
+    ]
+    # A number a regular issue lists long after an extra edition published it is another one.
+    long_after = {
+        **pages,
+        FEED: feed_of(DEC_16, P2 + "2025/2025-12-07-x2/html/sor-dors242-eng.html"),
+    }
+    assert (
+        len(read(date(2026, 12, 10), date(2026, 12, 21), gazette(long_after)[0]).instruments) == 2
+    )
+
+
 def test_a_number_with_no_year_is_the_same_regulation_only_within_its_issue():
     # Two issues each link a page 246 by its title alone: nothing says they're one regulation.
     by_title = '<p><a href="sor-dors246-eng.html">{}</a></p>'
@@ -446,7 +638,7 @@ def test_a_feed_that_does_not_reach_back_to_the_window_is_a_gap():
     sample = read(date(2026, 9, 1), TODAY, gazette({**PAGES, NOV_4: NOV})[0])
     assert sample.complete is False
     assert sample.gaps == (
-        "the feed's oldest issue is 2026-11-04, so anything published before it isn't counted",
+        "the oldest issue found is 2026-11-04, so anything published before it isn't counted",
     )
     # A feed whose oldest issue is the window's first day does reach back.
     assert read(date(2026, 11, 4), TODAY, gazette({**PAGES, NOV_4: NOV})[0]).complete
@@ -456,7 +648,7 @@ def test_an_issue_the_feed_links_by_its_pdf_is_still_read():
     feed = feed_of(P2 + "2026/2026-12-02/pdf/g2-16025.pdf")
     http, asked = gazette({FEED: feed, DEC_2: REAL_INDEX})
     assert len(read(date(2026, 12, 1), TODAY, http).instruments) == 20
-    assert asked == [FEED, DEC_2]
+    assert asked == [FEED, YEAR_2026, DEC_2]
 
 
 def test_an_extra_edition_the_feed_links_by_another_page_is_read_at_that_page():
@@ -464,21 +656,21 @@ def test_an_extra_edition_the_feed_links_by_another_page_is_read_at_that_page():
     theirs = P2 + "2026/2026-12-07-x5/html/extra5-eng.html"
     http, asked = gazette({FEED: feed_of(theirs), theirs: NOV})
     assert len(read(date(2026, 12, 1), TODAY, http).instruments) == 2
-    assert asked == [FEED, theirs]
+    assert asked == [FEED, YEAR_2026, theirs]
 
 
 def test_a_regulation_the_feed_links_somewhere_else_is_asked_for_at_the_gazette():
     elsewhere = "https://example.org/rp-pr/p2/2026/2026-11-20-x4/html/si-tr99-eng.html"
     http, asked = gazette({**PAGES, FEED: feed_of(elsewhere, NOV_4)})
     assert [i.id for i in read(SINCE, TODAY, http).instruments] == ["SI/2026-99"]
-    assert asked == [FEED, NOV_20_SI_99]
+    assert asked == [FEED, YEAR_2026, NOV_20_SI_99]
 
 
 def test_a_consolidated_index_is_not_an_issue():
     feed = feed_of(P2 + "2026/2026-12-05-c4/index-eng.html", DEC_2, NOV_4)
     http, asked = gazette({FEED: feed, DEC_2: REAL_INDEX})
     assert read(date(2026, 12, 1), TODAY, http).complete
-    assert asked == [FEED, DEC_2]
+    assert asked == [FEED, YEAR_2026, DEC_2]
 
 
 def test_an_item_dated_in_the_window_that_fits_no_edition_is_a_gap():
@@ -493,7 +685,7 @@ def test_it_reads_no_more_than_max_issues(monkeypatch):
     monkeypatch.setattr(canada_gazette, "MAX_ISSUES", 2)
     http, asked = gazette()
     sample = read(SINCE, TODAY, http)
-    assert asked == [FEED, DEC_2, NOV_20_SI_99, NOV_20_SOR_232]
+    assert asked == [FEED, YEAR_2026, DEC_2, NOV_20_SI_99, NOV_20_SOR_232]
     assert sample.gaps == ("only the newest 2 of 3 issues were read",)
 
 
@@ -517,7 +709,7 @@ def test_the_index_page_is_read_at_the_address_the_feed_gives_for_it():
     theirs = "https://www.gazette.gc.ca/rp-pr/p2/2026/2026-12-02/html/index-eng.html"
     http, asked = gazette({FEED: feed_of(theirs), theirs: REAL_INDEX})
     assert len(read(date(2026, 12, 1), TODAY, http).instruments) == 20
-    assert asked == [FEED, theirs]
+    assert asked == [FEED, YEAR_2026, theirs]
 
 
 def test_an_issue_with_no_index_page_where_it_looks_is_a_gap_and_the_rest_is_read():
@@ -547,7 +739,7 @@ def test_a_regulation_of_an_extra_edition_whose_page_is_not_there_is_a_gap():
     sample = read(SINCE, TODAY, http)
     # The misspelt page is asked for by its usual name too. A page with its usual name isn't
     # asked for twice.
-    assert asked == [FEED, DEC_7_IN_THE_FEED, DEC_7, NOV_20_SI_99, NOV_20_SOR_232]
+    assert asked == [FEED, YEAR_2026, DEC_7_IN_THE_FEED, DEC_7, NOV_20_SI_99, NOV_20_SOR_232]
     assert [i.id for i in sample.instruments] == ["SOR/2026-232"]
     assert sample.gaps == (
         "the extra issue of 2026-12-07-x2 publishes SOR 242, and its page isn't at "
@@ -611,7 +803,7 @@ def test_a_feed_and_an_index_page_that_have_moved_are_followed():
     sample = read(date(2026, 12, 1), TODAY, http)
     assert len(sample.instruments) == 20
     assert sample.complete
-    assert asked == [FEED, MOVED[FEED], DEC_2, MOVED[DEC_2]]
+    assert asked == [FEED, MOVED[FEED], YEAR_2026, DEC_2, MOVED[DEC_2]]
 
 
 def test_a_redirect_nobody_followed_costs_that_issue_not_the_run():
@@ -622,7 +814,14 @@ def test_a_redirect_nobody_followed_costs_that_issue_not_the_run():
 
 
 @pytest.mark.parametrize(
-    "pages", [{FEED: 503}, {FEED: 404}, {**PAGES, NOV_18: 503}, {**PAGES, NOV_20_SI_99: 503}]
+    "pages",
+    [
+        {FEED: 503},
+        {FEED: 404},
+        {**PAGES, YEAR_2026: 503},
+        {**PAGES, NOV_18: 503},
+        {**PAGES, NOV_20_SI_99: 503},
+    ],
 )
 def test_a_failing_gazette_is_an_error(pages):
     with pytest.raises(httpx.HTTPStatusError):
@@ -635,10 +834,10 @@ def test_the_report_counts_each_rule_and_lists_what_is_left():
         "Canada's regulations published in Canada Gazette Part II since 2026-11-10 (30 days): "
         "24, about 0.8 a day"
     )
-    assert "  import permits and control lists          3" in text
-    assert "  any of them                              12  (50%)" in text
-    assert "  none: left for the classifier            12  (about 0.4 a day)" in text
-    assert "Matched by no rule (12), newest first:" in text
+    assert "  import permits and control lists              3" in text
+    assert "  any of them                                  10  (42%)" in text
+    assert "  none: left for the classifier                14  (about 0.5 a day)" in text
+    assert "Matched by no rule (14), newest first:" in text
     assert (
         "  2026-12-02  Certain Canned Vegetable Goods Surtax Refund Order  [SOR/2026-239]" in text
     )
@@ -652,7 +851,7 @@ def test_the_report_says_what_is_missing_and_can_list_what_each_rule_matches():
     sample = read(date(2026, 9, 1), TODAY, gazette({**PAGES, NOV_4: "<p>Nothing.</p>"})[0])
     text = format_sample(sample, matched=True)
     assert (
-        "! Not the whole window: the feed's oldest issue is 2026-11-04, so anything published "
+        "! Not the whole window: the oldest issue found is 2026-11-04, so anything published "
         "before it isn't counted.\n"
         "! Not the whole window: the issue of 2026-11-04 lists no regulation this reader "
         "can find." in text
@@ -673,7 +872,7 @@ def test_the_command_reads_the_gazette_and_no_database(tmp_path, monkeypatch, ca
     out = capsys.readouterr().out
     assert out.startswith("Canada's regulations published in Canada Gazette Part II since ")
     assert "(36500 days): 24" in out
-    assert "! Not the whole window: the feed's oldest issue is 2026-11-04" in out
+    assert "! Not the whole window: the oldest issue found is 2026-11-04" in out
     assert asked[0] == FEED
     assert not db.exists()
 

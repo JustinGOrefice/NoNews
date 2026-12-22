@@ -81,8 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     titles = sub.add_parser(
         "regulation-titles",
-        help="a sample of Australia's or Canada's regulation titles, with candidate title "
-        "rules counted",
+        help="a sample of Australia's or Canada's regulation titles, with the rules for "
+        "routine titles counted",
     )
     titles.add_argument(
         "--country",
