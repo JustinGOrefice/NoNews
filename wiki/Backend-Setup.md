@@ -73,7 +73,7 @@ Legistar takes the token only in the URL. NoNews never logs or stores that URL: 
 leave it out, and the CLI turns off httpx's request log. Each city is asked at most every
 6 hours, about 76 requests a day in all.
 
-## Other countries' new Acts (no key)
+## Other countries' new Acts and regulations (no key)
 
 Readers in Canada, Australia, Ireland and the United Kingdom see the Acts their parliament
 enacts (see [[How It Works]]). LEGISinfo, the Federal Register of Legislation's API, the
@@ -83,6 +83,16 @@ each new Canadian or Australian Act (about 30 Acts a month). LEGISinfo answers w
 of the session at once, about 1 MB. All of these addresses answered the server on 2026-12-17.
 The UK reader has not yet run there: after its first fetch, check `uv run nonews sources --verdicts gb-legislation`, and `nonews sources` for a
 failing `gb-legislation`.
+
+Readers in Canada and Australia also see their country's new regulations: Canada's from the
+Canada Gazette, Part II, and Australia's legislative instruments from the Federal Register of
+Legislation's API ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). Neither needs a
+key. Each is asked at most every 6 hours: 5 requests for the Gazette and 3 for the register on
+21 December 2026, plus one, a second apart, for each new regulation's explanation (about 1 a
+day for Canada and 3 for Australia, once routine titles are left out). The first fetch looks
+back 30 days and asks for about 150 explanations, a few minutes once. Check them after it with
+`uv run nonews sources --verdicts ca-gazette` (or `au-instruments`) once a reader there has
+had them classified.
 
 ## Key for team results (final scores)
 
@@ -196,15 +206,16 @@ past the 7 days the finder tries. Those skipped as `other`
 named: the countries that come up most are where a new database would link the most stories
 ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
 
-`nonews regulation-titles` is a look before a source is added, not a reading of NoNews's own
-articles: it asks Australia's Federal Register of Legislation for the titles of the legislative
+`nonews regulation-titles` is a look at another country's regulations as the source of them
+reads them, not a reading of NoNews's own articles: it asks Australia's Federal Register of Legislation for the titles of the legislative
 instruments registered in the window and counts how many each rule for routine titles would
 reject before the classifier ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). It
 calls no classifier, reads and writes no database and costs nothing. Below the counts it lists
 the titles no rule matches, which are what the classifier would be paid to read;
 `--matched` lists what each rule matches instead, to see what a rule would wrongly throw
-away. The rules live in `regulation_titles.py` (`ROUTINE`) and reject nothing yet: regulations
-aren't a source. The owner chose them on 21 December 2026 from 90 days of titles (510 for
+away. The rules live in `regulation_titles.py` (`ROUTINE`), and the source of Australia's
+regulations applies them: an instrument they match is rejected with no classifier call. The
+owner chose them on 21 December 2026 from 90 days of titles (510 for
 Australia, 120 for Canada), as `CHICAGO_ROUTINE` was chosen from Chicago's. Each is a family of
 titles that never changes things for many people: APRA's reporting and prudential standards,
 ASIC's relief instruments, the PBS's prices and stock levels, veterans' Statements of

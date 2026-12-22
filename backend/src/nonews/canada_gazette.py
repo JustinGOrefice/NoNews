@@ -1,12 +1,13 @@
-"""A sample of Canada's regulation titles: `nonews regulation-titles --country ca` (#289).
+"""Canada's new regulations: the source regulations.py reads (#289), and a sample of their
+titles for the editor, `nonews regulation-titles --country ca`.
 
 Canada's regulations are published in Canada Gazette Part II, about one a day. Its feed lists
 editions, not regulations, so this reads the feed and the page of each year's issues for the
 editions in the window, then each regular issue's index page for the regulations in it, and
-each regulation of an extra edition at its own page. It takes their titles only: the report
-(regulation_titles.format_sample) counts how many each rule for routine titles would reject
-and lists the rest. It calls no classifier, reads no database and stores nothing. Regulations
-aren't a source.
+each regulation of an extra edition at its own page. It takes their titles and pages: the
+report (regulation_titles.format_sample) counts how many each rule for routine titles would
+reject and lists the rest, and the source (regulations.py) reads each page for what the
+regulation does. The command calls no classifier, reads no database and stores nothing.
 
 What it rests on is the Gazette's own feed and pages as they were on 17 December 2026 (the
 regulation's page: 20 December; the page of the year's issues: 21 December), kept in
@@ -51,8 +52,8 @@ a gap. An answer that isn't the feed raises, and so does a Gazette that fails (a
 or no answer).
 
 The rules (ROUTINE) were chosen by the owner on 21 December 2026 from the 120 regulations
-published in the 90 days before (#289). They are applied to nothing else until regulations
-become a source.
+published in the 90 days before (#289). The source applies them (pipeline._screen): a
+regulation they match is rejected with no classifier call.
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html.parser import HTMLParser
+from urllib.parse import urljoin
 
 import feedparser
 import httpx
@@ -354,7 +356,7 @@ def _issue(http: httpx.Client, issue: str, edition: _Edition) -> tuple[list[Inst
     resp = http.get(edition.page)
     if absent := _absent(resp):
         return [], [f"the issue of {issue} has no index page at {edition.page} ({absent})"]
-    found, untitled = _regulations(resp.text, edition.day)
+    found, untitled = _regulations(resp.text, edition.day, str(resp.url))
     if not found and not untitled:
         return [], [f"the issue of {issue} lists no regulation this reader can find"]
     if untitled:
@@ -380,7 +382,7 @@ def _extra(http: httpx.Client, issue: str, edition: _Edition) -> tuple[list[Inst
             gaps.append(f"{which}, and its page isn't at {address} ({absent})")
             continue
         if headed := _heading(resp.text, kind, number):
-            found.append(Instrument(*headed, edition.day))
+            found.append(Instrument(*headed, edition.day, str(resp.url)))
         else:
             gaps.append(f"{which}, and its page's heading doesn't give its title and number")
     return found, gaps
@@ -400,10 +402,10 @@ def _heading(page: str, kind: str, number: str) -> tuple[str, str] | None:
     return None
 
 
-def _regulations(page: str, published: date) -> tuple[list[Instrument], int]:
+def _regulations(page: str, published: date, address: str) -> tuple[list[Instrument], int]:
     """The regulations an issue's index page links to, in its order, and how many more it
     links to with no title to be found. An erratum is neither: it corrects a regulation, and
-    publishes none."""
+    publishes none. Each one's page is its link, read from the index page's `address`."""
     index = _Index()
     index.feed(page)
     index.close()
@@ -427,7 +429,7 @@ def _regulations(page: str, published: date) -> tuple[list[Instrument], int]:
         if key in titled or not name:
             continue
         number = numbered[0][1][0] if numbered else f"{KINDS[link.kind]} {int(link.number)}"
-        titled[key] = Instrument(number, name, published)
+        titled[key] = Instrument(number, name, published, urljoin(address, link.href))
     return list(titled.values()), len(seen) - len(titled)
 
 
@@ -468,6 +470,7 @@ class _Link:
     kind: str
     number: str
     block: _Block | None
+    href: str = ""  # as the page writes it
     text: list[str] = field(default_factory=list)
     title: list[str] = field(default_factory=list)  # its words before its first line break
     broken: bool = False
@@ -526,7 +529,7 @@ class _Index(HTMLParser):
         """Start a link, when it is one to a regulation's page."""
         m = REGULATION_PAGE.search(href)
         if m:
-            self._link = _Link(*_key(m), self._innermost())
+            self._link = _Link(*_key(m), self._innermost(), href)
             self.links.append(self._link)
             block = self._link.block
             while block is not None:

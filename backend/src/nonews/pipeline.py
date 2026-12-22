@@ -10,8 +10,9 @@ import logging
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Protocol
 
 import anthropic
 import httpx
@@ -38,11 +39,13 @@ from .local_screen import (
 from .merge import Matcher, group_stories
 from .national_laws import NationalLaws
 from .prefilter import prefilter_reason
+from .regulations import Regulations, routine_regulation
 from .results import BallDontLie
 from .sources import (
     ALL_SOURCES_BY_ID,
     CITY_SOURCES,
     NATIONAL_LAW_SOURCES,
+    REGULATION_SOURCES,
     RESULTS_SOURCES,
     SOURCES,
     SOURCES_BY_ID,
@@ -328,19 +331,35 @@ def restore_overridden(
     store.mark_polled(key, now)
 
 
-# Other countries' new Acts: each country's list at most this often. A country
-# passes a few Acts a month, and each read looks back national_laws.LOOKBACK (30 days).
+# Other countries' new Acts and regulations: each source at most this often. A country passes a
+# few Acts a month and a few regulations a day, and each read looks back national_laws.LOOKBACK
+# (30 days).
 NATIONAL_LAWS_EVERY = timedelta(hours=6)
 # An Act whose official summary can't be had yet waits this long from its enactment, then goes
 # in with its title alone (#288): the classifier sees an article once, so it's worth waiting.
 SUMMARY_WAIT = timedelta(days=14)
 
 
+class LawReader(Protocol):
+    """Reads another country's new laws: its Acts (NationalLaws) or regulations (Regulations)."""
+
+    def enacted(self, source: Source, today: date) -> list[RawArticle]:
+        """The source's new laws in its look-back. Raises httpx.HTTPError when the service
+        fails."""
+
+    def summary(self, act: RawArticle) -> str:
+        """What one law does. Raises NotPublishedError until it can be had."""
+
+
 def fetch_national_laws(
-    store: Store, laws: NationalLaws, report: IngestReport, now: datetime | None = None
+    store: Store,
+    laws: LawReader,
+    report: IngestReport,
+    now: datetime | None = None,
+    sources: tuple[Source, ...] = NATIONAL_LAW_SOURCES,
 ) -> None:
     now = now or datetime.now(UTC)
-    for source in NATIONAL_LAW_SOURCES:
+    for source in sources:
         key = f"national-laws:{source.id}"
         last = store.last_polled(key)
         if last is not None and now - last < NATIONAL_LAWS_EVERY:
@@ -366,18 +385,19 @@ def fetch_national_laws(
 
 
 def with_summaries(
-    store: Store, laws: NationalLaws, acts: list[RawArticle], now: datetime
+    store: Store, laws: LawReader, acts: list[RawArticle], now: datetime
 ) -> list[RawArticle]:
     """The Acts with what each does added to its description (#288), asked once per new Act.
     One whose summary isn't published yet, or can't be read, is left out until a later poll,
-    up to SUMMARY_WAIT. When the service fails, the rest aren't asked for in this poll."""
+    up to SUMMARY_WAIT. When the service fails, the rest aren't asked for in this poll. One
+    whose title alone rejects it (_routine) isn't asked about: it's never classified."""
     new = store.unseen([a.id for a in acts])
     out = []
     failed = False
     for act in acts:
         summary = None
-        if act.id not in new:
-            out.append(act)  # add_raw skips it
+        if act.id not in new or _routine(act):
+            out.append(act)  # add_raw skips one already stored
             continue
         if not failed:
             try:
@@ -511,7 +531,7 @@ def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None
     """Local laws: free title rules, then the screen. A failed screen call lets the law through
     to the classifier, which decides anyway. A rate limit or account error is raised: every
     call after it would fail the same way."""
-    if routine_title(article.title, city=article.source_id in CITY_SOURCE_IDS):
+    if _routine(article):
         return ROUTINE_TITLE
     if screen is None:
         return None
@@ -524,6 +544,14 @@ def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None
     except (ValueError, anthropic.APIError) as e:
         log.warning("local screen failed for %s: %s", article.id, e)
         return None
+
+
+def _routine(article: RawArticle) -> bool:
+    """Whether a local law's title alone marks it routine: the rules for state laws and city
+    items, and each country's rules for its regulations (regulations.ROUTINE_BY_SOURCE)."""
+    return routine_title(
+        article.title, city=article.source_id in CITY_SOURCE_IDS
+    ) or routine_regulation(article.source_id, article.title)
 
 
 def _until_stopped[T](
@@ -614,6 +642,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     states: OpenStates | None = None,
     cities: Councils | None = None,
     laws: NationalLaws | None = None,
+    regulations: Regulations | None = None,
     screen: LocalScreen | None = None,
     results: BallDontLie | None = None,
     tagger: Tagger | None = None,
@@ -631,6 +660,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
         states=states,
         cities=cities,
         laws=laws,
+        regulations=regulations,
         results=results,
     )
     if classifier is not None:
@@ -657,10 +687,12 @@ def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
     states: OpenStates | None = None,
     cities: Councils | None = None,
     laws: NationalLaws | None = None,
+    regulations: Regulations | None = None,
     results: BallDontLie | None = None,
 ) -> None:
     """The fetching part: feeds, state laws, council decisions, other countries' new Acts and
-    final scores. No Claude calls. Final scores are published here, already written up."""
+    regulations, and final scores. No Claude calls. Final scores are published here, already
+    written up."""
     fetch_all(store, sources, per_source, report)
     if states is not None:
         fetch_state_laws(store, states, report)
@@ -668,6 +700,8 @@ def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
         fetch_city_decisions(store, cities, report)
     if laws is not None:
         fetch_national_laws(store, laws, report)
+    if regulations is not None:
+        fetch_national_laws(store, regulations, report, sources=REGULATION_SOURCES)
     if results is not None:
         fetch_results(store, results, report)
 

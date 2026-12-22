@@ -97,6 +97,30 @@
      [#223](https://github.com/JustinGOrefice/NoNews/issues/223),
      [#224](https://github.com/JustinGOrefice/NoNews/issues/224),
      [#218](https://github.com/JustinGOrefice/NoNews/issues/218)).
+   - **Other countries' new regulations** ([`regulations.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/regulations.py),
+     [#289](https://github.com/JustinGOrefice/NoNews/issues/289)): Canada's regulations from the
+     Canada Gazette, Part II, and Australia's legislative instruments from the Federal Register
+     of Legislation, each a source shown only to readers in that country, like its Acts. They
+     are read with the same readers as `nonews regulation-titles` (see [[Backend Setup]]), and
+     the owner's rules for routine titles reject about a third of Canada's and half of
+     Australia's before any classifier call (on 21 December 2026: 30 of Canada's 44 and 116 of
+     Australia's 246 in the 30 days before were left). What a regulation does is read once from
+     its own explanation, and not for a routine one:
+     - **Canada:** the regulation's page in the Gazette. Its Regulatory Impact Analysis
+       Statement or explanatory note gives its Issues, Proposal, Objective and Description
+       sections, or the note's own paragraphs when it has no sections; never its contact.
+     - **Australia:** the instrument's explanatory statement, from the register's API. It starts
+       at the statement's purpose (or its first full paragraph) and stops at its consultation,
+       its details of each section or its human rights statement.
+     - Each explanation is kept to 3,500 characters, then the regulation's Canadian number and
+       its day. Statements have no common layout, so some come out thin: Remuneration Tribunal
+       determinations list only the offices whose pay changed.
+
+     Each country is asked at most every 6 hours, as for Acts: 5 requests for Canada and 3 for
+     Australia on 21 December 2026, plus one, a second apart, for each new regulation's
+     explanation. A first read finds the 30 days before, about 150 explanations. Until a reader
+     in the country asks for its stories, nothing is classified; then the regulations listed in
+     the 30 days before are (#116).
    - **Local screen** ([`local_screen.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/local_screen.py)):
      states enact thousands of routine laws (naming roads, designating days), and city
      councils pass even more routine items (contracts, grants accepted, easements, honors).
@@ -104,7 +128,7 @@
      decisions that may matter to many people to the classifier. When unsure, it passes them.
      If the check is rate limited or refused for the account, the rest of the local laws
      wait for the next run instead of all going to the classifier ([#173](https://github.com/JustinGOrefice/NoNews/issues/173)).
-     Other countries' Acts get the title rules only: the Haiku check is written for U.S. states
+     Other countries' Acts and regulations get the title rules only: the Haiku check is written for U.S. states
      and cities, and on 2026-12-17 it failed all three of the UK's newest Acts. The four
      countries together passed 34 Acts in the 30 days before ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)).
 2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
@@ -197,7 +221,8 @@
        repeated.
 
      Congress.gov and CourtListener need keys (see [[Backend Setup]]). Stories from a primary source (the
-     Federal Register, Congress.gov, Open States, city councils, other countries' parliaments)
+     Federal Register, Congress.gov, Open States, city councils, other countries' parliaments
+     and regulation registers)
      are skipped, because they already link to the official record. Anything else from another country (a regulation, EU law, a court ruling: [#84](https://github.com/JustinGOrefice/NoNews/issues/84)) gets no link
      for now. A state law links to the legislature's page, never an API address some states
      list first.

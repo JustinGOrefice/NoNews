@@ -1,19 +1,20 @@
 """A sample of another country's regulation titles, for the editor: `nonews regulation-titles`
 (#289). This module reads Australia's and writes the report; canada_gazette.py reads Canada's.
+Both readers are also what the source of each country's regulations reads (regulations.py).
 
-Regulations aren't a source yet. Australia's Federal Register of Legislation registers about
-six legislative instruments a day, about half of them routine by their titles alone. Before
-they could be a source, a list of routine titles had to come from a few months of real titles,
-as Chicago's did (sources.CHICAGO_ROUTINE). This command reads those titles from the register's
-API, the one national_laws.py reads Acts from, and counts how many each rule would reject.
-Then it lists the titles no rule matches: what the classifier would be sent, to judge whether
-they're worth a source and to find rules still missing.
+Australia's Federal Register of Legislation registers about six legislative instruments a day,
+about half of them routine by their titles alone. Before they could be a source, a list of
+routine titles had to come from a few months of real titles, as Chicago's did
+(sources.CHICAGO_ROUTINE). This command reads those titles from the register's API, the one
+national_laws.py reads Acts from, and counts how many each rule would reject. Then it lists the
+titles no rule matches: what the classifier would be sent, to judge whether they're worth a
+source and to find rules still missing.
 
 It calls no classifier, reads no database and stores nothing. The rules (ROUTINE) were chosen
 by the owner on 21 December 2026 from the 510 instruments registered in the 90 days before
 (#289): each is a family of titles that never changes things for many people, and a title that
-might is left to the classifier. They are applied to nothing else until regulations become a
-source.
+might is left to the classifier. The source applies them (pipeline._screen): an instrument
+they match is rejected with no classifier call.
 """
 
 from __future__ import annotations
@@ -25,7 +26,13 @@ from datetime import date
 import httpx
 
 from .fetch import clean_text, http_client
-from .national_laws import AUSTRALIA_TITLES, HTTP_TIMEOUT_S, UnexpectedAnswerError, get_json
+from .national_laws import (
+    AUSTRALIA_ACT_PAGE,
+    AUSTRALIA_TITLES,
+    HTTP_TIMEOUT_S,
+    UnexpectedAnswerError,
+    get_json,
+)
 
 PAGE = 100  # titles asked for in a request
 MAX_PAGES = 100  # requests: two years of instruments, if the register caps a page at 50
@@ -127,6 +134,7 @@ class Instrument:
     id: str  # the register's, e.g. F2026L01502, or the Gazette's, e.g. SOR/2026-253
     name: str
     registered: date  # for Canada, the day of the Gazette issue that published it
+    url: str = ""  # its page: the register's, or the Gazette's (regulations.py links to it)
 
 
 @dataclass
@@ -218,7 +226,7 @@ def _instrument(title: object) -> Instrument | None:
         return None
     if not title.get("id") or not name:
         return None
-    return Instrument(str(title["id"]), name, registered)
+    return Instrument(str(title["id"]), name, registered, AUSTRALIA_ACT_PAGE.format(id=title["id"]))
 
 
 def format_sample(s: Sample, *, matched: bool = False) -> str:
