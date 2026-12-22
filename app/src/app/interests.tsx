@@ -105,7 +105,7 @@ export default function InterestsScreen() {
             (teams.length === 0
               ? 'Follow a team from any sports story.'
               : 'Tap a team to stop following it.') +
-            ' Following an NBA, NFL, MLB or WNBA team also adds its regular-season final scores to Sports. The app downloads every game and keeps only your teams’ games, so NoNews never learns which teams you follow.'
+            ' Following an NBA, NFL, MLB or WNBA team also adds its regular-season final scores to Sports, and following a Premier League club adds its league results. The app downloads every game and keeps only your teams’ games, so NoNews never learns which teams you follow.'
           }>
           {teams.map((x) => (
             <Chip

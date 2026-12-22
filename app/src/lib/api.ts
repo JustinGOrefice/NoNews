@@ -365,8 +365,8 @@ export function fetchFeed(
   return getJson<FeedPage>(`/v1/feed/${category}?${params}`, options);
 }
 
-/** Leagues with regular-season final scores (backend results.py). */
-export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba'] as const;
+/** Leagues with final scores (backend results.py and football_data.py). */
+export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba', 'premier-league'] as const;
 
 /**
  * Regular-season final scores since `since`, in every results league. The app keeps only the
@@ -384,6 +384,16 @@ export function fetchResults(
 /** A final score from the scores service: no AI chose it or wrote it. */
 export function isResult(article: Pick<Article, 'source'>): boolean {
   return article.source.kind === 'results';
+}
+
+/**
+ * Who a final score is from, credited as the service asks: football-data.org's terms (7.1)
+ * require these words wherever its data is shown.
+ */
+export function scoreCredit(article: Pick<Article, 'source'>): string {
+  return article.source.league === 'premier-league'
+    ? 'Football data provided by the Football-Data.org API'
+    : 'BALLDONTLIE game data';
 }
 
 export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {
