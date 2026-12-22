@@ -327,6 +327,12 @@ who's asking.
   documents (default `claude-haiku-5-5` for both).
 - `NONEWS_REVIEW=0`: skip the slant reviewer, a second call that checks each included rewrite
   for even-handedness (see [[Classifier Eval]]). It adds about $0.011 per included story.
+- `NONEWS_SHORT_REJECTS=0`: ask for whole answers from rejected articles (default: on). With it
+  on, the classify request carries one stop sequence per reject reason, so a rejected article's
+  answer ends right after its reason: about 100 output tokens instead of about 200, and its
+  rewrite, scores and tags, which nobody is shown, are never written. A stored rejection keeps
+  only its decision. An answer stopped anywhere else is asked again whole
+  ([#117](https://github.com/JustinGOrefice/NoNews/issues/117), [#124](https://github.com/JustinGOrefice/NoNews/pull/124)).
 - `NONEWS_DAILY_BUDGET=5`: the most Claude may cost in one UTC day, in US dollars (default: no
   cap). Before each step that calls Claude (classifying, merging, finding documents, tagging),
   `ingest` adds up today's recorded costs. Once they reach the budget it skips the remaining
@@ -348,7 +354,7 @@ who's asking.
   like `NONEWS_PUBLISH_BALANCE`.
 
 The on/off settings (`NONEWS_BATCH`, `NONEWS_WARM_CACHE`, `NONEWS_REVIEW`,
-`NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
+`NONEWS_SHORT_REJECTS`, `NONEWS_PUBLISH_BALANCE`) take `1` or `0`.
 Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
 start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
 
