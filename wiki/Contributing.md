@@ -39,6 +39,40 @@ Name branches `feature/<name>` (or `fix/<name>` for bug fixes).
 Use the issue forms: **Bug report**, **Feature request**, or **Story problem** for a
 misclassified, slanted, or inaccurate story (labelled `editorial`).
 
+### Before picking one up
+
+An issue's body says where it started, not where it stands. Before you suggest an issue as work,
+or start on one:
+
+1. Read its comments (`gh issue view N --comments`). Later comments record research, decisions
+   and what shipped.
+2. Look at the pull requests that mention it, in the issue's timeline on GitHub or with the
+   command in [`CLAUDE.md`](https://github.com/JustinGOrefice/NoNews/blob/main/CLAUDE.md). A
+   merged one may have done the work already.
+3. Search the code for the feature. It may be built and switched off behind a setting: the
+   Balance page (#90) was built in #155 and waits for `NONEWS_PUBLISH_BALANCE`.
+4. Check its labels for what it waits on (below).
+
+### What an issue waits on
+
+These labels mean an issue can't move until something outside the code happens:
+
+| Label | Waits on |
+|---|---|
+| `needs owner action` | the owner: an email, a sign-up or a form only they can send |
+| `needs decision` | the owner's choice on a product, editorial or privacy call the issue sets out |
+| `needs spend approval` | approval to spend: a paid live check, an eval run or a paid plan |
+| `needs readers` | real readers: traffic, or which regions people read |
+| `needs city source` | a city: a usable record of council actions, an API or an access token |
+
+`needs hosting` waited on the live server. It is no longer used: the server has been live since
+2026-12-17.
+
+When work changes what an issue waits on, fix its labels. Then keep one dated **Status** line at
+the top of its body, for example "**Status (2026-12-22):** parked until the City Clerk replies".
+Edit that line rather than adding another. The comments keep the history, and the Status line
+says where things stand.
+
 Report security vulnerabilities privately. See [`SECURITY.md`](https://github.com/JustinGOrefice/NoNews/blob/main/SECURITY.md).
 
 ## Documentation
@@ -56,5 +90,5 @@ with **overwrite** ticked.
 
 Besides `wiki/`, the repository keeps what code or GitHub reads directly:
 the [README](https://github.com/JustinGOrefice/NoNews/blob/main/README.md), the [editorial policy](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/editorial_policy.md),
-`SECURITY.md`, `LICENSE`, `app/AGENTS.md` (instructions for AI coding agents), and the
-`.github/` templates.
+`SECURITY.md`, `LICENSE`, `CLAUDE.md` (instructions for AI agents working on the project),
+`app/AGENTS.md` (the app's instructions for AI coding agents), and the `.github/` templates.
