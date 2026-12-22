@@ -162,12 +162,13 @@ def reserve_variant(tag: str) -> str:
 
 
 # The code that turns the classifier's answer into a selection: the Verdict model and its
-# validators, and _normalize, which can rewrite include, category and reject_reason. A change to
-# it changes every fingerprint, so its flips are rerun. The reviewer's prompt isn't code.
+# validators, _normalize, which can rewrite include, category and reject_reason, and on
+# --backend ollama the code that reads Ollama's reply (json_object_text, the repair loop). A
+# change to it changes every fingerprint, so its flips are rerun. The reviewer's prompt isn't code.
+SELECTION_FILES = ("classify.py", "interests.py", "teams.py", "ollama.py")
 SELECTION_CODE = hashlib.sha256(
     b"".join(
-        (Path(inspect.getfile(Classifier)).parent / name).read_bytes()
-        for name in ("classify.py", "interests.py", "teams.py")
+        (Path(inspect.getfile(Classifier)).parent / name).read_bytes() for name in SELECTION_FILES
     )
 ).hexdigest()
 
@@ -220,7 +221,10 @@ class _RecordingTransport(httpx.BaseTransport):
         self.inner, self.sink = inner, sink
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        self.sink["request"] = json.loads(request.content)
+        # Keep the first request: a repair request carries the model's sampled reply, so it
+        # isn't the call as first sent. Every request starts with the same system and user
+        # messages, which describe() reads; the response kept is the last one.
+        self.sink.setdefault("request", json.loads(request.content))
         try:
             response = self.inner.handle_request(request)
         except Exception as e:
