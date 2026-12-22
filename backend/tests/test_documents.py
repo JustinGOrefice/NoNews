@@ -402,15 +402,18 @@ def court_ref(issuer, queries=ALABAMA, kind="federal_court_ruling"):
     return DocRef(kind=kind, name="", number="", issuer=issuer, search_queries=list(queries))
 
 
-def supreme_court(fallback=None, refused=()):
+def supreme_court(fallback=None, refused=(), answer=403):
     """A SupremeCourt resolver over the saved pages; other terms' lists are empty, and only Allen
-    v. Caster's docket is saved (trimmed to the fields read). Paths in `refused` answer 403."""
+    v. Caster's docket is saved (trimmed to the fields read). Paths in `refused` answer with the
+    status `answer`, or fail to connect when it's None."""
     seen, pauses = [], []
 
     def handler(request):
         seen.append(request.url.path)
         if request.url.path in refused:
-            return httpx.Response(403, text="Access Denied")
+            if answer is None:
+                raise httpx.ConnectError("no route")
+            return httpx.Response(answer, text="Access Denied")
         if request.url.path.startswith("/opinions/"):
             page, term = request.url.path.split("/")[2:4]
             saved = COURT / f"{page}_{term}.html"
@@ -519,6 +522,25 @@ def test_a_list_that_cant_be_read_counts_as_empty():
     assert found[0].title == "Allen v. Caster"
     assert "Salazar v. Paramount Global" not in [c.title for c in found]
     assert {c.database for c in found} == {"the Supreme Court's records"}
+
+
+@pytest.mark.parametrize("answer", [None, 429, 503])
+def test_a_list_that_fails_for_a_while_is_tried_again_next_run(store, answer):
+    add(
+        store,
+        "a1",
+        "pbs-newshour-politics",
+        "Supreme Court tosses out Alabama map finding",
+        15 * 24,
+    )
+    identify = court_ref("Supreme Court of the United States").model_dump_json()
+    slip = ("/opinions/slipopinion/26",)
+    finder = DocumentFinder(
+        [supreme_court(refused=slip, answer=answer)[0]], client=FakeClaude(identify=identify)
+    )
+    report = link_documents(store, finder, NOW + timedelta(days=15, hours=1))
+    assert (report.failed, report.not_found) == (1, 0)  # not "not found": that waits a day
+    assert (doc_status(store, "a1"), _attempts(store, "a1")) == (None, 0)
 
 
 @pytest.mark.parametrize(

@@ -494,10 +494,18 @@ class SupremeCourt:
         if url not in self._lists:
             try:
                 text = self._get(url).text
-            except httpx.HTTPError as e:
-                # A list that can't be read counts as empty for the run, so CourtListener is
-                # searched instead and the story isn't failed for the site's answer. A term that
-                # hasn't begun has no page yet: a window ending on 3 October asks for it.
+            except httpx.HTTPStatusError as e:
+                # A list the site refuses or doesn't have counts as empty for the run, so
+                # CourtListener is searched instead and the story isn't failed for the site's
+                # answer. A term that hasn't begun has no page yet: a window ending on 3 October
+                # asks for it. A rate limit or a server error passes by itself: it's raised, and
+                # the story is tried again next run without counting against it.
+                status = e.response.status_code
+                if (
+                    status == httpx.codes.TOO_MANY_REQUESTS
+                    or status >= httpx.codes.INTERNAL_SERVER_ERROR
+                ):
+                    raise
                 log.warning("Supreme Court list %s couldn't be read: %s", url, e)
                 text = ""
             self._lists[url] = court_list(text, self.LISTS[page], self.SITE)
