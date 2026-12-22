@@ -148,9 +148,19 @@
        in the 10 days around the story, because an enacted bill's title can say nothing about
        it. At most 8 go to the pick call, and neither kind may take every place: up to 4 bills
        named by title, then the bills that just passed, then the rest named by title;
-     - CourtListener for federal court rulings (#49) and state court rulings
+     - the Supreme Court's own lists of the term's decisions on supremecourt.gov, for the
+       Supreme Court's rulings: its slip opinions, and its opinions relating to orders (an
+       unsigned order with a justice's dissent, say), linked to the Court's PDF. No key. Every
+       decision from 14 days before the story to 3 after is a candidate (the lists give names,
+       not subjects); the slip opinions come with the Court's one-line summary, the others with
+       the parties from the Court's docket. The lists are read once a run, a second apart, as
+       the site's robots.txt asks. With nothing on the lists in that window, CourtListener is
+       searched instead, among the Supreme Court's opinions only;
+     - CourtListener for other federal court rulings (#49) and state court rulings
        ([#85](https://github.com/JustinGOrefice/NoNews/pull/85)). The search covers every court, and the pick call checks it's the
-       right one. New opinions can take a few days to appear there;
+       right one. New opinions can take a few days to appear there, and an order with a dissent
+       may not appear at all: five days after the Supreme Court's order in Allen v. Caster
+       (16 December 2026), CourtListener didn't have it;
      - the laws NoNews already stored from the state legislature sources, for outlet stories
        about a state law ([#97](https://github.com/JustinGOrefice/NoNews/pull/97)). No Open States requests, so the state fetch keeps its
        daily limit. With a bill number, only bills with that number are candidates (the last
