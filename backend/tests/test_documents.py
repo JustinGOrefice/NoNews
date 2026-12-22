@@ -2,6 +2,7 @@
 
 import json
 from datetime import date, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -22,10 +23,14 @@ from nonews.documents import (
     FederalRegister,
     StoredNationalActs,
     StoredStateLaws,
+    SupremeCourt,
     bill_digits,
     canadian_bill,
     congress_for,
+    court_list,
+    court_terms,
     link_documents,
+    names_supreme_court,
     parliament_source,
     parse_bill_number,
     state_code,
@@ -364,6 +369,242 @@ def test_court_rulings_search_courtlistener_with_the_token():
     assert [c.url for c in found] == ["https://www.courtlistener.com/opinion/1/doe-v-maine/"]
 
 
+def test_courtlistener_searches_only_the_supreme_court_for_its_rulings():
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.params)
+        return httpx.Response(200, json={"results": []})
+
+    resolver = CourtListener("t", httpx.Client(transport=httpx.MockTransport(handler)))
+    resolver.search(court_ref("Supreme Court of the United States"), NOW.date())
+    resolver.search(court_ref("U.S. Court of Appeals for the Ninth Circuit"), NOW.date())
+    assert [params.get("court") for params in seen] == ["scotus", "scotus", None, None]  # 2 each
+
+
+# --- Supreme Court rulings: the Court's own lists, saved on 21 December 2026 -------------------
+# The pages without their scripts (one holds the site's analytics key), and their whitespace
+# normalized by the commit hooks; the tables are as the Court served them.
+
+COURT = Path(__file__).parent / "fixtures" / "supreme_court"
+# The production story's identification (PBS NewsHour, 17 December 2026). The ruling is Allen v.
+# Caster, an unsigned order with a dissent of 16 December, on the Court's list of opinions
+# relating to orders. CourtListener didn't have it five days later.
+ALABAMA = [
+    "Alabama congressional map",
+    "Alabama voting rights decision",
+    "Voting Rights Act Alabama",
+]
+ALABAMA_DAY = date(2026, 12, 17)
+
+
+def court_ref(issuer, queries=ALABAMA, kind="federal_court_ruling"):
+    return DocRef(kind=kind, name="", number="", issuer=issuer, search_queries=list(queries))
+
+
+def supreme_court(fallback=None, refused=(), answer=403):
+    """A SupremeCourt resolver over the saved pages; other terms' lists are empty, and only Allen
+    v. Caster's docket is saved (trimmed to the fields read). Paths in `refused` answer with the
+    status `answer`, or fail to connect when it's None."""
+    seen, pauses = [], []
+
+    def handler(request):
+        seen.append(request.url.path)
+        if request.url.path in refused:
+            if answer is None:
+                raise httpx.ConnectError("no route")
+            return httpx.Response(answer, text="Access Denied")
+        if request.url.path.startswith("/opinions/"):
+            page, term = request.url.path.split("/")[2:4]
+            saved = COURT / f"{page}_{term}.html"
+            return httpx.Response(200, text=saved.read_text() if saved.exists() else "<table/>")
+        if request.url.path == "/RSS/Cases/JSON/26-116.json":
+            return httpx.Response(200, text=(COURT / "docket_26-116.json").read_text())
+        return httpx.Response(404, text="Not found")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return SupremeCourt(fallback, client, pause=pauses.append), seen, pauses
+
+
+def test_the_courts_lists_are_read_from_its_pages():
+    site = "https://www.supremecourt.gov"
+    slip = court_list((COURT / "slipopinion_26.html").read_text(), "opinion", site)
+    orders = court_list((COURT / "relatingtoorders_26.html").read_text(), "on an order", site)
+    assert [(d.day, d.docket, d.name) for d in slip] == [
+        (date(2026, 12, 9), "25-459", "Salazar v. Paramount Global"),
+        (date(2026, 11, 9), "26A560", "Mullin v. Friends of the Ruidosa Church"),
+        (date(2026, 10, 14), "26A476", "FCC v. Brown"),
+    ]
+    assert slip[0].url == f"{site}/opinions/26pdf/25-459_new_o7jp.pdf"  # not the revision's
+    assert slip[0].summary.startswith("An individual qualifies as a “consumer” under the Video")
+    assert len(orders) == 10
+    assert (orders[0].day, orders[0].docket, orders[0].name, orders[0].summary) == (
+        date(2026, 12, 16), "26-116", "Allen v. Caster", ""
+    )  # fmt: skip
+    assert orders[0].url == f"{site}/opinions/26pdf/26-116_10n2.pdf"
+    assert "25-6989" in [d.docket for d in orders]  # written with an en dash on the page
+
+
+def test_a_supreme_court_ruling_is_found_on_the_courts_own_list():
+    resolver, seen, pauses = supreme_court()
+    found = resolver.search(court_ref("Supreme Court of the United States"), ALABAMA_DAY)
+    # Every decision from 14 days before the story to 3 after, newest first: no list gives
+    # the subject, so the pick call chooses among them.
+    assert [(c.title, c.published) for c in found] == [
+        ("Allen v. Caster", "2026-12-16"),
+        ("K. M. K. v. Washington Interscholastic Activities Assn.", "2026-12-15"),
+        ("Salazar v. Paramount Global", "2026-12-09"),
+        ("Brown v. United States", "2026-12-07"),
+        ("Pheasant v. United States", "2026-12-07"),
+    ]
+    allen = found[0]
+    assert allen.url == "https://www.supremecourt.gov/opinions/26pdf/26-116_10n2.pdf"
+    assert allen.doc_type == "opinion relating to an order"
+    assert allen.status == (  # the docket's parties, where the list has no summary
+        "Wes Allen, Alabama Secretary of State, et al. v. Marcus Caster, et al. "
+        "From the United States Court of Appeals for the Eleventh Circuit."
+    )
+    assert found[2].status.startswith("An individual qualifies")  # the Court's summary
+    assert found[1].status == ""  # a docket that can't be read leaves no status
+    assert {c.database for c in found} == {"the Supreme Court's records"}
+    assert seen[:2] == ["/opinions/slipopinion/26", "/opinions/relatingtoorders/26"]
+    assert len(pauses) == len(seen) - 1  # a second apart, as robots.txt asks
+    assert all(0 < p <= SupremeCourt.CRAWL_DELAY_S for p in pauses)
+    requests = len(seen)
+    resolver.search(court_ref("Supreme Court of the United States"), ALABAMA_DAY)
+    assert len(seen) == requests  # each list and docket is read once a run
+
+
+def test_more_decisions_than_places_go_by_shared_words():
+    resolver = supreme_court()[0]
+    resolver.MAX_RULINGS = 1
+    found = resolver.search(court_ref("Supreme Court", ["video privacy consumer"]), ALABAMA_DAY)
+    assert [c.title for c in found] == ["Salazar v. Paramount Global"]  # in its summary
+
+
+def test_with_nothing_on_the_lists_courtlistener_searches_the_supreme_court():
+    searched = []
+
+    def handler(request):
+        searched.append(request.url.params)
+        result = {"caseName": "Doe v. Maine", "absolute_url": "/opinion/1/doe-v-maine/"}
+        return httpx.Response(200, json={"results": [result]})
+
+    courtlistener = CourtListener("t", httpx.Client(transport=httpx.MockTransport(handler)))
+    september = date(2026, 9, 1)  # the term before: the saved lists have nothing for it
+    found = supreme_court(courtlistener)[0].search(court_ref("Supreme Court"), september)
+    assert [(c.title, c.database) for c in found] == [("Doe v. Maine", "CourtListener")]
+    assert {p["court"] for p in searched} == {"scotus"}
+    assert supreme_court()[0].search(court_ref("Supreme Court"), september) == []  # no token
+
+
+def test_a_list_that_cant_be_read_counts_as_empty():
+    searched = []
+
+    def handler(request):
+        searched.append(request.url.params)
+        result = {"caseName": "Allen v. Caster", "absolute_url": "/opinion/3/allen-v-caster/"}
+        return httpx.Response(200, json={"results": [result]})
+
+    courtlistener = CourtListener("t", httpx.Client(transport=httpx.MockTransport(handler)))
+    both = ("/opinions/slipopinion/26", "/opinions/relatingtoorders/26")
+    resolver, seen, _ = supreme_court(courtlistener, refused=both)
+    found = resolver.search(court_ref("Supreme Court"), ALABAMA_DAY)  # raises nothing
+    assert [(c.title, c.database) for c in found] == [("Allen v. Caster", "CourtListener")]
+    assert {p["court"] for p in searched} == {"scotus"}
+    requests = len(seen)
+    resolver.search(court_ref("Supreme Court"), ALABAMA_DAY)
+    assert len(seen) == requests  # the refused lists aren't asked again this run
+
+    # One list refused: the other's decisions are still the candidates, with no fallback.
+    resolver = supreme_court(courtlistener, refused=("/opinions/slipopinion/26",))[0]
+    found = resolver.search(court_ref("Supreme Court"), ALABAMA_DAY)
+    assert found[0].title == "Allen v. Caster"
+    assert "Salazar v. Paramount Global" not in [c.title for c in found]
+    assert {c.database for c in found} == {"the Supreme Court's records"}
+
+
+@pytest.mark.parametrize("answer", [None, 429, 503])
+def test_a_list_that_fails_for_a_while_is_tried_again_next_run(store, answer):
+    add(
+        store,
+        "a1",
+        "pbs-newshour-politics",
+        "Supreme Court tosses out Alabama map finding",
+        15 * 24,
+    )
+    identify = court_ref("Supreme Court of the United States").model_dump_json()
+    slip = ("/opinions/slipopinion/26",)
+    finder = DocumentFinder(
+        [supreme_court(refused=slip, answer=answer)[0]], client=FakeClaude(identify=identify)
+    )
+    report = link_documents(store, finder, NOW + timedelta(days=15, hours=1))
+    assert (report.failed, report.not_found) == (1, 0)  # not "not found": that waits a day
+    assert (doc_status(store, "a1"), _attempts(store, "a1")) == (None, 0)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "terms"),
+    [
+        (date(2026, 12, 3), date(2026, 12, 20), [2026]),
+        (date(2027, 6, 14), date(2027, 7, 1), [2026]),
+        (date(2026, 9, 20), date(2026, 10, 7), [2026, 2025]),
+        (date(2026, 10, 2), date(2026, 10, 19), [2026, 2025]),  # before the first Monday
+        (date(2026, 11, 2), date(2026, 11, 19), [2026]),
+    ],
+)
+def test_court_terms(start, end, terms):
+    assert court_terms(start, end) == terms
+
+
+@pytest.mark.parametrize(
+    ("issuer", "kind", "supreme"),
+    [
+        ("Supreme Court of the United States", "federal_court_ruling", True),
+        ("U.S. Supreme Court", "federal_court_ruling", True),
+        ("SCOTUS", "federal_court_ruling", True),
+        ("U.S. Court of Appeals for the Fifth Circuit", "federal_court_ruling", False),
+        ("", "federal_court_ruling", False),
+        ("Ohio Supreme Court", "state_court_ruling", False),
+    ],
+)
+def test_only_the_supreme_courts_rulings_go_to_its_lists(issuer, kind, supreme):
+    lists, courtlistener = supreme_court()[0], CourtListener("t")
+    finder = DocumentFinder([lists, courtlistener], client=FakeClaude())
+    assert names_supreme_court(court_ref(issuer, kind=kind)) is supreme
+    expected = lists if supreme else courtlistener
+    assert finder.resolver_for(court_ref(issuer, kind=kind)) is expected
+
+
+def test_a_supreme_court_story_links_to_the_courts_pdf(store):
+    add(
+        store,
+        "a1",
+        "pbs-newshour-politics",
+        "Supreme Court tosses out Alabama map finding",
+        15 * 24,
+    )
+    identify = json.dumps(
+        {
+            "kind": "federal_court_ruling",
+            "name": "",
+            "number": "",
+            "issuer": "Supreme Court of the United States",
+            "search_queries": ALABAMA,
+        }
+    )
+    claude = FakeClaude(identify=identify, pick=1)
+    finder = DocumentFinder([supreme_court()[0]], client=claude)
+    assert link_documents(store, finder, NOW + timedelta(days=15, hours=1)).linked == 1
+    doc = TestClient(create_app(store)).get("/v1/articles/a1").json()["document"]
+    assert doc == {
+        "kind": "federal_court_ruling",
+        "title": "Allen v. Caster",
+        "url": "https://www.supremecourt.gov/opinions/26pdf/26-116_10n2.pdf",
+        "database": "the Supreme Court's records",
+    }
+
+
 def test_state_court_rulings_link_through_courtlistener(store):
     add(store, "a1", "npr-politics", "Ohio Supreme Court strikes down abortion waiting period")
     ruling = {
@@ -415,7 +656,12 @@ def test_keys_choose_the_databases(monkeypatch, tmp_path):
     assert os.environ["CONGRESS_API_KEY"] == "from-file"
     assert os.environ["COURTLISTENER_TOKEN"] == "from-shell"  # noqa: S105 - the shell wins
     names = [r.name for r in make_document_finder().resolvers]
-    assert names == ["the Federal Register", "Congress.gov", "CourtListener"]
+    assert names == [
+        "the Federal Register",
+        "Congress.gov",
+        "the Supreme Court's records",  # no key: before CourtListener, which takes the rest
+        "CourtListener",
+    ]
     names = [r.name for r in make_document_finder(store=object()).resolvers]
     assert "the state legislature's records" in names  # state laws need only the store
     assert "the national parliament's records" in names  # and so do other countries' Acts

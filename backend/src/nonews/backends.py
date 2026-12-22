@@ -17,6 +17,7 @@ from .documents import (
     Resolver,
     StoredNationalActs,
     StoredStateLaws,
+    SupremeCourt,
 )
 from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
@@ -62,8 +63,12 @@ def make_document_finder(
         resolvers.append(StoredNationalActs(store))
     if key := os.environ.get("CONGRESS_API_KEY"):
         resolvers.append(Congress(key))
-    if token := os.environ.get("COURTLISTENER_TOKEN"):
-        resolvers.append(CourtListener(token))
+    token = os.environ.get("COURTLISTENER_TOKEN")
+    courtlistener = CourtListener(token) if token else None
+    # Before CourtListener: the Supreme Court's own lists take its rulings, with no key.
+    resolvers.append(SupremeCourt(courtlistener))
+    if courtlistener:
+        resolvers.append(courtlistener)
     return DocumentFinder(resolvers, meter=meter)
 
 

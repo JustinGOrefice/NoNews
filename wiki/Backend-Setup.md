@@ -16,12 +16,13 @@ uv run nonews serve                        # API on http://localhost:8000
 ## Keys for primary-document links
 
 Decisions stories link to the official document they come from (see [[How It Works]]). The
-Federal Register needs no key. The other two databases are used once their keys are set:
+Federal Register and the Supreme Court's own lists of its decisions (supremecourt.gov) need no
+key. The other two databases are used once their keys are set:
 
 | Database | Documents | Key | Where to get it |
 |---|---|---|---|
 | Congress.gov (and GovInfo) | U.S. bills | `CONGRESS_API_KEY` | https://api.congress.gov/sign-up/ (free; emailed) |
-| CourtListener | Federal and state court rulings | `COURTLISTENER_TOKEN` | Free account at courtlistener.com; the token is in your profile |
+| CourtListener | Federal and state court rulings (the Supreme Court's when its lists have none) | `COURTLISTENER_TOKEN` | Free account at courtlistener.com; the token is in your profile |
 
 ## Key for state laws (local decisions)
 
