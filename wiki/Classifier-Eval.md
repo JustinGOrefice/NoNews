@@ -1418,8 +1418,9 @@ What the eval has found:
 ## Open items
 
 - **A local keep/drop pre-filter:** gpt-oss:20b on the desktop GPU would skip about 62% of
-  the Opus calls on rejected articles (about $17 a month), but loses about 1 good story in 100.
-  Revisit once production has run, with the real reject share from `nonews costs` and a bigger
+  the Opus calls on rejected articles, but loses about 1 good story in 100. At the volume
+  measured in production (about 103 articles a day, 79% rejected, 18–21 December 2026) that's
+  about $6 a month, not the $17 estimated before launch. Revisit if volume grows, with a bigger
   sample of good stories. See
   [Local models on the desktop GPU](#local-models-on-the-desktop-gpu-2026-12-08).
 
