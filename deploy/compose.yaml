@@ -21,10 +21,17 @@ services:
     environment:
       NONEWS_HOSTNAME: ${NONEWS_HOSTNAME:?set NONEWS_HOSTNAME in deploy/.env}
       NONEWS_WEB_HOSTNAME: ${NONEWS_WEB_HOSTNAME:-http://web.invalid} # off: see the Caddyfile
+      SPORTSTOOLS_HOSTNAME: ${SPORTSTOOLS_HOSTNAME:-sportstools.localhost} # off: see SportsTools's site
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data # certificates
       - caddy_config:/config
+      # SportsTools's site (the Caddyfile imports it), or, until SPORTSTOOLS_CADDY_DIR is set,
+      # a folder with none.
+      - ${SPORTSTOOLS_CADDY_DIR:-./sportstools}:/etc/caddy/sportstools:ro
+    networks:
+      - default
+      - sportstools
     depends_on:
       api:
         condition: service_healthy
@@ -110,3 +117,11 @@ volumes:
   data:
   caddy_data:
   caddy_config:
+
+networks:
+  default:
+  # Shared with SportsTools's own compose project, so that Caddy reaches its service. Only
+  # Caddy joins it here: nothing else of NoNews's is on it, and SportsTools reaches nothing
+  # of NoNews's.
+  sportstools:
+    name: sportstools-proxy

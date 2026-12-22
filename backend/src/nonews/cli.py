@@ -40,20 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--fetch-only", action="store_true", help="fetch and store without classifying"
     )
 
-    # The NoNews editor's commands (Philosophy 2.5 and 2.6).
-    correct = sub.add_parser(
-        "correct", help="correct NoNews's rewrite of a story; the old wording stays public"
-    )
-    correct.add_argument("article_id")
-    correct.add_argument("--note", required=True, help="what was wrong, shown to readers")
-    correct.add_argument("--headline")
-    correct.add_argument("--summary")
-    correct.add_argument("--why", help="new why_it_matters")
-    retract = sub.add_parser(
-        "retract", help="take a story out of the feed; its page stays, marked retracted"
-    )
-    retract.add_argument("article_id")
-    retract.add_argument("--note", required=True, help="why, shown to readers")
+    add_editor_commands(sub)
     add_report_commands(sub)
     feedback = sub.add_parser(
         "feedback", help="readers' feedback: useful, not for me, and section length"
@@ -94,8 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     titles = sub.add_parser(
         "regulation-titles",
-        help="a sample of Australia's or Canada's regulation titles, with candidate title "
-        "rules counted",
+        help="a sample of Australia's or Canada's regulation titles, with the rules for "
+        "routine titles counted",
     )
     titles.add_argument(
         "--country",
@@ -135,6 +122,35 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--backup-dir", type=Path)
     worker.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
     return parser
+
+
+def add_editor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The NoNews editor's changes to a published story (Philosophy 2.5 and 2.6)."""
+    correct = sub.add_parser(
+        "correct", help="correct NoNews's rewrite of a story; the old wording stays public"
+    )
+    correct.add_argument("article_id")
+    correct.add_argument("--note", required=True, help="what was wrong, shown to readers")
+    correct.add_argument("--headline")
+    correct.add_argument("--summary")
+    correct.add_argument("--why", help="new why_it_matters")
+    retract = sub.add_parser(
+        "retract", help="take a story out of the feed; its page stays, marked retracted"
+    )
+    retract.add_argument("article_id")
+    retract.add_argument("--note", required=True, help="why, shown to readers")
+    retag = sub.add_parser(
+        "retag",
+        help="fix a story's topics or regions; kept privately, not a public correction",
+    )
+    retag.add_argument("article_id")
+    retag.add_argument("--note", required=True, help="what was wrong, kept privately")
+    retag.add_argument(
+        "--topics", nargs="*", metavar="TOPIC", help="the story's topics; none at all clears them"
+    )
+    retag.add_argument(
+        "--regions", nargs="*", metavar="CODE", help="region codes (gb, us-oh); none clears them"
+    )
 
 
 def add_report_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -307,6 +323,8 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
     elif args.command == "retract":
         store.retract(args.article_id, args.note, now)
         print(f"retracted {args.article_id}; it's listed at /v1/corrections")
+    elif args.command == "retag":
+        _retag(store, args, now)
     elif args.command == "reports":
         since = now - timedelta(days=args.days) if args.days else None
         for r in store.reports(args.all, since, args.story, args.note):
@@ -325,6 +343,18 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
             _compact(store)
     else:
         _report(store, args, now)
+
+
+def _retag(store: Store, args: argparse.Namespace, now: datetime) -> None:
+    tags = {"topics": args.topics, "regions": args.regions}
+    others = store.retag(args.article_id, args.note, tags, now)
+    print(f"retagged {args.article_id}; the record is private")
+    for o in others:
+        print(
+            f"  not changed, another version of this story: {o['id']} "
+            f"(topics: {', '.join(o['topics']) or 'none'}; "
+            f"regions: {', '.join(o['regions']) or 'none'})"
+        )
 
 
 def print_report(r: dict[str, Any]) -> None:

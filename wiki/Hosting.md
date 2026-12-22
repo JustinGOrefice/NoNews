@@ -6,7 +6,7 @@ folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
 
 | Service | What it does |
 | --- | --- |
-| `caddy` | HTTPS for the API's hostname, and the web version's. Gets and renews certificates itself. Refuses request bodies over 16 KB. |
+| `caddy` | HTTPS for the API's hostname, and the web version's, and SportsTools's once configured ([below](#sportstools)). Gets and renews certificates itself. Refuses request bodies over 16 KB. |
 | `api` | `nonews serve`, reachable only through Caddy. Gets the settings it reads from `.env`, and none of the keys. |
 | `web` | The web version of the app: static files, reachable only through Caddy. Off until configured ([below](#the-web-version)). |
 | `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. |
@@ -103,6 +103,46 @@ stories. It needs no store, account or extra server.
 - **To turn it off:** `docker compose rm -sf web`, then remove the three settings and run
   `docker compose up -d`.
 
+## SportsTools
+
+[SportsTools](https://github.com/JustinGOrefice/SportsTools), the owner's fantasy football
+and betting tool, runs on this server too, in a compose project of its own, behind this
+Caddy, at a subdomain of the owner's. Only the owner can reach it: Caddy asks each device
+for a client certificate signed by the owner's own certificate authority and refuses a
+device without one in the TLS handshake. With that on, Caddy also refuses a request whose
+`Host` differs from the name the device connected to, so NoNews's hostnames are no way
+around it.
+
+NoNews keeps only the hook. SportsTools's repository keeps its site, the certificate
+authority's certificate beside it, its container and the steps (its README, Hosting):
+
+- The Caddyfile imports `/etc/caddy/sportstools/*.caddy`. Compose mounts the folder that
+  `SPORTSTOOLS_CADDY_DIR` names there, or, until it is set, `deploy/sportstools/`, which has
+  no site in it.
+- Caddy joins the `sportstools-proxy` network, which this compose file makes and
+  SportsTools's joins. Nothing else of NoNews's is on it, and SportsTools's container
+  reaches nothing of NoNews's.
+
+To turn it on, after SportsTools's own setup has put its site and the CA's certificate in
+place:
+
+1. **Add a DNS `A` record** for its hostname, pointing at this server ("DNS only" with
+   Cloudflare).
+2. **Set both** in `deploy/.env`:
+   ```bash
+   SPORTSTOOLS_HOSTNAME=<its hostname>
+   SPORTSTOOLS_CADDY_DIR=/home/<you>/SportsTools/deploy/caddy
+   ```
+3. **Check Caddy's configuration first**, so a mistake there can't take NoNews's sites
+   down, then start it. This recreates Caddy, so the API is unreachable for a few seconds:
+   ```bash
+   docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   docker compose up -d
+   ```
+
+A change to SportsTools's site needs `docker compose restart caddy` here, like a change to
+`deploy/Caddyfile`. To turn it off, remove both settings and run `docker compose up -d`.
+
 ## Off-server backups
 
 The nightly backups on the server don't survive losing the server. To copy them off it:
@@ -122,6 +162,7 @@ able to change them. Copies never overwrite: every backup has its own name.
   ```bash
   docker compose exec api nonews reports
   docker compose exec api nonews correct ARTICLE_ID --note "..." --summary "..."
+  docker compose exec api nonews retag ARTICLE_ID --note "..." --topics
   docker compose exec api nonews feedback
   docker compose exec api nonews metrics
   docker compose exec api nonews costs
@@ -183,6 +224,73 @@ able to change them. Copies never overwrite: every backup has its own name.
   revised in between is sent again, from the new text. (A batch still running after 3
   hours is canceled, restart or not. The answers that finished before the cancel are kept,
   [#88](https://github.com/JustinGOrefice/NoNews/pull/88).)
+- **Server upgrades.** Ubuntu installs its own security updates every day (step 4 of First
+  setup). That leaves three things out: Ubuntu's regular updates, Docker Engine and containerd
+  (they come from Docker's own repository), and reboots. The server never reboots by itself, so
+  a kernel or library fix isn't fully in use until someone reboots it. A weekly timer does all
+  three ([#327](https://github.com/JustinGOrefice/NoNews/issues/327); owner decision
+  2026-12-17: the server may reboot weekly).
+
+  **Every Sunday at 09:00 UTC** (4 AM U.S. Eastern and 1 AM Pacific; an hour later in summer)
+  it installs every pending package, keeps the server's own version of a config file changed
+  here (`sshd_config`, for key-only login), removes packages nothing needs any more, clears old
+  Docker images, and reboots **only if an update asks for it** (`/var/run/reboot-required`). A
+  step that fails stops the run there, so a broken upgrade never reboots.
+
+  What a run can interrupt: upgrading Docker restarts the containers, and a reboot takes the API
+  offline for a minute or two. Both are safe during an ingest, for the reason under Updates
+  above. The slot is clear of the nightly backup (03:00 to 04:00 UTC) and of Ubuntu's daily
+  security update (06:00 to 07:00, server time), on a day when legislatures, agencies and courts
+  rarely publish. A backup the
+  worker was down for is written after its next ingest anyway. The downtime alert emails if the
+  API stays down for 5 minutes.
+
+  1. **The first time, by hand,** so you see what a run does. Wait until the server has done
+     an ingest and written a nightly backup, and stay clear of 03:00 to 04:00 UTC:
+     ```bash
+     docker compose exec worker ls -lt /data/backups   # last night's file is there
+     sudo apt update && sudo apt full-upgrade          # read the list before saying yes
+     sudo reboot
+     ```
+     Check the backup's copy in the off-server bucket too. If `apt` asks about a config file,
+     keep the current version.
+  2. **Check it came back** (from `NoNews/deploy`, a few minutes later):
+     ```bash
+     docker compose ps                       # caddy, api, worker and backup-offsite are up (web too, if on)
+     curl https://api.<your-domain>/health   # {"ok":true,...}
+     docker compose logs --tail 50 worker    # a new ingest has started
+     ls /var/run/reboot-required             # "No such file": no reboot is pending
+     ```
+  3. **Turn the weekly timer on** (from the `NoNews` folder, after a `git pull` that brings
+     [`deploy/systemd/`](https://github.com/JustinGOrefice/NoNews/tree/main/deploy/systemd)):
+     ```bash
+     sudo cp deploy/systemd/nonews-weekly-upgrade.service deploy/systemd/nonews-weekly-upgrade.timer /etc/systemd/system/
+     sudo systemctl daemon-reload
+     sudo systemctl enable --now nonews-weekly-upgrade.timer
+     systemctl list-timers nonews-weekly-upgrade.timer   # the next run: Sunday, 09:00 UTC
+     ```
+     The two files are copies: a later change to them in the repo reaches the server only when
+     these commands are run again.
+
+  Afterwards:
+  - **What the last run did:** `journalctl -u nonews-weekly-upgrade.service -n 80 --no-pager`
+    lists what it installed and ends with "No reboot needed." or "Rebooting: an update needs
+    it." `systemctl status nonews-weekly-upgrade.service` says whether it failed. A failed run
+    emails no one, so look after the first few Sundays, and whenever the downtime alert emails
+    on a Sunday morning: then run step 2's checks.
+  - **Sooner than Sunday,** for a Docker or kernel security release:
+    `sudo systemctl start nonews-weekly-upgrade.service` runs it now, reboot included if needed.
+  - **Another day or hour:** `sudo systemctl edit --full nonews-weekly-upgrade.timer` and change
+    `OnCalendar`. Stay clear of the two windows above.
+  - **Off:** `sudo systemctl disable --now nonews-weekly-upgrade.timer`. Security updates still
+    install daily, and reboots are by hand again.
+
+  Not part of this: moving from Ubuntu 24.04 to a newer release. 24.04 has standard support
+  until 2029; when it's time, a new server restored from a backup is safer than upgrading this
+  one in place.
+
+  The timer hasn't run on the server yet. systemd accepted both files and the schedule on an
+  Ubuntu 24.04 machine (`systemd-analyze verify`), and that is all that was checked.
 - **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
   emails you when it isn't. Besides the API not answering, `/health` answers 503 when ingest has
   stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)), so the same monitor

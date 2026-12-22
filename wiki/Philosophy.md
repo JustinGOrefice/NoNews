@@ -233,7 +233,9 @@ statistics and balance counts come after launch. The counts are measured from #8
   later changes (a called race whose call is withdrawn or whose concession is taken back, or a
   result overturned by a recount or a court) goes through the same two commands. There's no
   separate rule and no automatic retraction
-  ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)).
+  ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)). Wrong topics or regions are
+  fixed with `nonews retag`, which keeps the old tags but shows no notice: tags file a story,
+  they don't report it ([#350](https://github.com/JustinGOrefice/NoNews/issues/350)).
 - **A mayor's veto** ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)): a city
   decision is published at the council's vote, and a mayor can veto it days or weeks later. When
   the city's own record shows the veto, the story is retracted automatically with a public note,

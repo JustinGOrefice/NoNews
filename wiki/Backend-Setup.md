@@ -108,6 +108,7 @@ git ignores it. A variable already set in your shell wins over the file.
 ```bash
 uv run nonews correct ARTICLE_ID --note "The vote was 6-3, not 7-2." --summary "The council voted 6-3 ..."
 uv run nonews retract ARTICLE_ID --note "The source withdrew its report."
+uv run nonews retag ARTICLE_ID --note "A club's staff is sports, not work." --topics
 ```
 
 Readers' problem reports (the app's "Report a problem" form):
@@ -127,6 +128,15 @@ to be removed ([[Privacy]]); the steps are on [[Hosting]] ("A request to delete 
 `--why`); `retract` takes the story out of the feed. Both publish the note and keep the earlier
 wording; nothing is changed silently. See them at `/v1/corrections` or on the app's Corrections
 page.
+
+`retag` fixes a story's topics or regions (`--topics`, `--regions`; the flag with nothing after it
+clears them) when the classifier filed it wrongly, such as a sport's own finances under "Economy
+& business" ([#350](https://github.com/JustinGOrefice/NoNews/issues/350)). Tags only decide where
+a story sorts and which chips it shows, so this isn't a public correction: the old tags and the
+note are kept in the database, and readers see no notice. It changes the one version named and
+lists the story's other versions with their tags, to fix those too. A topic must be one of the
+followable topics (`interests.py`). A source revision reclassifies the story, and its tags then
+come from the new verdict.
 
 An election result that later changes uses the same two commands
 ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)). If the desks withdraw a race call,
@@ -149,7 +159,7 @@ uv run nonews balance --sample 30  # 30 tagged stories with their tags, to check
 uv run nonews sources --days 30    # what each source yields for its cost, and which are failing
 uv run nonews sources --verdicts au-legislation  # one source: each article and its verdict
 uv run nonews documents --days 30  # document links found, and the countries with no database
-uv run nonews regulation-titles --days 90  # Australia's regulation titles, candidate rules counted
+uv run nonews regulation-titles --days 90  # Australia's regulation titles, routine-title rules counted
 ```
 
 `nonews balance` reads hidden tags that a Haiku tagger adds during `ingest`, after
@@ -187,24 +197,53 @@ named: the countries that come up most are where a new database would link the m
 
 `nonews regulation-titles` is a look before a source is added, not a reading of NoNews's own
 articles: it asks Australia's Federal Register of Legislation for the titles of the legislative
-instruments registered in the window and counts how many each candidate title rule would
+instruments registered in the window and counts how many each rule for routine titles would
 reject before the classifier ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). It
 calls no classifier, reads and writes no database and costs nothing. Below the counts it lists
 the titles no rule matches, which are what the classifier would be paid to read;
 `--matched` lists what each rule matches instead, to see what a rule would wrongly throw
-away. The rules live in `regulation_titles.py` and reject nothing: they are candidates to
-judge on a few months' titles, as `CHICAGO_ROUTINE` was.
+away. The rules live in `regulation_titles.py` (`ROUTINE`) and reject nothing yet: regulations
+aren't a source. The owner chose them on 21 December 2026 from 90 days of titles (510 for
+Australia, 120 for Canada), as `CHICAGO_ROUTINE` was chosen from Chicago's. Each is a family of
+titles that never changes things for many people: APRA's reporting and prudential standards,
+ASIC's relief instruments, the PBS's prices and stock levels, veterans' Statements of
+Principles, fishery catch limits, airworthiness directives and the like. A title that might
+matter is left to the classifier, so some families were left out on purpose: repeals (one
+ended the Rifle Company Butterworth determinations), the monthly listing of new PBS medicines,
+payments to the states other than the numbered instalments, food standards other than residue
+limits and processing aids, and Canada's orders fixing the day an Act comes into force. On
+those 90 days the rules leave about 2.7 titles a day for Australia and 0.8 for Canada.
 
-`--country ca` reads Canada's regulations instead, from the Canada Gazette, Part II, with its own
-candidate rules in `canada_gazette.py`. The Gazette has no API: the reader takes the Gazette's
-feed of issues, then each issue's index page for the numbers and titles of the regulations in
-it. It doesn't open each regulation's own page. **It has never read the real Gazette.** It was
-written where gazette.gc.ca couldn't be reached, against made-up records: what a feed item links
-to, how an index page is laid out and how a regulation's page is named are guesses. Where a
-guess is wrong the report says so in a line starting `!` (an issue whose index page isn't
-where the reader looked, an issue with no regulation found, entries with no title, a feed that
-doesn't reach back the whole window) and doesn't count a part as the whole; the feed lists only recent issues, so a long `--days` is cut to what the
-feed still holds. Look at its first real run before trusting a count.
+`--country ca` reads Canada's regulations instead, from the Canada Gazette, Part II, with its
+own rules in `canada_gazette.py`. The Gazette has no API: the reader takes the editions listed
+in the Gazette's feed and on its page of the year's issues, then each regular issue's index page
+for the numbers and titles of the regulations in it. The feed falls behind: on 21 December 2026
+it still ended at the issue of 2 December, and the issue of 16 December was only on the year's
+page. So the reader reads this year's page, and last year's when the window reaches into it. An
+extra edition has no index page: the feed and the year's page list each of its regulations, and
+the reader opens those at their own pages. The feed is kept by hand and has misspelt folders and
+pages (`2025-03-15x2`, `sor-dor242`), so an edition is matched across the two lists by its
+folder in one spelling, and the year's page's addresses are used first. A regular issue lists
+again a regulation an extra edition published before it; it is counted once, from the extra
+edition, and not at all when the extra edition is before the window. The index writes a title
+with its subject first ("Employment Equity Regulations — Regulations Amending the"); the report
+shows it in the order it is read in. The reader was first written against made-up records and
+gave titles with the index's other columns in them. It now rests on the Gazette's own feed, an
+index page and its not-found page as saved on 17 December 2026, and on the page of the one
+regulation in the extra edition of 7 December 2026 as saved on 20 December, and the page of
+2026's issues as saved on 21 December (`backend/tests/fixtures/recorded/gazette/`). The saved
+index page, regulation's page and year's page aren't exact copies: the site's inline search-box
+script was taken out of each, because the code scan reads a saved page's scripts as this
+repository's code. A regulation of an extra edition gets its title from its own page's main
+heading, and only when that heading carries the regulation's own number, as the saved page's
+does ("…: SOR/2026-242"). **That part rests on one real page:** a page whose heading is written
+another way shows as a `!` line, not as a wrong title. Where the reader can't read something the
+report says so in a line starting `!` (an issue whose index page isn't where the reader looked,
+an issue with no regulation found, entries with no title, a regulation of an extra edition whose
+page or title it can't read, a feed item it can't place, a year's page that isn't there once the
+feed lists an issue of that year or that lists no edition, issues that don't reach back the
+whole window) and doesn't count a part as the whole. It reads the newest 60 editions at most, so
+a long `--days` is cut there.
 
 Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in

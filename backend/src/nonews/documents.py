@@ -42,6 +42,7 @@ DocKind = Literal[
     "federal_court_ruling",
     "state_court_ruling",
     "state_law",
+    "national_act",
     "other",
     "none",
 ]
@@ -61,9 +62,15 @@ Kinds:
 - state_law: a bill passed by a U.S. state legislature, whether signed, vetoed or taking
   effect. issuer is the state's full name ("Ohio"); number is the bill number as the article
   gives it ("House Bill 96", "SB 5").
+- national_act: an Act of the national parliament of Canada, Australia, Ireland or the United
+  Kingdom that has become law (Royal Assent, or signed by Ireland's president). issuer is the
+  country's name ("Canada"); name is the Act's title when the article gives it; number is the
+  bill number when the article gives one ("C-42"). A bill still before parliament, a
+  regulation, and an Act of a province, a state or a devolved legislature (Ontario, New South
+  Wales, the Scottish Parliament) are other.
 - other: any other official document: a city or county council's ordinance (even in a city
   named like its state), a governor's executive order, a state agency's rule, a ballot
-  measure, other countries, international bodies.
+  measure, anything else from other countries, international bodies.
 - none: the article isn't about a decision recorded in a document, or doesn't say enough to
   tell which one.
 
@@ -429,6 +436,107 @@ class StoredStateLaws:
 def _words(text: str) -> set[str]:
     """Words of four letters or more, lowercased, without a plural "s"."""
     return {w.removesuffix("s") for w in _WORD.findall(text.lower())}
+
+
+# --- other countries' Acts: the ones already stored from the national parliament sources ------
+
+# The country the identify call named, to the source that stores its Acts (national_laws.py).
+# "Northern Ireland" is neither Ireland nor an Act of the UK Parliament's own record here.
+_PARLIAMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bnorthern ireland\b", re.IGNORECASE), ""),
+    (re.compile(r"\bcanad", re.IGNORECASE), "ca-parliament"),
+    (re.compile(r"\baustralia", re.IGNORECASE), "au-legislation"),
+    (re.compile(r"\b(ireland|irish)\b", re.IGNORECASE), "ie-oireachtas"),
+    (
+        re.compile(r"\b(united kingdom|uk|u\.k\.|britain|british)(?![a-z])", re.IGNORECASE),
+        "gb-legislation",
+    ),
+)
+# Where readers are sent, by source.
+_ACT_RECORDS = {
+    "ca-parliament": "the Parliament of Canada's records",
+    "au-legislation": "Australia's Federal Register of Legislation",
+    "ie-oireachtas": "the records of Ireland's Houses of the Oireachtas",
+    "gb-legislation": "legislation.gov.uk",
+}
+# Words in searches for an Act that say nothing about which Act it is.
+_ACT_FILLER = (
+    "bill law act parliament national government federal royal assent commons lords senate "
+    "canada canadian australia australian ireland irish united kingdom britain british"
+)
+# "C-42" from "Bill C-42" or "c42": a Canadian bill's number, with its chamber's letter.
+_CANADIAN_BILL = re.compile(r"\b([CS])[\s-]?(\d+)\b", re.IGNORECASE)
+
+
+class NationalActStore(Protocol):
+    def national_acts(self, source_id: str, since: date, until: date) -> list[StoredLaw]:
+        """Acts stored from one national parliament source, by the day they were stored as
+        law."""
+
+
+class LawStore(StateLawStore, NationalActStore, Protocol):
+    """The store both stored-law resolvers read."""
+
+
+def parliament_source(ref: DocRef) -> str | None:
+    """The id of the national parliament source for the country the identify call named."""
+    for pattern, source_id in _PARLIAMENTS:
+        if pattern.search(ref.issuer):
+            return source_id or None
+    return None
+
+
+def canadian_bill(text: str) -> str | None:
+    """ "C-42" from "Bill C-42", "c42" or a stored title's "C-42: An Act ..."; None when the
+    text names no bill of that form."""
+    found = _CANADIAN_BILL.search(text)
+    return f"{found[1].upper()}-{int(found[2])}" if found else None
+
+
+class StoredNationalActs:
+    """Acts of Canada's, Australia's, Ireland's and the UK's national parliaments already in
+    NoNews from the national parliament sources (#84). No requests, as for state laws: a story
+    about an Act links to the page the source stored. An Act not stored yet is found on a later
+    run, while the story is still retried."""
+
+    name = "the national parliament's records"
+    kinds = frozenset({"national_act"})
+    LOOKBACK = timedelta(days=365)  # a story may cover an Act when it takes effect, months later
+    AHEAD = timedelta(days=7)  # the UK's Acts are dated by when the site published them
+    MAX_ACTS = 8
+
+    def __init__(self, store: NationalActStore) -> None:
+        self.store = store
+
+    def search(self, ref: DocRef, published: date) -> list[Candidate]:
+        source_id = parliament_source(ref)
+        if source_id is None:
+            return []
+        acts = self.store.national_acts(
+            source_id, published - self.LOOKBACK, published + self.AHEAD
+        )
+        acts.sort(key=lambda act: act.published, reverse=True)  # the most recent first
+        number = canadian_bill(ref.number) if source_id == "ca-parliament" else None
+        if number is not None:
+            # Only the bill with that number: Canada's stored titles start "C-42:".
+            found = [act for act in acts if canadian_bill(act.title.split(":", 1)[0]) == number]
+        else:
+            words = _words(" ".join([ref.name, *ref.search_queries])) - _words(_ACT_FILLER)
+            scored = [(len(words & _words(f"{act.title} {act.description}")), act) for act in acts]
+            found = [act for n, act in sorted(scored, key=lambda na: -na[0]) if n]
+        source = SOURCES_BY_ID[source_id]
+        return [
+            Candidate(
+                title=act.title,
+                url=act.url,
+                published=act.published,
+                issuer=source.name,
+                doc_type="act of parliament",
+                status=act.description[:300],
+                database=_ACT_RECORDS[source_id],
+            )
+            for act in found[: self.MAX_ACTS]
+        ]
 
 
 class DocumentFinder:

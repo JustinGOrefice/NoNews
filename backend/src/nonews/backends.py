@@ -13,8 +13,9 @@ from .documents import (
     CourtListener,
     DocumentFinder,
     FederalRegister,
+    LawStore,
     Resolver,
-    StateLawStore,
+    StoredNationalActs,
     StoredStateLaws,
 )
 from .local_screen import HaikuScreen, LocalScreen
@@ -48,15 +49,17 @@ def make_matcher(meter: Meter | None = None) -> Matcher | None:
 
 
 def make_document_finder(
-    meter: Meter | None = None, store: StateLawStore | None = None
+    meter: Meter | None = None, store: LawStore | None = None
 ) -> DocumentFinder | None:
     """Primary-document links for Decisions stories (Claude backend only). With a store, state
-    laws link to the ones the state legislature sources already stored."""
+    laws link to the ones the state legislature sources already stored, and other countries'
+    Acts to the ones the national parliament sources stored."""
     if os.environ.get("NONEWS_BACKEND", "anthropic") != "anthropic":
         return None
     resolvers: list[Resolver] = [FederalRegister()]
     if store is not None:
         resolvers.append(StoredStateLaws(store))
+        resolvers.append(StoredNationalActs(store))
     if key := os.environ.get("CONGRESS_API_KEY"):
         resolvers.append(Congress(key))
     if token := os.environ.get("COURTLISTENER_TOKEN"):

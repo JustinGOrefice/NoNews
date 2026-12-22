@@ -29,6 +29,10 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   ([interests.py](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/interests.py)).
   Sports stories also get leagues (or the sport) and teams. Every story gets regions: where a
   decision applies, as "us", "us-oh", "gb" or "eu". Editorial policy v0.6.0.
+  A sports story gets no topics unless it is also about one, such as public money for a stadium
+  ("economy"). How a sport is run (a governing body's rules, finances and discipline, a club's
+  owners, staff and contracts) is sports alone, not "economy" or "work" (policy v0.6.9,
+  [#350](https://github.com/JustinGOrefice/NoNews/issues/350)).
 - **Order within a section:** (1) substance-5 Decisions, for everyone; (2) stories matching
   something the reader follows or their region; (3) everything else; (4) stories only about
   things they see less of. Within each group, newest first. A reader in a U.S. state also gets

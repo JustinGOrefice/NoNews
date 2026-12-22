@@ -50,7 +50,7 @@ The thinking behind these is in [[Philosophy]] (what a story is for) and [[Monet
    #49 and [#85](https://github.com/JustinGOrefice/NoNews/pull/85)). State laws and city decisions come straight from the
    official record ([#63](https://github.com/JustinGOrefice/NoNews/pull/63), [#79](https://github.com/JustinGOrefice/NoNews/pull/79)), so those stories already link
    to it. Outlet stories about a state law link to the law when the state source has stored
-   it ([#97](https://github.com/JustinGOrefice/NoNews/pull/97), for [#83](https://github.com/JustinGOrefice/NoNews/issues/83)). Still open: other countries' documents ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
+   it ([#97](https://github.com/JustinGOrefice/NoNews/pull/97), for [#83](https://github.com/JustinGOrefice/NoNews/issues/83)). Stories about an Act of Canada's, Australia's, Ireland's or the UK's parliament link to the Act the parliament source stored (the owner ran the live check of the changed prompt on 2026-12-17: 39 of 40 stories right, see pull request 343). Still open: other countries' other documents, such as UK statutory instruments and EU law ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).
 7. ~~App polish: icon and splash screen, saved stories, "report a problem" button, and an
    optional daily digest notification.~~ **Done**: "report a problem" ([#51](https://github.com/JustinGOrefice/NoNews/pull/51)),
    saved stories kept on the device ([#52](https://github.com/JustinGOrefice/NoNews/pull/52)), the "horizon" icon and

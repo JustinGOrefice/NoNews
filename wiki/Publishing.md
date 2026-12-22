@@ -28,6 +28,13 @@ both stores require for every upload: EAS keeps the number (`"appVersionSource":
 ([#190](https://github.com/JustinGOrefice/NoNews/issues/190)). The version readers see,
 `version` in `app/app.json`, is still raised by hand for each release.
 
+Apple asks of every iOS build whether it uses encryption that needs export papers. The answer is
+in `app/app.json`, so no build or upload stops to ask:
+`ios.infoPlist.ITSAppUsesNonExemptEncryption` is `false`
+([Apple's page on the key](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)).
+The app's only encryption is the HTTPS that iOS provides, which is exempt. Change the answer
+before adding any encryption of the app's own.
+
 ## Store listing
 
 A draft of what both stores show on the app's page, for the owner to edit before the first

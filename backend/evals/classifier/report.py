@@ -36,6 +36,7 @@ CHECKS = [
     "preprint_label",
     "no_source_mention",
     "headline_identity",
+    "topics",
 ]
 
 
