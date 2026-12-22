@@ -24,6 +24,7 @@ from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
 from .national_laws import NationalLaws
 from .ollama import OllamaClassifier
+from .regulations import Regulations
 from .results import BallDontLie, ResultsReader
 from .sources import CITIES
 from .states import OpenStates
@@ -96,6 +97,11 @@ def make_city_fetcher() -> Councils:
 def make_national_law_fetcher() -> NationalLaws:
     """Acts newly enacted in Canada, Australia, Ireland and the UK. Their services need no key."""
     return NationalLaws()
+
+
+def make_regulation_fetcher() -> Regulations:
+    """New regulations in Canada and Australia (#289). Their services need no key."""
+    return Regulations()
 
 
 def make_results_fetchers() -> list[ResultsReader]:
