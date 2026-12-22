@@ -288,6 +288,26 @@ judge and aren't comparable. The v0.5.4 row is graded on today's labels with the
 subscription. Graded the same way, v0.5.1 scores 100% selection and 96% rewrites on the 84
 cases both runs share. The v0.5.8 rows are on the 106 cases before P16–P18 were added; their balance is in the sections below.
 
+### Short rejected answers: stop at the reject reason (shipped with #124, 2026-12-21)
+
+A rejected article's answer used to go on past its decision to a headline, summary, scores and
+tags that are stored and never shown. [#124](https://github.com/JustinGOrefice/NoNews/pull/124) adds one stop sequence per reject
+reason to the classify request, so the answer ends right after its reason. The model isn't told,
+and nothing else in the request changes, so the decision is the one it would have written. This
+differs from policy v0.6.5 (below), which asked for empty fields and moved borderline decisions.
+
+- **Live check** (10 rejected cases, one per reason, $0.11): the API takes stop sequences with
+  structured output on Opus 5.5. Every answer stopped right after its reason, and none needed
+  a second call.
+- **Selection run** v166-short against v138 (policy v0.6.9, no reviewer or judge, $1.96):
+  97.5% overall on both. Decisions went 97% → 96%, Deep Dives 95% → 100%, Good News
+  93% → 100%, Reject 99% → 98%, Sports 100% on both. It **passes** with no reruns. All 137
+  rejected answers stopped at their reason; none was asked again.
+- **The saving is smaller than first estimated.** Opus 5.5's thinking still counts as output,
+  so a rejected answer goes from about 206 output tokens to about 102, not to about 25. At the
+  volume measured in production (about 81 rejected articles a day), that's about $2.50 a month
+  ([[Monetization]]).
+
 ### Local models on the desktop GPU (2026-12-08)
 
 Could any of the Claude work run on a desktop RTX 4080 SUPER (16 GB) instead? Claude itself
