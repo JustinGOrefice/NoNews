@@ -7,7 +7,7 @@ new expectations.
 
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -17,7 +17,7 @@ from nonews import yields
 from nonews.api import create_app
 from nonews.sources import SOURCES_BY_ID, US_STATES
 from nonews.store import BAR, Store
-from tests.integration import record, scenario
+from tests.integration import record, recordings, scenario
 from tests.integration.recordings import DIR, Recordings
 
 CATEGORIES = ("decisions", "good_news", "deep_dives", "sports")
@@ -190,3 +190,26 @@ def test_recording_sees_the_responses_as_they_will_be_replayed():
     recorder.live = httpx.MockTransport(lambda req: httpx.Response(200, json={"to": "me@x.org"}))
     answer = httpx.Client(transport=recorder).get("https://api.example/x").json()
     assert answer == {"to": "[email removed]"} == next(iter(recorder.saved.values()))["json"]
+
+
+def test_a_new_recording_keeps_the_pages_saved_beside_it(tmp_path, monkeypatch):
+    """recorded/ also holds pages saved by hand (gazette/, for test_canada_gazette.py):
+    re-recording replaces only what it records."""
+    page = tmp_path / "gazette" / "year-2026.html"
+    page.parent.mkdir()
+    page.write_bytes(b"<p>saved by hand</p>")
+    old_feed = tmp_path / "feeds" / "000000000000.xml"
+    old_feed.parent.mkdir()
+    old_feed.write_bytes(b"<rss>last time</rss>")
+    url = "https://example.org/feed.xml"
+    exchange = {"status": 200, "json": {"ok": True}, "text": None}
+    now = datetime(2026, 12, 21, 12, tzinfo=UTC)
+
+    record.save(tmp_path, {"key": exchange}, {url: b"<rss>this time</rss>"}, now)
+
+    assert page.read_bytes() == b"<p>saved by hand</p>"
+    assert not old_feed.exists()  # a feed no longer recorded goes
+    monkeypatch.setattr(recordings, "DIR", tmp_path)
+    rec = Recordings.load()  # and the tests replay what was saved
+    assert (rec.now, rec.http) == (now.isoformat(), {"key": exchange})
+    assert rec.urlopen(url).read() == b"<rss>this time</rss>"
