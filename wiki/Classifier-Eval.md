@@ -20,7 +20,10 @@ A lower overall score or a section drop of more than 5 points isn't a failure on
 Sections are small, so one story moves them by 12–20 points. The stories that flipped are
 rerun 5 times on each version, about $0.25 per story with no judge calls. The change fails
 only if a story fails in most reruns on the new version and not on the current one (decided
-2026-12-03).
+2026-12-03). A story whose classifier call was the same on both versions (the same model,
+prompt and article, as when only the reviewer changed) flipped by chance, and isn't rerun
+([#361](https://github.com/JustinGOrefice/NoNews/issues/361)). `run_eval.py` stores a fingerprint of each call to tell; runs from before 2026-12-21
+have none, so their flips are rerun as before.
 
 `compare.py` applies the whole rule. It regrades selection from the current labels, prints the
 commands for what's still needed (a sitting of the judge, or reruns of a drop or a balance
@@ -1435,8 +1438,9 @@ What the eval has found:
 ## Open items
 
 - **A local keep/drop pre-filter:** gpt-oss:20b on the desktop GPU would skip about 62% of
-  the Opus calls on rejected articles (about $17 a month), but loses about 1 good story in 100.
-  Revisit once production has run, with the real reject share from `nonews costs` and a bigger
+  the Opus calls on rejected articles, but loses about 1 good story in 100. At the volume
+  measured in production (about 103 articles a day, 79% rejected, 18–21 December 2026) that's
+  about $6 a month, not the $17 estimated before launch. Revisit if volume grows, with a bigger
   sample of good stories. See
   [Local models on the desktop GPU](#local-models-on-the-desktop-gpu-2026-12-08).
 

@@ -6,8 +6,8 @@ covers what NoNews costs to run, which revenue models fit, which ones don't, and
 
 Status: decisions in section 5 were made on 2026-12-02 and revised on 2026-12-04: NoNews accepts
 donations and tracks its costs privately. Nothing about costs or funding is published, and there's
-no independence policy, fiscal sponsor or nonprofit for now. Cost figures are estimates from list prices and should be replaced with real
-numbers from the Anthropic console after a week of scheduled runs.
+no independence policy, fiscal sponsor or nonprofit for now. The Claude figures in section 2 are
+measured in production (`nonews costs`, 18–21 December 2026); the rest are list prices.
 
 ## 1. The constraint: money must not change the editorial calls
 
@@ -36,18 +36,19 @@ One more constraint:
 | --- | --- | --- |
 | Classification (Claude Opus 5.5, `low` effort) | **$0.007 per article (measured)** | Measured on the [[Classifier Eval]]. About 210 output tokens ($0.004) plus the ~3.8k-token policy read from the prompt cache. Before the caching fix ([#11](https://github.com/JustinGOrefice/NoNews/pull/11)) it was $0.023. |
 | Same, run through the Batch API | ~half of the above, if the batch reads the cache | Fine for a 30-minute schedule. Cache hits inside a batch are best-effort (Anthropic quotes 30–98%), and a miss pays 2× the input price to write the policy to the 1-hour cache instead of 0.05× to read it (40 times more), so at low hit rates a batch costs *more* than single calls. Since [#93](https://github.com/JustinGOrefice/NoNews/pull/93) the policies are cached for an hour, so each 30-minute run reads the cache the last one left. |
-| What one article costs now (estimate, 2026-12-05) | ~$0.003 rejected, ~$0.006 included | Batch prices with a warm cache. The policy has grown to ~7.2k tokens. A rejected article's answer is ~220 output tokens; an included one's, with the slant reviewer, ~620 (eval v93). Output is now most of the cost. |
-| Volume | ~300–600 new articles/day | The national feeds, plus state laws and city decisions. The prefilter removes some before any AI call. |
-| **Classification total (Opus 5.5)** | **~$55 / month (estimate)** | Assumes ~400 articles a day reach Opus and a quarter are included, through batches with a warm cache. Batch requests that miss the cache add about $15 a month at 5% misses, $74 at 25% and $296 if all miss ([#114](https://github.com/JustinGOrefice/NoNews/issues/114); an earlier "up to ~$210" used the 5-minute write price). Replace with `nonews costs` once production has run. Haiku tasks (tagger, matcher, documents, local screen) add a few dollars. |
-| Classification with Sonnet 5.5 | ~$33–65 / month ($0.0036 per article, measured) | Matches Opus on selection, but failed the eval's balance check (mirrored stories treated alike 6/12 against Opus's 9/12). Not used for now. |
-| Classification with Haiku 5.5 | ~$2–5 / month ($0.00025 per article, measured) | Failed the eval: rejects too many good stories (Good News 80%, Deep Dives 67%). |
-| Classification with a local model | $0 per article | Needs an always-on GPU machine. On the eval (policy v0.6.4), gpt-oss:20b let in 30% of the stories that should be rejected, so not for the public feed. As a keep/drop pre-filter in front of Opus it would save about $17 a month, but loses about 1 good story in 100 (lever 6). |
+| What one article costs now (measured, 18–21 Dec 2026) | ~$0.0056 with every task | In production, through batches: $0.0042 per classify call (about 210 output tokens, the ~7.2k-token policy read from the cache), plus $0.0061 per slant-reviewer call on the included ones. The Haiku tasks add about $0.0002. Output is most of the cost. |
+| Volume | **~100 articles/day reach Opus (measured)** | 82–142 a day from 18 to 21 December 2026, against 300–600 estimated before launch. About 21% are included. Local sources' articles wait, with no AI call, until a reader wants their region. |
+| **Claude total** | **~$18 / month (measured)** | $0.49–0.73 a day from 18 to 21 December 2026, $0.58 on average: classification $0.44, the slant reviewer $0.13, the Haiku tasks (tagger, format, matcher, documents, local screen) about $0.02. The estimate before launch was ~$55, for ~400 articles a day. Classify batches read the cached policy 95–98% of the time; the reviewer's batches 43–82%, so writing its cache is about half of what it costs ([#114](https://github.com/JustinGOrefice/NoNews/issues/114)). |
+| Classification with Sonnet 5.5 | ~$11 / month at list prices ($0.0036 per article, measured) | Matches Opus on selection, but failed the eval's balance check (mirrored stories treated alike 6/12 against Opus's 9/12). Not used for now. |
+| Classification with Haiku 5.5 | ~$1 / month ($0.00025 per article, measured) | Failed the eval: rejects too many good stories (Good News 80%, Deep Dives 67%). |
+| Classification with a local model | $0 per article | Needs an always-on GPU machine. On the eval (policy v0.6.4), gpt-oss:20b let in 30% of the stories that should be rejected, so not for the public feed. As a keep/drop pre-filter in front of Opus it would save about $6 a month at the measured volume, but loses about 1 good story in 100 (lever 6). |
 | Backend hosting (small VM + SQLite) | ~$13 / month | DigitalOcean 2 GB ($12) plus usage-based backups ([[Hosting]]). The API is light: mostly reads, plus small writes for reports and feedback. |
 | Apple Developer Program | $99 / year | Required for the App Store. |
 | Google Play developer account | $25 once | |
 | Domain, email | ~$2–5 / month | |
 
-**Rough total: about $75 a month, or ~$900 a year (estimate, 2026-12-05),** mostly the AI. Cost levers:
+**Rough total: about $45 a month, or ~$500 a year (Claude measured, 2026-12-21),** about 40% of it
+the AI. (The estimate before launch was about $75 a month.) Cost levers:
 
 1. ~~**Measure caching.**~~ **Done.** The eval found the cache was written on every call and
    never read. Fixing it ([#11](https://github.com/JustinGOrefice/NoNews/pull/11)) cut
@@ -58,10 +59,11 @@ One more constraint:
    classification cost.
 3. ~~**Batch API.**~~ **Done** (the default, `NONEWS_BATCH=1`).
 4. ~~**Keep the cache warm for batches.**~~ **Done** ([#93](https://github.com/JustinGOrefice/NoNews/pull/93)): the
-   policies are cached for an hour, not 5 minutes. Check the real hit rate with
-   `nonews costs --days 7` after the first day in production: its "hit" column is the share of
-   cached tokens read rather than written, per task and per batch or single call. If batches show
-   writes, set `NONEWS_WARM_CACHE=1` ([[Backend Setup]]): one single call then warms the cache
+   policies are cached for an hour, not 5 minutes. `nonews costs --days 7` shows the real hit
+   rate: its "hit" column is the share of cached tokens read rather than written, per task and
+   per batch or single call. From 18 to 21 December 2026, classify batches read 95–98%; the
+   reviewer's, which run far fewer requests, 43–82%. If batches show writes, set
+   `NONEWS_WARM_CACHE=1` ([[Backend Setup]]): one single call then warms the cache
    before a batch that would start cold. It is built but off, and untested against the API
    itself (#114).
 5. ~~**Shorter answers for rejected articles.**~~ **Tried and dropped (2026-12-05).** Asking for
@@ -70,9 +72,9 @@ One more constraint:
    [[Classifier Eval]] (policy v0.6.5).
 6. **A local keep/drop pre-filter.** **Tested, not adopted (2026-12-08).** gpt-oss:20b on a
    desktop GPU, answering only keep or drop before Opus, dropped 62% of the rejects and 1 of
-   100 good stories. That skips about 185 Opus calls a day, about $17 a month. But it's about
-   one good story a day that readers never see, and production would depend on the desktop
-   being on. Revisit with the real reject share once production has run. See
+   100 good stories. At the measured volume (about 81 rejects a day, 79% of what reaches Opus)
+   that skips about 50 Opus calls a day, about $6 a month. But it loses about one good story
+   every few days, and production would depend on the desktop being on. See
    [[Classifier Eval]] (local models on the desktop GPU).
 
 Costs grow with the number of *sources*, not the number of *readers*. Each article is

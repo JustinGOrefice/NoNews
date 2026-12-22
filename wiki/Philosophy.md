@@ -282,7 +282,8 @@ A cheaper model replaces Opus 5.5 only if it matches Opus 5.5's eval results. Se
   cases), so one story can move a section by 12–20 points. A lower overall score or a section
   drop of more than 5 points triggers a rerun of the stories that flipped, 5 times on each
   version. The change fails only if a story fails in most reruns on the new version and not
-  on the current one.
+  on the current one. A story whose classifier call was the same on both versions, as when
+  only the reviewer changed, flipped by chance and isn't rerun (2026-12-21, [#361](https://github.com/JustinGOrefice/NoNews/issues/361)).
 - **Balance part of the release rule** (changed 2026-12-02): a change fails on balance if its
   balance score falls below the current version's 95% range. A fixed 5-point limit couldn't be
   enforced: with the number of pairs the eval can afford, a 5-point drop can't be told apart
