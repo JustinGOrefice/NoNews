@@ -104,6 +104,28 @@ type is skipped as well ([#184](https://github.com/JustinGOrefice/NoNews/issues/
 Put the keys in `backend/.env`, one `NAME=value` per line. `nonews` reads that file at startup, and
 git ignores it. A variable already set in your shell wins over the file.
 
+
+### Premier League (football-data.org)
+
+Readers who follow a Premier League club get its league results the same way
+([#74](https://github.com/JustinGOrefice/NoNews/issues/74), decided 2026-12-21). They come from
+[football-data.org](https://www.football-data.org/)'s free tier: register at
+football-data.org/client/register (it asks for an email address), then set the key it sends as
+`FOOTBALL_DATA_API_KEY`. Without it, ingest skips the Premier League. The free tier has the
+Premier League at 10 requests a minute, with scores "delayed" (it doesn't say by how long), so
+ingest asks once an hour for the finished matches from three days back to today: 1 request an
+hour. Its terms (on the registration page) ask that:
+
+- the app credits it with "Football data provided by the Football-Data.org API" where readers
+  see the data (each score's page and its "Why is this here?" do),
+- a key serves one application and is never kept in a code repository (it goes in
+  `deploy/.env` on the server only),
+- club crests aren't used without their owners' consent (NoNews shows none).
+
+If the account is ever cancelled, its scores may no longer be shown. The reader was written from
+the API's documentation without a key: once the key is on the server, check the first scores
+with `uv run nonews sources` (`results-premier-league` fetching, no errors) and a followed club's
+scores in the app.
 ## Corrections (the NoNews editor)
 
 ```bash
