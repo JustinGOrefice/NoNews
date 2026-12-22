@@ -272,6 +272,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_local_screen,
         make_matcher,
         make_national_law_fetcher,
+        make_regulation_fetcher,
         make_results_fetcher,
         make_state_fetcher,
         make_tagger,
@@ -290,6 +291,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
                 states=make_state_fetcher(),
                 cities=make_city_fetcher(),
                 laws=make_national_law_fetcher(),
+                regulations=make_regulation_fetcher(),
                 results=make_results_fetcher(),
             )
         else:

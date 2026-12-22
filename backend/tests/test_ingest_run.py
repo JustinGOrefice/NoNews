@@ -66,6 +66,7 @@ def test_cli_fetch_only_prints_report(tmp_path, raw_articles, monkeypatch, capsy
     monkeypatch.setattr(pipeline, "fetch_source", _fake_fetch(raw_articles))
     monkeypatch.setattr(backends, "make_city_fetcher", lambda: None)  # no live Legistar calls
     monkeypatch.setattr(backends, "make_national_law_fetcher", lambda: None)  # nor parliaments
+    monkeypatch.setattr(backends, "make_regulation_fetcher", lambda: None)  # nor gazettes
     monkeypatch.setattr(
         sys, "argv", ["nonews", "--db", str(tmp_path / "cli.db"), "ingest", "--fetch-only"]
     )

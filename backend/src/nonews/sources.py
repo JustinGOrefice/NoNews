@@ -481,6 +481,30 @@ NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
     ),
 )
 
+# --- Other countries: new regulations (regulations.py), shown only to readers in that country,
+# like its Acts (#289). Routine titles are rejected by the owner's rules without a classifier
+# call. Each name says the country and that these are regulations. ---
+REGULATION_SOURCES: tuple[Source, ...] = (
+    Source(
+        id="ca-gazette",
+        name="Canada Gazette, Part II (Canada's regulations)",
+        feed_url="",  # its feed lists issues, not regulations: read by canada_gazette.py
+        homepage="https://gazette.gc.ca/rp-pr/p2/index-eng.html",
+        kind="primary",
+        leaning_category="decisions",
+        scope="ca",
+    ),
+    Source(
+        id="au-instruments",
+        name="Federal Register of Legislation (Australia's regulations and other instruments)",
+        feed_url="",  # fetched through the register's API, not a feed
+        homepage="https://www.legislation.gov.au",
+        kind="primary",
+        leaning_category="decisions",
+        scope="au",
+    ),
+)
+
 # Regular-season final scores from BALLDONTLIE (results.py), for followers of the teams.
 # These four leagues are on its free tier; others need a paid plan per league.
 RESULTS_LEAGUES = {"nba": "NBA", "nfl": "NFL", "mlb": "MLB", "wnba": "WNBA"}
@@ -506,7 +530,14 @@ def us_local(scope: str | None) -> bool:
 
 SOURCES_BY_ID: dict[str, Source] = {
     s.id: s
-    for s in (*SOURCES, *STATE_SOURCES, *CITY_SOURCES, *NATIONAL_LAW_SOURCES, *RESULTS_SOURCES)
+    for s in (
+        *SOURCES,
+        *STATE_SOURCES,
+        *CITY_SOURCES,
+        *NATIONAL_LAW_SOURCES,
+        *REGULATION_SOURCES,
+        *RESULTS_SOURCES,
+    )
 }
 
 # Every source on the list or retired from it: for articles already stored, and eval cases,
