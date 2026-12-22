@@ -283,6 +283,30 @@ def test_a_bill_named_by_title_comes_before_the_bills_that_just_passed():
     assert "publishdate:range(2026-12-07,2026-12-27)" in searches[1]  # 10 days either side
 
 
+def test_a_bill_that_just_passed_keeps_a_place_when_many_titles_match():
+    """The reverse: over 90 days a story's words can match many bills other than the one it's
+    about, whose title says little ("An Act to provide for reconciliation..."). Half the
+    places go to bills named by title, then the bills that just passed."""
+    named = [f"BILLS-119hr{n}ih" for n in range(1, 11)]
+
+    def handler(request):
+        if request.url.host == "api.govinfo.gov":
+            enrolled = "billversion:enr" in json.loads(request.content)["query"]
+            found = ["BILLS-119hr1enr", "BILLS-119s3001enr"] if enrolled else named
+            return httpx.Response(200, json={"results": [{"packageId": p} for p in found]})
+        kind, number = request.url.path.split("/")[-2:]
+        return httpx.Response(200, json={"bill": {"title": f"{kind} {number}"}})
+
+    resolver = Congress("k", httpx.Client(transport=httpx.MockTransport(handler)))
+    found = resolver.search(
+        DocRef.model_validate_json(ref(kind="us_bill", queries=["tax cuts", "border security"])),
+        date(2026, 12, 17),
+    )
+    # H.R. 1 is in both lists and counts once.
+    assert [c.title for c in found] == ["hr 1", "hr 2", "hr 3", "hr 4", "s 3001", "hr 5", "hr 6",
+                                        "hr 7"]  # fmt: skip
+
+
 def test_bill_status_reaches_the_pick_call(store):
     add(store, "a1", "npr-politics", "Epstein bill heads to Trump")
     claude = FakeClaude(identify=ref(kind="us_bill"))

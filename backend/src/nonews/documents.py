@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -246,30 +247,36 @@ class Congress:
         self.headers = {"X-Api-Key": api_key}  # a header keeps the key out of logged URLs
 
     def search(self, ref: DocRef, published: date) -> list[Candidate]:
-        bills: dict[tuple[int, str, int], None] = {}
         number = parse_bill_number(ref.number) if ref.number else None
-        if number:
-            bills[(congress_for(published), *number)] = None
         end = published + self.WINDOW
         titled = f"publishdate:range({published - self.TITLE_LOOKBACK},{end})"
-        # Bills whose title has the searches' words come first, so they aren't crowded out by
-        # the list below: in the last weeks of a session more than MAX_BILLS bills pass in
-        # WINDOW, and they took every place.
-        searches = [
+        named = self._bills(
             f"collection:BILLS AND {titled} AND title:({terms})"
             for q in ref.search_queries[:MAX_QUERIES]
             if (terms := _terms(q))
-        ]
-        # Then every bill that passed both chambers around the story's date: most news about
-        # bills is a passage or signing, and an enacted bill's title can say little about it.
+        )
+        # Every bill that passed both chambers around the story's date: most news about bills
+        # is a passage or signing, and an enacted bill's title can say little about it.
         recent = f"publishdate:range({published - self.WINDOW},{end})"
-        searches.append(f"collection:BILLS AND billversion:enr AND {recent}")
-        for query in searches:
+        passed = self._bills([f"collection:BILLS AND billversion:enr AND {recent}"])
+        # Neither list may take every place. In the last weeks of a session more than MAX_BILLS
+        # bills pass in WINDOW; and over TITLE_LOOKBACK, a story's words can match many bills
+        # other than the one it's about. So up to half the places go to bills named by title,
+        # then the bills that just passed, then the other bills named by title.
+        half = self.MAX_BILLS // 2
+        keys = [(congress_for(published), *number)] if number else []
+        keys += [*named[:half], *passed, *named[half:]]
+        return [c for key in list(dict.fromkeys(keys))[: self.MAX_BILLS] if (c := self._bill(*key))]
+
+    def _bills(self, queries: Iterable[str]) -> list[tuple[int, str, int]]:
+        """The bills GovInfo's searches find, best first, each once: (congress, type, number)."""
+        bills: dict[tuple[int, str, int], None] = {}
+        for query in queries:
             for package in self._govinfo(query):
                 m = _PACKAGE.match(package)
                 if m and m[2] in BILL_TYPES:
                     bills.setdefault((int(m[1]), m[2], int(m[3])), None)
-        return [c for key in list(bills)[: self.MAX_BILLS] if (c := self._bill(*key))]
+        return list(bills)
 
     def _govinfo(self, query: str) -> list[str]:
         body = {"query": query, "pageSize": 20, "offsetMark": "*",
