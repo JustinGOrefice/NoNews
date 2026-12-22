@@ -57,7 +57,9 @@ You read a news article about a decision and identify the official document the 
 comes from, so readers can be linked to it.
 
 Kinds:
-- federal_rule: a final or proposed rule from a U.S. federal agency.
+- federal_rule: a final or proposed rule from a U.S. federal agency, or a U.S. federal
+  agency's notice in the Federal Register, such as ending a country's Temporary Protected
+  Status or a Secretary's determination.
 - executive_order: a U.S. president's executive order, memorandum or proclamation (a
   governor's is other).
 - us_bill: a bill or act of the U.S. Congress, whether pending, passed or signed into law.

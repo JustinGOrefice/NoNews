@@ -134,8 +134,8 @@
 5. **Primary documents** ([`documents.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/documents.py)):
    each Decisions story links to the official document behind it, so readers can check it
    themselves.
-   - **Identify:** a Haiku 5.5 call names the kind of document (federal rule, executive
-     order, bill, federal or state court ruling, state law, another country's Act, or other) and writes short searches in its formal
+   - **Identify:** a Haiku 5.5 call names the kind of document (federal rule or agency
+     notice, executive order, bill, federal or state court ruling, state law, another country's Act, or other) and writes short searches in its formal
      wording, using only what the article says.
    - **Pick:** the searches run against the official database, and a second call picks the
      exact document, or none. An unsure match gets no link, not a guess.
