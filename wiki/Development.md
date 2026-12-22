@@ -50,7 +50,9 @@ classify, merge, document links), then checks the API on the database it produce
 
   It needs `OPENSTATES_API_KEY`, `CONGRESS_API_KEY` and `COURTLISTENER_TOKEN` in `backend/.env`,
   takes about 2 minutes, and uses about 12 of Open States' 250 daily requests. It refuses to
-  save if a key appears in a response or a service failed. Recordings are byte-exact: the
+  save if a key appears in a response or a service failed. It replaces `http.json.gz`,
+  `meta.json` and `feeds/`, and leaves the rest of the folder alone: `gazette/` holds the Canada
+  Gazette pages saved by hand for `tests/test_canada_gazette.py`. Recordings are byte-exact: the
   whitespace hooks skip them.
 
 ## End-to-end tests
