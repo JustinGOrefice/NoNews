@@ -51,7 +51,6 @@ class ResultsReader(Protocol):
     def finals(self, source: Source, days: list[date]) -> list[tuple[RawArticle, Verdict]]:
         """The league's games that finished on these days (UTC), written up. Raises
         httpx.HTTPError when the service fails."""
-        ...
 
 
 @dataclass(frozen=True)
