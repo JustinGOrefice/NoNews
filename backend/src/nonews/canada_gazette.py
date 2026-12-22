@@ -30,7 +30,10 @@ tests/fixtures/recorded/gazette/:
   number, the registration date and a comment ("new", "erratum"). Only the title and the
   number are taken. The index writes a title in the order it is sorted by, its subject first
   ("Employment Equity Regulations — Regulations Amending the"); the reader puts the words
-  back in the order they are read in.
+  back in the order they are read in. An entry marked "erratum" corrects a regulation that an
+  earlier issue published (SOR/2026-154, in the index of 23 September 2026), so it isn't
+  counted. No index with an erratum is saved here: the mark is looked for where the saved one
+  has "new", after the number and the date.
 - The page the site answers for an address it doesn't have.
 - The page of a regulation in an extra edition, and only one of them: SOR/2026-242, in the
   extra edition of 7 December 2026. Its main heading is the title, a colon, then the
@@ -86,6 +89,8 @@ KINDS = {"sor-dors": "SOR", "si-tr": "SI"}
 # A registration number as an instrument's id is written: "SOR/2026-242", or "SOR 242" when the
 # page gives no year.
 ID = re.compile(r"^(SOR|SI)(?:/\d{4}-| )0*(\d+)$")
+# The index's comment on an entry that corrects a regulation published before.
+ERRATUM = re.compile(r"\berratum\b", re.IGNORECASE)
 # How long after an extra edition a regular issue may list its regulations again. Regular issues
 # are fortnightly; a number comes round again only a year later.
 RELISTED_WITHIN = timedelta(days=31)
@@ -397,7 +402,8 @@ def _heading(page: str, kind: str, number: str) -> tuple[str, str] | None:
 
 def _regulations(page: str, published: date) -> tuple[list[Instrument], int]:
     """The regulations an issue's index page links to, in its order, and how many more it
-    links to with no title to be found."""
+    links to with no title to be found. An erratum is neither: it corrects a regulation, and
+    publishes none."""
     index = _Index()
     index.feed(page)
     index.close()
@@ -405,10 +411,6 @@ def _regulations(page: str, published: date) -> tuple[list[Instrument], int]:
     seen: set[tuple[str, str]] = set()
     for link in index.links:
         key = (link.kind, link.number)
-        seen.add(key)
-        name = _natural(_title(_words(link.title), *key))
-        if key in titled or not name:
-            continue
         # The number is after the link: in the blocks around the link that hold no other
         # regulation's, smallest first. A link can hold it too.
         texts = [_words(link.text)]
@@ -416,8 +418,15 @@ def _regulations(page: str, published: date) -> tuple[list[Instrument], int]:
         while block is not None and len(block.regulations) == 1:
             texts.append(_words(block.text))
             block = block.parent
-        numbers = [own[0][0] for text in texts if (own := _own(text, *key))]
-        number = numbers[0] if numbers else f"{KINDS[link.kind]} {int(link.number)}"
+        numbered = [(text, own[0]) for text in texts if (own := _own(text, *key))]
+        # After the number, so that a title with the word in it is still a regulation's.
+        if any(ERRATUM.search(text[number.end() :]) for text, number in numbered):
+            continue
+        seen.add(key)
+        name = _natural(_title(_words(link.title), *key))
+        if key in titled or not name:
+            continue
+        number = numbered[0][1][0] if numbered else f"{KINDS[link.kind]} {int(link.number)}"
         titled[key] = Instrument(number, name, published)
     return list(titled.values()), len(seen) - len(titled)
 
