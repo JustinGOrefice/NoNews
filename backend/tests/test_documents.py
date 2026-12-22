@@ -402,13 +402,15 @@ def court_ref(issuer, queries=ALABAMA, kind="federal_court_ruling"):
     return DocRef(kind=kind, name="", number="", issuer=issuer, search_queries=list(queries))
 
 
-def supreme_court(fallback=None):
+def supreme_court(fallback=None, refused=()):
     """A SupremeCourt resolver over the saved pages; other terms' lists are empty, and only Allen
-    v. Caster's docket is saved (trimmed to the fields read)."""
+    v. Caster's docket is saved (trimmed to the fields read). Paths in `refused` answer 403."""
     seen, pauses = [], []
 
     def handler(request):
         seen.append(request.url.path)
+        if request.url.path in refused:
+            return httpx.Response(403, text="Access Denied")
         if request.url.path.startswith("/opinions/"):
             page, term = request.url.path.split("/")[2:4]
             saved = COURT / f"{page}_{term}.html"
@@ -491,6 +493,32 @@ def test_with_nothing_on_the_lists_courtlistener_searches_the_supreme_court():
     assert [(c.title, c.database) for c in found] == [("Doe v. Maine", "CourtListener")]
     assert {p["court"] for p in searched} == {"scotus"}
     assert supreme_court()[0].search(court_ref("Supreme Court"), september) == []  # no token
+
+
+def test_a_list_that_cant_be_read_counts_as_empty():
+    searched = []
+
+    def handler(request):
+        searched.append(request.url.params)
+        result = {"caseName": "Allen v. Caster", "absolute_url": "/opinion/3/allen-v-caster/"}
+        return httpx.Response(200, json={"results": [result]})
+
+    courtlistener = CourtListener("t", httpx.Client(transport=httpx.MockTransport(handler)))
+    both = ("/opinions/slipopinion/26", "/opinions/relatingtoorders/26")
+    resolver, seen, _ = supreme_court(courtlistener, refused=both)
+    found = resolver.search(court_ref("Supreme Court"), ALABAMA_DAY)  # raises nothing
+    assert [(c.title, c.database) for c in found] == [("Allen v. Caster", "CourtListener")]
+    assert {p["court"] for p in searched} == {"scotus"}
+    requests = len(seen)
+    resolver.search(court_ref("Supreme Court"), ALABAMA_DAY)
+    assert len(seen) == requests  # the refused lists aren't asked again this run
+
+    # One list refused: the other's decisions are still the candidates, with no fallback.
+    resolver = supreme_court(courtlistener, refused=("/opinions/slipopinion/26",))[0]
+    found = resolver.search(court_ref("Supreme Court"), ALABAMA_DAY)
+    assert found[0].title == "Allen v. Caster"
+    assert "Salazar v. Paramount Global" not in [c.title for c in found]
+    assert {c.database for c in found} == {"the Supreme Court's records"}
 
 
 @pytest.mark.parametrize(

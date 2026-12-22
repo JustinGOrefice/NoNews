@@ -492,7 +492,15 @@ class SupremeCourt:
     def _list(self, page: str, term: int) -> list[Listed]:
         url = f"{self.SITE}/opinions/{page}/{term % 100:02d}"
         if url not in self._lists:
-            self._lists[url] = court_list(self._get(url).text, self.LISTS[page], self.SITE)
+            try:
+                text = self._get(url).text
+            except httpx.HTTPError as e:
+                # A list that can't be read counts as empty for the run, so CourtListener is
+                # searched instead and the story isn't failed for the site's answer. A term that
+                # hasn't begun has no page yet: a window ending on 3 October asks for it.
+                log.warning("Supreme Court list %s couldn't be read: %s", url, e)
+                text = ""
+            self._lists[url] = court_list(text, self.LISTS[page], self.SITE)
         return self._lists[url]
 
     def _parties_of(self, docket: str) -> str:
