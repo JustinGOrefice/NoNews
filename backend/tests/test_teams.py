@@ -1,8 +1,10 @@
 """Story team names, written as the final scores name them (#171)."""
 
+import pytest
+
 from nonews.classify import Verdict, _normalize
 from nonews.results import LEAGUES
-from nonews.teams import TEAMS, official_teams
+from nonews.teams import TEAMS, official_club, official_teams
 
 
 def test_a_team_is_written_as_the_scores_write_it():
@@ -67,3 +69,30 @@ def test_the_classifier_s_teams_come_out_official():
         regions=[],
     )
     assert _normalize(verdict).teams == ["LA Clippers", "Los Angeles Lakers"]
+
+
+@pytest.mark.parametrize(
+    ("name", "club"),
+    [
+        ("AFC Bournemouth", "Bournemouth"),
+        ("Sunderland AFC", "Sunderland"),
+        ("Brighton & Hove Albion FC", "Brighton & Hove Albion"),
+        ("Brighton and Hove Albion", "Brighton & Hove Albion"),
+        ("Man Utd", "Manchester United"),
+        ("Nott'm Forest", "Nottingham Forest"),
+        ("Wolves", "Wolverhampton Wanderers"),
+        ("Celtic FC", "Celtic"),  # not one of CLUBS: its name, less "FC"
+        ("Paris Saint-Germain", "Paris Saint-Germain"),
+    ],
+)
+def test_official_club(name, club):
+    assert official_club(name) == club
+
+
+def test_clubs_are_matched_only_on_club_soccer_stories():
+    assert official_teams(["Spurs", "Leeds"], ["premier-league"]) == [
+        "Tottenham Hotspur",
+        "Leeds United",
+    ]
+    assert official_teams(["Spurs"], ["nba"]) == ["San Antonio Spurs"]
+    assert official_teams(["Leeds"], ["rugby"]) == ["Leeds"]

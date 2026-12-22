@@ -5,7 +5,14 @@ import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { type Article, barNotes, categoryInfo, isResult, POLICY_LINKS } from '@/lib/api';
+import {
+  type Article,
+  barNotes,
+  categoryInfo,
+  isResult,
+  POLICY_LINKS,
+  scoreCredit,
+} from '@/lib/api';
 
 /** "Why is this here?": how NoNews chose this story, so readers can check it (Philosophy 2.5). */
 export function WhyHere({ article }: { article: Article }) {
@@ -17,7 +24,7 @@ export function WhyHere({ article }: { article: Article }) {
   const bar = barNotes(article.category);
   const result = isResult(article);
   const rows: [string, string][] = result
-    ? [...sectionRow, ['Score from', 'BALLDONTLIE game data']]
+    ? [...sectionRow, ['Score from', scoreCredit(article)]]
     : [
         ...sectionRow,
         ['Substance', `${article.substance} of 5.${bar.substance}`],

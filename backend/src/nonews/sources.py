@@ -506,15 +506,23 @@ REGULATION_SOURCES: tuple[Source, ...] = (
 )
 
 # Regular-season final scores from BALLDONTLIE (results.py), for followers of the teams.
-# These four leagues are on its free tier; others need a paid plan per league.
-RESULTS_LEAGUES = {"nba": "NBA", "nfl": "NFL", "mlb": "MLB", "wnba": "WNBA"}
+# These four leagues are on its free tier; others need a paid plan per league. The Premier
+# League's come from football-data.org's free tier (football_data.py, #74).
+RESULTS_LEAGUES = {
+    "nba": "NBA",
+    "nfl": "NFL",
+    "mlb": "MLB",
+    "wnba": "WNBA",
+    "premier-league": "Premier League",
+}
+RESULTS_HOMEPAGES = {"premier-league": "https://www.football-data.org/"}
 
 RESULTS_SOURCES: tuple[Source, ...] = tuple(
     Source(
         id=f"results-{league}",
         name=f"{label} results",
-        feed_url="",  # fetched through the BALLDONTLIE API, not a feed
-        homepage="https://www.balldontlie.io/",
+        feed_url="",  # fetched through a scores API, not a feed
+        homepage=RESULTS_HOMEPAGES.get(league, "https://www.balldontlie.io/"),
         kind="results",
         leaning_category="sports",
         league=league,

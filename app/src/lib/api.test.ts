@@ -14,6 +14,7 @@ import {
   isResult,
   NotFoundError,
   reportProblem,
+  scoreCredit,
   sendCheckin,
   sendSectionFeedback,
   sendStoryFeedback,
@@ -114,9 +115,16 @@ describe('fetchResults', () => {
     await fetchResults('2026-12-01T00:00:00.000Z');
     const u = url(mock);
     expect(u.pathname).toBe('/v1/feed/sports/results');
-    expect(u.searchParams.getAll('leagues')).toEqual(['nba', 'nfl', 'mlb', 'wnba']);
+    expect(u.searchParams.getAll('leagues')).toEqual([
+      'nba',
+      'nfl',
+      'mlb',
+      'wnba',
+      'premier-league',
+    ]);
     expect(u.searchParams.get('since')).toBe('2026-12-01T00:00:00.000Z');
     expect([...u.searchParams.keys()].sort()).toEqual([
+      'leagues',
       'leagues',
       'leagues',
       'leagues',
@@ -130,6 +138,16 @@ describe('fetchResults', () => {
       true
     );
     expect(isResult({ source: { id: 'espn', name: 'ESPN', kind: 'sports_media' } })).toBe(false);
+  });
+
+  it('credits each score to its service, in the words its terms ask for', () => {
+    const score = (league: string) => ({
+      source: { id: `results-${league}`, name: 'Results', kind: 'results' as const, league },
+    });
+    expect(scoreCredit(score('nba'))).toBe('BALLDONTLIE game data');
+    expect(scoreCredit(score('premier-league'))).toBe(
+      'Football data provided by the Football-Data.org API'
+    );
   });
 });
 

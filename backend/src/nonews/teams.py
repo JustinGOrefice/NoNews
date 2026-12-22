@@ -3,7 +3,9 @@
 Readers follow a team from a story, under the name the classifier wrote, and the app adds that
 team's final scores only when the name is exactly the scores' (BALLDONTLIE's). So a story's team
 is written as BALLDONTLIE names it whenever it is one of these teams: "Los Angeles Clippers" in a
-story becomes "LA Clippers". A team not here (another league) is kept as written.
+story becomes "LA Clippers". A team not here (another league) is kept as written. The Premier
+League's clubs (CLUBS, #74) are written one way in both its scores and stories: "Man Utd" and
+football-data.org's "Manchester United FC" are both "Manchester United".
 
 TEAMS: official name, place, nickname. From BALLDONTLIE's /teams for each results league
 (current franchises; fetched 2026-12-08). The official name is `full_name`, or `display_name` for
@@ -133,6 +135,40 @@ TEAMS: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
 }
 
+# The Premier League's clubs (#74): each by the name the final scores give it
+# (football_data.py) and the classifier is asked for ("Manchester City"), with the other names
+# stories use. The 20 clubs of 2026-27, then the three relegated in 2025-26, which may be back
+# (Wikipedia, read 2026-12-21). A club not here keeps its name, less "FC" or "AFC".
+CLUBS: dict[str, tuple[str, ...]] = {
+    "Arsenal": (),
+    "Aston Villa": ("Villa",),
+    "Bournemouth": ("AFC Bournemouth",),
+    "Brentford": (),
+    "Brighton & Hove Albion": ("Brighton", "Brighton and Hove Albion"),
+    "Chelsea": (),
+    "Coventry City": ("Coventry",),
+    "Crystal Palace": ("Palace",),
+    "Everton": (),
+    "Fulham": (),
+    "Hull City": ("Hull",),
+    "Ipswich Town": ("Ipswich",),
+    "Leeds United": ("Leeds",),
+    "Liverpool": (),
+    "Manchester City": ("Man City",),
+    "Manchester United": ("Man United", "Man Utd"),
+    "Newcastle United": ("Newcastle",),
+    "Nottingham Forest": ("Forest", "Nott'm Forest", "Nottm Forest"),
+    "Sunderland": (),
+    "Tottenham Hotspur": ("Tottenham", "Spurs"),
+    "West Ham United": ("West Ham",),
+    "Burnley": (),
+    "Wolverhampton Wanderers": ("Wolves", "Wolverhampton"),
+}
+# The leagues whose stories may name one of CLUBS: its own, and other club competitions
+# (the Champions League, the FA Cup), where a follow should match the club's league scores.
+CLUB_LEAGUES = frozenset({"premier-league", "club-soccer"})
+_CLUB_AFFIX = re.compile(r"^A\.?F\.?C\.?\s+|\s+A?\.?F\.?C\.?$", re.IGNORECASE)
+
 # The same place, written another way: "LA Clippers" and "Los Angeles Clippers" are one team.
 PLACES = {"la": "los angeles", "ny": "new york", "saint": "st"}
 
@@ -141,6 +177,13 @@ def _key(name: str) -> str:
     """A name with case, punctuation and spacing set aside, and places written one way."""
     words = re.sub(r"[^\w\s]", "", name.casefold()).split()
     return " ".join(PLACES.get(w, w) for w in words)
+
+
+def official_club(name: str) -> str:
+    """A football club's name as the Premier League's final scores write it: one of CLUBS, by
+    any of its names, or else the name with "FC" or "AFC" taken off."""
+    plain = _CLUB_AFFIX.sub("", name.strip()) or name.strip()
+    return _CLUBS.get(_key(plain), plain)
 
 
 def official_teams(names: list[str], leagues: Sequence[str]) -> list[str]:
@@ -161,9 +204,15 @@ def official_teams(names: list[str], leagues: Sequence[str]) -> list[str]:
     for nickname, teams in nicknames.items():
         if by_nickname and len(set(teams)) == 1:
             official.setdefault(nickname, teams[0])
+    clubs = any(league in CLUB_LEAGUES for league in leagues)
     out: list[str] = []
     for name in names:
         found = official.get(_key(name), name)
+        if clubs and found == name:
+            found = official_club(name)
         if found not in out:
             out.append(found)
     return out
+
+
+_CLUBS = {_key(n): club for club, names in CLUBS.items() for n in (club, *names)}

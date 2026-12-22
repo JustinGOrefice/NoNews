@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -40,7 +40,7 @@ from .merge import Matcher, group_stories
 from .national_laws import NationalLaws
 from .prefilter import prefilter_reason
 from .regulations import Regulations, routine_regulation
-from .results import BallDontLie
+from .results import ResultsReader
 from .sources import (
     ALL_SOURCES_BY_ID,
     CITY_SOURCES,
@@ -422,30 +422,37 @@ RESULTS_EVERY = timedelta(hours=1)
 
 
 def fetch_results(
-    store: Store, results: BallDontLie, report: IngestReport, now: datetime | None = None
+    store: Store,
+    results: Sequence[ResultsReader],
+    report: IngestReport,
+    now: datetime | None = None,
 ) -> None:
+    """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74)."""
     now = now or datetime.now(UTC)
     days = [(now - timedelta(days=1)).date(), now.date()]
-    for source in RESULTS_SOURCES:
-        key = f"balldontlie:{source.id}"
-        last = store.last_polled(key)
-        if last is not None and now - last < RESULTS_EVERY:
-            continue
-        try:
-            games = results.finals(source, days)
-        except httpx.HTTPError as e:
-            failed(store, report, source.id, e, now)
-            log.warning("BALLDONTLIE failed for %s: %s", source.id, e)
-            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
-                break  # over the rate limit: the other leagues wait for the next run
-            continue
-        except Exception as e:  # noqa: BLE001 - one broken league must not stop the run
-            unexpected(store, report, source.id, e, now, key=key)
-            continue
-        report.fetched += len(games)
-        report.results += store.add_results(games, now, "balldontlie")
-        store.fetch_ok(source.id, now)
-        store.mark_polled(key, now)
+    for reader in results:
+        for source in RESULTS_SOURCES:
+            if source.league not in reader.leagues:
+                continue
+            key = f"{reader.name}:{source.id}"
+            last = store.last_polled(key)
+            if last is not None and now - last < RESULTS_EVERY:
+                continue
+            try:
+                games = reader.finals(source, days)
+            except httpx.HTTPError as e:
+                failed(store, report, source.id, e, now)
+                log.warning("%s failed for %s: %s", reader.name, source.id, e)
+                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+                    break  # over its rate limit: its other leagues wait for the next run
+                continue
+            except Exception as e:  # noqa: BLE001 - one broken league must not stop the run
+                unexpected(store, report, source.id, e, now, key=key)
+                continue
+            report.fetched += len(games)
+            report.results += store.add_results(games, now, reader.name)
+            store.fetch_ok(source.id, now)
+            store.mark_polled(key, now)
 
 
 def classify_pending(
@@ -644,7 +651,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     laws: NationalLaws | None = None,
     regulations: Regulations | None = None,
     screen: LocalScreen | None = None,
-    results: BallDontLie | None = None,
+    results: Sequence[ResultsReader] = (),
     tagger: Tagger | None = None,
     budget: float | None = None,
 ) -> IngestReport:
@@ -688,7 +695,7 @@ def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
     cities: Councils | None = None,
     laws: NationalLaws | None = None,
     regulations: Regulations | None = None,
-    results: BallDontLie | None = None,
+    results: Sequence[ResultsReader] = (),
 ) -> None:
     """The fetching part: feeds, state laws, council decisions, other countries' new Acts and
     regulations, and final scores. No Claude calls. Final scores are published here, already
@@ -702,7 +709,7 @@ def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
         fetch_national_laws(store, laws, report)
     if regulations is not None:
         fetch_national_laws(store, regulations, report, sources=REGULATION_SOURCES)
-    if results is not None:
+    if results:
         fetch_results(store, results, report)
 
 

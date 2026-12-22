@@ -26,6 +26,7 @@ import {
   isResult,
   MAYOR_NOTE,
   NotFoundError,
+  scoreCredit,
   type StoryState,
   waitingForMayor,
 } from '@/lib/api';
@@ -269,8 +270,8 @@ function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url'>
   const theme = useTheme();
   return isResult(article) ? (
     <ThemedText type="small" themeColor="textSecondary">
-      A final score from BALLDONTLIE’s game data, shown because you follow one of the teams. No AI
-      chose it or wrote it.
+      A final score, shown because you follow one of the teams. No AI chose it or wrote it.{' '}
+      {scoreCredit(article)}.
     </ThemedText>
   ) : (
     <>

@@ -80,7 +80,17 @@ def test_a_feed_is_read(monkeypatch, source, raw_articles):
 
 
 def test_every_api_client_names_nonews():
-    from nonews import cities, documents, houston, mesa, results, sacramento, sanjose, states
+    from nonews import (
+        cities,
+        documents,
+        football_data,
+        houston,
+        mesa,
+        results,
+        sacramento,
+        sanjose,
+        states,
+    )
     from nonews.fetch import USER_AGENT
 
     clients = [
@@ -89,6 +99,7 @@ def test_every_api_client_names_nonews():
         documents.FederalRegister(),
         documents.Congress("k"),
         documents.CourtListener("t"),
+        football_data.FootballData("k"),
         houston.HoustonMinutes(),
         mesa.MesaMinutes(),
         results.BallDontLie("k"),
