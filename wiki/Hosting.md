@@ -17,9 +17,9 @@ volume, on the server's own disk.
 
 **Running costs:** a server at about $12 a month (DigitalOcean's 1 vCPU / 2 GB plan; 2 GB RAM is
 plenty), about $1 a month for the provider's own usage-based backups, a domain at about $12–15 a
-year, and nothing for off-server backups within the free tier. Claude calls are most of the cost,
-an estimated $55–60 a month ([[Monetization]]): `nonews costs` shows the real figures
-([[Backend Setup]]).
+year, and nothing for off-server backups within the free tier. Claude calls are the largest
+part: about $18 a month at launch volume, measured with `nonews costs` from 18 to 21 December
+2026 ([[Monetization]], [[Backend Setup]]).
 
 ## First setup
 
