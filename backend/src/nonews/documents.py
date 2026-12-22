@@ -234,7 +234,11 @@ class Congress:
     kinds = frozenset({"us_bill"})
     GOVINFO = "https://api.govinfo.gov/search"
     CONGRESS = "https://api.congress.gov/v3/bill"
-    WINDOW = timedelta(days=10)
+    WINDOW = timedelta(days=10)  # bills that passed both chambers around the story's date
+    # A bill whose title has the searches' words is looked for further back: a veto can be
+    # overridden weeks after the bill passed. H.R. 185's override was news 13 days after its
+    # enrolled text was published, past WINDOW, and none of six stories linked to it.
+    TITLE_LOOKBACK = timedelta(days=90)
     MAX_BILLS = 8
 
     def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
@@ -246,16 +250,20 @@ class Congress:
         number = parse_bill_number(ref.number) if ref.number else None
         if number:
             bills[(congress_for(published), *number)] = None
-        start, end = published - self.WINDOW, published + self.WINDOW
-        dates = f"publishdate:range({start},{end})"
-        # Every bill that passed both chambers around the story's date: most news about bills
-        # is a passage or signing, and an enacted bill's title can say little about it.
-        searches = [f"collection:BILLS AND billversion:enr AND {dates}"]
-        searches += [
-            f"collection:BILLS AND {dates} AND title:({terms})"
+        end = published + self.WINDOW
+        titled = f"publishdate:range({published - self.TITLE_LOOKBACK},{end})"
+        # Bills whose title has the searches' words come first, so they aren't crowded out by
+        # the list below: in the last weeks of a session more than MAX_BILLS bills pass in
+        # WINDOW, and they took every place.
+        searches = [
+            f"collection:BILLS AND {titled} AND title:({terms})"
             for q in ref.search_queries[:MAX_QUERIES]
             if (terms := _terms(q))
         ]
+        # Then every bill that passed both chambers around the story's date: most news about
+        # bills is a passage or signing, and an enacted bill's title can say little about it.
+        recent = f"publishdate:range({published - self.WINDOW},{end})"
+        searches.append(f"collection:BILLS AND billversion:enr AND {recent}")
         for query in searches:
             for package in self._govinfo(query):
                 m = _PACKAGE.match(package)
