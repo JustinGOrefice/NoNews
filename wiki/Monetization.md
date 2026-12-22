@@ -66,10 +66,13 @@ the AI. (The estimate before launch was about $75 a month.) Cost levers:
    `NONEWS_WARM_CACHE=1` ([[Backend Setup]]): one single call then warms the cache
    before a batch that would start cold. It is built but off, and untested against the API
    itself (#114).
-5. ~~**Shorter answers for rejected articles.**~~ **Tried and dropped (2026-12-05).** Asking for
-   empty rewrite fields on rejected articles halved their answers, but both wordings moved
-   borderline decisions and failed the release rule, for a saving of about $10 a month. See
-   [[Classifier Eval]] (policy v0.6.5).
+5. ~~**Shorter answers for rejected articles.**~~ **Done** ([#124](https://github.com/JustinGOrefice/NoNews/pull/124),
+   `NONEWS_SHORT_REJECTS`, on by default). A stop sequence per reject reason ends a rejected
+   article's answer right after its reason, without changing the request the model reads, so
+   it passed the release rule. It halves a rejected answer's output (about 206 tokens to 102;
+   Opus 5.5's thinking still counts), about $2.50 a month at the measured volume. An earlier
+   try, asking for empty rewrite fields (policy v0.6.5, 2026-12-05), moved borderline decisions
+   and was dropped. See [[Classifier Eval]].
 6. **A local keep/drop pre-filter.** **Tested, not adopted (2026-12-08).** gpt-oss:20b on a
    desktop GPU, answering only keep or drop before Opus, dropped 62% of the rejects and 1 of
    100 good stories. At the measured volume (about 81 rejects a day, 79% of what reaches Opus)
