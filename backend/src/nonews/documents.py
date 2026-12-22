@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -234,7 +235,11 @@ class Congress:
     kinds = frozenset({"us_bill"})
     GOVINFO = "https://api.govinfo.gov/search"
     CONGRESS = "https://api.congress.gov/v3/bill"
-    WINDOW = timedelta(days=10)
+    WINDOW = timedelta(days=10)  # bills that passed both chambers around the story's date
+    # A bill whose title has the searches' words is looked for further back: a veto can be
+    # overridden weeks after the bill passed. H.R. 185's override was news 13 days after its
+    # enrolled text was published, past WINDOW, and none of six stories linked to it.
+    TITLE_LOOKBACK = timedelta(days=90)
     MAX_BILLS = 8
 
     def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
@@ -242,26 +247,36 @@ class Congress:
         self.headers = {"X-Api-Key": api_key}  # a header keeps the key out of logged URLs
 
     def search(self, ref: DocRef, published: date) -> list[Candidate]:
-        bills: dict[tuple[int, str, int], None] = {}
         number = parse_bill_number(ref.number) if ref.number else None
-        if number:
-            bills[(congress_for(published), *number)] = None
-        start, end = published - self.WINDOW, published + self.WINDOW
-        dates = f"publishdate:range({start},{end})"
-        # Every bill that passed both chambers around the story's date: most news about bills
-        # is a passage or signing, and an enacted bill's title can say little about it.
-        searches = [f"collection:BILLS AND billversion:enr AND {dates}"]
-        searches += [
-            f"collection:BILLS AND {dates} AND title:({terms})"
+        end = published + self.WINDOW
+        titled = f"publishdate:range({published - self.TITLE_LOOKBACK},{end})"
+        named = self._bills(
+            f"collection:BILLS AND {titled} AND title:({terms})"
             for q in ref.search_queries[:MAX_QUERIES]
             if (terms := _terms(q))
-        ]
-        for query in searches:
+        )
+        # Every bill that passed both chambers around the story's date: most news about bills
+        # is a passage or signing, and an enacted bill's title can say little about it.
+        recent = f"publishdate:range({published - self.WINDOW},{end})"
+        passed = self._bills([f"collection:BILLS AND billversion:enr AND {recent}"])
+        # Neither list may take every place. In the last weeks of a session more than MAX_BILLS
+        # bills pass in WINDOW; and over TITLE_LOOKBACK, a story's words can match many bills
+        # other than the one it's about. So up to half the places go to bills named by title,
+        # then the bills that just passed, then the other bills named by title.
+        half = self.MAX_BILLS // 2
+        keys = [(congress_for(published), *number)] if number else []
+        keys += [*named[:half], *passed, *named[half:]]
+        return [c for key in list(dict.fromkeys(keys))[: self.MAX_BILLS] if (c := self._bill(*key))]
+
+    def _bills(self, queries: Iterable[str]) -> list[tuple[int, str, int]]:
+        """The bills GovInfo's searches find, best first, each once: (congress, type, number)."""
+        bills: dict[tuple[int, str, int], None] = {}
+        for query in queries:
             for package in self._govinfo(query):
                 m = _PACKAGE.match(package)
                 if m and m[2] in BILL_TYPES:
                     bills.setdefault((int(m[1]), m[2], int(m[3])), None)
-        return [c for key in list(bills)[: self.MAX_BILLS] if (c := self._bill(*key))]
+        return list(bills)
 
     def _govinfo(self, query: str) -> list[str]:
         body = {"query": query, "pageSize": 20, "offsetMark": "*",

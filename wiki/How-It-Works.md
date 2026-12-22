@@ -143,8 +143,11 @@
      - the Federal Register for rules and executive orders
        ([#48](https://github.com/JustinGOrefice/NoNews/pull/48));
      - Congress.gov for bills ([#49](https://github.com/JustinGOrefice/NoNews/pull/49)). The
-       candidates include every bill that just passed both chambers, because an enacted
-       bill's title can say nothing about it;
+       candidates are bills whose title has the searches' words, from the last 90 days (a veto
+       can be overridden weeks after the bill passed), and every bill that passed both chambers
+       in the 10 days around the story, because an enacted bill's title can say nothing about
+       it. At most 8 go to the pick call, and neither kind may take every place: up to 4 bills
+       named by title, then the bills that just passed, then the rest named by title;
      - CourtListener for federal court rulings (#49) and state court rulings
        ([#85](https://github.com/JustinGOrefice/NoNews/pull/85)). The search covers every court, and the pick call checks it's the
        right one. New opinions can take a few days to appear there;
