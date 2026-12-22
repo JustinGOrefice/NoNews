@@ -2,6 +2,7 @@
 own running filed under "economy" or "work"."""
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import sys
@@ -9,6 +10,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import httpx
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "evals" / "classifier" / "run_eval.py"
@@ -146,3 +148,47 @@ def test_a_topics_miss_without_the_judge_is_not_marked_judged(tmp_path, monkeypa
     monkeypatch.setattr(run_eval, "Backend", lambda args: FakeBackend(verdict))
     monkeypatch.setattr(sys, "argv", ["run_eval.py", "--no-judge", "--variant", "v1"])
     run_eval.main()
+
+
+def test_a_call_fingerprint_ignores_key_order_and_changes_with_the_request():
+    request = {"model": "m", "system": [{"text": "policy"}], "messages": [{"content": "a"}]}
+    reordered = {"messages": [{"content": "a"}], "system": [{"text": "policy"}], "model": "m"}
+    fingerprint = run_eval.call_fingerprint(request)
+    assert fingerprint == run_eval.call_fingerprint(reordered)
+    assert fingerprint != run_eval.call_fingerprint({**request, "system": [{"text": "other"}]})
+    assert run_eval.call_fingerprint(None) is None
+    assert run_eval.call_fingerprint({"model": object()}) is None  # not plain JSON
+
+
+def test_the_selection_code_covers_how_ollama_replies_are_read():
+    # On --backend ollama, json_object_text and the repair loop decide what a reply parses to.
+    package = Path(run_eval.inspect.getfile(run_eval.Classifier)).parent
+    assert "ollama.py" in run_eval.SELECTION_FILES
+    files = b"".join((package / name).read_bytes() for name in run_eval.SELECTION_FILES)
+    assert hashlib.sha256(files).hexdigest() == run_eval.SELECTION_CODE
+
+
+def test_the_ollama_recorder_keeps_the_first_request_and_the_last_reply():
+    # A repair request carries the model's sampled reply, so it isn't the call as first sent.
+    replies = iter([b'{"message": {"content": "not json"}}', b'{"message": {"content": "{}"}}'])
+    inner = httpx.MockTransport(lambda request: httpx.Response(200, content=next(replies)))
+    sink: dict = {}
+    http = httpx.Client(
+        base_url="http://ollama.invalid", transport=run_eval._RecordingTransport(inner, sink)
+    )
+    first = {
+        "messages": [{"role": "system", "content": "policy"}, {"role": "user", "content": "a"}]
+    }
+    repair = {"messages": [*first["messages"], {"role": "assistant", "content": "not json"}]}
+    http.post("/api/chat", json=first)
+    http.post("/api/chat", json=repair)
+    assert sink["request"] == first
+    assert sink["response"].json() == {"message": {"content": "{}"}}
+
+
+def test_a_call_fingerprint_changes_with_the_code_that_reads_the_answer(monkeypatch):
+    # Changing how a verdict is parsed or normalised can move selection with the same request.
+    request = {"model": "m", "messages": [{"content": "a"}]}
+    before = run_eval.call_fingerprint(request)
+    monkeypatch.setattr(run_eval, "SELECTION_CODE", "edited _normalize")
+    assert run_eval.call_fingerprint(request) != before

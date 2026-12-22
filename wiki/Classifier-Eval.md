@@ -20,7 +20,10 @@ A lower overall score or a section drop of more than 5 points isn't a failure on
 Sections are small, so one story moves them by 12–20 points. The stories that flipped are
 rerun 5 times on each version, about $0.25 per story with no judge calls. The change fails
 only if a story fails in most reruns on the new version and not on the current one (decided
-2026-12-03).
+2026-12-03). A story whose classifier call was the same on both versions (the same model,
+prompt and article, as when only the reviewer changed) flipped by chance, and isn't rerun
+([#361](https://github.com/JustinGOrefice/NoNews/issues/361)). `run_eval.py` stores a fingerprint of each call to tell; runs from before 2026-12-21
+have none, so their flips are rerun as before.
 
 `compare.py` applies the whole rule. It regrades selection from the current labels, prints the
 commands for what's still needed (a sitting of the judge, or reruns of a drop or a balance
