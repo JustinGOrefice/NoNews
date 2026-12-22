@@ -225,9 +225,10 @@ the reader opens those at their own pages. The feed is kept by hand and has miss
 pages (`2025-03-15x2`, `sor-dor242`), so an edition is matched across the two lists by its
 folder in one spelling, and the year's page's addresses are used first. A regular issue lists
 again a regulation an extra edition published before it; it is counted once, from the extra
-edition, and not at all when the extra edition is before the window. The index writes a title
-with its subject first ("Employment Equity Regulations — Regulations Amending the"); the report
-shows it in the order it is read in. The reader was first written against made-up records and
+edition, and not at all when the extra edition is before the window. An entry the index marks
+"erratum" corrects a regulation published before, so it isn't counted as a new one. The index
+writes a title with its subject first ("Employment Equity Regulations — Regulations Amending
+the"); the report shows it in the order it is read in. The reader was first written against made-up records and
 gave titles with the index's other columns in them. It now rests on the Gazette's own feed, an
 index page and its not-found page as saved on 17 December 2026, and on the page of the one
 regulation in the extra edition of 7 December 2026 as saved on 20 December, and the page of

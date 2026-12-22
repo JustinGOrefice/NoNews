@@ -7,8 +7,9 @@ of 2026's issues, saved on 21 December 2026. The index page, the regulation's pa
 year's page aren't exact copies: the site's inline search-box script was taken out of each,
 because the code scan reads a saved page's scripts as this repository's code (a comment in each
 file marks the place). The other feeds, index pages and regulations' pages here are written in
-their shape. Only one regulation's page has been saved, so the reader is also tested against
-pages it can't read, which must show in the report."""
+their shape. No index page with an erratum has been saved: those here put the mark where the
+saved one has "new". Only one regulation's page has been saved, so the reader is also tested
+against pages it can't read, which must show in the report."""
 
 import re
 import sys
@@ -58,11 +59,11 @@ def feed_of(*links):
 
 def listed(*entries):
     """An index page that lists (file, number, title in the index's order, statute) entries the
-    way the Gazette's does."""
+    way the Gazette's does. An entry can end with the index's comment, such as "new"."""
     items = "".join(
         f'<li> <a href="{file}"> {title} <br>\n {statute} </a> <br>\n {number} <br>\n 20/11/26'
-        " </li>"
-        for file, number, title, statute in entries
+        f"{''.join(f' <br>\n {words}' for words in comment)} </li>"
+        for file, number, title, statute, *comment in entries
     )
     return f'<html><body><main><ul class="lst-spcd">{items}</ul></main></body></html>'
 
@@ -580,6 +581,55 @@ def test_a_regulation_a_later_issue_lists_again_keeps_the_day_it_was_first_publi
     assert (
         len(read(date(2026, 12, 10), date(2026, 12, 21), gazette(long_after)[0]).instruments) == 2
     )
+
+
+SURTAX_REMISSION = (
+    "sor-dors154-eng.html",
+    "SOR/2026-154",
+    "United States Surtax Remission Order (2025)&nbsp;&mdash;&nbsp;Order Amending the",
+    "Customs Tariff",
+)
+
+
+def test_an_erratum_is_not_a_regulation_nor_a_gap():
+    # The index of 23 September 2026 lists SOR/2026-154, of June, as an erratum.
+    page = listed(
+        ("sor-dors187-eng.html", "SOR/2026-187", "Certain Goods Surtax Order", "Customs Tariff"),
+        ("sor-dors188-eng.html", "SOR/2026-188", "Erratum Notices Order", "Customs Tariff", "new"),
+        (*SURTAX_REMISSION, "erratum"),
+    )
+    sample = one_issue(page)
+    assert [(i.id, i.name) for i in sample.instruments] == [
+        ("SOR/2026-187", "Certain Goods Surtax Order"),
+        ("SOR/2026-188", "Erratum Notices Order"),
+    ]
+    assert (sample.complete, sample.gaps) == (True, ())
+
+
+def test_an_erratum_is_read_where_the_real_index_page_has_its_comment():
+    # No page with an erratum is saved: this is the saved one, with its "new" changed to it.
+    page, changed = re.subn(
+        rb"(SOR/2026-239 <br>\s+20/11/26 <br>\s+)new", rb"\1erratum", REAL_INDEX
+    )
+    assert changed == 1
+    before, after = one_issue(REAL_INDEX), one_issue(page)
+    assert after.complete
+    assert after.instruments == [i for i in before.instruments if i.id != "SOR/2026-239"]
+    assert len(after.instruments) == len(before.instruments) - 1
+
+
+def test_a_regulation_a_later_issue_corrects_keeps_the_day_it_was_first_published():
+    other = ("sor-dors231-eng.html", "SOR/2026-231", "Import Control List", "Customs Tariff")
+    pages = {
+        FEED: feed_of(DEC_2, NOV_18, NOV_4),
+        DEC_2: listed(other, (*SURTAX_REMISSION, "erratum")),
+        NOV_18: listed(SURTAX_REMISSION),
+    }
+    sample = read(SINCE, TODAY, gazette(pages)[0])
+    assert [(i.id, i.registered) for i in sample.instruments] == [
+        ("SOR/2026-231", date(2026, 12, 2)),
+        ("SOR/2026-154", date(2026, 11, 18)),
+    ]
 
 
 def test_a_number_with_no_year_is_the_same_regulation_only_within_its_issue():
