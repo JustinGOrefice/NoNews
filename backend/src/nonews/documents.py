@@ -36,6 +36,7 @@ DOC_MODEL = os.environ.get("NONEWS_DOC_MODEL", "claude-haiku-5-5")
 RETRY_AFTER = timedelta(days=1)  # a story not found yet is searched again after this...
 RETRY_FOR = timedelta(days=7)  # ...while it's this recent: rules are often published later
 MAX_RESULTS = 5  # per query
+MAX_NOTICES = 3  # per query, after the rules: most notices are routine (meetings, forms)
 MAX_QUERIES = 3
 HTTP_TIMEOUT_S = 20
 
@@ -123,6 +124,7 @@ class Candidate:
     doc_type: str
     status: str = ""  # e.g. a bill's latest action, to tell apart bills with vague titles
     database: str = ""  # where readers are sent, when not the resolver's own name
+    kind: str = ""  # the linked document's kind, when not the identified one: a notice
 
 
 class Resolver(Protocol):
@@ -136,7 +138,10 @@ class Resolver(Protocol):
 
 
 class FederalRegister:
-    """federalregister.gov: rules, proposed rules and presidential documents. No key needed."""
+    """federalregister.gov: rules, proposed rules, notices and presidential documents. No key
+    needed. An agency's action can be published as a notice, not a rule (Sudan's Temporary
+    Protected Status ended by one, #84), so a rule's search also reads notices, after every
+    rule, so they can't push a rule out of the results."""
 
     name = "the Federal Register"
     kinds = frozenset({"federal_rule", "executive_order"})
@@ -147,21 +152,25 @@ class FederalRegister:
         self.http = http or http_client(HTTP_TIMEOUT_S)
 
     def search(self, ref: DocRef, published: date) -> list[Candidate]:
+        if ref.kind == "executive_order":
+            searches = [(["PRESDOCU"], MAX_RESULTS)]
+        else:
+            searches = [(["RULE", "PRORULE"], MAX_RESULTS), (["NOTICE"], MAX_NOTICES)]
         found: dict[str, Candidate] = {}
-        for query in _queries(ref):
-            for c in self._search(ref.kind, query, published):
-                found.setdefault(c.url, c)
+        for types, count in searches:
+            for query in _queries(ref):
+                for c in self._search(types, count, query, published):
+                    found.setdefault(c.url, c)
         return list(found.values())
 
-    def _search(self, kind: str, query: str, published: date) -> list[Candidate]:
-        types = ["PRESDOCU"] if kind == "executive_order" else ["RULE", "PRORULE"]
+    def _search(self, types: list[str], count: int, query: str, published: date) -> list[Candidate]:
         params: list[tuple[str, str | int | float | bool | None]] = [
             ("conditions[term]", query),
             # Rules are often published days before or after the news covers them.
             ("conditions[publication_date][gte]", str(published - timedelta(days=60))),
             ("conditions[publication_date][lte]", str(published + timedelta(days=14))),
             ("order", "relevance"),
-            ("per_page", MAX_RESULTS),
+            ("per_page", count),
             *(("conditions[type][]", t) for t in types),
             *(("fields[]", f) for f in self.FIELDS),
         ]
@@ -174,6 +183,7 @@ class FederalRegister:
                 published=r["publication_date"],
                 issuer=", ".join(a.get("name") or "" for a in r.get("agencies") or []),
                 doc_type=r.get("type") or "",
+                kind="federal_notice" if r.get("type") == "Notice" else "",
             )
             for r in response.json().get("results") or []
         ]
@@ -975,7 +985,7 @@ def _look_up(
     if match is None:
         return True, None
     return True, {
-        "kind": job.ref.kind,
+        "kind": match.kind or job.ref.kind,
         "title": match.title,
         "url": match.url,
         "database": match.database or resolver.name,

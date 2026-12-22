@@ -2,6 +2,7 @@ import {
   API_URL,
   barNotes,
   categoryInfo,
+  documentLabel,
   cursorAfter,
   fetchArticle,
   fetchBalance,
@@ -232,6 +233,19 @@ describe('categoryInfo', () => {
     // "none" is a rejected article's category; "toString" is on every object.
     for (const unknown of ['none', 'local_news', 'toString', '']) {
       expect(categoryInfo(unknown)).toBeUndefined();
+    }
+  });
+});
+
+describe('documentLabel', () => {
+  it('names the document a story links to', () => {
+    expect(documentLabel('federal_rule')).toBe('Read the rule');
+    expect(documentLabel('federal_notice')).toBe('Read the notice');
+  });
+
+  it('reads a kind added after this build as a plain document', () => {
+    for (const unknown of ['eu_law', 'toString', '']) {
+      expect(documentLabel(unknown)).toBe('Read the document');
     }
   });
 });

@@ -106,14 +106,71 @@ def test_federal_register_runs_each_query_and_merges_results():
         ),
         NOW.date(),
     )
-    assert [q["conditions[term]"] for q in seen] == [
-        ["2026-1"],
-        ["school meals"],
-        ["child nutrition"],
-    ]
+    queries = [["2026-1"], ["school meals"], ["child nutrition"]]
+    assert [q["conditions[term]"] for q in seen] == queries * 2  # rules, then notices
     assert seen[0]["conditions[type][]"] == ["RULE", "PRORULE"]
     assert seen[0]["conditions[publication_date][gte]"] == ["2026-10-03"]
     assert [c.url for c in found] == [RULE["html_url"]]  # the same document once
+
+
+NOTICE = {
+    "title": "Termination of the Designation of Sudan for Temporary Protected Status",
+    "html_url": "https://www.federalregister.gov/d/2026-9",
+    "publication_date": "2026-12-17",
+    "agencies": [{"name": "Homeland Security Department"}],
+    "type": "Notice",
+}
+
+
+def by_type(seen):
+    """A Federal Register client that answers a search for notices with NOTICE, and any
+    other search with RULE."""
+
+    def handler(request):
+        query = parse_qs(urlsplit(str(request.url)).query)
+        seen.append(query)
+        notices = query["conditions[type][]"] == ["NOTICE"]
+        return httpx.Response(200, json={"results": [NOTICE if notices else RULE]})
+
+    return FederalRegister(httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+def test_federal_register_reads_notices_after_every_rule():
+    """An agency's action can be a notice, not a rule (#84). Notices come after every rule,
+    fewer of them, so they can't push a rule out of the results."""
+    seen = []
+    found = by_type(seen).search(
+        DocRef.model_validate_json(ref(queries=["school meals", "child nutrition"])), NOW.date()
+    )
+    assert [(q["conditions[type][]"], q["conditions[term]"], q["per_page"]) for q in seen] == [
+        (["RULE", "PRORULE"], ["school meals"], ["5"]),
+        (["RULE", "PRORULE"], ["child nutrition"], ["5"]),
+        (["NOTICE"], ["school meals"], ["3"]),
+        (["NOTICE"], ["child nutrition"], ["3"]),
+    ]
+    assert [(c.url, c.kind) for c in found] == [
+        (RULE["html_url"], ""),
+        (NOTICE["html_url"], "federal_notice"),
+    ]
+
+
+def test_executive_order_search_reads_no_notices():
+    seen = []
+    by_type(seen).search(DocRef.model_validate_json(ref(kind="executive_order")), NOW.date())
+    assert [q["conditions[type][]"] for q in seen] == [["PRESDOCU"]]
+
+
+def test_story_links_its_notice(store):
+    add(store, "a1", "pbs-newshour-politics", "Administration ends protected status for Sudanese")
+    report = link_documents(store, finder(FakeClaude(pick=2), by_type([])), NOW)
+    assert report.linked == 1
+    doc = TestClient(create_app(store)).get("/v1/articles/a1").json()["document"]
+    assert doc == {
+        "kind": "federal_notice",
+        "title": NOTICE["title"],
+        "url": NOTICE["html_url"],
+        "database": "the Federal Register",
+    }
 
 
 def test_story_gets_its_rule(store):
