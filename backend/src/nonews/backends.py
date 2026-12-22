@@ -19,11 +19,12 @@ from .documents import (
     StoredStateLaws,
     SupremeCourt,
 )
+from .football_data import FootballData
 from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
 from .national_laws import NationalLaws
 from .ollama import OllamaClassifier
-from .results import BallDontLie
+from .results import BallDontLie, ResultsReader
 from .sources import CITIES
 from .states import OpenStates
 from .tagger import Tagger
@@ -97,10 +98,15 @@ def make_national_law_fetcher() -> NationalLaws:
     return NationalLaws()
 
 
-def make_results_fetcher() -> BallDontLie | None:
-    """Regular-season final scores for followers of the teams, when BALLDONTLIE_API_KEY is set."""
-    key = os.environ.get("BALLDONTLIE_API_KEY")
-    return BallDontLie(key) if key else None
+def make_results_fetchers() -> list[ResultsReader]:
+    """Final scores for followers of the teams: BALLDONTLIE's leagues when BALLDONTLIE_API_KEY
+    is set, and the Premier League when FOOTBALL_DATA_API_KEY is (#74)."""
+    readers: list[ResultsReader] = []
+    if key := os.environ.get("BALLDONTLIE_API_KEY"):
+        readers.append(BallDontLie(key))
+    if key := os.environ.get("FOOTBALL_DATA_API_KEY"):
+        readers.append(FootballData(key))
+    return readers
 
 
 def make_local_screen(meter: Meter | None = None) -> LocalScreen | None:

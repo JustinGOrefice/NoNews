@@ -7,6 +7,7 @@ classifier call, and shown only to readers who follow one of the teams (/v1/feed
 the app filters to its teams on the device).
 
 The free tier covers these four leagues, at 5 requests a minute. Docs: https://docs.balldontlie.io/
+The Premier League's come from football-data.org instead (football_data.py, #74).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
@@ -39,6 +40,18 @@ WHY = "A regular-season result for a team you follow."
 # All four leagues play in North America and list games by the local date. A start time in UTC
 # minus 5 hours gives that date: an evening game at 00:00-03:00 UTC belongs to the day before.
 SCHEDULE_OFFSET = timedelta(hours=5)
+
+
+class ResultsReader(Protocol):
+    """A service's final scores: BALLDONTLIE's leagues, or football-data.org's."""
+
+    name: str  # the service: its polls' key, and each score's classified_by
+    leagues: frozenset[str]  # the RESULTS_LEAGUES it has
+
+    def finals(self, source: Source, days: list[date]) -> list[tuple[RawArticle, Verdict]]:
+        """The league's games that finished on these days (UTC), written up. Raises
+        httpx.HTTPError when the service fails."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -97,6 +110,9 @@ LEAGUES: dict[str, LeagueApi] = {
 
 
 class BallDontLie:
+    name = "balldontlie"
+    leagues = frozenset(LEAGUES)
+
     def __init__(
         self,
         api_key: str,
@@ -223,14 +239,39 @@ def write_up(
         where = "at home" if won_home else "on the road"
         summary = f"The {winner} beat the {loser} {high}-{low} {where} on {day}."
     summary += f" {label} regular season, final score."
-    key = f"balldontlie/{league}/{game['id']}"
+    return scored(
+        source,
+        key=f"balldontlie/{league}/{game['id']}",
+        url=HOMEPAGE,
+        title=f"{label} {played.isoformat()}: {away} {away_score} at {home} {home_score}",
+        headline=headline,
+        summary=summary,
+        when=when,
+        teams=[home, away],
+    )
+
+
+def scored(  # noqa: PLR0913 - the parts of a write-up, keyword-only
+    source: Source,
+    *,
+    key: str,
+    url: str,
+    title: str,
+    headline: str,
+    summary: str,
+    when: datetime,
+    teams: list[str],
+    why: str = WHY,
+) -> tuple[RawArticle, Verdict]:
+    """A final score as an article and its verdict: published as it is, with no classifier.
+    `key` names the game at its service, for the article's id. The date and score in `title`
+    make it unique, so add_raw's headline check never mistakes two meetings of the same teams
+    for one story."""
     article = RawArticle(
         id=hashlib.sha256(key.encode()).hexdigest()[:16],
         source_id=source.id,
-        url=HOMEPAGE,
-        # The date and score make the title unique, so add_raw's headline check never
-        # mistakes two meetings of the same teams for one story.
-        title=f"{label} {played.isoformat()}: {away} {away_score} at {home} {home_score}",
+        url=url,
+        title=title,
         description=summary,
         published_at=when,
     )
@@ -241,12 +282,12 @@ def write_up(
             "reject_reason": "none",
             "neutral_headline": headline,
             "summary": summary,
-            "why_it_matters": WHY,
+            "why_it_matters": why,
             "substance": 3,
             "sensationalism": 1,
             "topics": [],
-            "leagues": [league],  # checked against the policy's league list
-            "teams": [home, away],
+            "leagues": [source.league],  # checked against the policy's league list
+            "teams": teams,
             "regions": [],
         }
     )

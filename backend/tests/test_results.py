@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from nonews import backends, pipeline
 from nonews.api import create_app
 from nonews.fetch import RawArticle
+from nonews.football_data import COMPETITIONS, FootballData
 from nonews.merge import group_stories
 from nonews.results import LEAGUES, BallDontLie, is_final, write_up
 from nonews.sources import RESULTS_SOURCES, SOURCES_BY_ID
@@ -226,6 +227,9 @@ def test_requests_are_spaced_out():
 
 
 class FakeResults:
+    name = "balldontlie"
+    leagues = frozenset(LEAGUES)
+
     def __init__(self, fail_on=(), status=500):
         self.fail_on, self.status, self.calls = set(fail_on), status, []
 
@@ -244,7 +248,7 @@ class FakeResults:
 def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     results = FakeResults(fail_on={"results-nfl"})
     report = pipeline.IngestReport()
-    pipeline.fetch_results(store, results, report, NOW)
+    pipeline.fetch_results(store, [results], report, NOW)
     assert (report.fetched, report.results) == (1, 1)
     assert list(report.source_errors) == ["results-nfl"]
     assert results.calls[0] == ("results-nba", [date(2026, 12, 1), date(2026, 12, 2)])
@@ -254,16 +258,16 @@ def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     assert store.stats() == {"included": 1}
 
     results.calls.clear()
-    pipeline.fetch_results(store, results, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW + timedelta(minutes=30))
     assert [c[0] for c in results.calls] == ["results-nfl"]  # only the failed league is due
 
     limited = FakeResults(fail_on={"results-nba"}, status=429)
     later = NOW + pipeline.RESULTS_EVERY
     again = pipeline.IngestReport()
-    pipeline.fetch_results(store, limited, again, later)
+    pipeline.fetch_results(store, [limited], again, later)
     assert [c[0] for c in limited.calls] == ["results-nba"]  # the limit stops the rest
     assert "results-nba" not in {f["source_id"] for f in store.failing_sources()}
-    pipeline.fetch_results(store, results, again, later + pipeline.RESULTS_EVERY)
+    pipeline.fetch_results(store, [results], again, later + pipeline.RESULTS_EVERY)
     assert again.results == 0  # a game already stored is not stored twice
 
 
@@ -316,15 +320,21 @@ def test_results_never_join_a_story(store):
 
 
 def test_results_sources_are_the_free_leagues():
-    assert [s.league for s in RESULTS_SOURCES] == ["nba", "nfl", "mlb", "wnba"]
-    assert set(LEAGUES) == {s.league for s in RESULTS_SOURCES}
+    assert [s.league for s in RESULTS_SOURCES] == ["nba", "nfl", "mlb", "wnba", "premier-league"]
+    assert set(LEAGUES) | set(COMPETITIONS) == {s.league for s in RESULTS_SOURCES}
     assert all(s.scope is None and s.kind == "results" for s in RESULTS_SOURCES)
+    assert SOURCES_BY_ID["results-nba"].homepage == "https://www.balldontlie.io/"
+    assert SOURCES_BY_ID["results-premier-league"].homepage == "https://www.football-data.org/"
 
 
-def test_backends_build_the_results_fetcher_only_with_a_key(monkeypatch):
-    assert backends.make_results_fetcher() is None
+def test_backends_build_each_results_fetcher_only_with_its_key(monkeypatch):
+    assert backends.make_results_fetchers() == []
     monkeypatch.setenv("BALLDONTLIE_API_KEY", "k")
-    assert isinstance(backends.make_results_fetcher(), BallDontLie)
+    assert [type(r) for r in backends.make_results_fetchers()] == [BallDontLie]
+    monkeypatch.setenv("FOOTBALL_DATA_API_KEY", "t")
+    assert [type(r) for r in backends.make_results_fetchers()] == [BallDontLie, FootballData]
+    monkeypatch.delenv("BALLDONTLIE_API_KEY")
+    assert [type(r) for r in backends.make_results_fetchers()] == [FootballData]
 
 
 def test_an_unexpected_answer_fails_that_league_only(store):
@@ -339,9 +349,9 @@ def test_an_unexpected_answer_fails_that_league_only(store):
 
     results = NotJson()
     report = pipeline.IngestReport()
-    pipeline.fetch_results(store, results, report, NOW)
+    pipeline.fetch_results(store, [results], report, NOW)
     assert report.results == 1  # the NBA game, beside the NFL failure
     assert list(report.source_errors) == ["results-nfl"]
     results.calls.clear()
-    pipeline.fetch_results(store, results, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW + timedelta(minutes=30))
     assert results.calls == []  # waits its usual hour
