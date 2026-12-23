@@ -168,6 +168,8 @@ WANTED_FOR = timedelta(days=30)
 # When a scope becomes wanted, its local items listed within this long are classified; older
 # ones stay pending, unclassified.
 BACKLOG = timedelta(days=30)
+# An article in a batch an earlier ingest submitted: its answer is already paid for.
+IN_BATCH = "id IN (SELECT j.value FROM batches, json_each(batches.custom_ids) j)"
 # A paused source's stories: kept, but not shown to readers or sent to Claude.
 NOT_PAUSED = f"source_id NOT IN ({', '.join(repr(s.id) for s in PAUSED_SOURCES)})"
 # An article we have: the same URL, or the same headline on a story published within
@@ -686,28 +688,15 @@ class Store:
         return {r["scope"] for r in rows}
 
     def pending(self, limit: int, now: datetime | None = None) -> list[RawArticle]:
-        """Articles to classify, up to `limit`. A local item is one only while its scope is
-        wanted and it was listed within BACKLOG (#116), unless it's in a saved batch or a
-        published story the source revised: the others stay pending without an attempt and take
-        none of the places."""
-        now = now or datetime.now(UTC)
-        wanted = self.wanted_scopes(now)
-        ids = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope in wanted]
-        local = ", ".join("?" * len(LOCAL_SOURCE_IDS))
-        here = ", ".join("?" * len(ids))
-        in_batch = "id IN (SELECT j.value FROM batches, json_each(batches.custom_ids) j)"
+        """Articles to classify (_to_classify), up to `limit`."""
+        to_classify, params = self._to_classify(now or datetime.now(UTC))
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT * FROM articles WHERE status = 'pending' AND attempts < ? "  # noqa: S608
-                # A published story the source revised (it has a correction) is always
-                # reclassified: until then it's out of the feed and its page says "updating".
-                f"AND (source_id NOT IN ({local}) OR {in_batch} "
-                "OR id IN (SELECT article_id FROM corrections) "
-                f"OR (source_id IN ({here}) AND listed_at >= ?)) "
+                f"SELECT * FROM articles WHERE {to_classify} "  # noqa: S608
                 # Articles in a batch an earlier run submitted come first, so all the
                 # answers already paid for have their article when that batch is collected.
-                f"ORDER BY {in_batch} DESC, published_at DESC LIMIT ?",
-                (MAX_ATTEMPTS, *LOCAL_SOURCE_IDS, *ids, (now - BACKLOG).isoformat(), limit),
+                f"ORDER BY {IN_BATCH} DESC, published_at DESC LIMIT ?",
+                (*params, limit),
             ).fetchall()
         return [
             RawArticle(
@@ -720,6 +709,25 @@ class Store:
             )
             for r in rows
         ]
+
+    def _to_classify(self, now: datetime) -> tuple[str, list[Any]]:
+        """The SQL condition for an article that waits for a verdict, and its parameters. A
+        local item is one only while its scope is wanted and it was listed within BACKLOG
+        (#116), unless it's in a saved batch or a published story the source revised: the
+        others stay pending without an attempt and take none of the places."""
+        wanted = self.wanted_scopes(now)
+        ids = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope in wanted]
+        local = ", ".join("?" * len(LOCAL_SOURCE_IDS))
+        here = ", ".join("?" * len(ids))
+        condition = (
+            "(status = 'pending' AND attempts < ? "  # noqa: S608
+            # A published story the source revised (it has a correction) is always
+            # reclassified: until then it's out of the feed and its page says "updating".
+            f"AND (source_id NOT IN ({local}) OR {IN_BATCH} "
+            "OR id IN (SELECT article_id FROM corrections) "
+            f"OR (source_id IN ({here}) AND listed_at >= ?)))"
+        )
+        return condition, [MAX_ATTEMPTS, *LOCAL_SOURCE_IDS, *ids, (now - BACKLOG).isoformat()]
 
     def save_verdict(
         self,
@@ -1463,26 +1471,29 @@ class Store:
             ).fetchone()
         return float(row[0])
 
-    def spend_by_task(self, since: datetime) -> dict[str, float | None]:
-        """Dollars recorded for Claude calls since `since`, by task: None for a task none of
-        whose calls had a price."""
+    def cost_per_call(self, since: datetime) -> dict[str, float | None]:
+        """The average dollars of one Claude call since `since`, by task. Calls with no price
+        are left out: None for a task none of whose calls had one."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT task, sum(cost_usd) AS cost FROM api_usage WHERE at >= ? GROUP BY task",
+                "SELECT task, avg(cost_usd) AS cost FROM api_usage WHERE at >= ? GROUP BY task",
                 (since.astimezone(UTC).isoformat(),),
             ).fetchall()
         return {r["task"]: r["cost"] for r in rows}
 
-    def source_counts(self, since: datetime) -> list[dict[str, Any]]:
+    def source_counts(self, since: datetime, now: datetime) -> list[dict[str, Any]]:
         """Articles fetched since `since`, counted by source and status, and for those rejected
         without the classifier ("prefilter"), by the rule that did it (`rule`; None for the
-        rest). Final scores are left out: they're never classified. For `nonews sources`."""
+        rest). `waiting` marks the pending ones an ingest at `now` would classify, as pending()
+        picks them. Final scores are left out: they're never classified. For `nonews sources`."""
+        to_classify, params = self._to_classify(now)
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT source_id, status, CASE WHEN policy_version = 'prefilter' "  # noqa: S608
-                "THEN reject_reason END AS rule, count(*) AS n FROM articles "
-                f"WHERE fetched_at >= ? AND {NOT_RESULTS} GROUP BY source_id, status, rule",
-                (since.astimezone(UTC).isoformat(),),
+                f"THEN reject_reason END AS rule, {to_classify} AS waiting, count(*) AS n "
+                f"FROM articles WHERE fetched_at >= ? AND {NOT_RESULTS} "
+                "GROUP BY source_id, status, rule, waiting",
+                (*params, since.astimezone(UTC).isoformat()),
             ).fetchall()
         return [dict(r) for r in rows]
 

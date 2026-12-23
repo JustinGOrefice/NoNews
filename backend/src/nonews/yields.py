@@ -7,9 +7,15 @@ over the articles fetched in a window:
 - fetched: articles taken in;
 - rejected before the classifier: by the keyword prefilter (prefilter.py), and for local sources
   by the title rules and the Haiku screen (local_screen.py);
+- waiting: no verdict stored yet, and an ingest would classify it (Store.pending). In a batch, a
+  rejection is stored at once but an accepted story only after its review, so while an ingest
+  runs the include rate counts mostly rejections, and the accepted stories are in this column;
 - classified, and included: the classifier's verdicts. The include rate is included / classified;
-- estimated cost: the window's real average classify cost per classified article and review cost
-  per included story (from api_usage), times the source's counts, and that per published story.
+- estimated cost: the window's real average cost of a classify call and of a review call (from
+  api_usage), times the source's classified and included counts, and that per published story.
+  The average is per call, not the window's spend per article fetched in it: the spend also
+  holds calls for articles fetched before the window or still waiting, which made a short
+  window's costs too high.
 
 With one average cost per article for every source, cost per published story falls as the include
 rate rises, so the worst sources, listed first, are those with the lowest include rate.
@@ -31,7 +37,6 @@ Private, like `nonews costs`: never published.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Protocol
@@ -59,12 +64,13 @@ GROUP_TITLES = {
 class YieldStore(Protocol):
     """What the report needs from the store."""
 
-    def source_counts(self, since: datetime) -> list[dict[str, Any]]:
-        """Articles fetched since a date, counted by source, status and, for those rejected
-        without the classifier, the rule that rejected them. Final scores left out."""
+    def source_counts(self, since: datetime, now: datetime) -> list[dict[str, Any]]:
+        """Articles fetched since a date, counted by source, status, whether they wait for a
+        verdict and, for those rejected without the classifier, the rule that rejected them.
+        Final scores left out."""
 
-    def spend_by_task(self, since: datetime) -> dict[str, float | None]:
-        """Dollars recorded for Claude calls since a date, by task (None if all unpriced)."""
+    def cost_per_call(self, since: datetime) -> dict[str, float | None]:
+        """Average dollars of a Claude call since a date, by task (None if all unpriced)."""
 
     def failing_sources(self) -> list[dict[str, Any]]:
         """Sources whose latest fetch failed: source_id, last_ok (or None), failing_since,
@@ -97,6 +103,7 @@ class SourceYield:
     prefiltered: int = 0  # the keyword prefilter
     title_rules: int = 0  # local sources: routine by its title alone
     screened_out: int = 0  # local sources: the Haiku screen
+    waiting: int = 0  # no verdict stored yet, and an ingest would classify it
     classified: int = 0
     included: int = 0
     cost: float | None = None  # estimated classifier cost; None when unknown
@@ -119,8 +126,25 @@ class SourceYield:
         rate = self.include_rate
         return rate is not None and rate < LOW_RATE and self.classified >= MIN_CLASSIFIED
 
+    def count(self, row: dict[str, Any]) -> None:
+        """Take in one row of source_counts. Pending articles that aren't waiting (local items
+        no reader wants) and failed ones are fetched, nothing more."""
+        n = row["n"]
+        self.fetched += n
+        if row["waiting"]:
+            self.waiting += n
+        elif row["rule"] in PREFILTER_REASONS:
+            self.prefiltered += n
+        elif row["rule"] == ROUTINE_TITLE:
+            self.title_rules += n
+        elif row["rule"] == SCREENED_OUT:
+            self.screened_out += n
+        elif row["rule"] is None and row["status"] in ("included", "rejected"):
+            self.classified += n
+            self.included += n if row["status"] == "included" else 0
+
     def add(self, other: SourceYield) -> None:
-        for name in ("fetched", "prefiltered", "title_rules", "screened_out"):
+        for name in ("fetched", "prefiltered", "title_rules", "screened_out", "waiting"):
             setattr(self, name, getattr(self, name) + getattr(other, name))
         self.classified += other.classified
         self.included += other.included
@@ -143,8 +167,8 @@ class Report:
     since: datetime
     days: int
     sources: list[SourceYield]  # worst first
-    classify_each: float | None  # average classify cost per classified article
-    review_each: float | None  # average review cost per included story
+    classify_each: float | None  # average cost of a classify call; None when unknown
+    review_each: float | None  # average cost of a review call; None when unknown
     idle: dict[str, list[str]] = field(default_factory=dict)  # by group: nothing fetched
     failing: list[Failing] = field(default_factory=list)  # still asked; longest failing first
     unasked: list[Failing] = field(default_factory=list)  # not asked since they failed
@@ -164,20 +188,10 @@ class Report:
 def report(store: YieldStore, now: datetime, window: timedelta = WINDOW) -> Report:
     since = now - window
     sources: dict[str, SourceYield] = {}
-    for r in store.source_counts(since):
-        s = sources.setdefault(r["source_id"], SourceYield(r["source_id"]))
-        n = r["n"]
-        s.fetched += n
-        if r["rule"] in PREFILTER_REASONS:
-            s.prefiltered += n
-        elif r["rule"] == ROUTINE_TITLE:
-            s.title_rules += n
-        elif r["rule"] == SCREENED_OUT:
-            s.screened_out += n
-        elif r["rule"] is None and r["status"] in ("included", "rejected"):
-            s.classified += n
-            s.included += n if r["status"] == "included" else 0
-    classify_each, review_each = _averages(store.spend_by_task(since), sources.values())
+    for r in store.source_counts(since, now):
+        sources.setdefault(r["source_id"], SourceYield(r["source_id"])).count(r)
+    each = store.cost_per_call(since)
+    classify_each, review_each = each.get("classify"), each.get("review")
     for s in sources.values():
         if classify_each is not None:
             s.cost = s.classified * classify_each + s.included * (review_each or 0)
@@ -212,20 +226,6 @@ def _failures(store: YieldStore, now: datetime) -> tuple[list[Failing], list[Fai
     return failing, unasked
 
 
-def _averages(
-    spend: dict[str, float | None], sources: Iterable[SourceYield]
-) -> tuple[float | None, float | None]:
-    """The window's classify dollars per classified article and review dollars per included
-    story. Retries and refusals are in the spend, so they're shared out too."""
-    rows = list(sources)
-    classified = sum(s.classified for s in rows)
-    included = sum(s.included for s in rows)
-    classify, review = spend.get("classify"), spend.get("review")
-    if classify is None or not classified:
-        return None, None
-    return classify / classified, ((review or 0) / included if included else None)
-
-
 def _worst_first(s: SourceYield) -> tuple[int, float, int, str]:
     """Lowest include rate first (the highest cost per published story), the biggest spenders
     first among equals; sources with nothing classified, which cost nothing, last."""
@@ -240,7 +240,8 @@ def format_report(r: Report) -> str:
     width = max(*(len(label) for label, _ in totals), *(len(s.source_id) for s in r.sources))
     head = (
         f"{'source':<{width}} {'fetched':>7} {'prefilter':>9} {'titles':>6} {'screen':>6} "
-        f"{'classified':>10} {'included':>8} {'rate':>6} {'cost':>9} {'per story':>9}"
+        f"{'waiting':>7} {'classified':>10} {'included':>8} {'rate':>6} {'cost':>9} "
+        f"{'per story':>9}"
     )
     lines = [
         f"Sources since {r.since:%Y-%m-%d} (articles fetched in the last {r.days} days), "
@@ -317,7 +318,7 @@ def _row(label: str, s: SourceYield, width: int, *, local: bool, total: bool = F
     mark = " *" if s.low and not total else ""
     return (
         f"{label:<{width}} {s.fetched:>7} {s.prefiltered:>9} {titles:>6} {screen:>6} "
-        f"{s.classified:>10} {s.included:>8} {rate:>6} {cost:>9} {per:>9}{mark}"
+        f"{s.waiting:>7} {s.classified:>10} {s.included:>8} {rate:>6} {cost:>9} {per:>9}{mark}"
     )
 
 
@@ -331,15 +332,21 @@ def _notes(r: Report) -> list[str]:
         review = f"${r.review_each:.4f}" if r.review_each is not None else "nothing"
         cost = (
             f"Cost: ${r.classify_each:.4f} per classified article and {review} per included story "
-            "for its review: the window's real averages from the recorded calls (nonews costs), "
-            "shared out by each source's counts. The Haiku calls (screen, tags, matching, "
-            "documents) aren't in it."
+            "for its review: the average recorded call of each kind in the window (nonews costs), "
+            "times each source's counts. Calls for waiting stories and calls made again (a "
+            "refusal, an unusable answer, a revised story) aren't added, nor are the Haiku calls "
+            "(screen, tags, matching, documents)."
         )
-    notes = [
+    columns = (
         "Prefilter: the free keyword rules. Titles and screen: local sources only, the free "
-        "title rules and the Haiku screen. Rate: included / classified.",
-        cost,
-    ]
+        "title rules and the Haiku screen. Rate: included / classified."
+    )
+    waiting = (
+        "Waiting: no verdict stored yet. A rejection counts at once, but a story the classifier "
+        "accepts counts only after its review, so while an ingest runs the rate can read low, "
+        "even 0.0%. State, city and country items no reader there wants yet aren't in it."
+    )
+    notes = [columns, waiting, cost]
     flagged = sum(s.low for s in r.sources)
     if flagged:
         notes.append(
