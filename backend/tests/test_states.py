@@ -342,6 +342,7 @@ def test_local_stories_reach_only_readers_there(store):
         "scope": "us-oh",
         "league": None,
         "outlet": "Ohio Legislature",
+        "licence": None,
     }
 
 
