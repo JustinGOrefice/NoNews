@@ -21,6 +21,7 @@ STAND_INS = (
     _outlet("Example News", "news", "Example"),
     _outlet("Example Health", "health", "Example"),  # a second feed of the same outlet
     _outlet("Example Herald", "herald"),  # another outlet
+    _outlet("Example Journal", "journal"),  # and a third
 )
 
 
