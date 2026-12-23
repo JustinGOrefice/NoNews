@@ -64,7 +64,7 @@ def test_ingest_doesnt_fetch_while_another_ingest_fetches(store, monkeypatch, ca
 
 
 def test_backup_is_a_readable_copy_and_old_ones_are_pruned(store, tmp_path):
-    add(store, "a1", "npr-politics", "Council adopts water budget")
+    add(store, "a1", "example-news", "Council adopts water budget")
     folder = tmp_path / "backups"
     folder.mkdir()
     (folder / "nonews-20261120-0300.db").write_text("old")

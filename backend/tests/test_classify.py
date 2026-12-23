@@ -60,7 +60,7 @@ def test_refusal_and_bad_json_return_none(raw_articles, source):
 
 def test_user_message_contains_only_article_fields(raw_articles, source):
     msg = build_user_message(raw_articles[0], source)
-    assert '"source": "NPR Politics"' in msg
+    assert '"source": "Example News"' in msg
     assert '"published": "2026-12-01"' in msg
 
 

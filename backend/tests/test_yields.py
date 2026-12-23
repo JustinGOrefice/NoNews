@@ -55,11 +55,11 @@ def archive(store):
     put(store, "espn", "rejected", n=4, why="drama_conflict")
     put(store, "espn", "drama_conflict", n=5)  # the prefilter: no call
     put(store, "espn", "included", fetched=NOW - timedelta(days=40))  # before the window
-    put(store, "npr-politics", "included", n=5)
-    put(store, "npr-politics", "rejected", n=5)
-    put(store, "npr-politics", "celebrity", n=2)
-    put(store, "npr-politics", "pending")
-    put(store, "npr-politics", "failed")
+    put(store, "example-news", "included", n=5)
+    put(store, "example-news", "rejected", n=5)
+    put(store, "example-news", "celebrity", n=2)
+    put(store, "example-news", "pending")
+    put(store, "example-news", "failed")
     put(store, "oh-legislature", "routine_law", n=3)
     put(store, "oh-legislature", "screened_out", n=4)
     put(store, "oh-legislature", "included", n=2)
@@ -92,7 +92,7 @@ def test_each_source_is_counted_from_fetch_to_story(archive):
     espn = rows["espn"]
     # The classifier's own drama_conflict rejections are verdicts, not the prefilter's.
     assert (espn.fetched, espn.prefiltered, espn.classified, espn.included) == (30, 5, 25, 1)
-    npr = rows["npr-politics"]  # pending and failed are fetched, nothing more
+    npr = rows["example-news"]  # pending and failed are fetched, nothing more
     assert (npr.fetched, npr.prefiltered, npr.classified, npr.included) == (14, 2, 10, 5)
     oh = rows["oh-legislature"]
     assert (oh.fetched, oh.title_rules, oh.screened_out, oh.classified, oh.included) == (
@@ -112,7 +112,7 @@ def test_costs_share_out_the_windows_real_spend(archive):
     rows = {s.source_id: s for s in r.sources}
     assert rows["espn"].cost == pytest.approx(25 * 0.003 + 0.004)
     assert rows["espn"].per_story == pytest.approx(0.079)
-    assert rows["npr-politics"].per_story == pytest.approx(0.01)
+    assert rows["example-news"].per_story == pytest.approx(0.01)
     assert rows["columbus-council"].per_story is None  # nothing published
     assert rows["old-feed"].cost == 0
     # Shared out, the costs add up to what the classify and review calls cost.
@@ -123,7 +123,7 @@ def test_worst_first_and_low_sources_marked(archive):
     r = report(archive, NOW + timedelta(hours=1))
     # Include rate up, the same as cost per story down; equals by verdicts; nothing judged last.
     order = [s.source_id for s in r.sources]
-    assert order == ["columbus-council", "espn", "npr-politics", "oh-legislature", "old-feed"]
+    assert order == ["columbus-council", "espn", "example-news", "oh-legislature", "old-feed"]
     assert [s.source_id for s in r.sources if s.low] == ["espn"]  # columbus: too few verdicts
 
 
@@ -152,7 +152,7 @@ def test_the_report_reads_as_a_table_with_group_totals(archive):
     everything = row(out, "all sources")
     assert everything[:7] == ["60", "7", "5", "4", "41", "8", "19.5%"]
     assert everything[8] == "$0.0194"  # $0.155 over 8 stories
-    assert "Nothing fetched: 13 national (federal-register-significant, " in out
+    assert "Nothing fetched: 13 national (example-health, example-herald, federal-" in out
     assert (
         "; 50 state legislatures; 23 city councils; 10 other countries (abc-au-politics, "
         "au-instruments, au-legislation, "
@@ -163,12 +163,12 @@ def test_the_report_reads_as_a_table_with_group_totals(archive):
 
 def test_without_recorded_calls_there_is_no_cost_but_the_same_order(store):
     put(store, "espn", "rejected", n=3)
-    put(store, "npr-politics", "included")
+    put(store, "example-news", "included")
     r = report(store, NOW + timedelta(hours=1))
-    assert [s.source_id for s in r.sources] == ["espn", "npr-politics"]
+    assert [s.source_id for s in r.sources] == ["espn", "example-news"]
     assert all(s.cost is None for s in r.sources)
     out = yields.format_report(r)
-    assert row(out, "npr-politics") == ["1", "0", "-", "-", "1", "1", "100.0%", "-", "-"]
+    assert row(out, "example-news") == ["1", "0", "-", "-", "1", "1", "100.0%", "-", "-"]
     assert "no classify calls recorded in the window" in out
 
 
@@ -179,32 +179,32 @@ def test_nothing_fetched(store):
 def test_the_command(store, monkeypatch, capsys):
     now = datetime.now(UTC)
     put(store, "espn", "rejected", fetched=now - timedelta(days=2))
-    put(store, "npr-politics", "included", fetched=now - timedelta(days=10))
+    put(store, "example-news", "included", fetched=now - timedelta(days=10))
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "sources", "--days", "7"])
     cli.main()
     out = capsys.readouterr().out
     assert "articles fetched in the last 7 days" in out
     assert "\nespn " in out
-    assert "\nnpr-politics " not in out  # fetched before the window
+    assert "\nexample-news " not in out  # fetched before the window
 
 
 def test_a_failing_source_keeps_the_day_it_started_failing(store):
     day = timedelta(days=1)
-    store.fetch_ok("npr-politics", NOW - 3 * day)
-    store.fetch_failed("npr-politics", "HTTPError: HTTP Error 403: Forbidden", NOW - 2 * day)
-    store.fetch_failed("npr-politics", "URLError: timed out", NOW - day)
+    store.fetch_ok("example-news", NOW - 3 * day)
+    store.fetch_failed("example-news", "HTTPError: HTTP Error 403: Forbidden", NOW - 2 * day)
+    store.fetch_failed("example-news", "URLError: timed out", NOW - day)
     assert store.failing_sources() == [
         {
-            "source_id": "npr-politics",
+            "source_id": "example-news",
             "last_ok": NOW - 3 * day,
             "failing_since": NOW - 2 * day,  # the first failure
             "last_failed": NOW - day,  # and the latest
             "last_error": "URLError: timed out",
         }
     ]
-    store.fetch_ok("npr-politics", NOW)
+    store.fetch_ok("example-news", NOW)
     assert store.failing_sources() == []
-    store.fetch_failed("npr-politics", "x" * 1000, NOW)
+    store.fetch_failed("example-news", "x" * 1000, NOW)
     assert len(store.failing_sources()[0]["last_error"]) == 500
 
 
@@ -313,7 +313,7 @@ def acts(store):
     act(store, 6, "Migration Amendment Act 2026", "pending")
     act(store, 7, "Biosecurity Amendment Act 2026", "failed")
     act(store, 8, "Old Act 2026", "included", fetched=NOW - timedelta(days=40))  # before
-    put(store, "npr-politics", "included")  # another source's
+    put(store, "example-news", "included")  # another source's
     return store
 
 

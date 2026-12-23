@@ -21,11 +21,11 @@ LATER = NOW + timedelta(hours=5)
 
 
 def revised(aid="a1", title="Council adopts water budget", desc="The council voted 7-2."):
-    return RawArticle(aid, "npr-politics", f"https://example.org/{aid}", title, desc, NOW)
+    return RawArticle(aid, "example-news", f"https://example.org/{aid}", title, desc, NOW)
 
 
 def published(store, aid="a1"):
-    add(store, aid, "npr-politics", "Council adopts water budget", desc="The council voted 7-2.")
+    add(store, aid, "example-news", "Council adopts water budget", desc="The council voted 7-2.")
 
 
 def reclassify(store, **verdict):
@@ -62,7 +62,7 @@ def test_source_correction_is_public_and_the_story_is_rewritten(store):
     assert page["state"] == "updating"  # waiting for the classifier: the old wording shows
     assert page["headline"] == "Council adopts water budget"
     assert page["corrections"][0]["kind"] == "source_correction"
-    assert page["corrections"][0]["note"].startswith("NPR Politics corrected its story")
+    assert page["corrections"][0]["note"].startswith("Example News corrected its story")
 
     reclassify(store, neutral_headline="Council adopts water budget, 6-3")
     page = api(store).get("/v1/articles/a1").json()
@@ -72,7 +72,7 @@ def test_source_correction_is_public_and_the_story_is_rewritten(store):
     feed = api(store).get("/v1/feed/decisions").json()["items"]
     assert [(i["id"], i["corrected"]) for i in feed] == [("a1", True)]
     listed = api(store).get("/v1/corrections").json()
-    assert [(c["article_id"], c["source"]["name"]) for c in listed] == [("a1", "NPR Politics")]
+    assert [(c["article_id"], c["source"]["name"]) for c in listed] == [("a1", "Example News")]
 
 
 def test_plain_revision_is_recorded_but_not_shown_as_a_correction(store):
@@ -221,7 +221,7 @@ def test_retraction_leaves_the_feed_but_not_the_record(store):
 
 
 def tagged(store, aid="a1", topics=("work",), regions=("gb",)):
-    add(store, aid, "npr-politics", f"Club fined for conduct breaches ({aid})")
+    add(store, aid, "example-news", f"Club fined for conduct breaches ({aid})")
     with store._conn() as conn:
         conn.execute(
             "UPDATE articles SET topics = ?, regions = ? WHERE id = ?",
@@ -303,13 +303,13 @@ def test_cli_retag(store, monkeypatch, capsys):
 def test_ingest_counts_revisions(store, raw_articles, monkeypatch):
     monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: raw_articles)
     pipeline.fetch_all(
-        store, (pipeline.SOURCES_BY_ID["npr-politics"],), 15, pipeline.IngestReport()
+        store, (pipeline.SOURCES_BY_ID["example-news"],), 15, pipeline.IngestReport()
     )
     first = raw_articles[0]
     changed = [RawArticle(first.id, first.source_id, first.url, first.title + "!", "x", NOW)]
     monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: changed)
     report = pipeline.IngestReport()
-    pipeline.fetch_all(store, (pipeline.SOURCES_BY_ID["npr-politics"],), 15, report)
+    pipeline.fetch_all(store, (pipeline.SOURCES_BY_ID["example-news"],), 15, report)
     assert (report.revised, report.new) == (1, 0)
 
 

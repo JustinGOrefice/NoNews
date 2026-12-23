@@ -62,31 +62,12 @@ SOURCES: tuple[Source, ...] = (
     ),
     # --- Public broadcasters with published editorial-standards policies ---
     Source(
-        id="npr-politics",
-        name="NPR Politics",
-        feed_url="https://feeds.npr.org/1014/rss.xml",
-        homepage="https://www.npr.org/sections/politics/",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        outlet="NPR",
-    ),
-    Source(
         id="pbs-newshour-politics",
         name="PBS NewsHour - Politics",
         feed_url="https://www.pbs.org/newshour/feeds/rss/politics",
         homepage="https://www.pbs.org/newshour/politics",
         kind="public_broadcaster",
         leaning_category="decisions",
-    ),
-    # On trial from 2026-12-17 for two weeks, with nih below (#340).
-    Source(
-        id="npr-health",
-        name="NPR Health",
-        feed_url="https://feeds.npr.org/1128/rss.xml",
-        homepage="https://www.npr.org/sections/health/",
-        kind="public_broadcaster",
-        leaning_category="deep_dives",
-        outlet="NPR",
     ),
     # --- Solutions journalism: people and places making progress ---
     Source(
@@ -146,6 +127,7 @@ SOURCES: tuple[Source, ...] = (
         kind="primary",
         leaning_category="deep_dives",
     ),
+    # On trial from 2026-12-17 for two weeks (#340).
     Source(
         id="nih",
         name="NIH News Releases",
@@ -193,16 +175,6 @@ SOURCES: tuple[Source, ...] = (
         leaning_category="decisions",
         scope="nz",
     ),
-    # --- Sports: results, achievements, and decisions by governing bodies ---
-    Source(
-        id="npr-sports",
-        name="NPR Sports",
-        feed_url="https://feeds.npr.org/1055/rss.xml",
-        homepage="https://www.npr.org/sections/sports/",
-        kind="public_broadcaster",
-        leaning_category="sports",
-        outlet="NPR",
-    ),
 )
 
 # Not fetched for now, and their stories hidden, those already published included: while a source
@@ -240,6 +212,35 @@ PAUSED_SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="sports",
         outlet="BBC",
+    ),
+    # Paused 2026-12-23 (#389): NPR's terms let a person "display, excerpt from, and link to" its
+    # feeds on a personal site or app. NoNews rewrites the items.
+    Source(
+        id="npr-politics",
+        name="NPR Politics",
+        feed_url="https://feeds.npr.org/1014/rss.xml",
+        homepage="https://www.npr.org/sections/politics/",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        outlet="NPR",
+    ),
+    Source(
+        id="npr-health",
+        name="NPR Health",
+        feed_url="https://feeds.npr.org/1128/rss.xml",
+        homepage="https://www.npr.org/sections/health/",
+        kind="public_broadcaster",
+        leaning_category="deep_dives",
+        outlet="NPR",
+    ),
+    Source(
+        id="npr-sports",
+        name="NPR Sports",
+        feed_url="https://feeds.npr.org/1055/rss.xml",
+        homepage="https://www.npr.org/sections/sports/",
+        kind="public_broadcaster",
+        leaning_category="sports",
+        outlet="NPR",
     ),
 )
 

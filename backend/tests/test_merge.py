@@ -62,7 +62,7 @@ def stories(store):
 
 
 def test_first_version_starts_a_story_without_a_model_call(store):
-    add(store, "a1", "npr-politics", HEARING)
+    add(store, "a1", "example-news", HEARING)
     matcher = FakeMatcher()
     assert group_stories(store, matcher) == (0, 0)
     assert stories(store) == {"a1": "a1"}
@@ -70,26 +70,26 @@ def test_first_version_starts_a_story_without_a_model_call(store):
 
 
 def test_matcher_confirms_a_candidate(store):
-    add(store, "a1", "npr-politics", HEARING)
+    add(store, "a1", "example-news", HEARING)
     add(
         store,
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
-    add(store, "a3", "pbs-newshour-politics", "Congress passes farm bill", 3)
+    add(store, "a3", "example-herald", "Congress passes farm bill", 3)
     merged, failed = group_stories(store, FakeMatcher(answer=0))
     assert (merged, failed) == (1, 0)
     assert stories(store) == {"a1": "a1", "a2": "a1", "a3": "a3"}
 
 
 def test_matcher_can_say_none(store):
-    add(store, "a1", "npr-politics", HEARING)
+    add(store, "a1", "example-news", HEARING)
     add(
         store,
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "Chip maker's lawyer contradicts chief's Senate testimony",
         2,
     )
@@ -98,11 +98,11 @@ def test_matcher_can_say_none(store):
 
 
 def test_failed_match_is_retried_next_run(store):
-    add(store, "a1", "npr-politics", HEARING)
+    add(store, "a1", "example-news", HEARING)
     add(
         store,
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
@@ -114,11 +114,11 @@ def test_failed_match_is_retried_next_run(store):
 
 def test_an_article_the_matcher_keeps_failing_becomes_its_own_story(store):
     """#163: a refused match call was repeated on every run with no end."""
-    add(store, "a1", "npr-politics", HEARING)
+    add(store, "a1", "example-news", HEARING)
     add(
         store,
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
@@ -148,15 +148,15 @@ def _api_error(cls, status):
     ],
 )
 def test_a_rate_limit_account_error_or_outage_stops_grouping_without_counting(store, error):
-    add(store, "a1", "npr-politics", HEARING)
+    add(store, "a1", "example-news", HEARING)
     add(
         store,
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
-    add(store, "a3", "pbs-newshour-politics", "Chip maker chief says AI chips were smuggled", 3)
+    add(store, "a3", "example-herald", "Chip maker chief says AI chips were smuggled", 3)
     matcher = FakeMatcher(error=error)
     for _ in range(MAX_ATTEMPTS + 1):
         assert group_stories(store, matcher) == (0, 0)
@@ -166,11 +166,11 @@ def test_a_rate_limit_account_error_or_outage_stops_grouping_without_counting(st
 
 
 def test_a_reclassified_article_is_matched_afresh(store):
-    add(store, "a1", "npr-politics", HEARING)
+    add(store, "a1", "example-news", HEARING)
     add(
         store,
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
@@ -180,7 +180,7 @@ def test_a_reclassified_article_is_matched_afresh(store):
         assert conn.execute("SELECT match_attempts FROM articles WHERE id = 'a2'").fetchone()[0]
     revised = RawArticle(
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "https://example.org/a2",
         "Chip maker chief admits smuggling",
         "",
@@ -193,36 +193,36 @@ def test_a_reclassified_article_is_matched_afresh(store):
 
 
 def test_candidates_stay_in_section_and_window(store):
-    add(store, "a1", "npr-politics", HEARING)
+    add(store, "a1", "example-news", HEARING)
     add(store, "s1", "espn", HEARING + " (sports desk)", 1, category="sports")
-    add(store, "old", "pbs-newshour-politics", HEARING + " last week", hours=-24 * 5)
+    add(store, "old", "example-herald", HEARING + " last week", hours=-24 * 5)
     group_stories(store, None)
     matcher = FakeMatcher()
-    add(store, "a2", "pbs-newshour-politics", HEARING + " today", 2)
+    add(store, "a2", "example-herald", HEARING + " today", 2)
     group_stories(store, matcher)
     assert matcher.calls == [("a2", ["a1"])]
 
 
 def test_without_a_matcher_only_near_identical_wording_merges(store):
-    add(store, "a1", "npr-politics", HEARING)
-    add(store, "a2", "pbs-newshour-politics", HEARING + " on Tuesday", 1)
-    add(store, "a3", "pbs-newshour-politics", "Senate hearing on chips ends", 2)
+    add(store, "a1", "example-news", HEARING)
+    add(store, "a2", "example-herald", HEARING + " on Tuesday", 1)
+    add(store, "a3", "example-herald", "Senate hearing on chips ends", 2)
     group_stories(store, None)
     assert stories(store) == {"a1": "a1", "a2": "a1", "a3": "a3"}
 
 
 def test_feed_shows_each_story_once_led_by_the_primary_source(store):
-    add(store, "a1", "npr-politics", HEARING, substance=5)
+    add(store, "a1", "example-news", HEARING, substance=5)
     add(store, "fr", "federal-register-significant", HEARING + " rule", 1, substance=3)
-    add(store, "a3", "pbs-newshour-politics", HEARING + " again", 2, substance=4)
-    add(store, "x", "npr-politics", "Congress passes farm bill", 3)
+    add(store, "a3", "example-herald", HEARING + " again", 2, substance=4)
+    add(store, "x", "example-news", "Congress passes farm bill", 3)
     group_stories(store, FakeMatcher(answer=0))
     api = TestClient(create_app(store))
 
     items = api.get("/v1/feed/decisions").json()["items"]
     assert [i["id"] for i in items] == ["x", "fr"]
     assert [o["id"] for o in items[1]["also"]] == ["a1", "a3"]
-    assert items[1]["also"][0]["source"]["name"] == "NPR Politics"
+    assert items[1]["also"][0]["source"]["name"] == "Example News"
     assert items[0]["also"] == []
 
     one = api.get("/v1/articles/a1").json()
@@ -231,15 +231,15 @@ def test_feed_shows_each_story_once_led_by_the_primary_source(store):
 
 def test_each_version_names_its_outlet(store):
     """Two of one outlet's feeds aren't two outlets: the app counts by this (#382)."""
-    add(store, "a1", "pbs-newshour-politics", HEARING, substance=5)
-    add(store, "a2", "npr-politics", HEARING + " again", 1)
-    add(store, "a3", "npr-health", HEARING + " once more", 2)
+    add(store, "a1", "example-herald", HEARING, substance=5)
+    add(store, "a2", "example-news", HEARING + " again", 1)
+    add(store, "a3", "example-health", HEARING + " once more", 2)
     group_stories(store, FakeMatcher(answer=0))
     [story] = TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"]
-    assert story["source"]["outlet"] == "PBS NewsHour - Politics"  # its only source: its name
+    assert story["source"]["outlet"] == "Example Herald"  # its only source: its name
     assert [(o["source"]["name"], o["source"]["outlet"]) for o in story["also"]] == [
-        ("NPR Politics", "NPR"),
-        ("NPR Health", "NPR"),
+        ("Example News", "Example"),
+        ("Example Health", "Example"),
     ]
 
 
@@ -259,8 +259,8 @@ def test_sources_of_one_site_share_an_outlet():
 
 
 def test_other_versions_must_meet_the_feed_bar(store):
-    add(store, "a1", "npr-politics", HEARING, substance=5)
-    add(store, "a2", "pbs-newshour-politics", HEARING + " again", 1, substance=2)
+    add(store, "a1", "example-news", HEARING, substance=5)
+    add(store, "a2", "example-herald", HEARING + " again", 1, substance=2)
     group_stories(store, FakeMatcher(answer=0))
     items = TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"]
     assert [(i["id"], i["also"]) for i in items] == [("a1", [])]
@@ -269,7 +269,7 @@ def test_other_versions_must_meet_the_feed_bar(store):
 def test_pagination_cursor_follows_story_leads(store):
     titles = ["Senate passes farm bill", "Court upholds water rule", "Agency sets ozone limit"]
     for n, title in enumerate(titles):
-        add(store, f"s{n}", "npr-politics", title, hours=n)
+        add(store, f"s{n}", "example-news", title, hours=n)
     group_stories(store, None)
     api = TestClient(create_app(store))
     first = api.get("/v1/feed/decisions", params={"limit": 2}).json()
@@ -282,13 +282,13 @@ def test_ingest_merges_after_classifying(store, raw_articles, monkeypatch):
     from nonews.classify import Classifier
     from tests.fakes import FakeClient
 
-    add(store, "earlier", "pbs-newshour-politics", "Council adopts the 2027 water budget", hours=-1)
+    add(store, "earlier", "example-herald", "Council adopts the 2027 water budget", hours=-1)
     group_stories(store, None)
     monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: raw_articles)
     report = pipeline.run_ingest(
         store,
         Classifier(FakeClient()),
-        sources=(SOURCES_BY_ID["npr-politics"],),
+        sources=(SOURCES_BY_ID["example-news"],),
         matcher=FakeMatcher(answer=0),
     )
     assert report.included == 1
@@ -307,8 +307,8 @@ class FakeMessagesClient:
 
 
 def _items(store):
-    add(store, "a1", "npr-politics", HEARING)
-    add(store, "a2", "pbs-newshour-politics", HEARING + " today", 1)
+    add(store, "a1", "example-news", HEARING)
+    add(store, "a2", "example-herald", HEARING + " today", 1)
     return {i.id: i for i in store.included_between(NOW - merge.WINDOW, NOW + merge.WINDOW)}
 
 
@@ -320,7 +320,7 @@ def test_claude_matcher_reads_the_number(store, answer, expected):
         ClaudeMatcher(client, "claude-haiku-5-5").same_event(items["a2"], [items["a1"]]) == expected
     )
     sent = json.loads(client.requests[0]["messages"][0]["content"])
-    assert sent["candidates"]["1"]["source"] == "npr-politics"
+    assert sent["candidates"]["1"]["source"] == "example-news"
     assert client.requests[0]["model"] == "claude-haiku-5-5"
 
 
@@ -335,7 +335,7 @@ def test_claude_matcher_raises_on_unusable_answers(store, text, stop):
 
 def test_a_story_sent_back_for_reclassifying_isnt_grouped(store):
     """A fetch can take in a revision while another ingest is grouping stories (#110)."""
-    add(store, "a1", "npr-politics", "Council adopts water budget")
+    add(store, "a1", "example-news", "Council adopts water budget")
     with store._conn() as conn:
         conn.execute("UPDATE articles SET status = 'pending', story_id = NULL WHERE id = 'a1'")
     store.set_story("a1", "a1")

@@ -104,7 +104,7 @@ class Answers:
 
 def item(aid):
     title = "Council adopts budget"
-    return Item(aid, "npr-politics", "decisions", NOW, title, "", title, "Summary", None)
+    return Item(aid, "example-news", "decisions", NOW, title, "", title, "Summary", None)
 
 
 def test_matcher_and_document_calls_are_recorded_with_the_model_that_answered(store):

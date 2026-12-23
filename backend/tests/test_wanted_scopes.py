@@ -56,7 +56,7 @@ def test_the_table_holds_only_a_scope_and_a_day(store):
 
 
 def test_a_law_no_one_reads_waits_and_takes_no_place(store):
-    add(store, "national", "npr-politics", NOW - timedelta(hours=1))
+    add(store, "national", "example-news", NOW - timedelta(hours=1))
     add(store, "ohio-law", "oh-legislature")  # newer, so it would come first
     assert pending_ids(store, limit=1) == ["national"]
     assert pending_ids(store) == ["national"]

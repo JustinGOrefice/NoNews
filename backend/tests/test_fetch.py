@@ -121,7 +121,7 @@ def test_an_entry_without_a_date_is_marked_undated():
       <pubDate>Mon, 30 Nov 2026 10:00:00 GMT</pubDate></item>
     <item><title>Undated</title><link>https://example.org/b</link></item>
     </channel></rss>"""
-    dated, undated = parse_feed(SOURCES_BY_ID["npr-politics"], feed, NOW)
+    dated, undated = parse_feed(SOURCES_BY_ID["example-news"], feed, NOW)
     assert dated.dated
     assert dated.published_at.isoformat() == "2026-11-30T10:00:00+00:00"
     assert not undated.dated

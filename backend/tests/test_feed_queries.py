@@ -42,8 +42,8 @@ def _source(**want):
 
 SOURCE_IDS = [
     PRIMARY_SOURCE_IDS[0],
-    "npr-politics",
-    "pbs-newshour-politics",
+    "example-news",
+    "example-herald",
     _source(scope="us-oh"),  # Ohio's laws: for readers in Ohio and its cities
     _source(scope="us-oh-columbus"),
     _source(scope="us-wa"),
@@ -206,7 +206,7 @@ def test_a_story_page_lists_its_story_and_no_other(store):
 
 def test_stories_sharing_a_time_are_not_skipped_between_pages(store):
     for n in range(5):  # a day's laws: all stamped the same midnight
-        add(store, f"law{n}", "npr-politics", f"Law {n} takes effect")
+        add(store, f"law{n}", "example-news", f"Law {n} takes effect")
     api = TestClient(create_app(store))
     seen, cursor = [], None
     for _ in range(3):
@@ -219,8 +219,8 @@ def test_stories_sharing_a_time_are_not_skipped_between_pages(store):
 
 
 def test_a_bare_time_still_means_before_it(store):
-    add(store, "old", "npr-politics", "Senate passes farm bill", hours=-2)
-    add(store, "new", "npr-politics", "Court upholds water rule")
+    add(store, "old", "example-news", "Senate passes farm bill", hours=-2)
+    add(store, "new", "example-news", "Court upholds water rule")
     api = TestClient(create_app(store))
     page = api.get("/v1/feed/decisions", params={"before": NOW.isoformat()}).json()
     assert [i["id"] for i in page["items"]] == ["old"]

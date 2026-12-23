@@ -284,7 +284,7 @@ def test_city_readers_get_their_city_and_state(store):
     add(store, "sea1", "seattle-council", "Seattle caps app-based delivery fees")
     add(store, "wa1", "wa-legislature", "Washington expands paid leave", hours=1)
     add(store, "oak1", "oakland-council", "Oakland declares a homelessness emergency", hours=2)
-    add(store, "n1", "npr-politics", "Senate passes farm bill", hours=3)
+    add(store, "n1", "example-news", "Senate passes farm bill", hours=3)
     api = TestClient(create_app(store))
 
     def ids(**params):

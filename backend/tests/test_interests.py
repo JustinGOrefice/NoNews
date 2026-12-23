@@ -43,7 +43,7 @@ def test_since_limits_the_feed_to_recent_days(store):
     for n, title in enumerate(
         ["Senate passes farm bill", "Court upholds rule", "Agency sets limit"]
     ):
-        add(store, f"s{n}", "npr-politics", title, hours=-24 * 2 * n)  # now, 2 and 4 days ago
+        add(store, f"s{n}", "example-news", title, hours=-24 * 2 * n)  # now, 2 and 4 days ago
     api = TestClient(create_app(store))
     since = (NOW - timedelta(days=3)).isoformat().replace("+00:00", "Z")  # as a browser sends it
     recent = api.get("/v1/feed/decisions", params={"since": since}).json()
@@ -55,7 +55,7 @@ def test_since_limits_the_feed_to_recent_days(store):
 
 
 def test_untagged_stories_from_before_the_tags_still_load(store):
-    add(store, "old", "npr-politics", "Council adopts budget")
+    add(store, "old", "example-news", "Council adopts budget")
     with store._conn() as conn:
         conn.execute("UPDATE articles SET leagues = NULL, teams = NULL, regions = NULL")
     [item] = TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"]
@@ -107,7 +107,7 @@ def test_a_local_decision_learned_of_late_shows_as_new(store):
     on_time = NOW - timedelta(days=1, hours=12)
     _decision(store, "on-time", "houston-council", signed, on_time, "us-tx-houston", polled)
     # National stories are always at their own time, however late they arrive.
-    _decision(store, "old-news", "npr-politics", meeting, NOW, "us", polled)
+    _decision(store, "old-news", "example-news", meeting, NOW, "us", polled)
     items = _recent(store)
     assert [i["id"] for i in items] == ["late", "on-time"]
     late, on_time_item = items
@@ -148,7 +148,7 @@ def test_stories_stored_before_listed_at_sit_at_their_own_time(tmp_path):
 def test_before_is_read_as_a_time_in_any_zone(store):
     """#175: `before` was compared as text, so 15:00-05:00 meant 15:00, not 20:00 UTC."""
     for aid, hours in (("s22", -2), ("s18", -6), ("s14", -10)):  # 22:00, 18:00, 14:00 UTC
-        add(store, aid, "npr-politics", f"Council votes {aid}", hours=hours)
+        add(store, aid, "example-news", f"Council votes {aid}", hours=hours)
     api = TestClient(create_app(store))
 
     def ids(**params):

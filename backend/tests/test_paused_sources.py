@@ -30,8 +30,9 @@ def feed(api, section="decisions", **params):
     return api.get(f"/v1/feed/{section}", params=params).json()
 
 
-def test_the_bbc_is_paused_and_not_listed_as_a_source(api):
-    assert {s.id for s in PAUSED_SOURCES} == {"bbc-world", "bbc-news-uk", "bbc-sport"}
+def test_the_bbc_and_npr_are_paused_and_not_listed_as_sources(api):
+    assert {s.outlet for s in PAUSED_SOURCES} == {"BBC", "NPR"}
+    assert not {s.outlet for s in SOURCES} & {"BBC", "NPR"}  # every feed of theirs
     listed = {s["id"] for s in api.get("/v1/sources").json()}
     for source in PAUSED_SOURCES:
         assert source not in SOURCES  # what an ingest fetches
@@ -43,7 +44,7 @@ def test_the_bbc_is_paused_and_not_listed_as_a_source(api):
 @pytest.mark.parametrize("source", PAUSED_SOURCES, ids=lambda s: s.id)
 def test_its_stories_are_in_no_feed_and_have_no_page(store, api, source):
     section = source.leaning_category
-    add(store, "shown", "npr-politics", "Senate passes farm bill", category=section)
+    add(store, "shown", "example-news", "Senate passes farm bill", category=section)
     add(store, "hidden", source.id, HEADLINE, 1, category=section)
     for region in ({}, {"region": "gb"}):
         page = feed(api, section, **region)
@@ -57,8 +58,8 @@ def test_its_stories_are_in_no_feed_and_have_no_page(store, api, source):
 
 def test_a_story_other_outlets_carried_is_led_by_one_of_them(store, api):
     add(store, "hidden", PAUSED, HEADLINE, substance=5)  # it would lead: the most substantive
-    add(store, "npr", "npr-politics", HEADLINE, 1)
-    add(store, "pbs", "pbs-newshour-politics", HEADLINE + ", officials say", 2)
+    add(store, "npr", "example-news", HEADLINE, 1)
+    add(store, "pbs", "example-herald", HEADLINE + ", officials say", 2)
     for aid in ("hidden", "npr", "pbs"):
         store.set_story(aid, "hidden")
     [story] = feed(api)["items"]
@@ -66,7 +67,7 @@ def test_a_story_other_outlets_carried_is_led_by_one_of_them(store, api):
     assert [o["id"] for o in api.get("/v1/articles/pbs").json()["also"]] == ["npr"]
 
 
-@pytest.mark.parametrize("source", ["npr-politics", "cbc-politics"])
+@pytest.mark.parametrize("source", ["example-news", "cbc-politics"])
 @pytest.mark.parametrize("dated", [True, False])
 def test_its_headline_doesnt_make_another_outlets_copy_a_duplicate(store, source, dated):
     add(store, "hidden", PAUSED, HEADLINE)
@@ -75,7 +76,7 @@ def test_its_headline_doesnt_make_another_outlets_copy_a_duplicate(store, source
 
 
 def test_its_corrections_are_hidden_and_its_stories_not_counted(store, api):
-    add(store, "shown", "npr-politics", "Senate passes farm bill")
+    add(store, "shown", "example-news", "Senate passes farm bill")
     add(store, "hidden", PAUSED, HEADLINE)
     for aid in ("shown", "hidden"):
         store.correct(aid, "Fixed the date.", {"summary": "New wording."}, NOW)
@@ -97,7 +98,7 @@ def test_nothing_of_its_goes_to_claude(store):
 def test_its_stories_are_not_compared_with_other_outlets(store):
     add(store, "grouped", PAUSED, HEADLINE)
     store.set_story("grouped", "grouped")  # before the pause
-    add(store, "npr", "npr-politics", HEADLINE + " after 42 days", 1)
+    add(store, "npr", "example-news", HEADLINE + " after 42 days", 1)
     add(store, "ungrouped", PAUSED, HEADLINE + " with no new cases", 2)
     matcher = FakeMatcher(answer=0)
     assert group_stories(store, matcher) == (0, 0)

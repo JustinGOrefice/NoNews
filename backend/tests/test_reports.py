@@ -20,7 +20,7 @@ from tests.test_merge import add
 
 @pytest.fixture
 def client(store):
-    add(store, "a1", "npr-politics", "Council adopts water budget")
+    add(store, "a1", "example-news", "Council adopts water budget")
     return TestClient(create_app(store))
 
 
@@ -66,7 +66,7 @@ def test_reports_are_rate_limited_per_address(client, monkeypatch):
 
 def test_reports_have_a_ceiling_across_addresses(store, monkeypatch):
     monkeypatch.setattr(api_module, "REPORTS_PER_HOUR_IN_ALL", 3)
-    add(store, "a1", "npr-politics", "Council adopts water budget")
+    add(store, "a1", "example-news", "Council adopts water budget")
     api = TestClient(create_app(store))
     answers = [report(from_address(api, f"203.0.113.{n}")).status_code for n in range(4)]
     assert answers == [201, 201, 201, 429]
@@ -166,8 +166,8 @@ def run_cli(monkeypatch, store, *args, answer=None):
 
 
 def test_editor_finds_reports_by_days_story_and_note(client, store, monkeypatch, capsys):
-    add(store, "a2", "npr-politics", "Council adopts water budget, revised")
-    add(store, "b1", "npr-politics", "Senate passes farm bill")
+    add(store, "a2", "example-news", "Council adopts water budget, revised")
+    add(store, "b1", "example-news", "Senate passes farm bill")
     with sqlite3.connect(store.path) as conn:
         conn.execute("UPDATE articles SET story_id = 'a1' WHERE id = 'a2'")  # a later version
     now = datetime.now(UTC)
@@ -324,7 +324,7 @@ def free_pages(store):
 
 def test_compact_trial_times_a_copy_and_leaves_the_database_alone(store, monkeypatch, capsys):
     for n in range(300):
-        add(store, f"a{n}", "npr-politics", f"Council adopts budget {n}", desc="x" * 2000)
+        add(store, f"a{n}", "example-news", f"Council adopts budget {n}", desc="x" * 2000)
     query(store, "DELETE FROM articles WHERE id != 'a0'")  # leaves free pages to compact
     before = free_pages(store)
     assert before > 0

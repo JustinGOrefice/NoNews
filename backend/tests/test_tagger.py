@@ -28,8 +28,8 @@ from tests.conftest import NOW
 from tests.test_balance import save, verdict
 from tests.test_merge import FakeMessagesClient
 
-ARTICLE = RawArticle("a1", "npr-politics", "https://x.org/a1", "Senate passes farm bill", "", NOW)
-NPR = SOURCES_BY_ID["npr-politics"]
+ARTICLE = RawArticle("a1", "example-news", "https://x.org/a1", "Senate passes farm bill", "", NOW)
+NEWS = SOURCES_BY_ID["example-news"]
 
 
 def tags_json(**overrides):
@@ -54,11 +54,11 @@ def test_prompt_drops_reviewer_notes():
 
 
 def test_message_carries_the_sources_own_text_and_the_section():
-    message = json.loads(build_tag_message(ARTICLE, NPR, "decisions"))
+    message = json.loads(build_tag_message(ARTICLE, NEWS, "decisions"))
     assert message["headline"] == "Senate passes farm bill"
     assert message["summary"] == "(no summary provided)"
     assert message["section"] == "decisions"
-    assert message["source"] == NPR.name
+    assert message["source"] == NEWS.name
 
 
 @pytest.mark.parametrize(
@@ -92,7 +92,7 @@ def test_a_wave_election_does_not_trigger_the_review(store):
     tagger = Tagger(client)
     for i in range(25):
         save(store, f"e{i}", verdict(), tagged=False)
-        tags, served = tagger.tag(ARTICLE, NPR, "decisions")
+        tags, served = tagger.tag(ARTICLE, NEWS, "decisions")
         store.save_tags(f"e{i}", tags, served)
     r = balance.report(store, NOW)
     assert (r.decided_by.sided, r.advances.sided) == (0, 0)
@@ -122,7 +122,7 @@ def test_section_of(status, category, section):
 def test_sides_and_topics_can_use_different_models(store, section, model):
     client = FakeMessagesClient(tags_json())
     tagger = Tagger(client, Meter(store), side_model="side", topic_model="topic")
-    tags, served = tagger.tag(ARTICLE, NPR, section)
+    tags, served = tagger.tag(ARTICLE, NEWS, section)
     assert client.requests[0]["model"] == model
     assert served == model  # the fake doesn't name the model that answered
     assert tags.decided_by == ("left" if section == "decisions" else "none")
@@ -130,7 +130,7 @@ def test_sides_and_topics_can_use_different_models(store, section, model):
 
 def test_tag_call_caches_the_policy_for_an_hour(store):
     client = FakeMessagesClient(tags_json())
-    Tagger(client, Meter(store)).tag(ARTICLE, NPR, "rejected")
+    Tagger(client, Meter(store)).tag(ARTICLE, NEWS, "rejected")
     assert client.requests[0]["system"] == [
         {"type": "text", "text": TAG_PROMPT, "cache_control": {"type": "ephemeral", "ttl": "1h"}}
     ]
@@ -138,7 +138,7 @@ def test_tag_call_caches_the_policy_for_an_hour(store):
 
 @pytest.mark.parametrize(("text", "stop"), [("nope", "end_turn"), (tags_json(), "max_tokens")])
 def test_unusable_answers_give_nothing(text, stop):
-    assert Tagger(FakeMessagesClient(text, stop)).tag(ARTICLE, NPR, "decisions") is None
+    assert Tagger(FakeMessagesClient(text, stop)).tag(ARTICLE, NEWS, "decisions") is None
 
 
 class ErrorClient(FakeMessagesClient):
@@ -157,7 +157,7 @@ def _response(status):
 
 def test_api_errors_give_nothing_but_rate_limits_and_outages_stop_the_run():
     error = anthropic.BadRequestError("bad", response=_response(400), body=None)
-    assert Tagger(ErrorClient(error)).tag(ARTICLE, NPR, "decisions") is None
+    assert Tagger(ErrorClient(error)).tag(ARTICLE, NEWS, "decisions") is None
     for stop in (
         anthropic.RateLimitError("slow down", response=_response(429), body=None),
         anthropic.InternalServerError("boom", response=_response(500), body=None),
@@ -165,7 +165,7 @@ def test_api_errors_give_nothing_but_rate_limits_and_outages_stop_the_run():
         anthropic.APIConnectionError(request=_response(500).request),
     ):
         with pytest.raises(TaggerUnavailable):
-            Tagger(ErrorClient(stop)).tag(ARTICLE, NPR, "decisions")
+            Tagger(ErrorClient(stop)).tag(ARTICLE, NEWS, "decisions")
 
 
 class FakeTagger:
@@ -194,7 +194,7 @@ def test_tag_pending_tags_only_judged_articles_in_the_window(store):
     save(store, "f1", verdict(), tagged=False)
     save(store, "old", verdict(), days_ago=40, tagged=False)  # outside the window
     save(store, "done", verdict())  # already tagged
-    store.add_raw([RawArticle("p1", "npr-politics", "https://x.org/p1", "p1", "", NOW)], NOW)
+    store.add_raw([RawArticle("p1", "example-news", "https://x.org/p1", "p1", "", NOW)], NOW)
     store.reject_without_llm("p1", "trivial")  # never judged
     tagger = FakeTagger(fail={"f1"})
     report = pipeline.IngestReport()
@@ -261,7 +261,7 @@ def test_a_new_verdict_clears_the_format(store):
 def test_format_call_reads_the_answer(store, answer, expected):
     client = FakeMessagesClient(json.dumps({"format": answer}))
     tagger = Tagger(client, Meter(store), format_model="fmt")
-    assert tagger.format(ARTICLE, NPR, "deep_dives") == expected
+    assert tagger.format(ARTICLE, NEWS, "deep_dives") == expected
     request = client.requests[0]
     assert request["model"] == "fmt"
     assert request["system"] == FORMAT_PROMPT
@@ -269,7 +269,9 @@ def test_format_call_reads_the_answer(store, answer, expected):
 
 
 def test_format_call_gives_nothing_on_a_bad_answer():
-    assert Tagger(FakeMessagesClient('{"format": "medium"}')).format(ARTICLE, NPR, "sports") is None
+    assert (
+        Tagger(FakeMessagesClient('{"format": "medium"}')).format(ARTICLE, NEWS, "sports") is None
+    )
 
 
 def test_format_prompt_is_its_own():

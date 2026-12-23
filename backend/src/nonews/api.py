@@ -44,9 +44,10 @@ BALANCE_FRESH_FOR_S = 3600  # 30-day totals: an hour old is as good as new
 # /health answers 503 when ingest looks stalled, so the uptime monitor emails (#256). Ingest runs
 # every 30 minutes: 3 hours without any source answering is several runs in a row. Quiet days
 # happen, and a day whose spend reaches NONEWS_DAILY_BUDGET early publishes nothing more until
-# the next UTC day, so stories get a day and a half.
+# the next UTC day. With the BBC and NPR paused (#389), a normal weekend went 47 hours without a
+# story, so they get four days: a holiday weekend. A day and a half was enough with both.
 FETCH_LIMIT_HOURS = 3.0
-PUBLISH_LIMIT_HOURS = 36.0
+PUBLISH_LIMIT_HOURS = 96.0
 # The worker backs up once a day and tries again after each ingest when that fails (#386). Two
 # days is one missed night and a day of failed tries.
 BACKUP_LIMIT_HOURS = 48.0

@@ -104,7 +104,7 @@ def test_api_serves_feed_with_source_info(store, raw_articles):
     assert len(body["items"]) == 1
     item = body["items"][0]
     assert item["headline"] == "City council adopts 2027 water budget"
-    assert item["source"]["name"] == "NPR Politics"
+    assert item["source"]["name"] == "Example News"
     assert "original_title" not in item  # only the neutral rewrite is exposed
 
     assert api.get(f"/v1/articles/{item['id']}").status_code == 200
@@ -202,10 +202,3 @@ def test_sports_section_is_served(store, raw_articles):
     api = TestClient(create_app(store))
     assert len(api.get("/v1/feed/sports").json()["items"]) == 1
     assert api.get("/v1/feed/decisions").json()["items"] == []
-
-
-def test_sports_sources_are_registered():
-    from nonews.sources import SOURCES
-
-    sports = [s for s in SOURCES if s.leaning_category == "sports"]
-    assert {s.id for s in sports} == {"npr-sports"}

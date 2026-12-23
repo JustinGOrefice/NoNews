@@ -34,7 +34,7 @@ class Story:
 STORIES = (
     Story(
         "farm-bill",
-        "npr-politics",
+        "pbs-newshour-politics",
         "Senate passes farm bill renewing crop insurance",
         2,
         topics=["food", "economy"],
@@ -66,7 +66,7 @@ STORIES = (
     ),
     Story(
         "water-bill",
-        "npr-politics",
+        "pbs-newshour-politics",
         "House approves water infrastructure bill",
         5 * 24,  # older than the feed's window: behind "Show earlier stories"
         topics=["environment"],
@@ -98,7 +98,7 @@ STORIES = (
     ),
     Story(
         "marathon-record",
-        "npr-sports",
+        "science-news",  # no sports outlet is on the list while NPR and the BBC are paused
         "Runner sets course record at city marathon",
         6,
         category="sports",

@@ -16,14 +16,14 @@ from tests.conftest import NOW
 from tests.fakes import FakeClient, verdict_json
 
 LIMITS = HealthLimits(
-    fetch=timedelta(hours=3), publish=timedelta(hours=36), backup=timedelta(hours=48)
+    fetch=timedelta(hours=3), publish=timedelta(hours=96), backup=timedelta(hours=48)
 )
 
 
 def _publish(store, aid, published_at, **verdict):
     """Store one article dated `published_at` and classify it with this verdict."""
     title = f"City council adopts 2027 water budget ({aid})"
-    raw = RawArticle(aid, "npr-politics", f"https://example.org/{aid}", title, "", published_at)
+    raw = RawArticle(aid, "example-news", f"https://example.org/{aid}", title, "", published_at)
     assert store.add_raw([raw], published_at) == 1
     client = FakeClient(verdict_json(**verdict))
     pipeline.classify_pending(store, Classifier(client), 50, pipeline.IngestReport())
@@ -38,7 +38,7 @@ def _backup_files(store, *names):
 
 
 def test_a_running_worker_is_healthy(store):
-    store.fetch_ok("npr-politics", NOW - timedelta(minutes=20))
+    store.fetch_ok("example-news", NOW - timedelta(minutes=20))
     _publish(store, "a", NOW - timedelta(hours=5))
     backup(store, backup_folder(store.path), 7, NOW - timedelta(hours=21))
     report = ingest_health(store, NOW, NOW - timedelta(days=30), LIMITS)
@@ -52,7 +52,7 @@ def test_a_running_worker_is_healthy(store):
         "last_story": {
             "at": (NOW - timedelta(hours=5)).isoformat(),
             "age_minutes": 300,
-            "limit_minutes": 36 * 60,
+            "limit_minutes": 96 * 60,
             "ok": True,
         },
         "last_backup": {
@@ -65,14 +65,14 @@ def test_a_running_worker_is_healthy(store):
 
 
 def test_the_newest_fetch_of_any_source_counts(store):
-    store.fetch_ok("npr-politics", NOW - timedelta(hours=10))
+    store.fetch_ok("example-news", NOW - timedelta(hours=10))
     store.fetch_ok("quanta", NOW - timedelta(hours=1))
     store.fetch_failed("quanta", "timed out", NOW)  # a failure keeps its last_ok
     assert store.last_fetch() == NOW - timedelta(hours=1)
 
 
 def test_fetching_stalls_after_its_limit(store):
-    store.fetch_ok("npr-politics", NOW - timedelta(hours=3, minutes=1))
+    store.fetch_ok("example-news", NOW - timedelta(hours=3, minutes=1))
     _publish(store, "a", NOW - timedelta(hours=1))
     report = ingest_health(store, NOW, NOW - timedelta(days=30), LIMITS)
     assert (report["last_fetch"]["ok"], report["last_story"]["ok"]) == (False, True)
@@ -80,8 +80,8 @@ def test_fetching_stalls_after_its_limit(store):
 
 def test_publishing_stalls_after_its_limit(store):
     """Fetching works but nothing is published: classification keeps failing, for example."""
-    store.fetch_ok("npr-politics", NOW)
-    _publish(store, "a", NOW - timedelta(hours=37))
+    store.fetch_ok("example-news", NOW)
+    _publish(store, "a", NOW - timedelta(hours=97))
     report = ingest_health(store, NOW, NOW - timedelta(days=30), LIMITS)
     assert (report["last_fetch"]["ok"], report["last_story"]["ok"]) == (True, False)
 
@@ -100,7 +100,7 @@ def test_only_stories_in_the_feed_count(store):
 
 def test_backups_stall_after_their_limit(store):
     """Ingest works but the nightly backup keeps failing. NOW is midnight on 2 December."""
-    store.fetch_ok("npr-politics", NOW)
+    store.fetch_ok("example-news", NOW)
     _publish(store, "a", NOW)
     _backup_files(store, "nonews-20261128-0305.db", "nonews-20261129-2359.db")
     report = ingest_health(store, NOW, NOW - timedelta(days=30), LIMITS)
@@ -148,7 +148,7 @@ def test_a_backup_folder_that_cant_be_read_is_no_backup(store, folder_is):
 
 def test_health_answers_503_when_backups_stop_and_names_no_file(store):
     now = datetime.now(UTC)
-    store.fetch_ok("npr-politics", now)
+    store.fetch_ok("example-news", now)
     _publish(store, "a", now - timedelta(hours=1))
     folder = backup_folder(store.path)
     api = TestClient(create_app(store, health_limits=LIMITS))
@@ -178,15 +178,15 @@ def test_a_new_database_counts_from_the_apis_start(store):
 
     later = ingest_health(store, started + timedelta(hours=4), started, LIMITS)
     assert (later["last_fetch"]["ok"], later["last_story"]["ok"]) == (False, True)
-    first_day = ingest_health(store, started + timedelta(hours=37), started, LIMITS)
-    assert (first_day["last_story"]["ok"], first_day["last_backup"]["ok"]) == (False, True)
-    second_day = ingest_health(store, started + timedelta(hours=49), started, LIMITS)
-    assert not second_day["last_backup"]["ok"]
+    third_day = ingest_health(store, started + timedelta(hours=49), started, LIMITS)
+    assert (third_day["last_story"]["ok"], third_day["last_backup"]["ok"]) == (True, False)
+    fifth_day = ingest_health(store, started + timedelta(hours=97), started, LIMITS)
+    assert not fifth_day["last_story"]["ok"]
 
 
 def test_health_answers_503_on_a_stall_and_live_still_answers(store):
     now = datetime.now(UTC)
-    store.fetch_ok("npr-politics", now - timedelta(hours=4))
+    store.fetch_ok("example-news", now - timedelta(hours=4))
     _publish(store, "a", now - timedelta(hours=1))
     api = TestClient(create_app(store, health_limits=LIMITS))
 
@@ -204,7 +204,7 @@ def test_health_answers_503_on_a_stall_and_live_still_answers(store):
         {"ok": True},
     )
 
-    store.fetch_ok("npr-politics", now)
+    store.fetch_ok("example-news", now)
     assert api.get("/health").json()["ok"] is True
 
 
