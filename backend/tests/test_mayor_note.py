@@ -133,7 +133,7 @@ def test_the_day_reaches_the_feed_and_the_storys_page(store):
     ordinance, resolution = client.passed(SEATTLE, SINCE, TODAY)
     publish(store, ordinance)
     publish(store, resolution)
-    national = RawArticle("n1", "npr-politics", "https://example.org/n1", "Farm bill", "", NOW)
+    national = RawArticle("n1", "example-news", "https://example.org/n1", "Farm bill", "", NOW)
     publish(store, national)
     api = TestClient(create_app(store))
 

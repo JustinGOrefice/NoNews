@@ -10,11 +10,14 @@ from nonews import classify
 from nonews.fetch import parse_feed
 from nonews.sources import SOURCES_BY_ID
 from nonews.store import Store
+from tests import outlets
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 RAM_DIR = Path("/dev/shm")  # noqa: S108 - a parent for mkdtemp, which makes a private folder
 RAM_TMP = pytest.StashKey[Path]()
+
+outlets.register()
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -32,7 +35,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.fixture
 def source():
-    return SOURCES_BY_ID["npr-politics"]
+    return SOURCES_BY_ID["example-news"]
 
 
 @pytest.fixture

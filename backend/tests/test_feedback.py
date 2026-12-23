@@ -17,7 +17,7 @@ from tests.test_merge import add
 def add_tagged(store, aid, topics, teams=()):
     """A Sports story with tags, like the classifier's."""
     store.add_raw(
-        [RawArticle(aid, "npr-politics", f"https://example.org/{aid}", "Title", "", NOW)], NOW
+        [RawArticle(aid, "example-news", f"https://example.org/{aid}", "Title", "", NOW)], NOW
     )
     verdict = Verdict(
         include=True,
@@ -38,7 +38,7 @@ def add_tagged(store, aid, topics, teams=()):
 
 @pytest.fixture
 def client(store):
-    add(store, "a1", "npr-politics", "Council adopts water budget")
+    add(store, "a1", "example-news", "Council adopts water budget")
     add_tagged(store, "s1", ["work"], ["Boston Celtics"])
     return TestClient(create_app(store))
 
@@ -154,4 +154,4 @@ def test_editor_summary(client, store, monkeypatch, capsys):
     assert "decisions: 2 / " in out  # stories published depends on the real clock
     assert "league:nba: 1" in out
     assert "sports: 1 / 1 / 0" in out
-    assert "2  a1 npr-politics: Council adopts water budget" in out
+    assert "2  a1 example-news: Council adopts water budget" in out

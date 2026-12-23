@@ -14,7 +14,7 @@ from nonews.sources import SOURCES_BY_ID
 from tests.conftest import NOW
 from tests.fakes import FakeClient
 
-TWO_SOURCES = (SOURCES_BY_ID["npr-politics"], SOURCES_BY_ID["quanta"])
+TWO_SOURCES = (SOURCES_BY_ID["example-news"], SOURCES_BY_ID["quanta"])
 
 
 def _fake_fetch(raw_articles):
@@ -141,7 +141,7 @@ def test_a_rate_limit_stops_the_calls_still_queued(store):
             )
 
     articles = [
-        RawArticle(f"a{n}", "npr-politics", f"https://example.org/a{n}", f"Bill {n}", "", NOW)
+        RawArticle(f"a{n}", "example-news", f"https://example.org/a{n}", f"Bill {n}", "", NOW)
         for n in range(8)
     ]
     store.add_raw(articles, NOW)

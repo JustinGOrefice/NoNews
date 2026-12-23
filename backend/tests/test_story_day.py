@@ -77,7 +77,7 @@ def _publish(store, aid, source_id, published_at, late=()):
 
 def test_stories_and_their_other_versions_carry_their_day(store):
     _publish(store, "rule", "federal-register-significant", datetime(2026, 12, 21, 5, tzinfo=UTC))
-    _publish(store, "news", "npr-politics", datetime(2026, 12, 21, 14, 2, tzinfo=UTC))
+    _publish(store, "news", "example-news", datetime(2026, 12, 21, 14, 2, tzinfo=UTC))
     api = TestClient(create_app(store))
     days = {a["id"]: a["day"] for a in api.get("/v1/feed/decisions").json()["items"]}
     assert days == {"rule": "2026-12-21", "news": None}

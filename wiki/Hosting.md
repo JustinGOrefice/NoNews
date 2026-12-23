@@ -299,8 +299,10 @@ able to change them. Copies never overwrite: every backup has its own name.
   catches:
   - no source fetched for 3 hours (`last_fetch`): the `worker` container stopped or keeps
     crashing, or every ingest fails (a full disk, a database error);
-  - no new story in the feed for 36 hours (`last_story`): fetching works but nothing is
-    published, for example because classifying keeps failing (a revoked Claude key);
+  - no new story in the feed for 4 days (`last_story`): fetching works but nothing is
+    published, for example because classifying keeps failing (a revoked Claude key). It was 36
+    hours until the BBC's and NPR's feeds were paused
+    ([#389](https://github.com/JustinGOrefice/NoNews/issues/389)), which leaves quiet weekends;
   - no finished backup on the server for 48 hours (`last_backup`): the nightly backup failed,
     and so did the tries after each ingest since (a full disk, a folder it can't write to).
 

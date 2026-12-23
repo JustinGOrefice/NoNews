@@ -24,8 +24,9 @@
    - **Paused sources** (`PAUSED_SOURCES` in `sources.py`): not fetched, and their stories are
      hidden from the feeds, story pages, corrections and counts, those already published
      included. Nothing of theirs goes to Claude. The stories stay in the database, so moving a
-     source back to `SOURCES` shows them again. The BBC's three feeds have been paused since
-     2026-12-23, because its terms don't allow this use without permission
+     source back to `SOURCES` shows them again. The BBC's three feeds and NPR's three have been
+     paused since 2026-12-23, because their terms don't allow this use without permission. That
+     leaves Sports with final scores only
      ([#389](https://github.com/JustinGOrefice/NoNews/issues/389), [[Editorial Policy Review]]).
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
      each state legislature is a local source, read from Open States. Only bills that became

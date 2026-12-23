@@ -40,7 +40,7 @@ public corrections log (editors log amendments internally). The two-week trial w
 articles revised without a note. India waits for a source that meets the criteria ([#226](https://github.com/JustinGOrefice/NoNews/issues/226)).
 
 **NPR Health and NIH (2026-12-17, [#340](https://github.com/JustinGOrefice/NoNews/issues/340)):** on a two-week trial, after a
-check of 12 candidates for Good News. NPR was already a source. NIH is a primary source, with two
+check of 12 candidates for Good News (NPR Health's stopped early: below). NPR was already a source. NIH is a primary source, with two
 things to watch: it announces its own work, and its site sometimes answers automated readers with
 a bot check (it let the server through). If that happens to the server, the feed shows as failing
 and NoNews doesn't try to get past it. No corrections policy was found for its releases, so
@@ -66,6 +66,14 @@ read and their stories are hidden, not retracted: nothing was wrong with them. T
 led 13 of the 35 stories in Decisions and 31 of the 33 in Sports, so both are thinner until there
 is a replacement.
 
+**NPR's three feeds, paused (2026-12-23, [#389](https://github.com/JustinGOrefice/NoNews/issues/389)):**
+Politics, Health and Sports. NPR's
+[terms of use](https://www.npr.org/about-npr/179876898/terms-of-use), read by the owner that day,
+let a person "display, excerpt from, and link to" its feeds on a personal site or application, or
+on one of a 501(c)(3) nonprofit that isn't a news organization. Rewriting an item is none of
+those, so NoNews needs permission. The feeds themselves say "For Personal Use Only". Their stories
+are hidden like the BBC's, and NPR Health's trial stops until NPR answers.
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
    solutions journalism, or sports media.
@@ -87,8 +95,8 @@ A source is dropped when any of these holds:
 ESPN was the first source checked, and was dropped before launch ([#75](https://github.com/JustinGOrefice/NoNews/issues/75), [#156](https://github.com/JustinGOrefice/NoNews/pull/156)).
 From the server, its feed answers with a bot check instead of the feed, and NoNews doesn't
 pass itself off as another client to get past one. Most of what it carried was punditry,
-rumor and betting anyway. With BBC Sport paused (above), NPR Sports and the final scores cover
-sports.
+rumor and betting anyway. With BBC Sport and NPR Sports paused (above), only the final scores
+cover sports.
 A feed that answers with anything but a feed is now a source error in the ingest report,
 so a block like that shows on the first run. For the other sources, the include rate is
 measured on the server's data with `nonews sources`. The same command lists the sources failing

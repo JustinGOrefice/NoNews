@@ -45,7 +45,7 @@ def test_us_local_tells_states_and_cities_from_countries():
 
 def test_a_country_s_stories_reach_only_its_readers(store):
     add(store, "ca1", "cbc-politics", "Parliament passes the renters' rights bill")
-    add(store, "n1", "npr-politics", "Senate passes farm bill", hours=1)
+    add(store, "n1", "example-news", "Senate passes farm bill", hours=1)
     api = TestClient(create_app(store))
 
     def ids(**params):
@@ -110,16 +110,16 @@ def test_the_national_copy_is_kept_whichever_feed_has_it_first(store):
     # The country's feed first: the national feed's copy (same link, same headline) is still
     # stored.
     assert store.add_raw([feed_item("cbc-politics")], NOW) == 1
-    assert store.add_raw([feed_item("pbs-newshour-politics")], NOW) == 1
-    assert stored(store) == ["cbc-politics", "pbs-newshour-politics"]
+    assert store.add_raw([feed_item("example-herald")], NOW) == 1
+    assert stored(store) == ["cbc-politics", "example-herald"]
 
 
 def test_a_country_feed_s_copy_of_a_national_story_is_skipped(store):
-    assert store.add_raw([feed_item("pbs-newshour-politics")], NOW) == 1
+    assert store.add_raw([feed_item("example-herald")], NOW) == 1
     assert store.add_raw([feed_item("cbc-politics")], NOW) == 0  # same link
     other = "https://example.org/news/articles/c2"
     assert store.add_raw([feed_item("cbc-politics", url=other)], NOW) == 0  # same headline
-    assert stored(store) == ["pbs-newshour-politics"]
+    assert stored(store) == ["example-herald"]
     # Its own stories go in, and only once.
     mine = feed_item("cbc-politics", "Councils get new housing powers", other)
     assert store.add_raw([mine, mine], NOW) == 1
@@ -150,4 +150,4 @@ def test_a_country_feed_s_late_entry_isn_t_listed_as_new():
 def test_yields_count_country_feeds_apart():
     assert group("cbc-politics") == "country"
     assert group("oh-legislature") == "state"
-    assert group("npr-politics") == "national"
+    assert group("example-news") == "national"

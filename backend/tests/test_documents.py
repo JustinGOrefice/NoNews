@@ -161,7 +161,7 @@ def test_executive_order_search_reads_no_notices():
 
 
 def test_story_links_its_notice(store):
-    add(store, "a1", "pbs-newshour-politics", "Administration ends protected status for Sudanese")
+    add(store, "a1", "example-herald", "Administration ends protected status for Sudanese")
     report = link_documents(store, finder(FakeClaude(pick=2), by_type([])), NOW)
     assert report.linked == 1
     doc = TestClient(create_app(store)).get("/v1/articles/a1").json()["document"]
@@ -174,7 +174,7 @@ def test_story_links_its_notice(store):
 
 
 def test_story_gets_its_rule(store):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     claude = FakeClaude(pick=1)
     report = link_documents(store, finder(claude), NOW)
     assert (report.linked, report.not_found, report.failed) == (1, 0, 0)
@@ -189,7 +189,7 @@ def test_story_gets_its_rule(store):
 
 
 def test_state_and_foreign_decisions_are_skipped_after_one_call(store):
-    add(store, "a1", "pbs-newshour-politics", "City council bans e-bikes")
+    add(store, "a1", "example-herald", "City council bans e-bikes")
     claude = FakeClaude(identify=ref(kind="other", queries=()))
     link_documents(store, finder(claude), NOW)
     assert len(claude.systems) == 1
@@ -199,7 +199,7 @@ def test_state_and_foreign_decisions_are_skipped_after_one_call(store):
 
 
 def test_kind_without_a_database_waits_for_one(store):
-    add(store, "a1", "npr-politics", "Senate passes farm bill")
+    add(store, "a1", "example-news", "Senate passes farm bill")
     claude = FakeClaude(identify=ref(kind="us_bill"))
     link_documents(store, finder(claude), NOW)
     assert doc_status(store, "a1") is None  # identification kept; no lookup yet
@@ -208,20 +208,20 @@ def test_kind_without_a_database_waits_for_one(store):
 
 
 def test_no_match_is_searched_again_for_a_week(store):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     assert link_documents(store, finder(FakeClaude(pick=0)), NOW).not_found == 1
     assert link_documents(store, finder(FakeClaude(pick=1)), NOW + timedelta(hours=2)).linked == 0
     assert link_documents(store, finder(FakeClaude(pick=1)), NOW + timedelta(days=2)).linked == 1
 
 
 def test_old_story_not_found_is_left_alone(store):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     link_documents(store, finder(FakeClaude(pick=0)), NOW)
     assert link_documents(store, finder(FakeClaude(pick=1)), NOW + timedelta(days=9)).linked == 0
 
 
 def test_empty_search_needs_no_pick_call(store):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     claude = FakeClaude()
     assert link_documents(store, finder(claude, register(results=())[0]), NOW).not_found == 1
     assert len(claude.systems) == 1
@@ -229,7 +229,7 @@ def test_empty_search_needs_no_pick_call(store):
 
 @pytest.mark.parametrize("failure", ["claude", "register"])
 def test_failures_are_retried_next_run(store, failure):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     claude = FakeClaude(error=ValueError("bad answer") if failure == "claude" else None)
     resolver = register(status=503)[0] if failure == "register" else None
     assert link_documents(store, finder(claude, resolver), NOW).failed == 1
@@ -238,18 +238,18 @@ def test_failures_are_retried_next_run(store, failure):
 
 def test_only_decisions_from_non_primary_sources(store):
     add(store, "fr", "federal-register-significant", "Child nutrition programs rule")
-    add(store, "gn", "npr-politics", "Town opens library", category="good_news")
+    add(store, "gn", "example-news", "Town opens library", category="good_news")
     claude = FakeClaude()
     link_documents(store, finder(claude), NOW)
     assert claude.systems == []
 
 
 def test_story_shares_a_document_found_by_another_version(store):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules for ultraprocessed food")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules for ultraprocessed food")
     add(
         store,
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "USDA proposes school lunch rules on ultraprocessed food",
         1,
     )
@@ -265,7 +265,7 @@ def test_story_shares_a_document_found_by_another_version(store):
 
 @pytest.mark.parametrize(("text", "stop"), [("nope", "end_turn"), ('{"result": 1}', "max_tokens")])
 def test_unusable_answers_raise(store, text, stop):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     item = store.needing_documents(NOW)[0].item
     client = SimpleNamespace(
         messages=SimpleNamespace(
@@ -411,7 +411,7 @@ def test_a_bill_number_is_looked_up_in_the_congress_before_too_early_in_a_new_on
 
 
 def test_bill_status_reaches_the_pick_call(store):
-    add(store, "a1", "npr-politics", "Epstein bill heads to Trump")
+    add(store, "a1", "example-news", "Epstein bill heads to Trump")
     claude = FakeClaude(identify=ref(kind="us_bill"))
     seen = []
     original = claude._create
@@ -627,7 +627,7 @@ def test_a_list_that_fails_for_a_while_is_tried_again_next_run(store, answer):
     add(
         store,
         "a1",
-        "pbs-newshour-politics",
+        "example-herald",
         "Supreme Court tosses out Alabama map finding",
         15 * 24,
     )
@@ -678,7 +678,7 @@ def test_a_supreme_court_story_links_to_the_courts_pdf(store):
     add(
         store,
         "a1",
-        "pbs-newshour-politics",
+        "example-herald",
         "Supreme Court tosses out Alabama map finding",
         15 * 24,
     )
@@ -704,7 +704,7 @@ def test_a_supreme_court_story_links_to_the_courts_pdf(store):
 
 
 def test_state_court_rulings_link_through_courtlistener(store):
-    add(store, "a1", "npr-politics", "Ohio Supreme Court strikes down abortion waiting period")
+    add(store, "a1", "example-news", "Ohio Supreme Court strikes down abortion waiting period")
     ruling = {
         "caseName": "Preterm-Cleveland v. Yost",
         "absolute_url": "/opinion/2/preterm-cleveland-v-yost/",
@@ -732,7 +732,7 @@ def test_state_court_rulings_link_through_courtlistener(store):
 
 
 def test_rate_limit_is_a_failure_to_retry(store):
-    add(store, "a1", "npr-politics", "Supreme Court rules on vaccine exemptions")
+    add(store, "a1", "example-news", "Supreme Court rules on vaccine exemptions")
     limited = CourtListener(
         "t", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(429)))
     )
@@ -804,7 +804,7 @@ def test_state_law_links_to_the_stored_law_by_its_number(store):
     law(store, "l1", "oh", "HB 96", "Make operating appropriations")
     law(store, "l2", "oh", "SB 96", "Designate Roy Rogers Day")  # same number, other chamber
     law(store, "l3", "oh", "HB 13", "Regards firearm suppressors")
-    add(store, "a1", "npr-politics", "Ohio governor signs two-year budget, House Bill 96")
+    add(store, "a1", "example-news", "Ohio governor signs two-year budget, House Bill 96")
     claude = FakeClaude(identify=state_ref(number="House Bill 96"), pick=1)
     assert link_documents(store, state_finder(store, claude), NOW).linked == 1
     assert "state_law" in claude.systems[0]  # the identify prompt offers the kind
@@ -868,7 +868,7 @@ def test_state_law_search_finds_candidates_without_requests(store):
 
 
 def test_state_law_stored_later_links_on_a_retry(store):
-    add(store, "a1", "npr-politics", "Massachusetts expands autism care standards")
+    add(store, "a1", "example-news", "Massachusetts expands autism care standards")
     claude = FakeClaude(identify=state_ref(issuer="Massachusetts", number="S 3312"), pick=1)
     assert link_documents(store, state_finder(store, claude), NOW).not_found == 1
     law(store, "l1", "ma", "S 3312", "An Act to enhance standards of care for autism", days_ago=0)
@@ -954,7 +954,7 @@ def test_a_story_links_to_the_stored_act_by_its_bill_number(store):
         "Short title: Example Port Act. Received Royal Assent on 2026-12-07.",
     )
     act(store, "s4", "ca-parliament", "S-4: An Act to amend the Example Ports Act", "")
-    add(store, "a1", "pbs-newshour-politics", "Canada's port bill, C-42, becomes law")
+    add(store, "a1", "example-herald", "Canada's port bill, C-42, becomes law")
     claude = FakeClaude(identify=act_ref(number="Bill C-42"), pick=1)
     finder = DocumentFinder([StoredNationalActs(store)], client=claude)
     assert link_documents(store, finder, NOW).linked == 1
@@ -1017,7 +1017,7 @@ def test_act_search_finds_candidates_without_requests(store):
 
 
 def test_an_act_stored_later_links_on_a_retry(store):
-    add(store, "a1", "pbs-newshour-politics", "UK tenancy reforms become law")
+    add(store, "a1", "example-herald", "UK tenancy reforms become law")
     claude = FakeClaude(identify=act_ref(issuer="United Kingdom", queries=["tenancies"]), pick=1)
     finder = DocumentFinder([StoredNationalActs(store)], client=claude)
     assert link_documents(store, finder, NOW).not_found == 1
@@ -1078,7 +1078,7 @@ def _attempts(store, aid):
 
 
 def test_a_lookup_that_keeps_failing_is_left_without_a_link(store):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     claude = FakeClaude(error=ValueError("bad answer"))
     for _ in range(MAX_ATTEMPTS):
         assert link_documents(store, finder(claude), NOW).failed == 1
@@ -1088,7 +1088,7 @@ def test_a_lookup_that_keeps_failing_is_left_without_a_link(store):
 
 
 def test_a_failing_search_again_counts_too(store):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     link_documents(store, finder(FakeClaude(pick=0)), NOW)  # not found: searched again daily
     broken = register(status=400)[0]
     for run in range(MAX_ATTEMPTS):  # a failed search leaves it due: asked every run
@@ -1097,8 +1097,8 @@ def test_a_failing_search_again_counts_too(store):
 
 
 def test_an_unexpected_answer_shape_fails_that_story_only(store):
-    add(store, "a1", "npr-politics", "Senate passes farm bill")
-    add(store, "a2", "pbs-newshour-politics", "Epstein bill heads to Trump", 1)
+    add(store, "a1", "example-news", "Senate passes farm bill")
+    add(store, "a2", "example-herald", "Epstein bill heads to Trump", 1)
 
     def handler(request):
         if request.url.host == "api.govinfo.gov":
@@ -1122,11 +1122,11 @@ def _api_error(cls, status):
     [_api_error(anthropic.RateLimitError, 429), _api_error(anthropic.AuthenticationError, 401)],
 )
 def test_a_claude_rate_limit_or_account_error_stops_the_lookups(store, error):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     add(
         store,
         "a2",
-        "pbs-newshour-politics",
+        "example-herald",
         "USDA proposes school lunch rules on ultraprocessed food",
         1,
     )
@@ -1138,7 +1138,7 @@ def test_a_claude_rate_limit_or_account_error_stops_the_lookups(store, error):
 
 @pytest.mark.parametrize("status", [None, 429, 503])
 def test_a_network_error_a_server_error_or_a_rate_limit_does_not_count(store, status):
-    add(store, "a1", "npr-politics", "Supreme Court rules on vaccine exemptions")
+    add(store, "a1", "example-news", "Supreme Court rules on vaccine exemptions")
 
     def handler(request):
         if status is None:
@@ -1157,14 +1157,14 @@ def test_a_network_error_a_server_error_or_a_rate_limit_does_not_count(store, st
     [_api_error(anthropic.InternalServerError, 500), _api_error(anthropic.APIStatusError, 529)],
 )
 def test_claude_being_down_or_overloaded_does_not_count(store, error):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     for _ in range(MAX_ATTEMPTS + 1):
         assert link_documents(store, finder(FakeClaude(error=error)), NOW).failed == 1
     assert (doc_status(store, "a1"), _attempts(store, "a1")) == (None, 0)
 
 
 def test_a_story_never_looked_up_is_left_after_a_week(store):
-    add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
+    add(store, "a1", "example-news", "USDA proposes school lunch rules")
     claude = FakeClaude()
     later = NOW + RETRY_FOR + timedelta(hours=1)
     assert link_documents(store, finder(claude), later).linked == 0
