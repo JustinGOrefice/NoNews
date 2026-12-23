@@ -21,6 +21,17 @@ SourceKind = Literal[
 
 
 @dataclass(frozen=True)
+class Licence:
+    """The open licence a source's text is reused under. It asks for a credit and a link, and to
+    say the text was changed: the app shows all three on each story (#404)."""
+
+    name: str
+    url: str
+    # In the source's own words where it gives them. "{date}": the day NoNews got the text.
+    credit: str
+
+
+@dataclass(frozen=True)
 class Source:
     id: str
     name: str
@@ -39,6 +50,7 @@ class Source:
     # The outlet, as readers know it, when more than one source here is its. Two articles from
     # one outlet aren't two outlets reporting the story (#382).
     outlet: str | None = None
+    licence: Licence | None = None
 
 
 SOURCES: tuple[Source, ...] = (
@@ -460,6 +472,27 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
     for c in CITIES
 )
 
+# legislation.gov.au/terms-of-use gives these words for content that was changed.
+AU_REGISTER_LICENCE = Licence(
+    name="Creative Commons Attribution 4.0",
+    url="https://creativecommons.org/licenses/by/4.0/",
+    credit="Based on content from the Federal Register of Legislation at {date}. For the latest "
+    "information on Australian Government legislation please go to https://www.legislation.gov.au.",
+)
+# The licence gives no words: it asks to name the Houses, keep their copyright notice and refer
+# to the licence, which builds on Creative Commons Attribution 4.0.
+IE_OIREACHTAS_LICENCE = Licence(
+    name="Oireachtas (Open Data) PSI Licence",
+    url="https://www.oireachtas.ie/en/open-data/license/",
+    credit="Contains information from the Houses of the Oireachtas, © Houses of the Oireachtas.",
+)
+# The licence's own words, for a provider that gives none.
+UK_LICENCE = Licence(
+    name="Open Government Licence v3.0",
+    url="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    credit="Contains public sector information licensed under the Open Government Licence v3.0.",
+)
+
 # --- Other countries: Acts newly enacted by their national parliaments (national_laws.py),
 # shown only to readers in that country (#222, #223, #224, #218). Each name says the country: the
 # classifier sees a source's name and kind, not its scope. ---
@@ -482,6 +515,7 @@ NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
         leaning_category="decisions",
         scope="au",
         outlet="Federal Register of Legislation",
+        licence=AU_REGISTER_LICENCE,
     ),
     Source(
         id="ie-oireachtas",
@@ -491,6 +525,7 @@ NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
         kind="primary",
         leaning_category="decisions",
         scope="ie",
+        licence=IE_OIREACHTAS_LICENCE,
     ),
     Source(
         id="gb-legislation",
@@ -500,6 +535,7 @@ NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
         kind="primary",
         leaning_category="decisions",
         scope="gb",
+        licence=UK_LICENCE,
     ),
 )
 
@@ -525,6 +561,7 @@ REGULATION_SOURCES: tuple[Source, ...] = (
         leaning_category="decisions",
         scope="au",
         outlet="Federal Register of Legislation",
+        licence=AU_REGISTER_LICENCE,
     ),
 )
 

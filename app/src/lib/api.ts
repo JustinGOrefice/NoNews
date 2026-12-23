@@ -35,6 +35,11 @@ export type Source = {
    * source. Missing from an API before #382, and from stories kept on the device before then.
    */
   outlet?: string;
+  /**
+   * The open licence its text is reused under, when that licence asks to be named. Null for the
+   * rest; missing from an API before #404, and from stories kept on the device before then.
+   */
+  licence?: { name: string; url: string } | null;
 };
 
 /**
@@ -181,6 +186,8 @@ export type Article = {
   headline: string;
   summary: string;
   why_it_matters: string;
+  /** What its source's licence asks to show with the text. Null, or missing, like the licence. */
+  credit?: string | null;
   substance: number;
   sensationalism: number;
   topics: string[];

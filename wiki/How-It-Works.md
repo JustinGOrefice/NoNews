@@ -21,6 +21,13 @@
      carries some of a national source's links, as two feeds of one outlet can, never costs
      the national feed its copy: the country feed's copy is skipped when the national one is
      already stored, and the national copy is always stored.
+   - **Licence credits** (`licence` in `sources.py`): the UK's, Australia's and Ireland's official
+     records are under open licences that ask for a credit, a link to the licence and a note that
+     the text was changed. Each of their stories shows all three under "Read the original", kept
+     in saved copies too, and About names the licence beside the source. Australia's credit
+     includes the day NoNews got the text. A new source under a licence like these needs a
+     `licence` before it's added
+     ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).
    - **Paused sources** (`PAUSED_SOURCES` in `sources.py`): not fetched, and their stories are
      hidden from the feeds, story pages, corrections and counts, those already published
      included. Nothing of theirs goes to Claude. The stories stay in the database, so moving a

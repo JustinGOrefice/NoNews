@@ -217,8 +217,9 @@ BUSY_TIMEOUT_S = 30
 TRIAL_SUFFIX = ".compact-trial"  # the copy `compact_trial` times, beside the database
 ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
 
+# What the API answers with, except fetched_at: api.with_source writes the licence credit from it.
 PUBLIC_COLUMNS = (
-    "id, source_id, url, published_at, listed_at, category, headline, summary, "
+    "id, source_id, url, published_at, listed_at, fetched_at, category, headline, summary, "
     "why_it_matters, substance, sensationalism, topics, leagues, teams, regions, document, "
     "format, policy_version, classified_by, mayor_until"
 )
