@@ -29,10 +29,10 @@ def test_local_scopes_are_what_a_reader_in_the_region_reads():
     assert local_scopes("us-oh-columbus") == {"us-oh", "us-oh-columbus"}
     assert local_scopes("us-oh") == {"us-oh"}
     # The nation and countries without their own sources yet unlock nothing; nor does nonsense.
-    for region in ("us", "in", "zz-qq", None):
+    for region in ("us", "in", "nz", "zz-qq", None):
         assert local_scopes(region) == set()
     # Countries with their own national sources (#218) unlock them.
-    for country in ("gb", "ca", "au", "ie", "nz"):
+    for country in ("gb", "ca", "au", "ie"):
         assert local_scopes(country) == {country}
 
 

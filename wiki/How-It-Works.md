@@ -14,20 +14,22 @@
    city councils and the final scores each share one entry.
    - **Another country's national news** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)):
      each covered country's public broadcaster has a politics feed shown only to readers in that
-     country: CBC News: Politics (`ca`), ABC News (Australia): Politics
-     (`au`), RTÉ News: Politics (`ie`) and RNZ: Politics (`nz`). Their items are judged by
-     the same policy as every article, skip the local screen below, and are classified only
-     once the country has readers. BBC News UK (`gb`) is paused (below). A country's feed that
+     country: CBC News: Politics (`ca`) and ABC News (Australia): Politics (`au`). Their items
+     are judged by the same policy as every article, skip the local screen below, and are
+     classified only once the country has readers. BBC News UK (`gb`), RTÉ News: Politics (`ie`)
+     and RNZ: Politics (`nz`) are paused (below), which leaves New Zealand with no source of its
+     own. A country's feed that
      carries some of a national source's links, as two feeds of one outlet can, never costs
      the national feed its copy: the country feed's copy is skipped when the national one is
      already stored, and the national copy is always stored.
    - **Paused sources** (`PAUSED_SOURCES` in `sources.py`): not fetched, and their stories are
      hidden from the feeds, story pages, corrections and counts, those already published
      included. Nothing of theirs goes to Claude. The stories stay in the database, so moving a
-     source back to `SOURCES` shows them again. The BBC's three feeds and NPR's three have been
-     paused since 2026-12-23, because their terms don't allow this use without permission. That
-     leaves Sports with final scores only
-     ([#389](https://github.com/JustinGOrefice/NoNews/issues/389), [[Editorial Policy Review]]).
+     source back to `SOURCES` shows them again. The BBC's three feeds, NPR's three, RNZ, RTÉ,
+     Quanta, Science News and Good News Network have been paused since 2026-12-23, because their
+     terms don't allow this use without permission. That leaves Sports with final scores only
+     ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
+     [#404](https://github.com/JustinGOrefice/NoNews/issues/404), [[Editorial Policy Review]]).
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
      each state legislature is a local source, read from Open States. Only bills that became
      law (signed, or law without a signature) count, read in the order Open States updated

@@ -14,12 +14,13 @@ from nonews.sources import SOURCES_BY_ID
 from tests.conftest import NOW
 from tests.fakes import FakeClient
 
-TWO_SOURCES = (SOURCES_BY_ID["example-news"], SOURCES_BY_ID["quanta"])
+BROKEN = "federal-register-significant"  # a real one: the command reads the real list
+TWO_SOURCES = (SOURCES_BY_ID["example-news"], SOURCES_BY_ID[BROKEN])
 
 
 def _fake_fetch(raw_articles):
     def fetch(source, now):
-        if source.id == "quanta":
+        if source.id == BROKEN:
             raise TimeoutError("feed timed out")
         return raw_articles
 
@@ -32,10 +33,10 @@ def test_one_broken_feed_does_not_stop_the_others(store, raw_articles, monkeypat
     assert report.fetched == 2
     assert report.new == 2
     assert report.included == 1
-    assert report.source_errors == {"quanta": "TimeoutError: feed timed out"}
+    assert report.source_errors == {BROKEN: "TimeoutError: feed timed out"}
     [failing] = store.failing_sources()  # for `nonews sources`, until it next works
     assert (failing["source_id"], failing["last_error"]) == (
-        "quanta",
+        BROKEN,
         "TimeoutError: feed timed out",
     )
 
@@ -73,7 +74,7 @@ def test_cli_fetch_only_prints_report(tmp_path, raw_articles, monkeypatch, capsy
     cli.main()
     report = json.loads(capsys.readouterr().out)
     assert report["new"] == 2
-    assert "quanta" in report["source_errors"]
+    assert BROKEN in report["source_errors"]
 
 
 def test_tagger_runs_after_classification(store, raw_articles, monkeypatch):

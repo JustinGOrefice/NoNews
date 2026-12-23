@@ -74,6 +74,21 @@ on one of a 501(c)(3) nonprofit that isn't a news organization. Rewriting an ite
 those, so NoNews needs permission. The feeds themselves say "For Personal Use Only". Their stories
 are hidden like the BBC's, and NPR Health's trial stops until NPR answers.
 
+**Five more outlets, paused (2026-12-23, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):**
+a review of every source's terms found that these ask for permission for what NoNews does. Their
+stories are hidden the same way until they give it.
+
+| Outlet | What its terms say |
+| --- | --- |
+| [RNZ](https://www.rnz.co.nz/about/legal) | Its feeds "must not be used to aggregate content on other websites. They are intended for personal use only." Its content may not be used for the "operation of large language models" |
+| [RTÉ](https://www.rte.ie/documents/eile/2023/11/terms-and-conditions-for-rte.ie-23-october-2023.pdf) | Its feeds are for "personal and non-commercial use only", and nobody may "produce summaries" of its content beyond personal use |
+| [Quanta](https://www.quantamagazine.org/terms-conditions/) | For "personal, non-commercial use only", with no "systematic or automated data collection" |
+| [Science News](https://www.societyforscience.org/legal/) | No "derivative works" without written permission |
+| [Good News Network](https://www.goodnewsnetwork.org/more/legal/) | Nobody may "enter into a database" or "create derivative works" from its content. Its feed also blocks the server ([#158](https://github.com/JustinGOrefice/NoNews/issues/158)) |
+
+New Zealand has no source of its own until RNZ agrees or another is found. The review's other
+results, and the sources that could replace these, are in the issue.
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
    solutions journalism, or sports media.
