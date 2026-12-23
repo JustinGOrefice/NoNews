@@ -3,6 +3,7 @@
 import json
 from datetime import timedelta
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 import anthropic
 import httpx
@@ -14,7 +15,7 @@ from nonews.api import create_app
 from nonews.classify import Verdict
 from nonews.fetch import RawArticle
 from nonews.merge import ClaudeMatcher, group_stories
-from nonews.sources import SOURCES_BY_ID
+from nonews.sources import ALL_SOURCES_BY_ID, SOURCES_BY_ID, STATE_SOURCES
 from nonews.store import MAX_ATTEMPTS
 from tests.conftest import NOW
 
@@ -220,6 +221,35 @@ def test_feed_shows_each_story_once_led_by_the_primary_source(store):
 
     one = api.get("/v1/articles/a1").json()
     assert [o["id"] for o in one["also"]] == ["fr", "a3"]
+
+
+def test_each_version_names_its_outlet(store):
+    """Two of one outlet's feeds aren't two outlets: the app counts by this (#382)."""
+    add(store, "a1", "pbs-newshour-politics", HEARING, substance=5)
+    add(store, "a2", "npr-politics", HEARING + " again", 1)
+    add(store, "a3", "npr-health", HEARING + " once more", 2)
+    group_stories(store, FakeMatcher(answer=0))
+    [story] = TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"]
+    assert story["source"]["outlet"] == "PBS NewsHour - Politics"  # its only source: its name
+    assert [(o["source"]["name"], o["source"]["outlet"]) for o in story["also"]] == [
+        ("NPR Politics", "NPR"),
+        ("NPR Health", "NPR"),
+    ]
+
+
+def test_sources_of_one_site_share_an_outlet():
+    """So a feed added later from an outlet already listed can't be missed. Not the results:
+    their leagues share a site, but a score never joins another version's story."""
+    sites = {}
+    for s in ALL_SOURCES_BY_ID.values():
+        if s.kind != "results" and s not in STATE_SOURCES:  # Open States lists every legislature
+            site = urlsplit(s.homepage).hostname.removeprefix("www.")
+            sites.setdefault(site.replace("bbc.co.uk", "bbc.com"), []).append(s)
+    assert {site: {s.outlet for s in found} for site, found in sites.items() if found[1:]} == {
+        "npr.org": {"NPR"},
+        "bbc.com": {"BBC"},
+        "legislation.gov.au": {"Federal Register of Legislation"},
+    }
 
 
 def test_other_versions_must_meet_the_feed_bar(store):

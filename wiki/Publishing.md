@@ -87,7 +87,7 @@ privacy forms below. The character limits are the stores' own, and each field is
 >
 > MADE FOR YOU, WITHOUT A BUBBLE
 > • Follow topics such as health, housing, courts or the environment, and teams in the NBA,
-> NFL, MLB and WNBA for their final scores.
+> NFL, MLB, WNBA and Premier League for their final scores.
 > • Pick your state for the laws it signs, and your city for its council's decisions, where
 > NoNews covers it.
 > • Prefer quick updates or long reads.
@@ -113,8 +113,8 @@ subtitle are counted anyway, so they're left out):
 | Field | Answer |
 | --- | --- |
 | Category | App Store: **News** (no secondary). Google Play: **News & Magazines**. |
-| Support URL (App Store, required) | `https://github.com/JustinGOrefice/NoNews/wiki`, or a page on `nonews.dev` once there is a site. It must name a way to reach the editor: `editor@nonews.dev`. |
-| Marketing URL (optional) | Leave empty until there is a site. |
+| Support URL (App Store, required) | `https://github.com/JustinGOrefice/NoNews/wiki`. It must name a way to reach the editor, and that page ([[Home]]) gives `editor@nonews.dev`: keep it there. |
+| Marketing URL (optional) | `https://nonews.dev`, the web version of the app. |
 | Contact email (Google Play, required, shown publicly) | `editor@nonews.dev` |
 | Privacy policy URL | See [the section below](#privacy-policy-and-the-stores-privacy-forms). |
 | Price | Free, no in-app purchases. |
@@ -161,10 +161,10 @@ Not made yet. They should show real stories, from the live server (started 2026-
 Both stores need a privacy policy URL and a privacy form before the first release
 ([#254](https://github.com/JustinGOrefice/NoNews/issues/254)). The policy is the [[Privacy]]
 page. Its public URL, for both stores, is `https://github.com/JustinGOrefice/NoNews/wiki/Privacy`,
-and the About tab links to it. That works for now; a page on `nonews.dev` would need a site
-there first. The answers below come from the same facts as the policy. Fill them in by hand in
-App Store Connect and the Play Console, and update them, the policy and this section together
-whenever the app starts sending or keeping something new.
+and the About tab links to it. That works for now: `nonews.dev` is the web version of the app and
+has no privacy page of its own. The answers below come from the same facts as the policy. Fill
+them in by hand in App Store Connect and the Play Console, and update them, the policy and this
+section together whenever the app starts sending or keeping something new.
 
 What decides the answers:
 
