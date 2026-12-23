@@ -87,7 +87,8 @@ covered cities:
 
 NoNews won't get around the block by passing as another client. It keeps asking at the usual
 interval, so the cities come back by themselves if Legistar lets it in again (New York also needs
-its new key, above). `nonews sources` lists them under "Failing now" until then.
+its new key, above). Each then looks back only 10 days (San José 45, Sacramento 90), so what a
+council passed earlier in the block stays missing. `nonews sources` lists them under "Failing now" until then.
 
 ## Other countries' new Acts and regulations (no key)
 
