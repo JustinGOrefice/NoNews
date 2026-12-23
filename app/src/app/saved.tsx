@@ -4,11 +4,13 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { categoryInfo, storyDate } from '@/lib/api';
 import { removeSaved, useSaved } from '@/lib/saved';
 
 /** Stories saved on this device, newest first. */
 export default function SavedScreen() {
+  usePageTitle('Saved stories');
   const saved = useSaved();
   return (
     <ThemedView style={styles.flex}>

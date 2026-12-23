@@ -6,11 +6,13 @@ import { CorrectionNote } from '@/components/correction-note';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
 import { type CorrectionListing, fetchCorrections } from '@/lib/api';
 
 /** Every public correction and retraction, newest first (Philosophy 2.5). */
 export default function CorrectionsScreen() {
+  usePageTitle('Corrections');
   const theme = useTheme();
   const [items, setItems] = useState<CorrectionListing[] | null>(null);
   const [error, setError] = useState(false);
