@@ -82,7 +82,7 @@ STORIES = (
     ),
     Story(
         "mars-rock",
-        "quanta",
+        "nasa",
         "Rover finds layered rock on Mars",
         3,
         category="deep_dives",
@@ -98,7 +98,7 @@ STORIES = (
     ),
     Story(
         "marathon-record",
-        "science-news",  # no sports outlet is on the list while NPR and the BBC are paused
+        "un-news",  # no sports outlet is on the list while NPR and the BBC are paused
         "Runner sets course record at city marathon",
         6,
         category="sports",

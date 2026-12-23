@@ -63,7 +63,10 @@ def test_a_syndicated_headline_counts_only_within_a_week(store, raw_articles):
     """#161: any stored headline, of any age, used to block a new article with the same title."""
     first = raw_articles[0]
     assert store.add_raw([first], NOW) == 1
-    assert store.add_raw([_copy(first, "syndicated", "quanta", NOW + timedelta(days=3))], NOW) == 0
+    assert (
+        store.add_raw([_copy(first, "syndicated", "example-herald", NOW + timedelta(days=3))], NOW)
+        == 0
+    )
     assert store.add_raw([_copy(first, "a-year-on", when=NOW + timedelta(days=365))], NOW) == 1
     assert store.add_raw([_copy(first, "a-year-before", when=NOW - timedelta(days=365))], NOW) == 1
 
@@ -74,7 +77,7 @@ def test_an_undated_copy_matches_the_headline_at_any_age(store, raw_articles):
     first = raw_articles[0]
     assert store.add_raw([first], NOW) == 1
     later = NOW + timedelta(days=8)
-    undated = replace(_copy(first, "undated", "quanta", later), dated=False)
+    undated = replace(_copy(first, "undated", "example-herald", later), dated=False)
     assert store.add_raw([undated], later) == 0
 
 
@@ -151,7 +154,8 @@ def test_sources_lists_every_active_source_and_who_sees_it(store):
         "outlet": "CBC News: Politics",
         "licence": None,
     }
-    assert (listed["quanta"]["scope"], listed["quanta"]["league"]) == (None, None)
+    everyones = listed["federal-register-significant"]
+    assert (everyones["scope"], everyones["league"]) == (None, None)
     assert listed["results-premier-league"]["league"] == "premier-league"
     # The app (lib/sources.ts) tells legislatures and councils from other local sources by id.
     local = {s["id"].rsplit("-", 1)[1] for s in listed.values() if us_local(s["scope"])}

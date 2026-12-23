@@ -90,23 +90,7 @@ SOURCES: tuple[Source, ...] = (
         kind="solutions_journalism",
         leaning_category="good_news",
     ),
-    Source(
-        id="good-news-network",
-        name="Good News Network",
-        feed_url="https://www.goodnewsnetwork.org/feed/",
-        homepage="https://www.goodnewsnetwork.org",
-        kind="solutions_journalism",
-        leaning_category="good_news",
-    ),
     # --- Science and long-form explainers ---
-    Source(
-        id="quanta",
-        name="Quanta Magazine",
-        feed_url="https://api.quantamagazine.org/feed/",
-        homepage="https://www.quantamagazine.org",
-        kind="science",
-        leaning_category="deep_dives",
-    ),
     Source(
         id="knowable",
         name="Knowable Magazine",
@@ -120,14 +104,6 @@ SOURCES: tuple[Source, ...] = (
         name="The Conversation",
         feed_url="https://theconversation.com/us/articles.atom",
         homepage="https://theconversation.com/us",
-        kind="science",
-        leaning_category="deep_dives",
-    ),
-    Source(
-        id="science-news",
-        name="Science News",
-        feed_url="https://www.sciencenews.org/feed",
-        homepage="https://www.sciencenews.org",
         kind="science",
         leaning_category="deep_dives",
     ),
@@ -168,24 +144,6 @@ SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="decisions",
         scope="au",
-    ),
-    Source(
-        id="rte-politics",
-        name="RTÉ News: Politics",
-        feed_url="https://www.rte.ie/feeds/rss/?index=/news/politics/",
-        homepage="https://www.rte.ie/news/politics/",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        scope="ie",
-    ),
-    Source(
-        id="rnz-politics",
-        name="RNZ: Politics",
-        feed_url="https://www.rnz.co.nz/rss/political.xml",
-        homepage="https://www.rnz.co.nz/news/political",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        scope="nz",
     ),
 )
 
@@ -253,6 +211,51 @@ PAUSED_SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="sports",
         outlet="NPR",
+    ),
+    # Paused 2026-12-23 (#404): each one's terms, read that day, keep its feed or site to personal
+    # use, or bar summaries or adaptations without permission. Their words are in the wiki
+    # (Editorial Policy Review).
+    Source(
+        id="rnz-politics",
+        name="RNZ: Politics",
+        feed_url="https://www.rnz.co.nz/rss/political.xml",
+        homepage="https://www.rnz.co.nz/news/political",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="nz",
+    ),
+    Source(
+        id="rte-politics",
+        name="RTÉ News: Politics",
+        feed_url="https://www.rte.ie/feeds/rss/?index=/news/politics/",
+        homepage="https://www.rte.ie/news/politics/",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="ie",
+    ),
+    Source(
+        id="quanta",
+        name="Quanta Magazine",
+        feed_url="https://api.quantamagazine.org/feed/",
+        homepage="https://www.quantamagazine.org",
+        kind="science",
+        leaning_category="deep_dives",
+    ),
+    Source(
+        id="science-news",
+        name="Science News",
+        feed_url="https://www.sciencenews.org/feed",
+        homepage="https://www.sciencenews.org",
+        kind="science",
+        leaning_category="deep_dives",
+    ),
+    Source(
+        id="good-news-network",
+        name="Good News Network",
+        feed_url="https://www.goodnewsnetwork.org/feed/",
+        homepage="https://www.goodnewsnetwork.org",
+        kind="solutions_journalism",
+        leaning_category="good_news",
     ),
 )
 
