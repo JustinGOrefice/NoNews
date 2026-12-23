@@ -337,14 +337,16 @@ def _notes(r: Report) -> list[str]:
             "refusal, an unusable answer, a revised story) aren't added, nor are the Haiku calls "
             "(screen, tags, matching, documents)."
         )
-    notes = [
+    columns = (
         "Prefilter: the free keyword rules. Titles and screen: local sources only, the free "
-        "title rules and the Haiku screen. Rate: included / classified.",
+        "title rules and the Haiku screen. Rate: included / classified."
+    )
+    waiting = (
         "Waiting: no verdict stored yet. A rejection counts at once, but a story the classifier "
         "accepts counts only after its review, so while an ingest runs the rate can read low, "
-        "even 0.0%. State, city and country items no reader there wants yet aren't in it.",
-        cost,
-    ]
+        "even 0.0%. State, city and country items no reader there wants yet aren't in it."
+    )
+    notes = [columns, waiting, cost]
     flagged = sum(s.low for s in r.sources)
     if flagged:
         notes.append(
