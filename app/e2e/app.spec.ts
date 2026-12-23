@@ -353,6 +353,12 @@ test('the browser’s tab and history name each page by its own title (#384)', a
     ['/deep-dives', 'Deep Dives · NoNews'],
     ['/article', story],
   ];
+  // Moving back takes some browsers a while. Always, here: a title set before the browser gets
+  // there renames the page being left, and that failed only now and then.
+  await page.addInitScript(() => {
+    const go = history.go.bind(history);
+    history.go = (delta) => void setTimeout(go, 50, delta);
+  });
   await page.goto('/');
   await expect(page).toHaveTitle('NoNews');
   await tab(page, 'Sports');
