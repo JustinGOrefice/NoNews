@@ -8,6 +8,7 @@ from nonews import pipeline
 from nonews.api import create_app
 from nonews.classify import Classifier
 from nonews.fetch import RawArticle
+from nonews.sources import SOURCES_BY_ID, us_local
 from tests.conftest import NOW
 from tests.fakes import FakeClient, stopped_json
 
@@ -134,6 +135,26 @@ def test_story_answers_may_be_reused_briefly_and_errors_not_at_all(store, raw_ar
         api.post(f"/v1/articles/{story}/reports", json={"reason": "other"}),
     ]:
         assert "cache-control" not in answer.headers, answer.request.url
+
+
+def test_sources_lists_every_active_source_and_who_sees_it(store):
+    """The app's About tab says stories come only from this list (#381)."""
+    listed = {s["id"]: s for s in TestClient(create_app(store)).get("/v1/sources").json()}
+    assert set(listed) == set(SOURCES_BY_ID)  # and not ESPN, which is retired
+    assert listed["cbc-politics"] == {
+        "id": "cbc-politics",
+        "name": "CBC News: Politics",
+        "kind": "public_broadcaster",
+        "homepage": "https://www.cbc.ca/news/politics",
+        "scope": "ca",
+        "league": None,
+        "outlet": "CBC News: Politics",
+    }
+    assert (listed["quanta"]["scope"], listed["quanta"]["league"]) == (None, None)
+    assert listed["results-premier-league"]["league"] == "premier-league"
+    # The app (lib/sources.ts) tells legislatures and councils from other local sources by id.
+    local = {s["id"].rsplit("-", 1)[1] for s in listed.values() if us_local(s["scope"])}
+    assert local == {"legislature", "council"}
 
 
 def test_the_apps_refresh_parameter_changes_nothing(store, raw_articles):

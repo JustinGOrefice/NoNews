@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import balance
 from .env import flag, hours
 from .ops import backup_folder, newest_backup
-from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
+from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES_BY_ID, Source
 from .store import CURSOR_SEP, Store, cursor_after, local_scopes
 from .story_day import story_day
 
@@ -177,20 +177,24 @@ class WantedScopes:
                     self.noted -= new
 
 
+def source_details(s: Source) -> dict[str, Any]:
+    return {
+        "id": s.id,
+        "name": s.name,
+        "kind": s.kind,
+        "homepage": s.homepage,
+        "scope": s.scope,
+        "league": s.league,
+        "outlet": s.outlet or s.name,  # the app counts outlets, not sources (#382)
+    }
+
+
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
     """The article with its source's details and, for a story, the day to show it on: `day` is
     null when its published_at is a real time, to show in the reader's zone (story_day.py)."""
     s = ALL_SOURCES_BY_ID.get(article["source_id"])  # a retired source keeps its name
     article["source"] = (
-        {
-            "id": s.id,
-            "name": s.name,
-            "kind": s.kind,
-            "homepage": s.homepage,
-            "scope": s.scope,
-            "league": s.league,
-            "outlet": s.outlet or s.name,  # the app counts outlets, not sources (#382)
-        }
+        source_details(s)
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
     )
@@ -512,8 +516,8 @@ def create_app(
 
     @app.get("/v1/sources", dependencies=[cache_for(SOURCES_FRESH_FOR_S)])
     def sources() -> list[dict[str, Any]]:
-        return [
-            {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage} for s in SOURCES
-        ]
+        """Every source NoNews reads, local ones and scores included (#381). The app's About tab
+        groups them by `scope` and `league`, which say whose readers get each one."""
+        return [source_details(s) for s in SOURCES_BY_ID.values()]
 
     return app

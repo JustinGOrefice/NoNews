@@ -146,7 +146,7 @@ ingest asks once an hour for the finished matches from three days back to today:
 hour. Its terms (on the registration page) ask that:
 
 - the app credits it with "Football data provided by the Football-Data.org API" where readers
-  see the data (each score's page and its "Why is this here?" do),
+  see the data (each score's page and its "Why is this here?" do, and the About tab's sources),
 - a key serves one application and is never kept in a code repository (it goes in
   `deploy/.env` on the server only),
 - club crests aren't used without their owners' consent (NoNews shows none).

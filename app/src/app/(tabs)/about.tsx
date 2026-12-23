@@ -3,9 +3,9 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SourceKindPill } from '@/components/article-card';
 import { DigestSettings } from '@/components/digest-settings';
 import { ExternalLink } from '@/components/external-link';
+import { SourceList } from '@/components/source-list';
 import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -29,7 +29,7 @@ const PRINCIPLES = [
   ],
   [
     'Trusted sources only',
-    'Stories come only from the sources listed below: primary documents, public broadcasters, and science outlets. Every story links to the original.',
+    'Stories come only from the sources listed below: primary documents, public broadcasters, science outlets, solutions journalism, and score services. Every story except a final score links to the original.',
   ],
 ] as const;
 
@@ -174,20 +174,7 @@ export default function AboutScreen() {
               </Pressable>
             </View>
           )}
-          {sources?.map((s) => (
-            <ThemedView key={s.id} type="backgroundElement" style={styles.sourceRow}>
-              <View style={styles.flex}>
-                {s.homepage ? (
-                  <ExternalLink href={s.homepage as `${string}:${string}`}>
-                    <ThemedText type="linkPrimary">{s.name}</ThemedText>
-                  </ExternalLink>
-                ) : (
-                  <ThemedText type="small">{s.name}</ThemedText>
-                )}
-              </View>
-              <SourceKindPill kind={s.kind} />
-            </ThemedView>
-          ))}
+          {sources && <SourceList sources={sources} />}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -209,12 +196,4 @@ const styles = StyleSheet.create({
   commitment: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
   sourcesHeading: { marginTop: Spacing.two },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, alignItems: 'baseline' },
-  sourceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderRadius: Spacing.three,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
 });
