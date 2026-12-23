@@ -198,9 +198,12 @@ def test_a_restart_doesnt_back_up_twice_in_a_day(store, tmp_path):
     clock = Clock(datetime(2026, 12, 4, 3, 0, tzinfo=UTC))
     first, _ = make_worker(store, tmp_path, clock)
     first.run(rounds=1)
+    by_hand = tmp_path / "backups" / "nonews-before-upgrade.db"  # sorts after every dated name
+    by_hand.write_text("a copy")
     again, _ = make_worker(store, tmp_path, clock)
     assert again.last_backup == clock().date()
     again.run(rounds=1)
+    by_hand.unlink()
     assert len(list((tmp_path / "backups").iterdir())) == 1
 
 

@@ -59,7 +59,9 @@
      listed in the feed when NoNews got it, so it shows as new, with its card still giving the signing or meeting date. Late means
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or a gap while the worker was down, adds nothing as new
-     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)).
+     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Since about 8 December 2026 Legistar
+     has refused every request, so only Chicago, Houston and Mesa bring new decisions for now
+     ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
      the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United
      Kingdom, each a source shown only to readers in that country. Canada's bills that received
@@ -87,8 +89,9 @@
      Ireland Assembly (owner decision 2026-12-10). Its feed dates an Act by when the site
      published it, not by Royal Assent. The UK reader was written without reaching the site
      and tested on made-up records. The real feed, read on 2026-12-10 from a development
-     machine, has the fields the reader expects, but held no Act from the 30 days before, so
-     the first real Acts still need checking once the server has read them
+     machine, has the fields the reader expects, but held no Act from the 30 days before. The
+     server had read its first 3 Acts by 2026-12-17. How the classifier judges them still needs
+     checking, once a reader in the UK has had them classified
      (`nonews sources --verdicts gb-legislation`). Each country is asked at most every 6
      hours for the Acts enacted in the last 30 days: one request, and up to three more for each
      new Canadian or Australian Act; a country that answers with
