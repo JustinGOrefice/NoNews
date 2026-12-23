@@ -256,8 +256,14 @@
      of 2 or with none.
    - **The lead version:** each story is led by a primary source when there is one, then the
      most substantive version, then the earliest.
-   - **Other versions:** listed as "Also reported by", if they meet the same bar. That gives
-     readers more sources' context without the model adding facts (see [[Philosophy]] 2.2).
+   - **Other versions:** listed on the story's page, if they meet the same bar. Other outlets'
+     are under "Also reported by". That gives readers more sources' context without the model
+     adding facts (see [[Philosophy]] 2.2). More articles from the story's own outlet have
+     their own heading, such as "More from BBC", because they don't mean another outlet
+     reported the story. The card's "+ 2 more" counts other outlets, each once. Sources that
+     belong to one outlet, such as BBC News and BBC Sport, share an `outlet` in
+     [`sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)
+     ([#382](https://github.com/JustinGOrefice/NoNews/issues/382)).
    - **Records:** each version records which policy version and which model classified it.
    - **Newest story anywhere:** every feed answer also carries `newest_story_at`, when the
      newest story in any section was listed (the same time `/health` reports as `last_story`).
