@@ -217,9 +217,10 @@ BUSY_TIMEOUT_S = 30
 TRIAL_SUFFIX = ".compact-trial"  # the copy `compact_trial` times, beside the database
 ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
 
-# What the API answers with, except fetched_at: api.with_source writes the licence credit from it.
+# What the API answers with, except fetched_at and author: api.with_source writes the licence
+# credit from them.
 PUBLIC_COLUMNS = (
-    "id, source_id, url, published_at, listed_at, fetched_at, category, headline, summary, "
+    "id, source_id, url, published_at, listed_at, fetched_at, author, category, headline, summary, "
     "why_it_matters, substance, sensationalism, topics, leagues, teams, regions, document, "
     "format, policy_version, classified_by, mayor_until"
 )
@@ -258,6 +259,8 @@ ADDED_COLUMNS = {
     # (restore_overridden); a veto is never applied to that story again.
     "vetoed_at": "TEXT",
     "overridden_at": "TEXT",
+    # The writer, for a source whose licence asks to name them (#404). NULL for the rest.
+    "author": "TEXT",
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 # The reject reason of a city decision vetoed before it was judged (withdraw_vetoed).
@@ -504,6 +507,9 @@ class Store:
         with self._conn() as conn:
             for a in articles:
                 row = conn.execute("SELECT * FROM articles WHERE id = ?", (a.id,)).fetchone()
+                if row is not None and row["author"] != a.author:
+                    # Only the credit changes, as when a writer asks for their name to come off.
+                    conn.execute("UPDATE articles SET author = ? WHERE id = ?", (a.author, a.id))
                 if row is None or (_norm(row["original_title"]), _norm(row["description"])) == (
                     _norm(a.title),
                     _norm(a.description),
@@ -571,8 +577,8 @@ class Store:
                     continue
                 conn.execute(
                     "INSERT INTO articles (id, source_id, url, original_title, description, "
-                    "published_at, fetched_at, listed_at, mayor_until) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "published_at, fetched_at, listed_at, mayor_until, author) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         a.id,
                         a.source_id,
@@ -583,6 +589,7 @@ class Store:
                         fetched_at.isoformat(),
                         listed_at(a, fetched_at, last_poll).isoformat(),
                         a.mayor_until.isoformat() if a.mayor_until else None,
+                        a.author,
                     ),
                 )
                 added += 1

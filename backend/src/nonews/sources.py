@@ -16,7 +16,13 @@ from datetime import timedelta
 from typing import Literal
 
 SourceKind = Literal[
-    "primary", "public_broadcaster", "science", "solutions_journalism", "sports_media", "results"
+    "primary",
+    "public_broadcaster",
+    "science",
+    "solutions_journalism",
+    "nonprofit_media",
+    "sports_media",
+    "results",
 ]
 
 
@@ -28,7 +34,13 @@ class Licence:
     name: str
     url: str
     # In the source's own words where it gives them. "{date}": the day NoNews got the text.
+    # "{by}": " by" and the writer's name, or nothing when the feed names none.
     credit: str
+
+    @property
+    def names_writer(self) -> bool:
+        """Whether the licence asks to name the writer too: only then is the name kept."""
+        return "{by}" in self.credit
 
 
 @dataclass(frozen=True)
@@ -51,7 +63,41 @@ class Source:
     # one outlet aren't two outlets reporting the story (#382).
     outlet: str | None = None
     licence: Licence | None = None
+    # Feed entries that aren't taken in, as a regular expression tried on each one's link, title
+    # and full text. Only for what the licence doesn't cover and what the publisher itself marks
+    # as no story: the classifier judges the rest.
+    leave_out: str | None = None
 
+
+# Licences of the sources on trial (#404). Global Voices gives these words for its credit, and
+# SciDev.Net, which gives none, asks for the same: the site and, where possible, the reporter.
+GLOBAL_VOICES_LICENCE = Licence(
+    name="Creative Commons Attribution 3.0",
+    url="https://creativecommons.org/licenses/by/3.0/",
+    credit="This story{by} originally appeared on Global Voices.",
+)
+SCIDEV_LICENCE = Licence(
+    name="Creative Commons Attribution 2.0",
+    url="https://creativecommons.org/licenses/by/2.0/",
+    credit="This story{by} originally appeared on SciDev.Net.",
+)
+EU_COMMISSION_LICENCE = Licence(
+    name="Creative Commons Attribution 4.0",
+    url="https://creativecommons.org/licenses/by/4.0/",
+    credit="Source: European Commission, © European Union.",
+)
+# Not a Creative Commons licence: the Court's own conditions. They ask for its name, in these
+# words, and to say what was changed.
+EU_COURT_LICENCE = Licence(
+    name="Court of Justice of the European Union: copyright",
+    url="https://curia.europa.eu/site/jcms/d2_5167/en/copyright",
+    credit="Source: Court of Justice of the European Union.",
+)
+ECDC_LICENCE = Licence(
+    name="Creative Commons Attribution 4.0",
+    url="https://creativecommons.org/licenses/by/4.0/",
+    credit="Source: European Centre for Disease Prevention and Control, © ECDC.",
+)
 
 SOURCES: tuple[Source, ...] = (
     # --- Primary sources: the decision itself, not commentary on it ---
@@ -123,6 +169,81 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.nih.gov/news-events/news-releases",
         kind="primary",
         leaning_category="deep_dives",
+    ),
+    # --- On trial from 2026-12-23 for two weeks (#404): sources whose terms allow what NoNews
+    # does. The Federal Reserve's and the FDA's text is in the public domain. ---
+    Source(
+        id="global-voices",
+        name="Global Voices",
+        feed_url="https://globalvoices.org/feed/",
+        homepage="https://globalvoices.org",
+        kind="nonprofit_media",
+        leaning_category="deep_dives",
+        licence=GLOBAL_VOICES_LICENCE,
+        # Other outlets' articles, which it carries by agreement: "republished on Global Voices
+        # as part of a content partnership agreement". Its licence covers only its own.
+        leave_out=r"\brepublished\b.{0,80}\b(?:agreement|partnership|permission)\b",
+    ),
+    Source(
+        id="scidev-net",
+        name="SciDev.Net",
+        feed_url="https://www.scidev.net/global/global_rss.xml",
+        homepage="https://www.scidev.net/global/",
+        kind="science",
+        leaning_category="deep_dives",
+        licence=SCIDEV_LICENCE,
+        # What its own reporting led to, and pieces a funder paid for.
+        leave_out=r"/(?:story-of-impact|supported-content)/",
+    ),
+    Source(
+        id="eu-commission",
+        name="European Commission",
+        # Ten items unless asked for more: it posted 17 on one day, 2026-12-17.
+        feed_url="https://ec.europa.eu/commission/presscorner/api/rss?language=en&pagesize=50",
+        homepage="https://ec.europa.eu/commission/presscorner/home/en",
+        kind="primary",
+        leaning_category="decisions",
+        licence=EU_COMMISSION_LICENCE,
+        # The day's roundup of its other items, and factsheets, whose entries hold only a title.
+        leave_out=r"/(?:mex|fs)_\d",
+    ),
+    Source(
+        id="eu-court",
+        name="Court of Justice of the European Union",
+        feed_url="https://curia.europa.eu/site/rss.jsp?lang=en&secondLang=en",
+        homepage="https://curia.europa.eu",
+        kind="primary",
+        leaning_category="decisions",
+        licence=EU_COURT_LICENCE,
+        # Advice to the Court before it rules, which it needn't follow. Titles start with a number
+        # and a date.
+        leave_out=r"- Opinion of the Advocate General\b",
+    ),
+    Source(
+        id="ecdc",
+        name="ECDC (EU disease agency)",
+        feed_url="https://www.ecdc.europa.eu/en/taxonomy/term/1307/feed",
+        homepage="https://www.ecdc.europa.eu/en/news-events",
+        kind="primary",
+        leaning_category="deep_dives",
+        licence=ECDC_LICENCE,
+    ),
+    Source(
+        id="federal-reserve",
+        name="Federal Reserve Board",
+        feed_url="https://www.federalreserve.gov/feeds/press_all.xml",
+        homepage="https://www.federalreserve.gov/newsevents/pressreleases.htm",
+        kind="primary",
+        leaning_category="decisions",
+    ),
+    Source(
+        id="fda",
+        name="U.S. Food and Drug Administration",
+        feed_url="https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/"
+        "press-releases/rss.xml",
+        homepage="https://www.fda.gov/news-events/fda-newsroom/press-announcements",
+        kind="primary",
+        leaning_category="decisions",
     ),
     # --- Another country's national news, shown only to readers in that country (#218,
     # #222-#225). Judged by the same policy as any article, and classified only once the country

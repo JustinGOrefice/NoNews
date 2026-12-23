@@ -1,6 +1,8 @@
 import pytest
 
-from nonews.fetch import article_id, canonical_url, clean_text
+from nonews.fetch import article_id, canonical_url, clean_text, parse_feed
+from nonews.sources import SOURCES_BY_ID
+from tests.conftest import NOW
 
 
 def test_parse_feed_normalizes_entries(raw_articles):
@@ -149,3 +151,88 @@ def test_nih_dates_are_read_as_bethesda_time(given, utc):
     (article,) = parse_feed(SOURCES_BY_ID["nih"], feed.encode(), NOW)
     assert article.dated == (utc is not None)
     assert article.published_at.isoformat() == (utc or NOW.isoformat())
+
+
+def feed(*items):
+    """A feed of (link, title, writer, full text) entries."""
+    rows = "".join(
+        f"<item><link>{link}</link><title>{title}</title><description>A summary.</description>"
+        f"<dc:creator>{writer}</dc:creator><content:encoded><![CDATA[{text}]]></content:encoded>"
+        "<pubDate>Wed, 23 Dec 2026 08:06:07 +0000</pubDate></item>"
+        for link, title, writer, text in items
+    )
+    return (
+        '<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" '
+        'xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+        f"<channel>{rows}</channel></rss>"
+    ).encode()
+
+
+def taken(source_id, *items):
+    return [a.title for a in parse_feed(SOURCES_BY_ID[source_id], feed(*items), NOW)]
+
+
+# As Global Voices worded them in its feed on 2026-12-23, links and all.
+PARTNERS = (
+    "It is republished by <a href='/'>Global Voices</a> as part of a content partnership agreement",
+    "An edited version is being republished on Global Voices as part of a content partnership",
+    "The following version has been edited and republished on Global Voices under a content "
+    "partnership agreement.",
+)
+
+
+def test_global_voices_partners_articles_are_left_out():
+    """Its open licence covers its own articles only (#404)."""
+    own = "<p>Originally published on Global Voices</p><p>Photo used with permission.</p>"
+    items = [(f"https://gv.example/{n}", f"Partner {n}", "A", t) for n, t in enumerate(PARTNERS)]
+    items.append(("https://gv.example/own", "Its own", "Lina Ma", own))
+    assert taken("global-voices", *items) == ["Its own"]
+
+
+def test_a_notice_deep_in_the_text_is_found():
+    deep = "<p>word </p>" * 2_000 + PARTNERS[0]
+    assert taken("global-voices", ("https://gv.example/1", "Partner", "A", deep)) == []
+
+
+@pytest.mark.parametrize(
+    ("source_id", "kept", "left_out"),
+    [
+        (
+            "scidev-net",
+            ("news/water", "opinions/qa-parkinsons", "features/fistula", "explainer/malaria"),
+            ("story-of-impact/podcast", "supported-content/paper-records"),
+        ),
+        (
+            "eu-commission",
+            ("en/ip_26_2854", "en/jp_26_2862", "en/statement_26_2902", "en/ac_26_2883"),
+            ("en/mex_26_2873", "en/fs_26_2919"),
+        ),
+    ],
+)
+def test_what_a_publisher_marks_as_no_story_is_left_out(source_id, kept, left_out):
+    links = [(f"https://site.example/{path}", path, "", "") for path in (*kept, *left_out)]
+    assert taken(source_id, *links) == list(kept)
+
+
+def test_the_eu_courts_advice_is_left_out_and_its_rulings_kept():
+    ruling = "182/2026 : 16 December 2026 - Judgment of the General Court in Case T-15/25"
+    advice = (
+        "188/2026 : 17 December 2026 - Opinion of the Advocate General at the Court Dean Spielmann"
+        " in Case C-751/22 P"
+    )
+    items = [(f"https://court.example/{t[:3]}", t, "", "") for t in (ruling, advice)]
+    assert taken("eu-court", *items) == [ruling]
+
+
+def test_the_writer_is_kept_only_where_the_licence_asks():
+    entry = ("https://site.example/news/1", "A story", "Lina Ma", "")
+    for source_id, author in (
+        ("global-voices", "Lina Ma"),
+        ("scidev-net", "Lina Ma"),
+        ("ecdc", None),
+    ):
+        [article] = parse_feed(SOURCES_BY_ID[source_id], feed(entry), NOW)
+        assert article.author == author
+    unsigned = ("https://site.example/news/1", "A story", "", "")
+    [article] = parse_feed(SOURCES_BY_ID["global-voices"], feed(unsigned), NOW)
+    assert article.author is None

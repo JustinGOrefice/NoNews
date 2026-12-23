@@ -191,12 +191,15 @@ def source_details(s: Source) -> dict[str, Any]:
     }
 
 
-def credit(s: Source, fetched_at: str) -> str | None:
-    """The credit the source's licence asks for, with the day NoNews got the text (UTC)."""
+def credit(s: Source, fetched_at: str, author: str | None) -> str | None:
+    """The credit the source's licence asks for, with the day NoNews got the text (UTC) or the
+    writer's name where it asks for them."""
     if s.licence is None:
         return None
     day = datetime.fromisoformat(fetched_at).astimezone(UTC)
-    return s.licence.credit.format(date=f"{day.day} {day:%B %Y}")
+    return s.licence.credit.format(
+        date=f"{day.day} {day:%B %Y}", by=f" by {author}" if author else ""
+    )
 
 
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
@@ -209,8 +212,9 @@ def with_source(article: dict[str, Any]) -> dict[str, Any]:
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
     )
+    author = article.pop("author", None)
     if fetched_at := article.pop("fetched_at", None):  # not in a correction or another version
-        article["credit"] = credit(s, fetched_at) if s else None
+        article["credit"] = credit(s, fetched_at, author) if s else None
     if "published_at" in article:  # a correction has none
         article["day"] = shown_day(article["source_id"], article["published_at"])
     for other in article.get("also", []):
