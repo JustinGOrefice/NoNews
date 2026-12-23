@@ -181,6 +181,7 @@ def source_details(s: Source) -> dict[str, Any]:
         "homepage": s.homepage,
         "scope": s.scope,
         "league": s.league,
+        "outlet": s.outlet or s.name,  # the app counts outlets, not sources (#382)
     }
 
 

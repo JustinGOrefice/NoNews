@@ -36,6 +36,9 @@ class Source:
     # Results sources only: the league of these final scores. They go only to readers who
     # follow one of the teams, through /v1/feed/sports/results, never the main feed.
     league: str | None = None
+    # The outlet, as readers know it, when more than one source here is its. Two articles from
+    # one outlet aren't two outlets reporting the story (#382).
+    outlet: str | None = None
 
 
 SOURCES: tuple[Source, ...] = (
@@ -65,6 +68,7 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.npr.org/sections/politics/",
         kind="public_broadcaster",
         leaning_category="decisions",
+        outlet="NPR",
     ),
     Source(
         id="bbc-world",
@@ -73,6 +77,7 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.bbc.com/news/world",
         kind="public_broadcaster",
         leaning_category="decisions",
+        outlet="BBC",
     ),
     Source(
         id="pbs-newshour-politics",
@@ -90,6 +95,7 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.npr.org/sections/health/",
         kind="public_broadcaster",
         leaning_category="deep_dives",
+        outlet="NPR",
     ),
     # --- Solutions journalism: people and places making progress ---
     Source(
@@ -168,6 +174,7 @@ SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="decisions",
         scope="gb",
+        outlet="BBC",
     ),
     Source(
         id="cbc-politics",
@@ -213,6 +220,7 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.bbc.com/sport",
         kind="public_broadcaster",
         leaning_category="sports",
+        outlet="BBC",
     ),
     Source(
         id="npr-sports",
@@ -221,6 +229,7 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.npr.org/sections/sports/",
         kind="public_broadcaster",
         leaning_category="sports",
+        outlet="NPR",
     ),
 )
 
@@ -460,6 +469,7 @@ NATIONAL_LAW_SOURCES: tuple[Source, ...] = (
         kind="primary",
         leaning_category="decisions",
         scope="au",
+        outlet="Federal Register of Legislation",
     ),
     Source(
         id="ie-oireachtas",
@@ -502,6 +512,7 @@ REGULATION_SOURCES: tuple[Source, ...] = (
         kind="primary",
         leaning_category="decisions",
         scope="au",
+        outlet="Federal Register of Legislation",
     ),
 )
 

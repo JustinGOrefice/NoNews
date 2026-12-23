@@ -148,6 +148,7 @@ def test_sources_lists_every_active_source_and_who_sees_it(store):
         "homepage": "https://www.cbc.ca/news/politics",
         "scope": "ca",
         "league": None,
+        "outlet": "CBC News: Politics",
     }
     assert (listed["quanta"]["scope"], listed["quanta"]["league"]) == (None, None)
     assert listed["results-premier-league"]["league"] == "premier-league"
