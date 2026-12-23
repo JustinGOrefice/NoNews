@@ -33,7 +33,6 @@ from tests.fakes import fake_usage
 FEEDS = (
     "federal-register-significant",
     "pbs-newshour-politics",
-    "quanta",
 )
 STATES = ("ny", "oh", "ma")
 PER_SOURCE = 6

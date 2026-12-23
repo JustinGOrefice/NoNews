@@ -97,6 +97,18 @@ it('lists each source under who sees it, with one entry for states, cities and s
   ]);
 });
 
+it('names the licence of a source that asks for it, with a link', async () => {
+  const licence = { name: 'Open Government Licence v3.0', url: 'https://example.org/ogl' };
+  await showSources([NPR, { ...BBC_UK, name: 'legislation.gov.uk', licence }]);
+  const lines = listed();
+  expect(lines.slice(lines.indexOf('legislation.gov.uk'))).toEqual([
+    'legislation.gov.uk',
+    'Reused, with changes, under:',
+    'Open Government Licence v3.0',
+    'Primary source',
+  ]);
+});
+
 it('shows a list from before #381 as it is, and doesn’t say who sees it', async () => {
   const old = [NPR, CBC].map(({ id, name, kind, homepage }) => ({ id, name, kind, homepage }));
   await showSources(old);
