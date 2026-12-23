@@ -111,6 +111,10 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   section isn't mistaken for a stalled NoNews, or the other way round. Offline, it goes by what
   the server said when the kept feed was loaded
   ([#270](https://github.com/JustinGOrefice/NoNews/issues/270)).
+- **Coming back to a section** more than 15 minutes later loads its stories again. The earlier
+  stories the reader has opened stay, and are loaded again too, so a retracted one leaves
+  ([#385](https://github.com/JustinGOrefice/NoNews/issues/385)). A pull to refresh or another
+  region starts over, with only the recent stories.
 - **Stories already opened** ([#257](https://github.com/JustinGOrefice/NoNews/issues/257)): a story the reader has opened keeps its
   place on its card, more quietly: the headline in the secondary text color and "Read" after the
   date, which screen readers also say. It is never hidden or moved down. The device keeps only
