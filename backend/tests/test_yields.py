@@ -152,9 +152,9 @@ def test_the_report_reads_as_a_table_with_group_totals(archive):
     everything = row(out, "all sources")
     assert everything[:7] == ["60", "7", "5", "4", "41", "8", "19.5%"]
     assert everything[8] == "$0.0194"  # $0.155 over 8 stories
-    assert "Nothing fetched: 13 national (example-health, example-herald, federal-" in out
+    assert "Nothing fetched: 11 national (example-health, example-herald, example-journal, " in out
     assert (
-        "; 50 state legislatures; 23 city councils; 10 other countries (abc-au-politics, "
+        "; 50 state legislatures; 23 city councils; 8 other countries (abc-au-politics, "
         "au-instruments, au-legislation, "
     ) in out
     assert "$0.0030 per classified article and $0.0040 per included story" in out
@@ -210,7 +210,7 @@ def test_a_failing_source_keeps_the_day_it_started_failing(store):
 
 def test_failing_sources_are_listed_and_two_weeks_marked(store):
     store.fetch_failed(
-        "good-news-network", "HTTPError: HTTP Error 403: Forbidden", NOW - timedelta(days=2)
+        "example-herald", "HTTPError: HTTP Error 403: Forbidden", NOW - timedelta(days=2)
     )
     store.fetch_ok("nyc-council", NOW - timedelta(days=20))
     for days_ago in (15, 1):  # still asked, and still failing
@@ -225,18 +225,18 @@ def test_failing_sources_are_listed_and_two_weeks_marked(store):
     r = report(store, NOW)
     assert [(f.source_id, f.broken) for f in r.failing] == [
         ("nyc-council", True),
-        ("good-news-network", False),
+        ("example-herald", False),
     ]
     assert yields.format_report(r).splitlines() == [
         "No articles fetched in the last 30 days.",
         "",
         "Failing now (2), longest first:",
         (
-            "  nyc-council        since 2026-11-17, last worked 2026-11-12: "
+            "  nyc-council     since 2026-11-17, last worked 2026-11-12: "
             "LegistarError: Legistar nyc answered 500 !"
         ),
         (
-            "  good-news-network  since 2026-11-30, no success recorded: "
+            "  example-herald  since 2026-11-30, no success recorded: "
             "HTTPError: HTTP Error 403: Forbidden"
         ),
         (
@@ -250,9 +250,9 @@ def test_a_source_no_longer_asked_is_not_failing_now(store):
     # Seattle failed 20 days ago, then its token was removed: NoNews stopped asking.
     store.fetch_ok("seattle-council", NOW - timedelta(days=25))
     store.fetch_failed("seattle-council", "LegistarError: answered 401", NOW - timedelta(days=20))
-    store.fetch_failed("quanta", "TimeoutError: feed timed out", NOW - timedelta(days=1))
+    store.fetch_failed("example-herald", "TimeoutError: feed timed out", NOW - timedelta(days=1))
     r = report(store, NOW)
-    assert [f.source_id for f in r.failing] == ["quanta"]
+    assert [f.source_id for f in r.failing] == ["example-herald"]
     assert [(f.source_id, f.broken) for f in r.unasked] == [("seattle-council", False)]
     assert yields.format_report(r).splitlines()[-2:] == [
         "",
@@ -264,12 +264,12 @@ def test_a_source_no_longer_asked_is_not_failing_now(store):
 
 
 def test_failing_sources_follow_the_table(archive):
-    archive.fetch_failed("quanta", "TimeoutError: feed timed out", NOW)
+    archive.fetch_failed("example-herald", "TimeoutError: feed timed out", NOW)
     lines = yields.format_report(report(archive, NOW)).splitlines()
     at = lines.index("Failing now (1), longest first:")
     assert (
         lines[at + 1]
-        == "  quanta  since 2026-12-02, no success recorded: TimeoutError: feed timed out"
+        == "  example-herald  since 2026-12-02, no success recorded: TimeoutError: feed timed out"
     )
     assert lines[at + 2] == ""  # then the notes
     assert lines[at + 3].startswith("Prefilter:")

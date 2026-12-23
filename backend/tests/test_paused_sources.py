@@ -30,9 +30,18 @@ def feed(api, section="decisions", **params):
     return api.get(f"/v1/feed/{section}", params=params).json()
 
 
-def test_the_bbc_and_npr_are_paused_and_not_listed_as_sources(api):
-    assert {s.outlet for s in PAUSED_SOURCES} == {"BBC", "NPR"}
-    assert not {s.outlet for s in SOURCES} & {"BBC", "NPR"}  # every feed of theirs
+def test_paused_outlets_are_not_listed_as_sources(api):
+    paused = {s.outlet or s.name for s in PAUSED_SOURCES}
+    assert paused == {
+        "BBC",
+        "NPR",
+        "RNZ: Politics",
+        "RTÉ News: Politics",
+        "Quanta Magazine",
+        "Science News",
+        "Good News Network",
+    }
+    assert not {s.outlet or s.name for s in SOURCES} & paused  # every feed of theirs
     listed = {s["id"] for s in api.get("/v1/sources").json()}
     for source in PAUSED_SOURCES:
         assert source not in SOURCES  # what an ingest fetches
@@ -46,7 +55,7 @@ def test_its_stories_are_in_no_feed_and_have_no_page(store, api, source):
     section = source.leaning_category
     add(store, "shown", "example-news", "Senate passes farm bill", category=section)
     add(store, "hidden", source.id, HEADLINE, 1, category=section)
-    for region in ({}, {"region": "gb"}):
+    for region in ({}, {"region": source.scope or "gb"}):
         page = feed(api, section, **region)
         assert [i["id"] for i in page["items"]] == ["shown"]
         assert page["newest_story_at"] == NOW.isoformat()  # not the hidden one's, an hour later

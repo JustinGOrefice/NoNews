@@ -66,8 +66,8 @@ def test_a_running_worker_is_healthy(store):
 
 def test_the_newest_fetch_of_any_source_counts(store):
     store.fetch_ok("example-news", NOW - timedelta(hours=10))
-    store.fetch_ok("quanta", NOW - timedelta(hours=1))
-    store.fetch_failed("quanta", "timed out", NOW)  # a failure keeps its last_ok
+    store.fetch_ok("example-herald", NOW - timedelta(hours=1))
+    store.fetch_failed("example-herald", "timed out", NOW)  # a failure keeps its last_ok
     assert store.last_fetch() == NOW - timedelta(hours=1)
 
 

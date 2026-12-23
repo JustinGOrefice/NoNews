@@ -99,7 +99,7 @@ def test_metrics_command(store, monkeypatch, capsys):
 def test_stories_published_are_counted_as_the_feed_shows_them(store):
     # #166: three outlets' versions of one decision are one story; one below the bar is none.
     add(store, "a1", "example-news", "Council adopts water budget")
-    add(store, "a2", "science-news", "Council adopts water budget")
+    add(store, "a2", "example-journal", "Council adopts water budget")
     add(store, "a3", "example-herald", "Council adopts water budget")
     for other in ("a2", "a3"):
         store.set_story(other, "a1")
