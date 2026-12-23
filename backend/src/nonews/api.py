@@ -185,6 +185,7 @@ def with_source(article: dict[str, Any]) -> dict[str, Any]:
             "homepage": s.homepage,
             "scope": s.scope,
             "league": s.league,
+            "outlet": s.outlet or s.name,  # the app counts outlets, not sources (#382)
         }
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
