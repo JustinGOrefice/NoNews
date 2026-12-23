@@ -4,10 +4,12 @@ import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { DONATE_URL, SHOW_DONATE } from '@/lib/support';
 
 /** A calm, one-time ask on the About screen. Never shown inside the feed. */
 export function SupportCard() {
+  const theme = useTheme();
   if (!SHOW_DONATE || DONATE_URL === null) return null;
 
   return (
@@ -21,8 +23,12 @@ export function SupportCard() {
         <Pressable
           accessibilityRole="link"
           accessibilityHint="Opens the NoNews donation page on Ko-fi"
-          style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-          <ThemedText type="smallBold" style={styles.buttonText}>
+          style={({ pressed }) => [
+            styles.button,
+            { backgroundColor: theme.accent },
+            pressed && styles.pressed,
+          ]}>
+          <ThemedText type="smallBold" themeColor="onAccent">
             Donate on Ko-fi
           </ThemedText>
         </Pressable>
@@ -39,11 +45,9 @@ const styles = StyleSheet.create({
   },
   button: {
     alignSelf: 'flex-start',
-    backgroundColor: '#3c87f7',
     borderRadius: Spacing.four,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
   pressed: { opacity: 0.7 },
-  buttonText: { color: '#ffffff' },
 });
