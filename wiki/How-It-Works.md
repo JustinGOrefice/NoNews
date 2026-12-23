@@ -9,7 +9,9 @@
 
 1. **Sources** ([`backend/src/nonews/sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)): a short
    allowlist. Nothing comes from social media or aggregators. Limiting sources is the main
-   defence against misinformation.
+   defence against misinformation. The About tab accounts for every one, under who sees it
+   ([#381](https://github.com/JustinGOrefice/NoNews/issues/381)): the state legislatures, the
+   city councils and the final scores each share one entry.
    - **Another country's national news** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)):
      each covered country's public broadcaster has a politics feed shown only to readers in that
      country: BBC News UK (`gb`), CBC News: Politics (`ca`), ABC News (Australia): Politics
