@@ -18,6 +18,7 @@ export type SourceKind =
   | 'public_broadcaster'
   | 'science'
   | 'solutions_journalism'
+  | 'nonprofit_media'
   | 'sports_media'
   | 'results';
 
@@ -320,6 +321,7 @@ export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
   public_broadcaster: 'Public broadcaster',
   science: 'Science & research',
   solutions_journalism: 'Solutions journalism',
+  nonprofit_media: 'Nonprofit media',
   sports_media: 'Sports media',
   results: 'Final score',
   unknown: 'Source',

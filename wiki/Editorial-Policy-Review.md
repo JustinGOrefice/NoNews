@@ -89,9 +89,31 @@ stories are hidden the same way until they give it.
 New Zealand has no source of its own until RNZ agrees or another is found. The review's other
 results, and the sources that could replace these, are in the issue.
 
+**Seven sources on trial (2026-12-23, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):** for
+two weeks from the day they go live. The same review looked for sources whose terms allow what
+NoNews does. Each one's terms and feed were read that day.
+
+| Source | Terms | Left out of its feed |
+| --- | --- | --- |
+| [Global Voices](https://globalvoices.org/about/global-voices-attribution-policy/) | CC BY 3.0; name the writer | Other outlets' articles, which it carries by agreement |
+| [SciDev.Net](https://www.scidev.net/global/content/media.html) | CC BY 2.0; name the writer where possible | Pieces on what its reporting led to, and paid ones |
+| [European Commission](https://commission.europa.eu/legal-notice_en) | CC BY 4.0 | Daily roundups, and factsheets |
+| [Court of Justice of the EU](https://curia.europa.eu/site/jcms/d2_5167/en/copyright) | Name the Court, say what changed, keep the meaning | Advocates General's opinions, which aren't rulings |
+| [ECDC](https://www.ecdc.europa.eu/en/copyright), the EU's disease agency | CC BY 4.0 | Nothing |
+| [Federal Reserve Board](https://www.federalreserve.gov/disclaimer.htm) | Public domain | Nothing |
+| [FDA](https://www.fda.gov/about-fda/about-website/website-policies) | Public domain | Nothing |
+
+- **Corrections (criterion 3):** Global Voices and SciDev.Net publish a policy. The other five are
+  primary sources, judged on the trial, as NIH was.
+- **A new source kind, nonprofit media:** Global Voices calls itself a community of "writers,
+  translators, and human rights activists", so none of the other kinds is true of it. Some of its
+  pieces argue a case. The trial watches whether the policy keeps those out.
+- **Thin descriptions:** the Federal Reserve's repeat the headline, so "Federal Reserve issues
+  FOMC statement" doesn't say what was decided. If few of its items can be used, it goes.
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
-   solutions journalism, or sports media.
+   solutions journalism, nonprofit media, or sports media.
 2. **Original work:** its own reporting or official records, not aggregation or rewrites of
    other outlets.
 3. **A public corrections policy**, and a record of using it.

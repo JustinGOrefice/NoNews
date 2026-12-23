@@ -23,12 +23,18 @@
      the national feed its copy: the country feed's copy is skipped when the national one is
      already stored, and the national copy is always stored.
    - **Licence credits** (`licence` in `sources.py`): the UK's, Australia's and Ireland's official
-     records are under open licences that ask for a credit, a link to the licence and a note that
-     the text was changed. Each of their stories shows all three under "Read the original", kept
-     in saved copies too, and About names the licence beside the source. Australia's credit
-     includes the day NoNews got the text. A new source under a licence like these needs a
-     `licence` before it's added
+     records, and five of the sources on trial (Global Voices, SciDev.Net, the European Commission,
+     the EU's Court of Justice and ECDC), are under terms that ask for a credit, a link to the
+     licence or a note that the text was changed. Each of their stories shows all three under "Read
+     the original", kept in saved copies too, and About names the licence beside the source.
+     Australia's credit includes the day NoNews got the text. Global Voices and SciDev.Net ask for
+     the writer's name too, so it's stored for their stories only, and follows the feed if it
+     changes there. A new source under a licence like these needs a `licence` before it's added
      ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).
+   - **Entries left out** (`leave_out` in `sources.py`): some feeds carry items NoNews doesn't take
+     in: what the licence doesn't cover, such as other outlets' articles on Global Voices, and what
+     the publisher itself marks as no story, such as the European Commission's daily roundup. They
+     aren't stored, so `nonews sources` doesn't count them. [[Editorial Policy Review]] lists them.
    - **Paused sources** (`PAUSED_SOURCES` in `sources.py`): not fetched, and their stories are
      hidden from the feeds, story pages, corrections and counts, those already published
      included. Nothing of theirs goes to Claude. The stories stay in the database, so moving a

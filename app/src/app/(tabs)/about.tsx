@@ -29,7 +29,7 @@ const PRINCIPLES = [
   ],
   [
     'Trusted sources only',
-    'Stories come only from the sources listed below: primary documents, public broadcasters, science outlets, solutions journalism, and score services. Every story except a final score links to the original.',
+    'Stories come only from the sources listed below: primary documents, public broadcasters, science outlets, solutions journalism, nonprofit media, and score services. Every story except a final score links to the original.',
   ],
 ] as const;
 

@@ -23,7 +23,21 @@ CREDITS = {
     "ie-oireachtas": IE,
     "au-legislation": AU,
     "au-instruments": AU,
+    "global-voices": "This story by Lina Ma originally appeared on Global Voices.",
+    "scidev-net": "This story by Lina Ma originally appeared on SciDev.Net.",
+    "eu-commission": "Source: European Commission, © European Union.",
+    "eu-court": "Source: Court of Justice of the European Union.",
+    "ecdc": "Source: European Centre for Disease Prevention and Control, © ECDC.",
 }
+WRITER = "Lina Ma"
+NAMES_WRITER = {"global-voices", "scidev-net"}  # their licences ask for the writer's name
+
+
+def article(source_id, author=None):
+    made = NOW - timedelta(days=2)
+    url = "https://example.org/law"
+    title = "Tenancy deposits are capped"
+    return RawArticle("law", source_id, url, title, "", made, author=author)
 
 
 @pytest.fixture
@@ -37,12 +51,12 @@ def test_these_sources_ask_for_a_credit():
 
 @pytest.mark.parametrize("source_id", CREDITS)
 def test_a_story_carries_its_credit_in_the_feed_and_on_its_page(store, api, source_id):
-    title = "Tenancy deposits are capped"
-    made = NOW - timedelta(days=2)
-    store.add_raw([RawArticle("law", source_id, "https://example.org/law", title, "", made)], NOW)
-    add(store, "law", source_id, title)  # its verdict: the credit says the day NoNews got it
+    law = article(source_id, WRITER if source_id in NAMES_WRITER else None)
+    store.add_raw([law], NOW)
+    add(store, "law", source_id, law.title)  # its verdict: the credit says the day NoNews got it
     source = SOURCES_BY_ID[source_id]
-    [item] = api.get("/v1/feed/decisions", params={"region": source.scope}).json()["items"]
+    here = {"region": source.scope} if source.scope else {}
+    [item] = api.get("/v1/feed/decisions", params=here).json()["items"]
     page = api.get("/v1/articles/law").json()
     for story in (item, page):
         assert story["credit"] == CREDITS[source_id]
@@ -50,7 +64,22 @@ def test_a_story_carries_its_credit_in_the_feed_and_on_its_page(store, api, sour
             "name": source.licence.name,
             "url": source.licence.url,
         }
-        assert "fetched_at" not in story
+        assert not {"fetched_at", "author"} & set(story)
+
+
+def test_only_a_licence_that_asks_for_the_writer_gets_one():
+    named = {s.id for s in SOURCES_BY_ID.values() if s.licence and s.licence.names_writer}
+    assert named == NAMES_WRITER
+
+
+def test_the_credit_follows_the_feeds_byline(store, api):
+    """No name when the feed gives none, and a name taken off the story comes off the credit."""
+    store.add_raw([article("global-voices", WRITER)], NOW)
+    add(store, "law", "global-voices", "Tenancy deposits are capped")
+    assert store.apply_source_updates([article("global-voices")], NOW) == 0  # not a revision
+    story = api.get("/v1/articles/law").json()
+    assert story["credit"] == "This story originally appeared on Global Voices."
+    assert story["corrections"] == []
 
 
 def test_a_story_from_any_other_source_has_none(store, api):

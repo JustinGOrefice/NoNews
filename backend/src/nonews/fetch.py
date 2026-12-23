@@ -28,6 +28,7 @@ FETCH_TIMEOUT_S = 20
 _TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)")
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
+MAX_FULL_TEXT = 200_000  # of an entry's full text, read only by a source's leave_out rule
 # NIH's dates, which feedparser can't read: "Wed, 12/16/2026 - 11:00", month first, with no zone.
 # It is the time in Bethesda: the pages' own metadata gives the same times with -05:00.
 _NIH_DATE = re.compile(r"\b\d\d/\d\d/\d{4} - \d\d:\d\d\b")
@@ -59,6 +60,9 @@ class RawArticle:
     # City decisions the mayor can still veto: the last day the story carries the "waiting for
     # the mayor" note (#273, cities.mayor_until). None for everything else.
     mayor_until: date | None = None
+    # The writer, as the feed names them, for a source whose licence asks for the name (#404).
+    # None for everything else: NoNews keeps no names it doesn't show.
+    author: str | None = None
 
 
 def canonical_url(url: str) -> str:
@@ -98,15 +102,25 @@ def entry_published(entry: feedparser.FeedParserDict) -> datetime | None:
     return None
 
 
+def left_out(source: Source, entry: feedparser.FeedParserDict) -> bool:
+    """Whether the source's own rule (Source.leave_out) says not to take the entry in."""
+    if source.leave_out is None:
+        return False
+    text = " ".join(part.get("value") or "" for part in entry.get("content") or [])
+    fields = (entry.get("link"), entry.get("title"), clean_text(text, MAX_FULL_TEXT))
+    return any(re.search(source.leave_out, f or "", re.IGNORECASE) for f in fields)
+
+
 def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle]:
     parsed = feedparser.parse(payload)
     if parsed.bozo and not parsed.entries:
         raise ValueError(f"unparseable feed: {parsed.bozo_exception!r}")
+    names_writer = source.licence is not None and source.licence.names_writer
     articles: list[RawArticle] = []
     for entry in parsed.entries:
         url = entry.get("link")
         title = clean_text(entry.get("title"), 300)
-        if not url or not title:
+        if not url or not title or left_out(source, entry):
             continue
         description = clean_text(entry.get("summary") or entry.get("description"))
         published = entry_published(entry)
@@ -119,6 +133,7 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
                 description=description,
                 published_at=published or now,
                 dated=published is not None,
+                author=clean_text(entry.get("author"), 200) or None if names_writer else None,
             )
         )
     return articles
