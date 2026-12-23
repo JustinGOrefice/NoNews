@@ -67,9 +67,10 @@ describe.each(SCHEMES)('in %s mode', (scheme) => {
     expect(color('Styled')).toBe('#123456');
   });
 
-  it('the support button has the theme’s accent colors', async () => {
+  // Its background is checked in the browser (e2e/app.spec.ts): the Link mocked here isn't the one
+  // that dropped it.
+  it('the support button’s text has the color that goes on the accent', async () => {
     await render(<SupportCard />);
     expect(color('Donate on Ko-fi')).toBe(theme.onAccent);
-    expect(screen.getByRole('link')).toHaveStyle({ backgroundColor: theme.accent });
   });
 });

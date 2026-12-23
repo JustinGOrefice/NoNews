@@ -180,6 +180,14 @@ test('a story’s controls tell screen readers their state (#383)', async ({ pag
   await expect(page.getByRole('textbox', { name: 'Details about the problem' })).toBeVisible();
 });
 
+test('the donate button shows as one, in light mode (#383)', async ({ page }) => {
+  await page.goto('/');
+  await tab(page, 'About');
+  const label = shown(page, 'Donate on Ko-fi');
+  await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(label.locator('..')).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+});
+
 test('a story is shared with the Web Share API, or else copied', async ({ page }) => {
   // Record what the page hands the browser instead of opening a real share sheet.
   await page.addInitScript(() => {

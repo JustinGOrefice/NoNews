@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
@@ -23,14 +23,14 @@ export function SupportCard() {
         <Pressable
           accessibilityRole="link"
           accessibilityHint="Opens the NoNews donation page on Ko-fi"
-          style={({ pressed }) => [
-            styles.button,
-            { backgroundColor: theme.accent },
-            pressed && styles.pressed,
-          ]}>
-          <ThemedText type="smallBold" themeColor="onAccent">
-            Donate on Ko-fi
-          </ThemedText>
+          style={({ pressed }) => pressed && styles.pressed}>
+          {/* The button's look is on a View inside: a link with asChild drops a style given as a
+              function, so on the Pressable it never showed (#383). */}
+          <View style={[styles.button, { backgroundColor: theme.accent }]}>
+            <ThemedText type="smallBold" themeColor="onAccent">
+              Donate on Ko-fi
+            </ThemedText>
+          </View>
         </Pressable>
       </ExternalLink>
     </ThemedView>
