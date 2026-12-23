@@ -310,8 +310,9 @@ class City:
     # category. Chicago's types are broad ("Ordinance" covers a disabled parking permit and a
     # citywide rule), so its routine bulk is left out by category instead.
     skip_categories: tuple[str, ...] = ()
-    # How far back each poll looks, and how often the city is asked, when they differ from
-    # every city's (pipeline.CITY_LOOKBACK, CITY_EVERY). Minutes come weeks late.
+    # How far back each poll looks before the city's last answer, and how often the city is
+    # asked, when they differ from every city's (pipeline.CITY_LOOKBACK, CITY_EVERY). Minutes
+    # come weeks late.
     lookback: timedelta | None = None
     every: timedelta | None = None
     # The mayor's veto (#273). `veto_days` is how long the mayor has to sign or veto what the

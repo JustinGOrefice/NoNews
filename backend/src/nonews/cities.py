@@ -38,6 +38,10 @@ log = logging.getLogger(__name__)
 API = "https://webapi.legistar.com/v1"
 HTTP_TIMEOUT_S = 30
 TOP = 1000  # Legistar's largest page; a city passes a few hundred items a month at most
+# One page is enough on a normal day. The first read after a long outage goes back up to 100
+# days (pipeline.CITY_GAP_MAX), which can take a busy city a second page. Past this many, the
+# oldest items aren't read.
+MAX_PAGES = 5
 # Statuses that mean the item didn't pass, or was only received: a passed date alone isn't
 # enough (Boston files committee reports with one; Baltimore records failed bills with one).
 NOT_PASSED = re.compile(
@@ -134,12 +138,9 @@ class Legistar:
         Raises httpx.HTTPError when the service fails."""
         today = today or datetime.now(UTC).date()
         city = city_of(source)
-        matters = self._matters(city, since, today)
-        if len(matters) >= TOP:
-            log.warning("%s: %d items passed since %s; older vetoes missed", city.slug, TOP, since)
         return [
             article_id(_page(city, m))
-            for m in matters
+            for m in self._matters(city, since, today)
             if str(m.get("MatterTypeName") or "").strip() in city.types
             and is_veto(str(m.get("MatterStatusName") or ""))
             and m.get("MatterId")
@@ -185,13 +186,30 @@ class Legistar:
         return is_override(str(matter.get("MatterStatusName") or ""))
 
     def _matters(self, city: City, since: date, today: date) -> list[Any]:
-        params: dict[str, str | int] = {
-            "$filter": f"MatterPassedDate ge datetime'{since.isoformat()}'"
-            f" and MatterPassedDate le datetime'{today.isoformat()}'",
-            "$orderby": "MatterPassedDate desc",
-            "$top": TOP,
-        }
-        return _body(self._get(city, "matters", params), list, f"Legistar {city.client}")
+        """The items with a passed date between `since` and today, newest first. A full page is
+        followed by one up to its oldest day, not by a page number: items of one day come in no
+        set order, so numbered pages could skip some."""
+        found: list[Any] = []
+        seen: set[Any] = set()
+        until = today
+        for _ in range(MAX_PAGES):
+            params: dict[str, str | int] = {
+                "$filter": f"MatterPassedDate ge datetime'{since.isoformat()}'"
+                f" and MatterPassedDate le datetime'{until.isoformat()}'",
+                "$orderby": "MatterPassedDate desc",
+                "$top": TOP,
+            }
+            page = _body(self._get(city, "matters", params), list, f"Legistar {city.client}")
+            found += [m for m in page if m.get("MatterId") not in seen]
+            seen |= {m.get("MatterId") for m in page}
+            oldest = min((d for m in page if (d := _passed_on(m))), default=until)
+            if len(page) < TOP:
+                return found
+            if oldest >= until:
+                break  # a full page of one day: the same request would answer the same
+            until = oldest
+        log.warning("%s: items passed before %s weren't all read", city.slug, until)
+        return found
 
     def _get(self, city: City, path: str, params: dict[str, str | int]) -> httpx.Response:
         if city.key_env:
@@ -309,9 +327,10 @@ def _article(
 ELMS_API = "https://api.chicityclerkelms.chicago.gov"
 ELMS_TOP = 500  # eLMS's largest page
 ELMS_ID = re.compile(r"[0-9A-Za-z-]+")  # an item's id, as it appears in its page's address
-# A regular Chicago council meeting finalizes 600 to 1,300 items, and a look-back can span two
-# meetings. Past this many pages, the rest wait for the next poll's look-back.
-ELMS_MAX_PAGES = 8
+# A regular Chicago council meeting finalizes 600 to 1,300 items, about one a month. A look-back
+# can span two meetings, or four after a long outage (pipeline.CITY_GAP_MAX). Past this many
+# pages, the oldest items aren't read.
+ELMS_MAX_PAGES = 12
 # Sub-statuses of a final item that mean the council passed it. Anything else (Failed to Pass,
 # Placed on File, Vetoed, Tabled, Void, Withdrawn) didn't.
 ELMS_PASSED = frozenset(
@@ -353,7 +372,7 @@ class Elms:
             if len(matters) >= int((body.get("meta") or {}).get("count") or 0):
                 break
         else:
-            log.warning("%s: more than %d final items; the rest wait", city.slug, len(matters))
+            log.warning("%s: over %d final items; the oldest aren't read", city.slug, len(matters))
         articles = [a for m in matters if (a := _elms_article(source, city, m, since, today))]
         if matters and not articles:
             seen = Counter(f"{m.get('type')}/{m.get('subStatus')}" for m in matters)

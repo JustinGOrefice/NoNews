@@ -87,8 +87,24 @@ covered cities:
 
 NoNews won't get around the block by passing as another client. It keeps asking at the usual
 interval, so the cities come back by themselves if Legistar lets it in again (New York also needs
-its new key, above). Each then looks back only 10 days (San José 45, Sacramento 90), so what a
-council passed earlier in the block stays missing. `nonews sources` lists them under "Failing now" until then.
+its new key, above). `nonews sources` lists them under "Failing now" until then.
+
+**What a council passes during an outage is read once its city answers again.** Each poll looks
+back 10 days (Houston, Mesa and San José 45, Sacramento 90), counted from the city's last answer
+and not from the day of the poll. A city that has never answered counts from the first time it
+failed. For the cities Legistar blocks that is 17 December, when the server first started, so
+their first good poll reads back to 7 December (San José to 2 November, Sacramento to
+18 September). Two limits:
+
+- **A gap of up to 90 days is made up** (`CITY_GAP_MAX`). In a longer one, the oldest decisions
+  aren't read. That limit is reached in mid-March 2027 for the block.
+- **Decisions more than 30 days old are stored but not shown,** unless they were posted late and
+  so are listed as new (see [[How It Works]]). They wait unclassified, like any local backlog,
+  and only a city that readers asked for is classified at all (see [[Personalization]]).
+
+The first good poll is usually still one request a city. A Legistar city with more than 1,000
+items in that time takes one more for each further 1,000, and San José and Sacramento read each
+minutes file from the longer time once.
 
 ## Other countries' new Acts and regulations (no key)
 
