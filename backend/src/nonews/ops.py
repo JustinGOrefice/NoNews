@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import fcntl
 import logging
+import os
+import re
 import subprocess
 import sys
 import time
@@ -20,6 +22,8 @@ log = logging.getLogger(__name__)
 
 BACKUP_GLOB = "nonews-*.db"
 BACKUP_NAME = "nonews-%Y%m%d-%H%M.db"  # the UTC time it was started, which is how old it is
+# A backup being written, and the files SQLite keeps beside it meanwhile.
+PARTIAL_NAME = re.compile(r"nonews-[0-9]{8}-[0-9]{4}\.partial(-journal|-wal|-shm)?")
 
 
 Part = Literal["fetch", "classify"]
@@ -62,9 +66,52 @@ def newest_backup(folder: Path, now: datetime) -> datetime | None:
     return max((at for at in times if at <= now), default=None)
 
 
+class BackupRunningError(RuntimeError):
+    """Another backup is being written to the same folder."""
+
+
+@contextmanager
+def backup_lock(folder: Path) -> Iterator[None]:
+    """Hold `folder` for one backup, or raise BackupRunningError if another process has it, so
+    no backup deletes a file that another is still writing. The lock is on the folder itself: a
+    lock file couldn't always be created on a full disk, which is when clearing up matters most.
+    It goes away with its process, so a crash never leaves it stuck."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as e:
+            raise BackupRunningError(f"another backup is being written to {folder}") from e
+        yield
+    finally:
+        os.close(fd)  # which releases the lock
+
+
+def _delete_partials(folder: Path) -> None:
+    """Delete the unfinished backups in `folder`, going by their names. The caller holds its
+    lock. Not managing to is only logged: it mustn't stop a new backup, or hide why one failed."""
+    try:
+        for file in folder.iterdir():
+            if PARTIAL_NAME.fullmatch(file.name):
+                file.unlink(missing_ok=True)
+    except OSError as e:
+        log.warning("couldn't delete an unfinished backup: %s", e)
+
+
 def backup(store: Store, folder: Path, keep_days: int, now: datetime) -> Path:
-    """Write a consistent snapshot to `folder`, then delete snapshots older than `keep_days`."""
+    """Write a consistent snapshot to `folder`, then delete snapshots older than `keep_days`.
+    One that fails leaves nothing behind, and what a killed one left is deleted first. Raises
+    BackupRunningError if another is being written there."""
     folder.mkdir(parents=True, exist_ok=True)
+    with backup_lock(folder):
+        _delete_partials(folder)
+        try:
+            return _write_backup(store, folder, keep_days, now)
+        finally:
+            _delete_partials(folder)
+
+
+def _write_backup(store: Store, folder: Path, keep_days: int, now: datetime) -> Path:
     dest = folder / now.strftime(BACKUP_NAME)
     partial = dest.with_suffix(".partial")
     store.backup(partial)
