@@ -307,6 +307,44 @@ test('each page names itself in the browser, and again on the way back (#384)', 
   await endVisits(page);
 });
 
+/** The titles in the browser's own history, by path, and the one it's at. Playwright's page title
+ * is document.title, which can be right while the browser shows another page's. */
+async function browserTitles(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
+  await cdp.detach();
+  const visited = entries.filter((e) => e.url.startsWith('http'));
+  return {
+    now: entries[currentIndex].title,
+    pages: visited.map((e) => [new URL(e.url).pathname.replace(/^(.article).*/, '$1'), e.title]),
+  };
+}
+
+test('the browser’s tab and history name each page by its own title (#384)', async ({ page }) => {
+  const story = `${STORIES.marsRock.headline} · NoNews`;
+  const visited = [
+    ['/', 'NoNews'], // and then one tab at a time: a tab takes the place of the one before
+    ['/deep-dives', 'Deep Dives · NoNews'],
+    ['/article', story],
+  ];
+  await page.goto('/');
+  await expect(page).toHaveTitle('NoNews');
+  await tab(page, 'Sports');
+  await expect.poll(async () => (await browserTitles(page)).now).toBe('Sports · NoNews');
+  await tab(page, 'Deep Dives');
+  await open(page, STORIES.marsRock.headline);
+  await expect.poll(() => browserTitles(page)).toEqual({ now: story, pages: visited });
+
+  // The app's own back arrow, then the browser's Back and Forward.
+  await page.getByRole('link', { name: /back/ }).click();
+  const deepDives = { now: 'Deep Dives · NoNews', pages: visited };
+  await expect.poll(() => browserTitles(page)).toEqual(deepDives);
+  await page.goBack();
+  await expect.poll(() => browserTitles(page)).toEqual({ now: 'NoNews', pages: visited });
+  await page.goForward();
+  await expect.poll(() => browserTitles(page)).toEqual(deepDives);
+});
+
 // Expo's generated list of the app's routes is one of them: it's switched off (app.json).
 for (const address of ['/nope', '/article/one/two', '/_sitemap']) {
   test(`${address} is no page, and leads to Decisions (#384)`, async ({ page }) => {
