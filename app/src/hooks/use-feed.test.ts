@@ -502,6 +502,201 @@ describe('useFeed with a kept feed (#108)', () => {
   });
 });
 
+/** A story listed `hours` ago, as of NOW. */
+const listed = (id: string, hours: number, extra: Partial<Article> = {}) =>
+  article(id, { published_at: new Date(NOW - hours * HOUR).toISOString(), ...extra });
+
+/** Answers as the server does (backend store.feed): newest first, from `since`, after `before`. */
+function serve(stories: () => Article[]) {
+  const place = (a: Article) => `${a.published_at}|${a.id}`;
+  return async (w: Window) =>
+    stories()
+      .filter((a) => (!w.since || a.published_at >= w.since) && (!w.before || place(a) < w.before))
+      .sort((a, b) => (place(a) < place(b) ? 1 : -1))
+      .slice(0, w.limit);
+}
+
+describe('useFeed coming back with earlier stories open (#385)', () => {
+  // Six days of stories, one every other hour from an hour ago: h1, h3, … The window's 36 end at
+  // h71. The first page of earlier stories is h73 to h111.
+  const six = Array.from({ length: 72 }, (_, i) => listed(`h${2 * i + 1}`, 2 * i + 1));
+  const upTo = (stories: Article[], last: string) =>
+    stories.slice(0, stories.findIndex((a) => a.id === last) + 1).map((a) => a.id);
+  type Feed = ReturnType<typeof import('./use-feed').useFeed>;
+  const shownIds = (f: Feed) => [...ids(f), ...f.earlier.map((a) => a.id)];
+
+  /** A section with `taps` pages of earlier stories open. `server` is what it has and does. */
+  async function opened({ stories = six, taps = 1 } = {}) {
+    const server = {
+      stories,
+      answer: undefined as ((w: Window) => Promise<Article[]>) | undefined,
+    };
+    const answer = serve(() => server.stories);
+    const loaded = load((w) => (server.answer ?? answer)(w));
+    const { result } = await renderHook(() => loaded.feed.useFeed('decisions'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    for (let i = 0; i < taps; i++) await act(() => result.current.showEarlier());
+    const before = loaded.fetchFeed.mock.calls.length;
+    return {
+      ...loaded,
+      result,
+      server,
+      /** The reader comes back to the section, `hours` after NOW. */
+      back: async (hours: number) => {
+        jest.spyOn(Date, 'now').mockReturnValue(NOW + hours * HOUR);
+        await act(async () => result.current.revalidate());
+      },
+      /** What was asked for since the last tap. */
+      asked: () => loaded.fetchFeed.mock.calls.slice(before),
+    };
+  }
+
+  it('keeps them, with none missing or twice, though the window has moved on', async () => {
+    const { feed, result, server, back } = await opened();
+    expect(shownIds(result.current)).toEqual(upTo(six, 'h111'));
+
+    // The next day: the window now starts at h47, and three stories are new.
+    server.stories = [listed('n3', -20), listed('n2', -10), listed('n1', -1), ...six];
+    await back(26);
+    expect(shownIds(result.current)).toEqual(['n3', 'n2', 'n1', ...upTo(six, 'h111')]);
+    expect(ids(result.current).at(-1)).toBe('h45');
+    expect(result.current.since).toBe(feed.recentSince('decisions', NOW + 26 * HOUR));
+    expect(result.current.updatedAt).toBe(NOW + 26 * HOUR);
+  });
+
+  it('changes nothing on screen until it has all of them', async () => {
+    const { result, server, back, asked } = await opened();
+    const shown = shownIds(result.current);
+    const earlier = later();
+    const answer = serve(() => server.stories);
+    server.stories = [listed('new', 0), ...six];
+    server.answer = (w) => (w.before ? earlier.promise : answer(w));
+    await back(1);
+    expect(asked()).toHaveLength(2);
+    expect(shownIds(result.current)).toEqual(shown);
+
+    // Nothing cancels it meanwhile: not a tap for older stories, nor coming back again.
+    await act(() => result.current.showEarlier());
+    await back(2);
+    expect(asked()).toHaveLength(2);
+    await act(async () => earlier.resolve([listed('h73', 73)]));
+    expect(shownIds(result.current)).toEqual(['new', ...upTo(six, 'h71'), 'h73']);
+  });
+
+  it('asks the server itself, for as many at a time as it sends', async () => {
+    // 125 earlier stories, a minute apart: seven taps, and then nothing is older.
+    const old = Array.from({ length: 125 }, (_, i) => listed(`o${i}`, 80 + i / 60));
+    const { result, back, asked } = await opened({ stories: old, taps: 7 });
+    expect(result.current.earlier).toHaveLength(125);
+    expect(result.current.hasEarlier).toBe(false);
+
+    await back(1);
+    expect(asked().map(([, w]) => [w.limit, w.before])).toEqual([
+      [100, undefined],
+      [100, '2026-12-01T13:00:00.000Z'], // nothing is recent: from the window's start
+      [100, `${old[99].published_at}|o99`],
+    ]);
+    expect(asked().every(([, w, options]) => options?.fresh && w.region === null)).toBe(true);
+    expect(result.current.earlier.map((a) => a.id)).toEqual(old.map((a) => a.id));
+    expect(result.current.hasEarlier).toBe(false); // still nothing older
+  });
+
+  it('leaves no gap below a window with more stories than the server sends at once', async () => {
+    const busy = Array.from({ length: 130 }, (_, i) => listed(`b${i}`, 1 + i / 2)); // 65 hours
+    const { result, back } = await opened({ stories: busy });
+    expect(ids(result.current)).toHaveLength(100);
+    await back(1);
+    expect(shownIds(result.current)).toEqual(upTo(busy, 'b119'));
+  });
+
+  it('drops a story retracted since, the oldest one too', async () => {
+    const { result, server, back } = await opened();
+    server.stories = six.filter((a) => a.id !== 'h91' && a.id !== 'h111');
+    await back(1);
+    expect(shownIds(result.current)).toEqual(
+      upTo(six, 'h109').filter((id) => id !== 'h91') // and h113 doesn't come in its place
+    );
+  });
+
+  it('shows a story that moved or was corrected once, as it is now', async () => {
+    const { result, server, back, kept } = await opened();
+    server.stories = [
+      listed('h91', 0, { headline: 'Moved up' }),
+      ...six
+        .filter((a) => a.id !== 'h91')
+        .map((a) => (a.id === 'h101' ? { ...a, headline: 'Corrected' } : a)),
+    ];
+    await back(1);
+    expect(shownIds(result.current)).toEqual([
+      'h91',
+      ...upTo(six, 'h111').filter((id) => id !== 'h91'),
+    ]);
+    expect(result.current.ranked[0].article.headline).toBe('Moved up');
+    expect(result.current.earlier.find((a) => a.id === 'h101')?.headline).toBe('Corrected');
+    expect(kept.feedCopy('h101')?.headline).toBe('Corrected'); // the story page's copy too
+  });
+
+  it('goes on from there with "Show earlier stories"', async () => {
+    const { result, back } = await opened();
+    await back(26);
+    expect(result.current.hasEarlier).toBe(true);
+    await act(() => result.current.showEarlier());
+    expect(shownIds(result.current)).toEqual(upTo(six, 'h143')); // the last 16
+    expect(result.current.hasEarlier).toBe(false);
+  });
+
+  it('keeps on the device only the recent window, with where it starts', async () => {
+    const { feed, result, back } = await opened();
+    await back(26);
+    expect(result.current.earlier[0].id).toBe('h47');
+    const raw = (await AsyncStorage.getItem('nonews.feed.v1.decisions'))!;
+    const kept = JSON.parse(raw) as KeptFeed;
+    expect(kept.since).toBe(feed.recentSince('decisions', NOW + 26 * HOUR));
+    expect(kept.recent.map((a) => a.id)).toEqual(upTo(six, 'h45'));
+  });
+
+  it.each(['the recent stories', 'the earlier ones'])(
+    'leaves everything as it was when %s fail to load',
+    async (which) => {
+      const { result, server, back } = await opened();
+      const { ranked, earlier, since, updatedAt, hasEarlier } = result.current;
+      const kept = await AsyncStorage.getItem('nonews.feed.v1.decisions');
+      const answer = serve(() => server.stories);
+      server.stories = [listed('new', 0), ...six];
+      server.answer = async (w) => {
+        if (which === 'the earlier ones' && !w.before) return answer(w);
+        throw new Error('offline');
+      };
+      await back(26);
+      expect(result.current).toMatchObject({ error: 'offline', since, updatedAt, hasEarlier });
+      expect(result.current.ranked).toEqual(ranked);
+      expect(result.current.earlier).toEqual(earlier);
+      expect(await AsyncStorage.getItem('nonews.feed.v1.decisions')).toBe(kept);
+
+      server.answer = undefined; // and the next time works
+      await back(27);
+      expect(result.current.error).toBeNull();
+      expect(shownIds(result.current)).toEqual(['new', ...upTo(six, 'h111')]);
+    }
+  );
+
+  it('starts over on a pull to refresh, and in another region', async () => {
+    const { result, back, interests } = await opened();
+    await back(1);
+    expect(result.current.earlier.at(-1)?.id).toBe('h111');
+    await act(async () => result.current.refresh());
+    expect(result.current).toMatchObject({ earlier: [], hasEarlier: true, refreshing: false });
+
+    await act(() => result.current.showEarlier());
+    await back(2);
+    expect(result.current.earlier.at(-1)?.id).toBe('h111');
+    await act(() => interests.setRegion('us-oh'));
+    await waitFor(() => expect(result.current.shownFor).toBe('decisions|us-oh'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current).toMatchObject({ earlier: [], hasEarlier: true });
+  });
+});
+
 describe('withTeamResults', () => {
   it('keeps followed teams’ games, newest first among the stories', () => {
     const { feed } = load(async () => []);
