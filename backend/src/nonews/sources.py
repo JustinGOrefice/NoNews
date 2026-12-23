@@ -71,15 +71,6 @@ SOURCES: tuple[Source, ...] = (
         outlet="NPR",
     ),
     Source(
-        id="bbc-world",
-        name="BBC News - World",
-        feed_url="https://feeds.bbci.co.uk/news/world/rss.xml",
-        homepage="https://www.bbc.com/news/world",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        outlet="BBC",
-    ),
-    Source(
         id="pbs-newshour-politics",
         name="PBS NewsHour - Politics",
         feed_url="https://www.pbs.org/newshour/feeds/rss/politics",
@@ -167,16 +158,6 @@ SOURCES: tuple[Source, ...] = (
     # #222-#225). Judged by the same policy as any article, and classified only once the country
     # has readers (#227). ---
     Source(
-        id="bbc-news-uk",
-        name="BBC News UK",
-        feed_url="https://feeds.bbci.co.uk/news/uk/rss.xml",
-        homepage="https://www.bbc.co.uk/news/uk",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        scope="gb",
-        outlet="BBC",
-    ),
-    Source(
         id="cbc-politics",
         name="CBC News: Politics",
         feed_url="https://www.cbc.ca/webfeed/rss/rss-politics",
@@ -214,15 +195,6 @@ SOURCES: tuple[Source, ...] = (
     ),
     # --- Sports: results, achievements, and decisions by governing bodies ---
     Source(
-        id="bbc-sport",
-        name="BBC Sport",
-        feed_url="https://feeds.bbci.co.uk/sport/rss.xml",
-        homepage="https://www.bbc.com/sport",
-        kind="public_broadcaster",
-        leaning_category="sports",
-        outlet="BBC",
-    ),
-    Source(
         id="npr-sports",
         name="NPR Sports",
         feed_url="https://feeds.npr.org/1055/rss.xml",
@@ -230,6 +202,44 @@ SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="sports",
         outlet="NPR",
+    ),
+)
+
+# Not fetched for now, and their stories hidden, those already published included: while a source
+# is here no reader gets them (store.VISIBLE) and nothing of theirs is sent to Claude. The stories
+# stay in the database, so moving a source back to SOURCES shows them again. What was waiting for
+# the classifier is rejected as source_removed.
+PAUSED_SOURCES: tuple[Source, ...] = (
+    # Paused 2026-12-23 (#389): the BBC's terms of use, section 15, let a person add its News feed
+    # to a website unchanged, and ask for permission for anything more. NoNews picks items out and
+    # rewrites them.
+    Source(
+        id="bbc-world",
+        name="BBC News - World",
+        feed_url="https://feeds.bbci.co.uk/news/world/rss.xml",
+        homepage="https://www.bbc.com/news/world",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        outlet="BBC",
+    ),
+    Source(
+        id="bbc-news-uk",
+        name="BBC News UK",
+        feed_url="https://feeds.bbci.co.uk/news/uk/rss.xml",
+        homepage="https://www.bbc.co.uk/news/uk",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="gb",
+        outlet="BBC",
+    ),
+    Source(
+        id="bbc-sport",
+        name="BBC Sport",
+        feed_url="https://feeds.bbci.co.uk/sport/rss.xml",
+        homepage="https://www.bbc.com/sport",
+        kind="public_broadcaster",
+        leaning_category="sports",
+        outlet="BBC",
     ),
 )
 
@@ -560,6 +570,9 @@ SOURCES_BY_ID: dict[str, Source] = {
     )
 }
 
-# Every source on the list or retired from it: for articles already stored, and eval cases,
-# that came from one. Fetching and classifying use SOURCES_BY_ID.
-ALL_SOURCES_BY_ID: dict[str, Source] = {**SOURCES_BY_ID, **{s.id: s for s in RETIRED_SOURCES}}
+# Every source on the list, paused or retired from it: for articles already stored, and eval
+# cases, that came from one. Fetching and classifying use SOURCES_BY_ID.
+ALL_SOURCES_BY_ID: dict[str, Source] = {
+    **SOURCES_BY_ID,
+    **{s.id: s for s in (*PAUSED_SOURCES, *RETIRED_SOURCES)},
+}

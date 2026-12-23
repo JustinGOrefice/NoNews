@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from nonews.documents import IDENTIFY_PROMPT, DocRef, DocumentFinder
-from nonews.sources import SOURCES_BY_ID
+from nonews.sources import ALL_SOURCES_BY_ID
 
 SCRIPT = Path(__file__).resolve().parents[1] / "evals" / "documents" / "run_identify_check.py"
 _spec = importlib.util.spec_from_file_location("run_identify_check", SCRIPT)
@@ -25,12 +25,12 @@ def ref(kind="national_act", issuer="Canada", number="", name=""):
 
 
 def test_the_cases_load_with_their_stories():
-    """Every case is a story the finder could get: a known source that isn't a primary one
-    (the finder skips those), and text of its own or from the other sets."""
+    """Every case is a story the finder could get: a known source, paused ones too, that isn't
+    a primary one (the finder skips those), and text of its own or from the other sets."""
     cases = check.load_cases()
     assert len({c["id"] for c in cases}) == len(cases) >= 24
     for case in cases:
-        assert SOURCES_BY_ID[case["source_id"]].kind != "primary", case["id"]
+        assert ALL_SOURCES_BY_ID[case["source_id"]].kind != "primary", case["id"]
         assert case["title"], case["id"]
         assert case["description"], case["id"]
         assert case["why"], case["id"]

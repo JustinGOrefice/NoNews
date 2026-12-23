@@ -34,7 +34,7 @@ import anthropic
 
 from nonews.classify import Effort
 from nonews.fetch import RawArticle
-from nonews.sources import SOURCES_BY_ID
+from nonews.sources import ALL_SOURCES_BY_ID as SOURCES_BY_ID  # paused and retired too
 from nonews.tagger import (
     FORMAT_PROMPT,
     TAG_PROMPT,
