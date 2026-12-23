@@ -279,9 +279,16 @@ class Congress:
         # other than the one it's about. So up to half the places go to bills named by title,
         # then the bills that just passed, then the other bills named by title.
         half = self.MAX_BILLS // 2
-        keys = [(congress_for(published), *number)] if number else []
+        keys = [(c, *number) for c in self._congresses(published)] if number else []
         keys += [*named[:half], *passed, *named[half:]]
         return [c for key in list(dict.fromkeys(keys))[: self.MAX_BILLS] if (c := self._bill(*key))]
+
+    def _congresses(self, published: date) -> list[int]:
+        """The Congresses a story's bill number can be from: the one in session, and for its
+        first TITLE_LOOKBACK the one before too. A bill passed in late December can be signed or
+        vetoed after January 3, and each Congress numbers its bills from 1 again (#379)."""
+        days = (published, published - self.TITLE_LOOKBACK)
+        return list(dict.fromkeys(congress_for(day) for day in days))
 
     def _bills(self, queries: Iterable[str]) -> list[tuple[int, str, int]]:
         """The bills GovInfo's searches find, best first, each once: (congress, type, number)."""

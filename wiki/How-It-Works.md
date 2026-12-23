@@ -175,7 +175,11 @@
        can be overridden weeks after the bill passed), and every bill that passed both chambers
        in the 10 days around the story, because an enacted bill's title can say nothing about
        it. At most 8 go to the pick call, and neither kind may take every place: up to 4 bills
-       named by title, then the bills that just passed, then the rest named by title;
+       named by title, then the bills that just passed, then the rest named by title. A bill
+       number the article gives comes before all of these. For the first 90 days of a new
+       Congress it's looked up in the one before too, because numbers start again from 1 and
+       a bill passed in December can be signed in January
+       ([#379](https://github.com/JustinGOrefice/NoNews/issues/379));
      - the Supreme Court's own lists of the term's decisions on supremecourt.gov, for the
        Supreme Court's rulings: its slip opinions, and its opinions relating to orders (an
        unsigned order with a justice's dissent, say), linked to the Court's PDF. No key. Every
