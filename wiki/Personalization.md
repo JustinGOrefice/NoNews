@@ -51,16 +51,19 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   Decisions. No one else sees them in a feed, though a direct link works for anyone. They come
   from Open States, pass a cheap screen (title rules, then Haiku), then the classifier, which
   judges their substance for that state (policy v0.6.1).
-- **Other countries' new Acts** ([#222](https://github.com/JustinGOrefice/NoNews/issues/222), [#223](https://github.com/JustinGOrefice/NoNews/issues/223), [#224](https://github.com/JustinGOrefice/NoNews/issues/224)): a reader who chooses Canada, Australia or
-  Ireland also gets the Acts its parliament enacts, from the parliament's or register's own
-  records. No one else sees them in a feed.
-- **City decisions** ([#79](https://github.com/JustinGOrefice/NoNews/pull/79)): a reader in one of 19 covered cities can choose it under their state,
+- **Other countries' new Acts** ([#222](https://github.com/JustinGOrefice/NoNews/issues/222), [#223](https://github.com/JustinGOrefice/NoNews/issues/223), [#224](https://github.com/JustinGOrefice/NoNews/issues/224)): a reader who chooses Canada, Australia,
+  Ireland or the United Kingdom also gets the Acts its parliament enacts, from the parliament's
+  or register's own records, and in Canada and Australia the new regulations too
+  ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). No one else sees them in a feed.
+- **City decisions** ([#79](https://github.com/JustinGOrefice/NoNews/pull/79)): a reader in one of 24 covered cities can choose it under their state,
   and also gets what its council passes. The reason line names the closest place ("Because
-  you're in Columbus"). Policy v0.6.4 judges their substance for that city.
+  you're in Columbus"). Policy v0.6.4 judges their substance for that city. Since about 8 December
+  2026 only Chicago, Houston and Mesa bring new decisions, because Legistar refuses every request
+  ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
 - **Only regions with readers are classified** ([#116](https://github.com/JustinGOrefice/NoNews/issues/116), [#227](https://github.com/JustinGOrefice/NoNews/issues/227), decided 2026-12-09): every
-  local source is still fetched and stored, but a state's laws, a city's decisions (and later a
-  country's own sources) go through the screen and the classifier only while a reader has asked
-  for that region in the last 30 days. A feed request with a region notes the local scopes it
+  local source is still fetched and stored, but a state's laws and a city's decisions go through
+  the screen and the classifier, and a country's own sources through the classifier, only while a
+  reader has asked for that region in the last 30 days. A feed request with a region notes the local scopes it
   covers (a Columbus reader: Columbus and Ohio) in `wanted_scopes`: **only the scope and the UTC
   day**, at most once a day, with no count, reader ID, address or time of day. When a place gets
   its first reader, its items from the last 30 days are classified at the next ingest; older ones
@@ -70,8 +73,9 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   else's Sports section keeps only postseason games, records and other significant results
   (decided in the [[Editorial Policy Review]]). The scores come from BALLDONTLIE and are written
   from the game data with no AI call ("Boston Celtics beat New York Knicks 112-104"). The app
-  asks `/v1/feed/sports/results` for all four leagues, only when the reader follows a team, and
-  keeps that team's games on the device, so the server never learns which teams anyone follows.
+  asks `/v1/feed/sports/results` for every league with scores, only when the reader follows a
+  team, and keeps that team's games on the device, so the server never learns which teams anyone
+  follows.
   Teams match by full name. The classifier's team tags are rewritten to BALLDONTLIE's names for
   those four leagues (`backend/src/nonews/teams.py`): "Los Angeles Clippers" becomes "LA Clippers",
   and a nickname alone counts only on a story from those leagues, when only one of their teams has it
@@ -107,6 +111,10 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   section isn't mistaken for a stalled NoNews, or the other way round. Offline, it goes by what
   the server said when the kept feed was loaded
   ([#270](https://github.com/JustinGOrefice/NoNews/issues/270)).
+- **Coming back to a section** more than 15 minutes later loads its stories again. The earlier
+  stories the reader has opened stay, and are loaded again too, so a retracted one leaves
+  ([#385](https://github.com/JustinGOrefice/NoNews/issues/385)). A pull to refresh or another
+  region starts over, with only the recent stories.
 - **Stories already opened** ([#257](https://github.com/JustinGOrefice/NoNews/issues/257)): a story the reader has opened keeps its
   place on its card, more quietly: the headline in the secondary text color and "Read" after the
   date, which screen readers also say. It is never hidden or moved down. The device keeps only
@@ -131,16 +139,19 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
 - The device remembers what a reader answered (`nonews.feedback.v1`) so they aren't asked twice.
 
 ## Ideas to evaluate
-- **Onboarding picker**: choose topics, sports and teams, and a location. Store it on the
-  device, with no account needed.
-- **Follow a topic or team** from any story's tags.
+- ~~**Onboarding picker**: choose topics, sports and teams, and a location. Store it on the
+  device, with no account needed.~~ Done: the Your interests screen and its one-time card, see
+  Where readers choose above. Teams are followed from stories.
+- ~~**Follow a topic or team** from any story's tags.~~ Done, see Where readers choose above.
 - **Local Decisions**: one more city: Los Angeles ([#100](https://github.com/JustinGOrefice/NoNews/issues/100)), which waits on the City Clerk.
 - **Ranking** within a section: blend recency, the classifier's `substance` score, and the
   reader's topic matches. Keep the formula simple and explainable ("Why am I seeing this?").
 - ~~**Variety**: guarantee some stories from outside the reader's interests (the "interesting"
   part of the brief).~~ Done, see Variety above.
 - ~~**Format** (quick updates or long reads).~~ Done, see Format above.
-- **Daily digest**: a short, finite list ("you're caught up") instead of an endless scroll.
+- ~~**Daily digest**: a short, finite list ("you're caught up") instead of an endless scroll.~~
+  Done: sections end, and a daily reminder is optional
+  ([#54](https://github.com/JustinGOrefice/NoNews/pull/54)).
 - ~~**Feedback**: "more like this" and "less like this", applied to topics, never to
   viewpoints.~~ Done, see Feedback above. "More like this" was left out: following a chip does it.
 

@@ -8,6 +8,7 @@ import {
   fetchFeed,
   fetchResults,
   listedAt,
+  type RequestOptions,
 } from '@/lib/api';
 import { type Interests, interestsReady, rank, type Ranked, useInterests } from '@/lib/interests';
 import { keepFeed, readKeptFeed, remember } from '@/lib/kept-feeds';
@@ -23,6 +24,7 @@ export const RECENT_DAYS: Record<Category, number> = {
   deep_dives: 3,
   sports: 3,
 };
+/** The most stories the API sends at once (backend api.py). */
 const RECENT_LIMIT = 100;
 const EARLIER_PAGE = 20;
 const HOUR_MS = 3600 * 1000;
@@ -96,6 +98,38 @@ export function withTeamResults(recent: Article[], results: Article[], i: Intere
   return [...recent, ...games].sort((a, b) => listedAt(b).localeCompare(listedAt(a)));
 }
 
+/** Where the stories after the ones `shown` start: with none, before the window's start. */
+function cursorBelow(shown: Article[], since: string): string {
+  const last = shown.at(-1);
+  return last ? cursorAfter(last) : since;
+}
+
+/**
+ * The earlier stories a reader has opened, asked for again (#385): from the end of the `recent`
+ * window, wherever it starts by now, down to when `oldest` was listed. Each request goes on from
+ * the last, so no story is missed or comes twice.
+ */
+async function reloadEarlier(
+  feed: { category: Category; since: string; region: string | null },
+  recent: Article[],
+  oldest: Article,
+  options: RequestOptions
+): Promise<Article[]> {
+  const earlier: Article[] = [];
+  let more = true;
+  while (more) {
+    const before = cursorBelow([...recent, ...earlier], feed.since);
+    const { items } = await fetchFeed(
+      feed.category,
+      { since: listedAt(oldest), before, limit: RECENT_LIMIT, region: feed.region },
+      options
+    );
+    earlier.push(...items);
+    more = items.length === RECENT_LIMIT;
+  }
+  return earlier;
+}
+
 const followsTeams = (i: Interests) => i.follow.some((x) => x.startsWith('team:'));
 
 export function useFeed(category: Category) {
@@ -120,9 +154,12 @@ export function useFeed(category: Category) {
    *
    * While the server answers, the section shows the feed kept on the device, if it has one for
    * this region (#108). The server's answer replaces it whole, so a story retracted since leaves.
+   *
+   * With `oldest`, the earlier stories down to that one are loaded again too, and all of them
+   * replaced together (#385). Without it, the section starts over with only the recent window.
    */
   const load = useCallback(
-    async (fresh = false) => {
+    async (fresh = false, oldest?: Article) => {
       const controller = start();
       const since = recentSince(category, Date.now());
       const options = { signal: controller.signal, fresh };
@@ -163,21 +200,28 @@ export function useFeed(category: Category) {
       try {
         const [page, results] = await request;
         const at = Date.now();
+        const earlier = oldest
+          ? await reloadEarlier({ category, since, region }, page.items, oldest, options)
+          : [];
         // An API from before #270 doesn't say: then nothing is said about it.
         const newest = page.newest_story_at ?? null;
         const newestDay = page.newest_story_day ?? null;
         keepFeed(category, { region, at, since, recent: page.items, results, newest, newestDay });
-        setState({
+        remember(earlier);
+        setState((s) => ({
           ...initial,
           recent: page.items,
           results,
+          earlier,
           since,
+          // They end where they did, so what's below them is as it was.
+          hasEarlier: oldest ? s.hasEarlier : initial.hasEarlier,
           loading: false,
           shownFor,
           updatedAt: at,
           newest,
           newestDay,
-        });
+        }));
       } catch (e) {
         if (controller.signal.aborted) return;
         setState((s) => ({
@@ -210,8 +254,9 @@ export function useFeed(category: Category) {
 
   // A section loads once, when first shown: one left in the background overnight would still
   // show yesterday's stories (#169). Coming back to the app or to the section reloads stories
-  // more than STALE_AFTER_MS old, keeping them up meanwhile. Read through refs, so it's the same
-  // function every render: a failed reload doesn't set off another.
+  // more than STALE_AFTER_MS old, keeping them up meanwhile, and keeps the earlier stories the
+  // reader has opened (#385). Read through refs, so it's the same function every render: a failed
+  // reload doesn't set off another.
   const current = useRef({ state, load });
   current.current = { state, load };
   /** That reload is in flight. It sets no state while it runs: nothing else may cancel it. */
@@ -224,7 +269,7 @@ export function useFeed(category: Category) {
       s.loading || s.refreshing || s.loadingEarlier || checkingKept || revalidating.current;
     if (busy || s.updatedAt === null || Date.now() - s.updatedAt < STALE_AFTER_MS) return;
     revalidating.current = true;
-    void reload(true).finally(() => {
+    void reload(true, s.earlier.at(-1)).finally(() => {
       revalidating.current = false;
     });
   }, []);
@@ -246,9 +291,7 @@ export function useFeed(category: Category) {
     const busy =
       state.loadingEarlier || state.loading || state.refreshing || checking || revalidating.current;
     if (busy || !state.hasEarlier) return;
-    const oldest = state.earlier.at(-1) ?? state.recent.at(-1);
-    // After the oldest story shown, or before the window's start when nothing is recent.
-    const before = oldest ? cursorAfter(oldest) : state.since;
+    const before = cursorBelow([...state.recent, ...state.earlier], state.since);
     const controller = start();
     setState((s) => ({ ...s, loadingEarlier: true, earlierFailed: false }));
     try {

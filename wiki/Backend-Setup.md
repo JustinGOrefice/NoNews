@@ -66,12 +66,29 @@ cities. New York and Philadelphia require a free token, and ingest skips them wi
 
 | City | Variable | How to get it |
 | --- | --- | --- |
-| New York City | `LEGISTAR_TOKEN_NYC` | The form at https://council.nyc.gov/legislation/api (the key arrives by email) |
+| New York City | `LEGISTAR_TOKEN_NYC` | The form at https://council.nyc.gov/legislation/api (the key arrives by email). The Council asks anyone with a key from before 14 December 2026 to register again for a new one |
 | Philadelphia | `LEGISTAR_TOKEN_PHILA` | No published process: ask the City Council's Chief Clerk |
 
 Legistar takes the token only in the URL. NoNews never logs or stores that URL: its errors
 leave it out, and the CLI turns off httpx's request log. Each city is asked at most every
 6 hours, about 76 requests a day in all.
+
+**Legistar has refused every request since about 8 December 2026**, with or without a token, and
+still did on 22 December ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). Of the 24
+covered cities:
+
+- **No new decisions (20):** the 17 Legistar cities that need no token (Baltimore, Boston,
+  Columbus, Denver, Fresno, Kansas City, Louisville, Madison, Milwaukee, Nashville, Newark,
+  Oakland, Phoenix, Pittsburgh, Richmond, Saint Paul and Seattle), New York, and Sacramento and
+  San José, whose minutes are read through Legistar.
+- **Working (3):** Chicago, Houston and Mesa, which are read from the cities' own sites.
+- **Never asked (1):** Philadelphia, which has no token yet
+  ([#81](https://github.com/JustinGOrefice/NoNews/issues/81)).
+
+NoNews won't get around the block by passing as another client. It keeps asking at the usual
+interval, so the cities come back by themselves if Legistar lets it in again (New York also needs
+its new key, above). Each then looks back only 10 days (San José 45, Sacramento 90), so what a
+council passed earlier in the block stays missing. `nonews sources` lists them under "Failing now" until then.
 
 ## Other countries' new Acts and regulations (no key)
 
@@ -80,9 +97,11 @@ enacts (see [[How It Works]]). LEGISinfo, the Federal Register of Legislation's 
 Oireachtas API and legislation.gov.uk's feed need no key. Each is asked at most every 6 hours,
 one request each: 16 requests a day in all, plus up to three, a second apart, for the text of
 each new Canadian or Australian Act (about 30 Acts a month). LEGISinfo answers with every bill
-of the session at once, about 1 MB. All of these addresses answered the server on 2026-12-17.
-The UK reader has not yet run there: after its first fetch, check `uv run nonews sources --verdicts gb-legislation`, and `nonews sources` for a
-failing `gb-legislation`.
+of the session at once, about 1 MB. All of these addresses answered the server on 2026-12-17,
+and the UK reader had read its first 3 Acts there by then
+([#218](https://github.com/JustinGOrefice/NoNews/issues/218)). They are classified only once a
+reader in the UK asks for their stories: check them after that with
+`uv run nonews sources --verdicts gb-legislation`.
 
 Readers in Canada and Australia also see their country's new regulations: Canada's from the
 Canada Gazette, Part II, and Australia's legislative instruments from the Federal Register of
@@ -99,7 +118,7 @@ had them classified.
 Readers who follow an NBA, NFL, MLB or WNBA team get its regular-season final scores in Sports
 (see [[Personalization]]). They come from [BALLDONTLIE](https://www.balldontlie.io/): create a free
 account, then copy the key from the dashboard. Set it as `BALLDONTLIE_API_KEY`. Without it, ingest
-skips final scores.
+skips those four leagues.
 
 The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
 requests 13 seconds apart and asks each league at most once an hour, for yesterday and today
@@ -132,10 +151,10 @@ hour. Its terms (on the registration page) ask that:
   `deploy/.env` on the server only),
 - club crests aren't used without their owners' consent (NoNews shows none).
 
-If the account is ever cancelled, its scores may no longer be shown. The reader was written from
-the API's documentation without a key: once the key is on the server, check the first scores
-with `uv run nonews sources` (`results-premier-league` fetching, no errors) and a followed club's
-scores in the app.
+If the account is ever cancelled, its scores may no longer be shown. The key has been on the
+server since 2026-12-22, and the first five scores came in with the right club names. To check
+the league later, run `uv run nonews sources` (`results-premier-league` fetching, no errors).
+
 ## Corrections (the NoNews editor)
 
 ```bash
@@ -176,9 +195,8 @@ An election result that later changes uses the same two commands
 the loser takes back a concession, or a recount or court overturns a result, `retract` the story
 with a note saying what changed. Use `correct` when the story still stands but a detail was
 wrong, such as the margin or who called it. The new result goes in on its own once it meets the
-Elections ruling. Once race calls go in
-([#271](https://github.com/JustinGOrefice/NoNews/pull/271)), their concession condition should
-make this rare.
+Elections ruling. A race call goes in only once the loser has conceded
+([#271](https://github.com/JustinGOrefice/NoNews/pull/271)), which should make this rare.
 
 ## Readers' feedback, weekly metrics, costs and balance (editor only)
 
@@ -382,9 +400,11 @@ who's asking.
   the app's Balance page (default: off, a 404). The API reads it at start, so restart it after a
   change: on the server, `docker compose up -d api` ([[Hosting]]). See
   [#90](https://github.com/JustinGOrefice/NoNews/issues/90) for the check to do first.
-- `NONEWS_HEALTH_FETCH_HOURS=3`, `NONEWS_HEALTH_PUBLISH_HOURS=36`: how long `/health` waits,
-  since any source last answered and since a story was last listed, before answering 503 for
-  the uptime monitor ([[Hosting]], [#256](https://github.com/JustinGOrefice/NoNews/issues/256)).
+- `NONEWS_HEALTH_FETCH_HOURS=3`, `NONEWS_HEALTH_PUBLISH_HOURS=36`,
+  `NONEWS_HEALTH_BACKUP_HOURS=48`: how long `/health` waits, since any source last answered,
+  since a story was last listed and since the last backup, before answering 503 for the uptime
+  monitor ([[Hosting]], [#256](https://github.com/JustinGOrefice/NoNews/issues/256),
+  [#386](https://github.com/JustinGOrefice/NoNews/issues/386)).
   A number of hours above 0; anything else stops the API at start. The API reads them at start,
   like `NONEWS_PUBLISH_BALANCE`.
 
