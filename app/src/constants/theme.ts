@@ -17,6 +17,9 @@ export const Colors = {
     border: '#80838D',
     accent: '#2563EB',
     onAccent: '#ffffff',
+    // Links are small text: at least 4.5:1 on background and backgroundElement (#383). Each
+    // mode's blue is too faint in the other.
+    link: '#2563EB',
   },
   dark: {
     text: '#ffffff',
@@ -27,6 +30,7 @@ export const Colors = {
     border: '#6F737B',
     accent: '#2563EB',
     onAccent: '#ffffff',
+    link: '#3c87f7',
   },
 } as const;
 

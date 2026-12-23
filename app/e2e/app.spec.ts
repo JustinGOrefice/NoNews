@@ -162,6 +162,32 @@ test('a reader can report a problem with a story', async ({ page }) => {
   ).toBeVisible();
 });
 
+test('a story’s controls tell screen readers their state (#383)', async ({ page }) => {
+  await page.goto('/');
+  await open(page, STORIES.farmBill.headline);
+
+  const why = page.getByRole('button', { name: /Why is this here/ });
+  await expect(why).toHaveAttribute('aria-expanded', 'false');
+  await why.click();
+  await expect(why).toHaveAttribute('aria-expanded', 'true');
+
+  await page.getByText('Report a problem with this story').click();
+  const reasons = page.getByRole('radiogroup', { name: 'What’s wrong?' }).getByRole('radio');
+  await expect(reasons).toHaveCount(5);
+  await expect(reasons.first()).toBeChecked({ checked: false });
+  await reasons.first().click();
+  await expect(reasons.first()).toBeChecked();
+  await expect(page.getByRole('textbox', { name: 'Details about the problem' })).toBeVisible();
+});
+
+test('the donate button shows as one, in light mode (#383)', async ({ page }) => {
+  await page.goto('/');
+  await tab(page, 'About');
+  const label = shown(page, 'Donate on Ko-fi');
+  await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(label.locator('..')).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+});
+
 test('a story is shared with the Web Share API, or else copied', async ({ page }) => {
   // Record what the page hands the browser instead of opening a real share sheet.
   await page.addInitScript(() => {

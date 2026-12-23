@@ -45,7 +45,10 @@ export function WhyHere({ article }: { article: Article }) {
 
   return (
     <ThemedView type="backgroundElement" style={styles.box}>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button">
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}>
         <ThemedText type="smallBold">{open ? '▾' : '▸'} Why is this here?</ThemedText>
       </Pressable>
       {open && (
