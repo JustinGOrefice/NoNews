@@ -163,4 +163,9 @@ def test_feeds_carry_the_newest_story_in_any_section(store):
 
 def test_a_feed_with_no_stories_anywhere_says_null(store):
     answer = TestClient(create_app(store)).get("/v1/feed/good_news").json()
-    assert answer == {"items": [], "next_cursor": None, "newest_story_at": None}
+    assert answer == {
+        "items": [],
+        "next_cursor": None,
+        "newest_story_at": None,
+        "newest_story_day": None,
+    }

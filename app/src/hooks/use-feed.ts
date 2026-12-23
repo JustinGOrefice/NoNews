@@ -65,6 +65,8 @@ type State = {
    * null: for "No new stories since …" (#270).
    */
   newest: string | null;
+  /** The day to call it, when the server named one (#380). */
+  newestDay: string | null;
 };
 
 const initial: State = {
@@ -83,6 +85,7 @@ const initial: State = {
   updatedAt: null,
   stale: false,
   newest: null,
+  newestDay: null,
 };
 
 /** Followed teams' games, merged into a section's stories, in the feed's order (listed_at). */
@@ -153,6 +156,7 @@ export function useFeed(category: Category) {
           updatedAt: kept.at,
           stale: true,
           newest: kept.newest ?? null,
+          newestDay: kept.newestDay ?? null,
         };
       });
 
@@ -161,7 +165,8 @@ export function useFeed(category: Category) {
         const at = Date.now();
         // An API from before #270 doesn't say: then nothing is said about it.
         const newest = page.newest_story_at ?? null;
-        keepFeed(category, { region, at, since, recent: page.items, results, newest });
+        const newestDay = page.newest_story_day ?? null;
+        keepFeed(category, { region, at, since, recent: page.items, results, newest, newestDay });
         setState({
           ...initial,
           recent: page.items,
@@ -171,6 +176,7 @@ export function useFeed(category: Category) {
           shownFor,
           updatedAt: at,
           newest,
+          newestDay,
         });
       } catch (e) {
         if (controller.signal.aborted) return;

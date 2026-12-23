@@ -21,7 +21,8 @@ function daysBefore(day: number, now: number): number {
 /**
  * The day of `iso` for "since …": its weekday in the last week ("Tuesday"), else its date
  * ("Dec 1", with the year if it isn't this year's). A time of exactly midnight UTC is a date-only
- * story's date (formatDate in lib/api.ts), so it names that day in every time zone.
+ * story's date (formatDate in lib/api.ts), so it names that day in every time zone, and so is a
+ * plain date ("2026-12-08").
  */
 export function sinceDay(iso: string, now: number): string {
   const d = new Date(iso);
@@ -39,10 +40,15 @@ export function sinceDay(iso: string, now: number): string {
 /**
  * "No new stories since Tuesday." when the newest story in any section (`newest`, from the
  * server) is more than QUIET_FOR_MS before `now`, else null. Null too when the server didn't say.
+ * `day` is the day to call it, when the server named one (#380).
  */
-export function noNewStories(newest: string | null, now: number): string | null {
+export function noNewStories(
+  newest: string | null,
+  now: number,
+  day: string | null = null
+): string | null {
   if (!newest) return null;
   const at = Date.parse(newest);
   if (Number.isNaN(at) || now - at <= QUIET_FOR_MS) return null;
-  return `No new stories since ${sinceDay(newest, now)}.`;
+  return `No new stories since ${sinceDay(day ?? newest, now)}.`;
 }

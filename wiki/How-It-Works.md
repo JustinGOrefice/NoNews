@@ -258,6 +258,13 @@
      reader can tell a stall from a quiet section
      ([#270](https://github.com/JustinGOrefice/NoNews/issues/270)). It is the same for every
      reader, so the answer stays cacheable.
+   - **The day a story shows** ([`story_day.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/story_day.py)):
+     the app shows a story's time as a date in the reader's time zone, which is wrong for a
+     source that gives a date and no time. So each story carries a `day` when its source dates
+     it that way: laws and council votes, Federal Register rules (sent as midnight in
+     Washington) and some Knowable stories. A final score's `day` is the one its league lists
+     the game on, which its summary names. Otherwise `day` is null
+     ([#380](https://github.com/JustinGOrefice/NoNews/issues/380)).
 
 ## Policy version
 

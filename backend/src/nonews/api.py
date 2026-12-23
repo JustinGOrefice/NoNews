@@ -21,6 +21,7 @@ from . import balance
 from .env import flag, hours
 from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
 from .store import CURSOR_SEP, Store, cursor_after, local_scopes
+from .story_day import story_day
 
 log = logging.getLogger(__name__)
 
@@ -173,6 +174,8 @@ class WantedScopes:
 
 
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
+    """The article with its source's details and, for a story, the day to show it on: `day` is
+    null when its published_at is a real time, to show in the reader's zone (story_day.py)."""
     s = ALL_SOURCES_BY_ID.get(article["source_id"])  # a retired source keeps its name
     article["source"] = (
         {
@@ -186,9 +189,31 @@ def with_source(article: dict[str, Any]) -> dict[str, Any]:
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
     )
+    if "published_at" in article:  # a correction has none
+        article["day"] = shown_day(article["source_id"], article["published_at"])
     for other in article.get("also", []):
         with_source(other)
     return article
+
+
+def shown_day(source_id: str, published_at: str) -> str | None:
+    day = story_day(source_id, datetime.fromisoformat(published_at))
+    return day.isoformat() if day else None
+
+
+def newest_story(store: Store, now: datetime) -> dict[str, str | None]:
+    """When the newest story in any section was listed, and the day to call it: null with no
+    story, and the day also when that's a real time, as for a local decision listed late."""
+    newest = store.newest_story(now)
+    if newest is None:
+        return {"newest_story_at": None, "newest_story_day": None}
+    listed, published = newest["listed_at"], newest["published_at"]
+    return {
+        "newest_story_at": listed,
+        "newest_story_day": shown_day(newest["source_id"], published)
+        if listed == published
+        else None,
+    }
 
 
 def client_key(request: Request) -> str:
@@ -435,7 +460,8 @@ def create_app(
         """A page of a section's stories, newest first. `newest_story_at` is the listed time of
         the newest story in any section (as /health's last_story), or null with none: the app
         says "No new stories since …" when it's days old, which a quiet section alone can't
-        tell (#270). It's the same for every reader, so the answer stays cacheable."""
+        tell (#270). It's the same for every reader, so the answer stays cacheable.
+        `newest_story_day` is the day to call it, like a story's `day`."""
         now = datetime.now(UTC)
         start = stored_time(since) if since else None
         until = stored_cursor(before) if before else None
@@ -445,12 +471,7 @@ def create_app(
             for a in store.feed(category, limit=limit, before=until, since=start, region=region)
         ]
         next_cursor = cursor_after(items[-1]) if len(items) == limit else None
-        newest = store.newest_listed(now)
-        return {
-            "items": items,
-            "next_cursor": next_cursor,
-            "newest_story_at": newest.isoformat() if newest else None,
-        }
+        return {"items": items, "next_cursor": next_cursor, **newest_story(store, now)}
 
     @app.get("/v1/articles/{article_id}", dependencies=[cache_for(FRESH_FOR_S)])
     def article(article_id: str) -> dict[str, Any]:

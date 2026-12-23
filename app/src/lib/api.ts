@@ -39,6 +39,7 @@ export type OtherVersion = {
   source: Source;
   url: string;
   published_at: string;
+  day?: string | null;
   headline: string;
 };
 
@@ -153,6 +154,12 @@ export type Article = {
   url: string;
   published_at: string;
   /**
+   * The day to show it on ("2026-12-21"), when its source gives a date and no time, and for a
+   * score the day its league lists the game on. Null when published_at is a real time. Missing
+   * from an API before #380, and from stories kept on the device before then.
+   */
+  day?: string | null;
+  /**
    * Where it sits in the feed: published_at, or for a local decision NoNews got more than a day
    * late, when NoNews got it (#168). Missing from stories kept on the device before then.
    */
@@ -239,6 +246,8 @@ export type FeedPage = {
    * /health's last_story). Missing from an API before #270.
    */
   newest_story_at?: string | null;
+  /** The day to call it, like a story's `day`. Missing from an API before #380. */
+  newest_story_day?: string | null;
 };
 
 export type SectionInfo = { title: string; blurb: string };
@@ -493,9 +502,18 @@ export async function fetchBalance(signal?: AbortSignal): Promise<BalanceReport 
 }
 
 /**
- * The day a story is from. Laws, council decisions and some scores come with a date only, which
- * the backend sends as midnight UTC: shown in the reader's time zone, that is the day before in
- * the Americas (#167). So a time of exactly midnight UTC is shown as the date it names.
+ * The day a story is from: the one the server names (story_day.py), else its time's date in the
+ * reader's time zone. Only the server knows how each source writes a date with no time, or that a
+ * game at midnight UTC was played the evening before in New York (#380).
+ */
+export function storyDate(story: Pick<Article, 'published_at' | 'day'>, zone?: string): string {
+  return formatDate(story.day ?? story.published_at, zone);
+}
+
+/**
+ * A time's date in the reader's time zone, or a plain date ("2026-12-21") as it is. A time of
+ * exactly midnight UTC is shown as the date it names too: an API before #380, and stories kept on
+ * the device then, have only that for a law's date (#167).
  * `zone` is the reader's time zone: the device's unless given.
  */
 export function formatDate(iso: string, zone?: string): string {

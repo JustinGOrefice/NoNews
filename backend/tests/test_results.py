@@ -136,7 +136,7 @@ def test_each_league_reads_its_own_fields():
     }
     article, verdict = write_up(SOURCES_BY_ID["results-wnba"], "wnba", LEAGUES["wnba"], wnba)
     assert verdict.neutral_headline == "Las Vegas Aces and Seattle Storm tie 80-80"
-    assert article.published_at == datetime(2026, 8, 1, tzinfo=UTC)  # date only: midnight UTC
+    assert article.published_at == datetime(2026, 8, 1, 12, tzinfo=UTC)  # date only: noon UTC
 
 
 @pytest.mark.parametrize(

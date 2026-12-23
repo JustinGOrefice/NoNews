@@ -548,10 +548,12 @@ describe('useFeed and the newest story in any section (#270)', () => {
     const { feed } = load(async () => {
       throw new Error('Network request failed');
     });
-    await keep('good_news', { recent: [article('k1')], newest: NEWEST });
+    const newestDay = '2026-12-01';
+    await keep('good_news', { recent: [article('k1')], newest: NEWEST, newestDay });
     const { result } = await renderHook(() => feed.useFeed('good_news'));
     await waitFor(() => expect(result.current.error).toBe('Network request failed'));
     expect(result.current.newest).toBe(NEWEST);
+    expect(result.current.newestDay).toBe(newestDay);
   });
 
   it('has none from an API or a kept feed from before', async () => {

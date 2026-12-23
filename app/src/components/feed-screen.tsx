@@ -168,7 +168,7 @@ function KeptNote({
  * covers being offline.
  */
 function noNewLine(feed: ReturnType<typeof useFeed>, shown: boolean): string | null {
-  return shown ? noNewStories(feed.newest, feed.updatedAt ?? 0) : null;
+  return shown ? noNewStories(feed.newest, feed.updatedAt ?? 0, feed.newestDay) : null;
 }
 
 /**
