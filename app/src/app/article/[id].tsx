@@ -23,6 +23,7 @@ import {
   documentLabel,
   fetchArticle,
   formatDate,
+  storyDate,
   isResult,
   MAYOR_NOTE,
   NotFoundError,
@@ -101,7 +102,7 @@ export default function ArticleScreen() {
         <View style={styles.meta}>
           <SourceKindPill kind={article.source.kind} />
           <ThemedText type="small" themeColor="textSecondary">
-            {article.source.name} · {formatDate(article.published_at)}
+            {article.source.name} · {storyDate(article)}
           </ThemedText>
           <Pressable
             // Refused if the saved list can't be read (#188): the star stays as it was.
@@ -148,7 +149,7 @@ export default function ArticleScreen() {
                 <Pressable style={({ pressed }) => pressed && styles.pressed}>
                   <ThemedView type="backgroundElement" style={styles.version}>
                     <ThemedText type="small" themeColor="textSecondary">
-                      {other.source.name} · {formatDate(other.published_at)}
+                      {other.source.name} · {storyDate(other)}
                     </ThemedText>
                     <ThemedText type="small">{other.headline}</ThemedText>
                   </ThemedView>
@@ -218,7 +219,7 @@ function Unavailable({
         </ThemedText>
         <ThemedText style={styles.headline}>{copy.headline}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          {copy.source.name} · {formatDate(copy.published_at)}
+          {copy.source.name} · {storyDate(copy)}
         </ThemedText>
         <ThemedText style={styles.body}>{copy.summary}</ThemedText>
         <ThemedView type="backgroundElement" style={styles.callout}>

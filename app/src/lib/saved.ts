@@ -12,7 +12,15 @@ const KEY = 'nonews.saved.v1';
 
 export type SavedStory = Pick<
   Article,
-  'id' | 'source' | 'url' | 'published_at' | 'category' | 'headline' | 'summary' | 'why_it_matters'
+  | 'id'
+  | 'source'
+  | 'url'
+  | 'published_at'
+  | 'day'
+  | 'category'
+  | 'headline'
+  | 'summary'
+  | 'why_it_matters'
 > & { saved_at: string };
 
 let saved: SavedStory[] = [];
@@ -64,12 +72,14 @@ export async function toggleSaved(article: Article): Promise<void> {
   if (isSaved(saved, article.id)) {
     return persist(saved.filter((s) => s.id !== article.id));
   }
-  const { id, source, url, published_at, category, headline, summary, why_it_matters } = article;
+  const { id, source, url, published_at, day, category, headline, summary, why_it_matters } =
+    article;
   const copy: SavedStory = {
     id,
     source,
     url,
     published_at,
+    day,
     category,
     headline,
     summary,

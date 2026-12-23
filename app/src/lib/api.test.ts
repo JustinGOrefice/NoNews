@@ -9,6 +9,7 @@ import {
   fetchCorrections,
   fetchSources,
   formatDate,
+  storyDate,
   fetchFeed,
   fetchResults,
   isResult,
@@ -239,6 +240,27 @@ describe('listings', () => {
     expect(formatDate('2026-12-04T00:00:00+00:00', zone)).toMatch(/Dec 4, 2026|4 Dec 2026/);
     // A real time stays in the reader's zone: 03:00 UTC is still December 3 in Chicago.
     expect(formatDate('2026-12-04T03:00:00+00:00', zone)).toMatch(lateDay);
+  });
+
+  it.each(['America/Los_Angeles', 'America/New_York', 'UTC', 'Pacific/Auckland'])(
+    'shows a story on the day the server names, in %s (#380)',
+    (zone) => {
+      const dec21 = /Dec 21, 2026|21 Dec 2026/;
+      // A Federal Register rule, a Knowable story and a 7 pm game in New York.
+      for (const time of ['2026-12-21T05:00:00', '2026-12-21T00:00:21', '2026-12-22T00:00:00']) {
+        const story = { published_at: `${time}+00:00`, day: '2026-12-21' };
+        expect(storyDate(story, zone)).toMatch(dec21);
+      }
+    }
+  );
+
+  it('shows a story’s time in the reader’s zone when the server names no day', () => {
+    const late = '2026-12-04T03:00:00+00:00';
+    const dec3 = /Dec 3, 2026|3 Dec 2026/;
+    expect(storyDate({ published_at: late, day: null }, 'America/Chicago')).toMatch(dec3);
+    expect(storyDate({ published_at: late }, 'America/Chicago')).toMatch(dec3); // an older API
+    const law = { published_at: '2026-12-04T00:00:00+00:00' }; // kept before #380
+    expect(storyDate(law, 'America/Chicago')).toMatch(/Dec 4, 2026|4 Dec 2026/);
   });
 });
 

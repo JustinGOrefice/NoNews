@@ -10,11 +10,12 @@ const load = () => fresh(() => require('./saved') as typeof import('./saved'));
 describe('saved stories', () => {
   it('keeps a copy of what was shown, newest first, and removes on a second tap', async () => {
     const { mod, storage } = load();
-    await mod.toggleSaved(article('a', { summary: 'First.' }));
+    await mod.toggleSaved(article('a', { summary: 'First.', day: '2026-12-03' }));
     await mod.toggleSaved(article('b'));
     let saved = JSON.parse((await storage.getItem(KEY))!) as SavedStory[];
     expect(saved.map((s) => s.id)).toEqual(['b', 'a']);
     expect(saved[1]).toMatchObject({ id: 'a', summary: 'First.', url: 'https://example.org/a' });
+    expect(saved[1].day).toBe('2026-12-03');
     expect(Date.parse(saved[1].saved_at)).not.toBeNaN();
     expect(saved[1]).not.toHaveProperty('substance'); // only what's needed to show it again
     await mod.toggleSaved(article('a'));

@@ -1876,20 +1876,27 @@ class Store:
         return datetime.fromisoformat(row["at"]) if row["at"] else None
 
     def newest_listed(self, now: datetime) -> datetime | None:
-        """The listed time of the newest story in any section's feed, final scores aside, or None
-        if there is none. A story dated after `now` doesn't count: it would hide a stall until
-        then. One short index walk per section (idx_listed), so it's cheap to poll."""
+        """The listed time of the newest story (newest_story), or None if there is none."""
+        newest = self.newest_story(now)
+        return datetime.fromisoformat(newest["listed_at"]) if newest else None
+
+    def newest_story(self, now: datetime) -> dict[str, str] | None:
+        """The newest story in any section's feed, final scores aside: its listed_at, source_id
+        and published_at, or None if there is none. A story dated after `now` doesn't count: it
+        would hide a stall until then. One short index walk per section (idx_listed), so it's
+        cheap to poll."""
         sql = (
-            f"SELECT listed_at FROM articles WHERE {VISIBLE} AND category = ? "  # noqa: S608
+            "SELECT listed_at, source_id, published_at "  # noqa: S608
+            f"FROM articles WHERE {VISIBLE} AND category = ? "
             f"AND listed_at <= ? AND {NOT_RESULTS} ORDER BY listed_at DESC LIMIT 1"
         )
         with self._conn() as conn:
             found = [
-                row["listed_at"]
+                dict(row)
                 for category in FEED_CATEGORIES
                 if (row := conn.execute(sql, (category, now.isoformat())).fetchone())
             ]
-        return datetime.fromisoformat(max(found)) if found else None
+        return max(found, key=lambda story: story["listed_at"], default=None)
 
     def stats(self) -> dict[str, int]:
         with self._conn() as conn:

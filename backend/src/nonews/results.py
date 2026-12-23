@@ -187,12 +187,13 @@ def _dig(game: dict[str, Any], path: tuple[str, ...]) -> Any:
 
 
 def _when(game: dict[str, Any]) -> datetime | None:
-    """The game's start, or its day at midnight UTC when only the date is given."""
+    """The game's start, or noon UTC on its day when only the date is given: late enough that
+    SCHEDULE_OFFSET doesn't move it to the day before, as it would midnight (story_day.py)."""
     raw = str(game.get("datetime") or game.get("date") or "")
     try:
         if len(raw) <= len("2026-12-04"):
             day = date.fromisoformat(raw)
-            return datetime(day.year, day.month, day.day, tzinfo=UTC)
+            return datetime(day.year, day.month, day.day, 12, tzinfo=UTC)
         when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     except ValueError:
         return None

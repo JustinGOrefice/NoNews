@@ -17,6 +17,13 @@ describe('noNewStories (#270)', () => {
     );
   });
 
+  it('names the day the server gives, not the time’s own (#380)', () => {
+    // 7 December's Federal Register: midnight in Washington, still the 6th further west.
+    expect(noNewStories('2026-12-07T05:00:00+00:00', NOW, '2026-12-07')).toBe(
+      'No new stories since Monday.'
+    );
+  });
+
   it('says nothing when the server didn’t say, or said nonsense', () => {
     expect(noNewStories(null, NOW)).toBeNull();
     expect(noNewStories('', NOW)).toBeNull();
