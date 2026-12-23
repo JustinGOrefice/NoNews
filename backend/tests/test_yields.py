@@ -6,14 +6,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from nonews import cli, yields
-from nonews.classify import Verdict
+from nonews import cli, pipeline, yields
+from nonews.classify import Classifier, Verdict
 from nonews.costs import Usage
 from nonews.fetch import RawArticle
 from nonews.store import MAX_ATTEMPTS
 from nonews.yields import report
 from tests.conftest import NOW
-from tests.fakes import verdict_json
+from tests.fakes import FakeBatchClient, verdict_json
 
 _ids = itertools.count()
 
@@ -43,8 +43,10 @@ def put(store, source_id, outcome, *, n=1, fetched=NOW, why="opinion"):  # noqa:
             store.reject_without_llm(a.id, outcome)
 
 
-def spend(store, task, dollars, when=NOW):
-    store.add_usage(task, "claude-opus-5-5", Usage(input=1), dollars, when)
+def spend(store, task, dollars, when=NOW, *, calls=1):
+    """Record `calls` calls of a task at `dollars` each (None: no price)."""
+    for _ in range(calls):
+        store.add_usage(task, "claude-opus-5-5", Usage(input=1), dollars, when)
 
 
 @pytest.fixture
@@ -78,8 +80,8 @@ def archive(store):
         "balldontlie",
     )
     # 41 verdicts at $0.003 and 8 reviews at $0.004, in the window; the rest outside it.
-    spend(store, "classify", 0.123)
-    spend(store, "review", 0.032)
+    spend(store, "classify", 0.003, calls=41)
+    spend(store, "review", 0.004, calls=8)
     spend(store, "classify", 10.0, when=NOW - timedelta(days=40))
     spend(store, "tag", 1.0)  # Haiku tasks aren't the classifier's cost
     return store
@@ -92,8 +94,10 @@ def test_each_source_is_counted_from_fetch_to_story(archive):
     espn = rows["espn"]
     # The classifier's own drama_conflict rejections are verdicts, not the prefilter's.
     assert (espn.fetched, espn.prefiltered, espn.classified, espn.included) == (30, 5, 25, 1)
-    npr = rows["example-news"]  # pending and failed are fetched, nothing more
+    npr = rows["example-news"]  # the failed one is fetched, nothing more
     assert (npr.fetched, npr.prefiltered, npr.classified, npr.included) == (14, 2, 10, 5)
+    assert npr.waiting == 1  # the pending one
+    assert espn.waiting == 0
     oh = rows["oh-legislature"]
     assert (oh.fetched, oh.title_rules, oh.screened_out, oh.classified, oh.included) == (
         11,
@@ -103,6 +107,56 @@ def test_each_source_is_counted_from_fetch_to_story(archive):
         2,
     )
     assert (rows["old-feed"].fetched, rows["old-feed"].classified) == (1, 0)
+
+
+def test_stories_accepted_in_a_batch_wait_for_their_review(store):
+    """Mid-run, rejections are stored and accepted stories aren't: the report says how many
+    wait, so an include rate of 0.0% doesn't read as a source with nothing to publish."""
+    put(store, "example-news", "pending", n=5)
+    rejected = [a.id for a in store.pending(50)][:3]
+    no = verdict_json(include=False, category="none", reject_reason="trivial")
+    answers = {i: ("succeeded", "end_turn", no) for i in rejected}
+    client = FakeBatchClient(answers=[answers], polls=2)
+    classifier = Classifier(client, batch=True, review=True)
+    seen = []
+
+    def look(_):  # called while a batch is awaited; the second is the review's
+        if len(client.batches) == 2:
+            seen.append(report(store, NOW + timedelta(hours=1)))
+
+    classifier.sleep = look
+    pipeline.classify_pending(store, classifier, 50, pipeline.IngestReport())
+
+    [mid] = seen[0].sources
+    assert (mid.fetched, mid.waiting, mid.classified, mid.included) == (5, 2, 3, 0)
+    out = yields.format_report(seen[0])
+    assert row(out, "example-news") == ["5", "0", "-", "-", "2", "3", "0", "0.0%", "-", "-"]
+    assert "accepts counts only after its review" in out
+    [done] = report(store, NOW + timedelta(hours=1)).sources
+    assert (done.fetched, done.waiting, done.classified, done.included) == (5, 0, 5, 2)
+
+
+def test_local_items_wait_only_while_a_reader_wants_their_region(store):
+    put(store, "oh-legislature", "pending", n=3)
+    put(store, "columbus-council", "pending", n=2)
+    put(store, "example-news", "pending")
+    now = NOW + timedelta(hours=1)
+
+    def waiting():
+        r = report(store, now)
+        assert sum(s.waiting for s in r.sources) == len(store.pending(50, now))  # one rule
+        return {s.source_id: (s.fetched, s.waiting) for s in r.sources}
+
+    assert waiting() == {
+        "oh-legislature": (3, 0),
+        "columbus-council": (2, 0),
+        "example-news": (1, 1),
+    }
+    store.want({"us-oh"}, NOW)
+    assert waiting()["oh-legislature"] == (3, 3)
+    assert waiting()["columbus-council"] == (2, 0)  # an Ohio reader outside Columbus
+    totals = {label: s.waiting for label, s in report(store, now).totals()}
+    assert totals == {"national": 1, "state": 3, "city": 0, "all": 4}
 
 
 def test_costs_share_out_the_windows_real_spend(archive):
@@ -115,8 +169,25 @@ def test_costs_share_out_the_windows_real_spend(archive):
     assert rows["example-news"].per_story == pytest.approx(0.01)
     assert rows["columbus-council"].per_story is None  # nothing published
     assert rows["old-feed"].cost == 0
-    # Shared out, the costs add up to what the classify and review calls cost.
+    # With one call per verdict and per review, the costs add up to what the calls cost.
     assert sum(s.cost for s in r.sources) == pytest.approx(0.155)
+
+
+def test_calls_for_other_articles_dont_raise_a_short_windows_costs(store):
+    """A day's calls also cover articles fetched before it and stories still waiting: divided
+    by the few it counts, they made each look dearer than it was (#411)."""
+    put(store, "example-news", "rejected", n=20, fetched=NOW - timedelta(days=2))
+    put(store, "example-news", "rejected", n=5)
+    put(store, "example-news", "included")
+    put(store, "example-news", "pending", n=4)
+    spend(store, "classify", 0.004, calls=30)  # all 30 were classified today
+    spend(store, "review", 0.006, calls=3)
+    spend(store, "classify", None)  # an unpriced call doesn't lower the average
+    r = report(store, NOW + timedelta(hours=1), timedelta(days=1))
+    assert (r.classify_each, r.review_each) == (pytest.approx(0.004), pytest.approx(0.006))
+    [s] = r.sources
+    assert (s.classified, s.waiting) == (6, 4)
+    assert s.cost == pytest.approx(6 * 0.004 + 0.006)
 
 
 def test_worst_first_and_low_sources_marked(archive):
@@ -129,7 +200,7 @@ def test_worst_first_and_low_sources_marked(archive):
 
 def row(out, label):
     """The columns of the report's row for `label`: fetched, prefilter, titles, screen,
-    classified, included, rate, cost, per story, and the mark if any."""
+    waiting, classified, included, rate, cost, per story, and the mark if any."""
     line = next(line for line in out.splitlines() if line.startswith(f"{label} "))
     return line[len(label) :].split()
 
@@ -141,17 +212,19 @@ def test_the_report_reads_as_a_table_with_group_totals(archive):
         "highest cost per published story first"
     )
     # National sources have no title rules or screen: "-".
-    assert row(out, "espn") == ["30", "5", "-", "-", "25", "1", "4.0%", "$0.08", "$0.0790", "*"]
-    oh = ["11", "0", "3", "4", "4", "2", "50.0%", "$0.02", "$0.0100"]
+    espn = ["30", "5", "-", "-", "0", "25", "1", "4.0%", "$0.08", "$0.0790", "*"]
+    assert row(out, "espn") == espn
+    oh = ["11", "0", "3", "4", "0", "4", "2", "50.0%", "$0.02", "$0.0100"]
     assert row(out, "oh-legislature") == oh
-    assert row(out, "columbus-council") == ["4", "0", "2", "0", "2", "0", "0.0%", "$0.01", "-"]
+    assert row(out, "columbus-council") == ["4", "0", "2", "0", "0", "2", "0", "0.0%", "$0.01", "-"]
     assert sum(line.endswith(" *") for line in out.splitlines()) == 1  # totals are never marked
-    assert row(out, "all national") == ["45", "7", "-", "-", "35", "6", "17.1%", "$0.13", "$0.0215"]
-    assert row(out, "all state legislatures")[:7] == ["11", "0", "3", "4", "4", "2", "50.0%"]
-    assert row(out, "all city councils")[:7] == ["4", "0", "2", "0", "2", "0", "0.0%"]
+    national = ["45", "7", "-", "-", "1", "35", "6", "17.1%", "$0.13", "$0.0215"]
+    assert row(out, "all national") == national
+    assert row(out, "all state legislatures")[:8] == ["11", "0", "3", "4", "0", "4", "2", "50.0%"]
+    assert row(out, "all city councils")[:8] == ["4", "0", "2", "0", "0", "2", "0", "0.0%"]
     everything = row(out, "all sources")
-    assert everything[:7] == ["60", "7", "5", "4", "41", "8", "19.5%"]
-    assert everything[8] == "$0.0194"  # $0.155 over 8 stories
+    assert everything[:8] == ["60", "7", "5", "4", "1", "41", "8", "19.5%"]
+    assert everything[9] == "$0.0194"  # $0.155 over 8 stories
     assert "Nothing fetched: 18 national (ecdc, eu-commission, eu-court, example-health, " in out
     assert (
         "; 50 state legislatures; 23 city councils; 8 other countries (abc-au-politics, "
@@ -168,7 +241,7 @@ def test_without_recorded_calls_there_is_no_cost_but_the_same_order(store):
     assert [s.source_id for s in r.sources] == ["espn", "example-news"]
     assert all(s.cost is None for s in r.sources)
     out = yields.format_report(r)
-    assert row(out, "example-news") == ["1", "0", "-", "-", "1", "1", "100.0%", "-", "-"]
+    assert row(out, "example-news") == ["1", "0", "-", "-", "0", "1", "1", "100.0%", "-", "-"]
     assert "no classify calls recorded in the window" in out
 
 

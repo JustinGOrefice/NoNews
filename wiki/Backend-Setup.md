@@ -325,21 +325,30 @@ cache, which costs 40 times more for the policy ([#114](https://github.com/Justi
 
 `nonews sources` follows each source's articles fetched in the window: how many the free
 keyword rules rejected, and for state and city sources the title rules and the Haiku screen;
-how many the classifier judged and published; the include rate; and an estimated classifier
-cost, the window's real average per classified article and per review shared out by those
-counts ([#115](https://github.com/JustinGOrefice/NoNews/issues/115)). Sources come worst first:
-the lowest include rate, which is the highest cost per published story. One under 5% on at
-least 20 verdicts is marked, the starting point of the source criteria
-([[Editorial Policy Review]]). National sources that fetched nothing are named: a feed that
-stays empty is probably broken.
+how many are waiting; how many the classifier judged and published; the include rate; and an
+estimated classifier cost, the window's average classify call and review call times those
+counts ([#115](https://github.com/JustinGOrefice/NoNews/issues/115)). A call made again (a
+refusal, an unusable answer, a revised story) isn't added, so a long window's total can be a
+little under `nonews costs`. Sources come worst first: the lowest include rate, which is the
+highest cost per published story. One under 5% on at least 20 verdicts is marked, the starting
+point of the source criteria ([[Editorial Policy Review]]). National sources that fetched
+nothing are named: a feed that stays empty is probably broken.
+
+The "waiting" column counts articles with no verdict stored yet. In a batch, a rejection is
+stored as soon as the batch is read, but a story the classifier accepts is stored only after its
+review. So while an ingest runs, the include rate counts mostly rejections and can show 0.0% for
+a source whose accepted stories are still in this column: read the rate once it is back to 0.
+A state, city or country item counts as waiting only while a reader there wants it
+([#116](https://github.com/JustinGOrefice/NoNews/issues/116)). The others are counted as
+fetched and nothing more, as are articles the classifier failed on.
 
 `nonews sources --verdicts <source id>` lists one source's articles from the window instead,
 newest first ([#288](https://github.com/JustinGOrefice/NoNews/issues/288)). Each has the
 source's own title and the description the classifier read with it, and what became of it:
 included (with its category and substance), rejected and why, rejected before the classifier by
-a free rule, waiting, or failed. It is how a new source's trial is read: whether a thin
-description is enough to judge an item by, and which titles a rule could reject for free. The
-ids are those in the table. `--days` works with it.
+a free rule, waiting (here with the local items no reader wants yet), or failed. It is how a new
+source's trial is read: whether a thin description is enough to judge an item by, and which
+titles a rule could reject for free. The ids are those in the table. `--days` works with it.
 
 Below the table, "Failing now" lists the sources whose latest fetch failed, longest first: since
 when, when each last worked, and the latest error
