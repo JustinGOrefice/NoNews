@@ -16,6 +16,7 @@ import { feedCopy } from '@/lib/kept-feeds';
 import { useMarkOpened } from '@/lib/opened';
 import { isSaved, removeSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
 import {
   type Article,
@@ -61,7 +62,9 @@ export default function ArticleScreen() {
   /** The server has no public story by this id any more: pulled since it was in the feed. */
   const [gone, setGone] = useState(false);
   const saved = useSaved();
+  const copy = saved.find((s) => s.id === id);
   useMarkOpened(id);
+  useStoryTitle(article, copy);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -80,7 +83,7 @@ export default function ArticleScreen() {
   }, [id]);
 
   if (error && !article) {
-    return <Unavailable copy={saved.find((s) => s.id === id)} error={error} gone={gone} />;
+    return <Unavailable copy={copy} error={error} gone={gone} />;
   }
   if (!article) {
     return (
@@ -171,6 +174,11 @@ export default function ArticleScreen() {
       </ScrollView>
     </ThemedView>
   );
+}
+
+/** The browser's title is the headline, or the saved copy's when there's no other. */
+function useStoryTitle(article: Article | null, copy: SavedStory | undefined) {
+  usePageTitle((article ?? copy)?.headline);
 }
 
 /**

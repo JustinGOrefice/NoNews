@@ -8,6 +8,7 @@ import { RegionSuggestion } from '@/components/region-suggestion';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
 import {
   citiesIn,
@@ -40,6 +41,7 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 };
 
 export default function InterestsScreen() {
+  usePageTitle('Your interests');
   const interests = useInterests();
   const [status, setStatus] = useState<SaveStatus>('idle');
   // Only the latest tap sets the status: it saves everything, earlier taps included, so an

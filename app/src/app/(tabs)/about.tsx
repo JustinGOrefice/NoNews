@@ -10,6 +10,7 @@ import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { EDITOR_EMAIL, fetchBalance, fetchSources, POLICY_LINKS, type Source } from '@/lib/api';
 import { useSaved } from '@/lib/saved';
 
@@ -33,6 +34,7 @@ const PRINCIPLES = [
 ] as const;
 
 export default function AboutScreen() {
+  usePageTitle('About');
   const [sources, setSources] = useState<Source[] | null>(null);
   const [sourcesFailed, setSourcesFailed] = useState(false);
   // The link to the balance counts shows only once the editor has published them (#90).

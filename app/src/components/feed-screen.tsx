@@ -17,6 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { RECENT_DAYS, useFeed } from '@/hooks/use-feed';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
 import {
   API_URL,
@@ -42,11 +43,16 @@ type Row =
   | { kind: 'story'; article: Article; reason: string | null }
   | { kind: 'caught-up'; empty: boolean; stalled: boolean };
 
+/** The section's name, except for Decisions: the front page is plain "NoNews" in a browser. */
+const pageTitle = (category: Category) =>
+  category === 'decisions' ? undefined : CATEGORY_INFO[category].title;
+
 export function FeedScreen({ category }: { category: Category }) {
   const feed = useFeed(category);
   // Coming back to the section reloads stories that are some minutes old (#169).
   useFocusEffect(feed.revalidate);
   const info = CATEGORY_INFO[category];
+  usePageTitle(pageTitle(category));
   const interests = useInterests();
   // Stories to show: the server's, or the feed kept on the device while it answers or when it
   // can't be reached (#108). Without any, the list shows the spinner or the error.

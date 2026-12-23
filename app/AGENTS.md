@@ -27,6 +27,7 @@ Run lint and typecheck before declaring any task done.
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
+- Every screen calls `usePageTitle` (`src/hooks/use-page-title.web.ts`), which names it in the browser. Without it, the browser keeps the title of the screen before.
 - Docs: https://docs.expo.dev/router/introduction.md
 
 ## Building with EAS
