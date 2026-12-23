@@ -294,19 +294,29 @@ able to change them. Copies never overwrite: every backup has its own name.
   isn't recorded here: the commands above show it.
 - **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
   emails you when it isn't. Besides the API not answering, `/health` answers 503 when ingest has
-  stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)), so the same monitor
-  also catches:
+  stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)) or backups have stopped
+  ([#386](https://github.com/JustinGOrefice/NoNews/issues/386)), so the same monitor also
+  catches:
   - no source fetched for 3 hours (`last_fetch`): the `worker` container stopped or keeps
     crashing, or every ingest fails (a full disk, a database error);
   - no new story in the feed for 36 hours (`last_story`): fetching works but nothing is
-    published, for example because classifying keeps failing (a revoked Claude key).
+    published, for example because classifying keeps failing (a revoked Claude key);
+  - no finished backup on the server for 48 hours (`last_backup`): the nightly backup failed,
+    and so did the tries after each ingest since (a full disk, a folder it can't write to).
 
   The answer gives each check's time, age and limit. The limits allow for quiet days and for a
   day that reaches `NONEWS_DAILY_BUDGET` early, which isn't a fault and isn't checked (`nonews
-  costs` shows it). To change them, set `NONEWS_HEALTH_FETCH_HOURS` or
-  `NONEWS_HEALTH_PUBLISH_HOURS` in `deploy/.env`, then `docker compose up -d api`. A new server
-  with nothing fetched yet counts from the API's start, so it is healthy for the first 3 hours
-  and a worker that never ran is caught too.
+  costs` shows it). To change them, set `NONEWS_HEALTH_FETCH_HOURS`,
+  `NONEWS_HEALTH_PUBLISH_HOURS` or `NONEWS_HEALTH_BACKUP_HOURS` in `deploy/.env`, then
+  `docker compose up -d api`. A new server with nothing fetched yet counts from the API's start,
+  so it is healthy for the first 3 hours and a worker that never ran is caught too.
+
+  `last_backup` looks only at the names in `backups/` next to the database, where the worker
+  writes. It doesn't cover the off-server copies, because the API has no access to the bucket:
+  `docker compose logs backup-offsite` shows whether those work. If you run NoNews without the
+  worker's backups, or send them to another folder with `--backup-dir`, set
+  `NONEWS_HEALTH_BACKUP_HOURS=87600` (ten years), or `/health` answers 503 two days after the API
+  starts.
 
   NoNews's monitor is a DigitalOcean uptime check, `nonews-health`, with two alert rules (in the
   control panel under Insights): `do.uptime.down_global` at 1 or more for 5 minutes, and
@@ -319,6 +329,17 @@ able to change them. Copies never overwrite: every backup has its own name.
   docker compose exec api nonews sources     # which sources are failing, and since when
   docker compose exec api nonews costs --days 3   # Claude calls by day: none lately means it stopped
   ```
+  If it's `last_backup` that isn't `ok`:
+  ```bash
+  docker compose logs worker | grep -A 30 "backup failed"   # why
+  docker compose exec worker df -h /data            # is the disk full?
+  docker compose exec worker ls -lt /data/backups   # what is there, newest first
+  docker compose exec worker nonews backup          # once it's fixed: writes one now
+  ```
+  A backup that failed partway can leave files with `.partial` in their names in that folder.
+  Nothing deletes them, so delete them by hand. This check passes again as soon as a backup is
+  written.
+
   Docker's own healthcheck uses `/health/live`, which only checks that the API answers: a
   stalled ingest never makes Docker see the API as unhealthy, and Caddy keeps serving the
   stories already published. Readers find out too: after 2 days with no new story in any
@@ -339,4 +360,5 @@ docker compose up -d
 
 To restore from off-server storage, download the file from the bucket, then copy it into the
 volume first: `docker compose cp nonews-YYYYMMDD-HHMM.db api:/data/backups/` (while `api` is
-running), then follow the steps above.
+running), then follow the steps above. If that file is the only one in the folder and is more
+than 2 days old, `/health` answers 503 until the worker writes its next backup.
