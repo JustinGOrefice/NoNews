@@ -187,18 +187,30 @@ def source_details(s: Source) -> dict[str, Any]:
         "scope": s.scope,
         "league": s.league,
         "outlet": s.outlet or s.name,  # the app counts outlets, not sources (#382)
+        "licence": {"name": s.licence.name, "url": s.licence.url} if s.licence else None,
     }
+
+
+def credit(s: Source, fetched_at: str) -> str | None:
+    """The credit the source's licence asks for, with the day NoNews got the text (UTC)."""
+    if s.licence is None:
+        return None
+    day = datetime.fromisoformat(fetched_at).astimezone(UTC)
+    return s.licence.credit.format(date=f"{day.day} {day:%B %Y}")
 
 
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
     """The article with its source's details and, for a story, the day to show it on: `day` is
-    null when its published_at is a real time, to show in the reader's zone (story_day.py)."""
+    null when its published_at is a real time, to show in the reader's zone (story_day.py).
+    `credit` is what the source's licence asks to show with the text, or null (#404)."""
     s = ALL_SOURCES_BY_ID.get(article["source_id"])  # a retired source keeps its name
     article["source"] = (
         source_details(s)
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
     )
+    if fetched_at := article.pop("fetched_at", None):  # not in a correction or another version
+        article["credit"] = credit(s, fetched_at) if s else None
     if "published_at" in article:  # a correction has none
         article["day"] = shown_day(article["source_id"], article["published_at"])
     for other in article.get("also", []):

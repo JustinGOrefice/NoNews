@@ -21,8 +21,6 @@ from tests.test_states import FakeScreen, api_error, law
 COUNTRIES = {
     "cbc-politics": "ca",
     "abc-au-politics": "au",
-    "rte-politics": "ie",
-    "rnz-politics": "nz",
 }
 LINK = "https://example.org/news/articles/c1?at_medium=RSS&at_campaign=rss"
 

@@ -50,6 +50,22 @@ it('links a saved copy to its source, and can remove it', async () => {
   expect(await screen.findByText('This story is no longer in NoNews.')).toBeTruthy();
 });
 
+it('keeps the credit its source’s licence asks for, with a link to the licence', async () => {
+  const licence = { name: 'Open Government Licence v3.0', url: 'https://example.org/ogl' };
+  const source = { ...story.source, licence };
+  await toggleSaved(story); // out, then in again as a story that has a credit
+  await toggleSaved({ ...story, source, credit: 'Contains public sector information.' });
+  await render(<ArticleScreen />);
+  expect(await screen.findByText(/Showing your saved copy/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Contains public sector information. Changed by NoNews: the headline and summary are its own.'
+    )
+  ).toBeTruthy();
+  expect(within(screen.getByTestId('link')).getByText(licence.name)).toBeTruthy();
+  await fireEvent.press(screen.getByText('Remove from Saved')); // Saved is kept between tests
+});
+
 it('removes a story from the Saved list without opening it', async () => {
   await render(<SavedScreen />);
   expect(await screen.findByText('Council adopts budget')).toBeTruthy();
