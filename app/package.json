@@ -30,7 +30,7 @@
     "react-native-worklets": "0.14.2"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@react-native/jest-preset": "^0.89.1",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "30.0.0",
@@ -39,7 +39,7 @@
     "eslint-config-expo": "~59.0.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-sonarjs": "^4.2.3",
-    "expo-modules-core": "~59.0.1",
+    "expo-modules-core": "~59.0.5",
     "jest": "~30.5.2",
     "jest-expo": "~59.0.1",
     "prettier": "^3.10.3",
