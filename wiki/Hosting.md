@@ -336,9 +336,14 @@ able to change them. Copies never overwrite: every backup has its own name.
   docker compose exec worker ls -lt /data/backups   # what is there, newest first
   docker compose exec worker nonews backup          # once it's fixed: writes one now
   ```
-  A backup that failed partway can leave files with `.partial` in their names in that folder.
-  Nothing deletes them, so delete them by hand. This check passes again as soon as a backup is
-  written.
+  This check passes again as soon as a backup is written.
+
+  Files with `.partial` in their names are a backup being written. One that fails deletes its
+  own. One that is killed partway (the container or the server stopped) leaves them, and the
+  next backup deletes them first, so there is nothing to clear by hand unless the log says
+  `couldn't delete an unfinished backup`. Only one backup is written to a folder at a time: a
+  second one stops with `another backup is being written`, so run it again once the first is
+  done.
 
   Docker's own healthcheck uses `/health/live`, which only checks that the API answers: a
   stalled ingest never makes Docker see the API as unhealthy, and Caddy keeps serving the
