@@ -19,6 +19,7 @@ from .store import Store
 log = logging.getLogger(__name__)
 
 BACKUP_GLOB = "nonews-*.db"
+BACKUP_NAME = "nonews-%Y%m%d-%H%M.db"  # the UTC time it was started, which is how old it is
 
 
 Part = Literal["fetch", "classify"]
@@ -43,14 +44,32 @@ def ingest_lock(db: str, part: Part) -> Iterator[bool]:
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
+def backup_folder(db: str) -> Path:
+    """Where this database's backups go by default. /health looks only here (#386)."""
+    return Path(db).parent / "backups"
+
+
+def newest_backup(folder: Path, now: datetime) -> datetime | None:
+    """When the newest finished backup in `folder` was started, from its name, or None without
+    one. Anything else there is skipped: a .partial, a name with no time in it, a time after
+    now. A folder that is missing or can't be read is empty to glob, so there is none in it."""
+    times = []
+    for path in folder.glob(BACKUP_GLOB):
+        try:
+            times.append(datetime.strptime(path.name, BACKUP_NAME).replace(tzinfo=UTC))
+        except ValueError:
+            continue  # a copy someone made by hand, for example
+    return max((at for at in times if at <= now), default=None)
+
+
 def backup(store: Store, folder: Path, keep_days: int, now: datetime) -> Path:
     """Write a consistent snapshot to `folder`, then delete snapshots older than `keep_days`."""
     folder.mkdir(parents=True, exist_ok=True)
-    dest = folder / f"nonews-{now:%Y%m%d-%H%M}.db"
+    dest = folder / now.strftime(BACKUP_NAME)
     partial = dest.with_suffix(".partial")
     store.backup(partial)
     partial.replace(dest)  # never leave a half-written file that looks like a backup
-    cutoff = f"nonews-{now - timedelta(days=keep_days):%Y%m%d-%H%M}.db"
+    cutoff = (now - timedelta(days=keep_days)).strftime(BACKUP_NAME)
     for old in folder.glob(BACKUP_GLOB):
         if old.name < cutoff:
             old.unlink()
@@ -109,17 +128,9 @@ class Worker:
         self.backup_dir, self.keep_days, self.ingest_args = backup_dir, keep_days, ingest_args
         self.clock, self.sleep, self.start, self.ingest = clock, sleep, start, ingest
         self.running: Running | None = None  # the full ingest, while it runs
-        self.last_backup: date | None = self._latest_backup_day()
-
-    def _latest_backup_day(self) -> date | None:
-        """The day of the newest backup on disk, so a restart doesn't back up again."""
-        names = sorted(p.name for p in self.backup_dir.glob(BACKUP_GLOB))
-        if not names:
-            return None
-        try:
-            return datetime.strptime(names[-1][7:15], "%Y%m%d").date()  # noqa: DTZ007
-        except ValueError:
-            return None
+        # The newest one on disk, so a restart doesn't back up again.
+        newest = newest_backup(backup_dir, clock())
+        self.last_backup: date | None = newest.date() if newest else None
 
     def backup_due(self, now: datetime) -> bool:
         return now.hour >= self.backup_hour and self.last_backup != now.date()
