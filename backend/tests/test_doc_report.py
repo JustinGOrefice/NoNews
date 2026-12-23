@@ -22,7 +22,7 @@ def sql(store, statement, *values):
         conn.execute(statement, values)
 
 
-def decision(store, aid, regions=(), source="bbc-world", hours=0):
+def decision(store, aid, regions=(), source="pbs-newshour-politics", hours=0):
     add(store, aid, source, f"Decision {aid}", hours=hours)
     sql(store, "UPDATE articles SET regions = ? WHERE id = ?", json.dumps(regions), aid)
 
@@ -50,7 +50,7 @@ def test_report_counts_lookups_and_the_countries_with_no_database(store):
     decision(store, "p1", ["us"], source="federal-register-significant")  # primary: no lookup
     decision(store, "old", ["de"], hours=-24 * 40)
     store.save_doc_ref("old", ref(), "skipped")
-    add(store, "g1", "bbc-world", "A good thing", category="good_news")
+    add(store, "g1", "pbs-newshour-politics", "A good thing", category="good_news")
 
     r = report(store, NOW + timedelta(hours=1))
     assert r.articles == 9

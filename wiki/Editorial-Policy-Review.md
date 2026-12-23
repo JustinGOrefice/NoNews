@@ -55,6 +55,17 @@ from a home connection as well as from the server, and answers a browser. NoNews
 itself off as one, so no new NIH releases come in until NIH allows it. The next step is the
 owner's request to NIH.
 
+**The BBC's three feeds, paused (2026-12-23, [#389](https://github.com/JustinGOrefice/NoNews/issues/389)):**
+World, UK and Sport. Section 15 of the BBC's
+[terms of use](https://www.bbc.co.uk/usingthebbc/terms-of-use/#15metadataandrssfeeds), read by
+the owner that day, lets a person add the BBC News feed to a website or social media account if
+they don't change it and credit the BBC, and doesn't allow picking metadata out of the feeds.
+Business use needs the BBC's permission, and there may be a fee. NoNews picks out single items
+and rewrites them, so it needs permission either way. Until the BBC gives it, the feeds aren't
+read and their stories are hidden, not retracted: nothing was wrong with them. That day the BBC
+led 13 of the 35 stories in Decisions and 31 of the 33 in Sports, so both are thinner until there
+is a replacement.
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
    solutions journalism, or sports media.
@@ -76,7 +87,8 @@ A source is dropped when any of these holds:
 ESPN was the first source checked, and was dropped before launch ([#75](https://github.com/JustinGOrefice/NoNews/issues/75), [#156](https://github.com/JustinGOrefice/NoNews/pull/156)).
 From the server, its feed answers with a bot check instead of the feed, and NoNews doesn't
 pass itself off as another client to get past one. Most of what it carried was punditry,
-rumor and betting anyway. BBC Sport, NPR Sports and the final scores still cover sports.
+rumor and betting anyway. With BBC Sport paused (above), NPR Sports and the final scores cover
+sports.
 A feed that answers with anything but a feed is now a source error in the ingest report,
 so a block like that shows on the first run. For the other sources, the include rate is
 measured on the server's data with `nonews sources`. The same command lists the sources failing

@@ -74,7 +74,7 @@ def test_matcher_confirms_a_candidate(store):
     add(
         store,
         "a2",
-        "bbc-world",
+        "pbs-newshour-politics",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
@@ -86,7 +86,13 @@ def test_matcher_confirms_a_candidate(store):
 
 def test_matcher_can_say_none(store):
     add(store, "a1", "npr-politics", HEARING)
-    add(store, "a2", "bbc-world", "Chip maker's lawyer contradicts chief's Senate testimony", 2)
+    add(
+        store,
+        "a2",
+        "pbs-newshour-politics",
+        "Chip maker's lawyer contradicts chief's Senate testimony",
+        2,
+    )
     group_stories(store, FakeMatcher(answer=None))
     assert stories(store) == {"a1": "a1", "a2": "a2"}
 
@@ -96,7 +102,7 @@ def test_failed_match_is_retried_next_run(store):
     add(
         store,
         "a2",
-        "bbc-world",
+        "pbs-newshour-politics",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
@@ -112,7 +118,7 @@ def test_an_article_the_matcher_keeps_failing_becomes_its_own_story(store):
     add(
         store,
         "a2",
-        "bbc-world",
+        "pbs-newshour-politics",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
@@ -146,7 +152,7 @@ def test_a_rate_limit_account_error_or_outage_stops_grouping_without_counting(st
     add(
         store,
         "a2",
-        "bbc-world",
+        "pbs-newshour-politics",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
@@ -164,7 +170,7 @@ def test_a_reclassified_article_is_matched_afresh(store):
     add(
         store,
         "a2",
-        "bbc-world",
+        "pbs-newshour-politics",
         "Chip maker chief tells Senate committee AI chips were smuggled",
         2,
     )
@@ -174,7 +180,7 @@ def test_a_reclassified_article_is_matched_afresh(store):
         assert conn.execute("SELECT match_attempts FROM articles WHERE id = 'a2'").fetchone()[0]
     revised = RawArticle(
         "a2",
-        "bbc-world",
+        "pbs-newshour-politics",
         "https://example.org/a2",
         "Chip maker chief admits smuggling",
         "",
@@ -189,17 +195,17 @@ def test_a_reclassified_article_is_matched_afresh(store):
 def test_candidates_stay_in_section_and_window(store):
     add(store, "a1", "npr-politics", HEARING)
     add(store, "s1", "espn", HEARING + " (sports desk)", 1, category="sports")
-    add(store, "old", "bbc-world", HEARING + " last week", hours=-24 * 5)
+    add(store, "old", "pbs-newshour-politics", HEARING + " last week", hours=-24 * 5)
     group_stories(store, None)
     matcher = FakeMatcher()
-    add(store, "a2", "bbc-world", HEARING + " today", 2)
+    add(store, "a2", "pbs-newshour-politics", HEARING + " today", 2)
     group_stories(store, matcher)
     assert matcher.calls == [("a2", ["a1"])]
 
 
 def test_without_a_matcher_only_near_identical_wording_merges(store):
     add(store, "a1", "npr-politics", HEARING)
-    add(store, "a2", "bbc-world", HEARING + " on Tuesday", 1)
+    add(store, "a2", "pbs-newshour-politics", HEARING + " on Tuesday", 1)
     add(store, "a3", "pbs-newshour-politics", "Senate hearing on chips ends", 2)
     group_stories(store, None)
     assert stories(store) == {"a1": "a1", "a2": "a1", "a3": "a3"}
@@ -208,7 +214,7 @@ def test_without_a_matcher_only_near_identical_wording_merges(store):
 def test_feed_shows_each_story_once_led_by_the_primary_source(store):
     add(store, "a1", "npr-politics", HEARING, substance=5)
     add(store, "fr", "federal-register-significant", HEARING + " rule", 1, substance=3)
-    add(store, "a3", "bbc-world", HEARING + " again", 2, substance=4)
+    add(store, "a3", "pbs-newshour-politics", HEARING + " again", 2, substance=4)
     add(store, "x", "npr-politics", "Congress passes farm bill", 3)
     group_stories(store, FakeMatcher(answer=0))
     api = TestClient(create_app(store))
@@ -254,7 +260,7 @@ def test_sources_of_one_site_share_an_outlet():
 
 def test_other_versions_must_meet_the_feed_bar(store):
     add(store, "a1", "npr-politics", HEARING, substance=5)
-    add(store, "a2", "bbc-world", HEARING + " again", 1, substance=2)
+    add(store, "a2", "pbs-newshour-politics", HEARING + " again", 1, substance=2)
     group_stories(store, FakeMatcher(answer=0))
     items = TestClient(create_app(store)).get("/v1/feed/decisions").json()["items"]
     assert [(i["id"], i["also"]) for i in items] == [("a1", [])]
@@ -276,7 +282,7 @@ def test_ingest_merges_after_classifying(store, raw_articles, monkeypatch):
     from nonews.classify import Classifier
     from tests.fakes import FakeClient
 
-    add(store, "earlier", "bbc-world", "Council adopts the 2027 water budget", hours=-1)
+    add(store, "earlier", "pbs-newshour-politics", "Council adopts the 2027 water budget", hours=-1)
     group_stories(store, None)
     monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: raw_articles)
     report = pipeline.run_ingest(
@@ -302,7 +308,7 @@ class FakeMessagesClient:
 
 def _items(store):
     add(store, "a1", "npr-politics", HEARING)
-    add(store, "a2", "bbc-world", HEARING + " today", 1)
+    add(store, "a2", "pbs-newshour-politics", HEARING + " today", 1)
     return {i.id: i for i in store.included_between(NOW - merge.WINDOW, NOW + merge.WINDOW)}
 
 

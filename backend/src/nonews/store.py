@@ -21,7 +21,7 @@ from .fetch import RawArticle
 from .fetch import article_id as feed_article_id
 from .interests import MAX_TAGS, REGION, Topic
 from .merge import Item
-from .sources import SOURCES_BY_ID, us_local
+from .sources import PAUSED_SOURCES, SOURCES_BY_ID, us_local
 from .tagger import Tags
 
 SCHEMA = """
@@ -168,12 +168,15 @@ WANTED_FOR = timedelta(days=30)
 # When a scope becomes wanted, its local items listed within this long are classified; older
 # ones stay pending, unclassified.
 BACKLOG = timedelta(days=30)
+# A paused source's stories: kept, but not shown to readers or sent to Claude.
+NOT_PAUSED = f"source_id NOT IN ({', '.join(repr(s.id) for s in PAUSED_SOURCES)})"
 # An article we have: the same URL, or the same headline on a story published within
 # TITLE_WINDOW of it (syndication). Only a recent copy counts: an older story with the same
 # title is a different one, such as a state's "HB 1: General Appropriations" in a later
 # session (#161). Both halves must be served by an index (the primary key, idx_title_lower),
-# or every fetched article scans the whole table.
-# Another country's news feeds (BBC News UK): their copies never make a national feed's copy
+# or every fetched article scans the whole table. A paused source's headline doesn't count:
+# readers don't get that copy, so they'd get neither.
+# Another country's news feeds (CBC): their copies never make a national feed's copy
 # of the same story a duplicate, or readers elsewhere would lose it (#218).
 ABROAD_SOURCE_IDS = tuple(
     s.id for s in SOURCES_BY_ID.values() if s.scope and s.feed_url and not us_local(s.scope)
@@ -181,14 +184,15 @@ ABROAD_SOURCE_IDS = tuple(
 _NOT_ABROAD = f"source_id NOT IN ({', '.join(repr(i) for i in ABROAD_SOURCE_IDS)})"
 DUPLICATE = (
     "SELECT 1 FROM articles WHERE id = ? OR "  # noqa: S608 - source ids from the allowlist
-    f"(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? AND {_NOT_ABROAD})"
+    f"(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? AND {_NOT_ABROAD} "
+    f"AND {NOT_PAUSED})"
 )
 DUPLICATE_ID = "SELECT 1 FROM articles WHERE id = ?"
 # A feed entry with no date: its stand-in date is the fetch time, so a window would let a copy
 # still in its feed a week on through. The headline matches at any age, as before #161.
 DUPLICATE_ANY_AGE = (
     "SELECT 1 FROM articles WHERE id = ? OR "  # noqa: S608 - source ids from the allowlist
-    f"(lower(original_title) = lower(?) AND {_NOT_ABROAD})"
+    f"(lower(original_title) = lower(?) AND {_NOT_ABROAD} AND {NOT_PAUSED})"
 )
 
 
@@ -200,7 +204,7 @@ def _duplicate_abroad(scope: str | None) -> str:
     return (
         "SELECT 1 FROM articles WHERE id IN (?, ?) OR "  # noqa: S608 - ids from the allowlist
         "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? "
-        f"AND source_id NOT IN ({', '.join(repr(i) for i in elsewhere)}))"
+        f"AND source_id NOT IN ({', '.join(repr(i) for i in elsewhere)}) AND {NOT_PAUSED})"
     )
 
 
@@ -351,7 +355,7 @@ def _bar(limit: int) -> str:
 
 VISIBLE = (
     f"status = 'included' AND retracted_at IS NULL AND substance >= {_bar(0)} "
-    f"AND sensationalism <= {_bar(1)}"
+    f"AND sensationalism <= {_bar(1)} AND {NOT_PAUSED}"
 )
 # Stories published, as the feed shows them: one per story, not one per outlet that carried it,
 # and none below the bar (#166). A story counts in each window that has one of its versions.
@@ -845,11 +849,12 @@ class Store:
 
     def get(self, article_id: str) -> dict[str, Any] | None:
         """One version, with the story's other visible versions under "also". A story NoNews
-        once published stays readable after a retraction or revision, with its state shown."""
+        once published stays readable after a retraction or revision, with its state shown, but
+        not while its source is paused."""
         with self._conn() as conn:
             row = conn.execute(
                 f"SELECT {PUBLIC_COLUMNS}, status, retracted_at, "  # noqa: S608
-                "coalesce(story_id, id) AS story FROM articles WHERE id = ?",
+                f"coalesce(story_id, id) AS story FROM articles WHERE id = ? AND {NOT_PAUSED}",
                 (article_id,),
             ).fetchone()
             if not row:
@@ -875,13 +880,15 @@ class Store:
         return _with_versions(found, [o for o in others if o["id"] != article_id])
 
     def corrections(self, limit: int = 50) -> list[dict[str, Any]]:
-        """Every public correction, newest first, with the story it belongs to."""
+        """Every public correction, newest first, with the story it belongs to. Not a paused
+        source's: each one repeats the story."""
         marks = ", ".join("?" * len(PUBLIC_KINDS))
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT c.article_id, c.at, c.kind, c.note, c.before, a.source_id, "  # noqa: S608
                 "coalesce(a.headline, '') AS headline FROM corrections c "
                 f"JOIN articles a ON a.id = c.article_id WHERE c.kind IN ({marks}) "
+                f"AND a.{NOT_PAUSED} "
                 "ORDER BY c.at DESC, c.id DESC LIMIT ?",
                 (*PUBLIC_KINDS, limit),
             ).fetchall()
@@ -1607,8 +1614,8 @@ class Store:
     def ungrouped(self) -> list[Item]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT * FROM articles WHERE status = 'included' AND story_id IS NULL "
-                "ORDER BY published_at, id"
+                "SELECT * FROM articles WHERE status = 'included' AND story_id IS NULL "  # noqa: S608
+                f"AND {NOT_PAUSED} ORDER BY published_at, id"
             ).fetchall()
         return [_item(r) for r in rows]
 
@@ -1616,7 +1623,7 @@ class Store:
         with self._conn() as conn:
             rows = conn.execute(
                 f"SELECT * FROM articles WHERE status = 'included' AND {NOT_RESULTS} "  # noqa: S608
-                "AND published_at BETWEEN ? AND ?",
+                f"AND {NOT_PAUSED} AND published_at BETWEEN ? AND ?",
                 (start.isoformat(), end.isoformat()),
             ).fetchall()
         return [_item(r) for r in rows]
@@ -1653,7 +1660,8 @@ class Store:
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT * FROM articles WHERE status = 'included' AND category = 'decisions' "  # noqa: S608
-                f"AND source_id NOT IN ({_PRIMARY}) AND published_at > ? AND (doc_status IS NULL "
+                f"AND source_id NOT IN ({_PRIMARY}) AND {NOT_PAUSED} "
+                "AND published_at > ? AND (doc_status IS NULL "
                 "OR (doc_status = 'not_found' AND doc_checked_at < ?)) "
                 "ORDER BY published_at, id",
                 (
@@ -1763,7 +1771,8 @@ class Store:
         with self._conn() as conn:
             rows = conn.execute(
                 f"SELECT * FROM articles WHERE {_JUDGED} AND tagged_by IS NULL "  # noqa: S608
-                "AND tag_attempts < ? AND published_at >= ? ORDER BY published_at DESC LIMIT ?",
+                f"AND {NOT_PAUSED} AND tag_attempts < ? AND published_at >= ? "
+                "ORDER BY published_at DESC LIMIT ?",
                 (MAX_ATTEMPTS, since.isoformat(), limit),
             ).fetchall()
         return [

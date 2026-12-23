@@ -189,7 +189,7 @@ def test_story_gets_its_rule(store):
 
 
 def test_state_and_foreign_decisions_are_skipped_after_one_call(store):
-    add(store, "a1", "bbc-world", "City council bans e-bikes")
+    add(store, "a1", "pbs-newshour-politics", "City council bans e-bikes")
     claude = FakeClaude(identify=ref(kind="other", queries=()))
     link_documents(store, finder(claude), NOW)
     assert len(claude.systems) == 1
@@ -246,7 +246,13 @@ def test_only_decisions_from_non_primary_sources(store):
 
 def test_story_shares_a_document_found_by_another_version(store):
     add(store, "a1", "npr-politics", "USDA proposes school lunch rules for ultraprocessed food")
-    add(store, "a2", "bbc-world", "USDA proposes school lunch rules on ultraprocessed food", 1)
+    add(
+        store,
+        "a2",
+        "pbs-newshour-politics",
+        "USDA proposes school lunch rules on ultraprocessed food",
+        1,
+    )
     group_stories(store, None)
     store.save_document(
         "a2", {"kind": "federal_rule", "title": "T", "url": "U", "database": "D"}, NOW
@@ -948,7 +954,7 @@ def test_a_story_links_to_the_stored_act_by_its_bill_number(store):
         "Short title: Example Port Act. Received Royal Assent on 2026-12-07.",
     )
     act(store, "s4", "ca-parliament", "S-4: An Act to amend the Example Ports Act", "")
-    add(store, "a1", "bbc-world", "Canada's port bill, C-42, becomes law")
+    add(store, "a1", "pbs-newshour-politics", "Canada's port bill, C-42, becomes law")
     claude = FakeClaude(identify=act_ref(number="Bill C-42"), pick=1)
     finder = DocumentFinder([StoredNationalActs(store)], client=claude)
     assert link_documents(store, finder, NOW).linked == 1
@@ -1011,7 +1017,7 @@ def test_act_search_finds_candidates_without_requests(store):
 
 
 def test_an_act_stored_later_links_on_a_retry(store):
-    add(store, "a1", "bbc-world", "UK tenancy reforms become law")
+    add(store, "a1", "pbs-newshour-politics", "UK tenancy reforms become law")
     claude = FakeClaude(identify=act_ref(issuer="United Kingdom", queries=["tenancies"]), pick=1)
     finder = DocumentFinder([StoredNationalActs(store)], client=claude)
     assert link_documents(store, finder, NOW).not_found == 1
@@ -1092,7 +1098,7 @@ def test_a_failing_search_again_counts_too(store):
 
 def test_an_unexpected_answer_shape_fails_that_story_only(store):
     add(store, "a1", "npr-politics", "Senate passes farm bill")
-    add(store, "a2", "bbc-world", "Epstein bill heads to Trump", 1)
+    add(store, "a2", "pbs-newshour-politics", "Epstein bill heads to Trump", 1)
 
     def handler(request):
         if request.url.host == "api.govinfo.gov":
@@ -1117,7 +1123,13 @@ def _api_error(cls, status):
 )
 def test_a_claude_rate_limit_or_account_error_stops_the_lookups(store, error):
     add(store, "a1", "npr-politics", "USDA proposes school lunch rules")
-    add(store, "a2", "bbc-world", "USDA proposes school lunch rules on ultraprocessed food", 1)
+    add(
+        store,
+        "a2",
+        "pbs-newshour-politics",
+        "USDA proposes school lunch rules on ultraprocessed food",
+        1,
+    )
     claude = FakeClaude(error=error)
     link_documents(store, finder(claude), NOW)
     assert len(claude.systems) == 1  # the second story waits for the next run

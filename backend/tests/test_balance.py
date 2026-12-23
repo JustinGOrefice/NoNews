@@ -126,9 +126,9 @@ def test_a_story_counts_once_and_only_if_the_feed_shows_it(store):
     # #166: one ruling carried by three outlets is one story in the feed, so one count, by
     # the version the feed leads with (a primary source first).
     save(store, "npr", verdict(), decided_by="right")
-    save(store, "bbc", verdict(), source="bbc-world", decided_by="right")
+    save(store, "pbs", verdict(), source="pbs-newshour-politics", decided_by="right")
     save(store, "fr", verdict(), source="federal-register-significant", decided_by="left")
-    for other in ("npr", "bbc"):
+    for other in ("npr", "pbs"):
         store.set_story(other, "fr")
     # Below the feed's bar: not shown, so not counted.
     thin = verdict().model_copy(update={"substance": 2})

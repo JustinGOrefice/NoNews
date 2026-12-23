@@ -43,7 +43,7 @@ def _source(**want):
 SOURCE_IDS = [
     PRIMARY_SOURCE_IDS[0],
     "npr-politics",
-    "bbc-world",
+    "pbs-newshour-politics",
     _source(scope="us-oh"),  # Ohio's laws: for readers in Ohio and its cities
     _source(scope="us-oh-columbus"),
     _source(scope="us-wa"),
