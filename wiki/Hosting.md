@@ -289,8 +289,9 @@ able to change them. Copies never overwrite: every backup has its own name.
   until 2029; when it's time, a new server restored from a backup is safer than upgrading this
   one in place.
 
-  The timer hasn't run on the server yet. systemd accepted both files and the schedule on an
-  Ubuntu 24.04 machine (`systemd-analyze verify`), and that is all that was checked.
+  The timer was installed and active on the server on 2026-12-20, with its first run due at
+  09:00 UTC that day ([#327](https://github.com/JustinGOrefice/NoNews/issues/327)). What that run did
+  isn't recorded here: the commands above show it.
 - **Is it up?** `https://api.<your-domain>/health`. A free uptime monitor on that address
   emails you when it isn't. Besides the API not answering, `/health` answers 503 when ingest has
   stalled ([#256](https://github.com/JustinGOrefice/NoNews/issues/256)) or backups have stopped
