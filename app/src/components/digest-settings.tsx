@@ -57,7 +57,7 @@ export function DigestSettings() {
           ? `One reminder a day at about ${formatTime(time)}. No badges, no counts, nothing else.`
           : 'Off. Pick a time for one reminder a day to read NoNews. No badges, no counts, nothing else.'}
       </ThemedText>
-      <View style={styles.times}>
+      <View style={styles.times} accessibilityRole="radiogroup" accessibilityLabel="Daily digest">
         {DIGEST_TIMES.map((t) => (
           <Chip
             key={formatTime(t)}
@@ -103,7 +103,10 @@ function Chip({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected }}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}>
       <ThemedView type={selected ? 'backgroundSelected' : 'background'} style={styles.chip}>
         <ThemedText type={selected ? 'smallBold' : 'small'}>{label}</ThemedText>
       </ThemedView>

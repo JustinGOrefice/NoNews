@@ -59,7 +59,9 @@
      listed in the feed when NoNews got it, so it shows as new, with its card still giving the signing or meeting date. Late means
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or a gap while the worker was down, adds nothing as new
-     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)).
+     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Since about 8 December 2026 Legistar
+     has refused every request, so only Chicago, Houston and Mesa bring new decisions for now
+     ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
      the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United
      Kingdom, each a source shown only to readers in that country. Canada's bills that received
@@ -87,8 +89,9 @@
      Ireland Assembly (owner decision 2026-12-10). Its feed dates an Act by when the site
      published it, not by Royal Assent. The UK reader was written without reaching the site
      and tested on made-up records. The real feed, read on 2026-12-10 from a development
-     machine, has the fields the reader expects, but held no Act from the 30 days before, so
-     the first real Acts still need checking once the server has read them
+     machine, has the fields the reader expects, but held no Act from the 30 days before. The
+     server had read its first 3 Acts by 2026-12-17. How the classifier judges them still needs
+     checking, once a reader in the UK has had them classified
      (`nonews sources --verdicts gb-legislation`). Each country is asked at most every 6
      hours for the Acts enacted in the last 30 days: one request, and up to three more for each
      new Canadian or Australian Act; a country that answers with
@@ -253,8 +256,14 @@
      of 2 or with none.
    - **The lead version:** each story is led by a primary source when there is one, then the
      most substantive version, then the earliest.
-   - **Other versions:** listed as "Also reported by", if they meet the same bar. That gives
-     readers more sources' context without the model adding facts (see [[Philosophy]] 2.2).
+   - **Other versions:** listed on the story's page, if they meet the same bar. Other outlets'
+     are under "Also reported by". That gives readers more sources' context without the model
+     adding facts (see [[Philosophy]] 2.2). More articles from the story's own outlet have
+     their own heading, such as "More from BBC", because they don't mean another outlet
+     reported the story. The card's "+ 2 more" counts other outlets, each once. Sources that
+     belong to one outlet, such as BBC News and BBC Sport, share an `outlet` in
+     [`sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)
+     ([#382](https://github.com/JustinGOrefice/NoNews/issues/382)).
    - **Records:** each version records which policy version and which model classified it.
    - **Newest story anywhere:** every feed answer also carries `newest_story_at`, when the
      newest story in any section was listed (the same time `/health` reports as `last_story`).

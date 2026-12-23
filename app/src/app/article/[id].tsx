@@ -16,6 +16,7 @@ import { feedCopy } from '@/lib/kept-feeds';
 import { useMarkOpened } from '@/lib/opened';
 import { isSaved, removeSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
 import {
   type Article,
@@ -27,6 +28,9 @@ import {
   isResult,
   MAYOR_NOTE,
   NotFoundError,
+  type OtherVersion,
+  otherVersions,
+  outletName,
   scoreCredit,
   type StoryState,
   waitingForMayor,
@@ -58,7 +62,9 @@ export default function ArticleScreen() {
   /** The server has no public story by this id any more: pulled since it was in the feed. */
   const [gone, setGone] = useState(false);
   const saved = useSaved();
+  const copy = saved.find((s) => s.id === id);
   useMarkOpened(id);
+  useStoryTitle(article, copy);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,7 +83,7 @@ export default function ArticleScreen() {
   }, [id]);
 
   if (error && !article) {
-    return <Unavailable copy={saved.find((s) => s.id === id)} error={error} gone={gone} />;
+    return <Unavailable copy={copy} error={error} gone={gone} />;
   }
   if (!article) {
     return (
@@ -88,6 +94,7 @@ export default function ArticleScreen() {
   }
 
   const doc = article.document;
+  const { elsewhere, same } = otherVersions(article);
 
   return (
     <ThemedView style={styles.flex}>
@@ -138,26 +145,8 @@ export default function ArticleScreen() {
 
         <StoryTags article={article} />
 
-        {article.also.length > 0 && (
-          <View style={styles.also}>
-            <ThemedText type="smallBold">Also reported by</ThemedText>
-            {article.also.map((other) => (
-              <Link
-                key={other.id}
-                href={{ pathname: '/article/[id]', params: { id: other.id } }}
-                asChild>
-                <Pressable style={({ pressed }) => pressed && styles.pressed}>
-                  <ThemedView type="backgroundElement" style={styles.version}>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {other.source.name} · {storyDate(other)}
-                    </ThemedText>
-                    <ThemedText type="small">{other.headline}</ThemedText>
-                  </ThemedView>
-                </Pressable>
-              </Link>
-            ))}
-          </View>
-        )}
+        <OtherVersions title="Also reported by" versions={elsewhere} />
+        <OtherVersions title={`More from ${outletName(article.source)}`} versions={same} />
 
         {doc && (
           <Pressable
@@ -185,6 +174,11 @@ export default function ArticleScreen() {
       </ScrollView>
     </ThemedView>
   );
+}
+
+/** The browser's title is the headline, or the saved copy's when there's no other. */
+function useStoryTitle(article: Article | null, copy: SavedStory | undefined) {
+  usePageTitle((article ?? copy)?.headline);
 }
 
 /**
@@ -262,6 +256,28 @@ function SectionAndState({ article }: { article: Article }) {
         </ThemedView>
       )}
     </>
+  );
+}
+
+/** Links to other articles on this story, under a heading. Nothing when there are none. */
+function OtherVersions({ title, versions }: { title: string; versions: OtherVersion[] }) {
+  if (versions.length === 0) return null;
+  return (
+    <View style={styles.also}>
+      <ThemedText type="smallBold">{title}</ThemedText>
+      {versions.map((other) => (
+        <Link key={other.id} href={{ pathname: '/article/[id]', params: { id: other.id } }} asChild>
+          <Pressable style={({ pressed }) => pressed && styles.pressed}>
+            <ThemedView type="backgroundElement" style={styles.version}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {other.source.name} · {storyDate(other)}
+              </ThemedText>
+              <ThemedText type="small">{other.headline}</ThemedText>
+            </ThemedView>
+          </Pressable>
+        </Link>
+      ))}
+    </View>
   );
 }
 

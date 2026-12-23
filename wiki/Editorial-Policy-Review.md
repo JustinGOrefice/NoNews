@@ -16,6 +16,8 @@ item 1).
   teams**, as final scores from BALLDONTLIE with no AI call
   ([#69](https://github.com/JustinGOrefice/NoNews/pull/69); see [[Personalization]]). The free tier covers the NBA, NFL, MLB and
   WNBA. Other leagues cost $9.99 a month each ([#74](https://github.com/JustinGOrefice/NoNews/issues/74)).
+  Follow-up (2026-12-22): the Premier League's scores are in too, from football-data.org's free
+  tier ([#376](https://github.com/JustinGOrefice/NoNews/pull/376)), as the owner decided on 2026-12-21.
 - **Completed trades, transfers and signings** belong in Sports, stated as fact. Rumors and talks
   stay out.
 - **Sources: primary sources first.** Prefer official records (laws, rulings, rules, results) to
@@ -46,6 +48,12 @@ criterion 3 is judged on the trial. Both were added for Good News but mostly rep
 expect more Deep Dives than Good News. Also checked: Good Good Good partly republishes other
 outlets (criterion 2), bioGraphic's terms forbid aggregating, The Better India has no corrections
 policy, and Positive News blocks the server.
+
+**Follow-up on NIH (2026-12-22, [#377](https://github.com/JustinGOrefice/NoNews/issues/377)):** its feed has
+answered NoNews with a 403 since 18 December. It refuses readers that say they are automated,
+from a home connection as well as from the server, and answers a browser. NoNews doesn't pass
+itself off as one, so no new NIH releases come in until NIH allows it. The next step is the
+owner's request to NIH.
 
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,

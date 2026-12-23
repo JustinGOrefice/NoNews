@@ -30,9 +30,17 @@ export type Source = {
   scope?: string | null;
   /** Results sources only: the league of their final scores. */
   league?: string | null;
+  /**
+   * The outlet it belongs to: "BBC" for BBC Sport, its own name when it's the outlet's only
+   * source. Missing from an API before #382, and from stories kept on the device before then.
+   */
+  outlet?: string;
 };
 
-/** Another source's version of the same story, as merged by the backend (merge.py). */
+/**
+ * Another article on the same story, as merged by the backend (merge.py): another outlet's, or
+ * one more from the lead's own. otherVersions tells them apart.
+ */
 export type OtherVersion = {
   id: string;
   source_id: string;
@@ -388,6 +396,29 @@ export function fetchResults(
   const params = new URLSearchParams({ since });
   for (const league of RESULTS_LEAGUES) params.append('leagues', league);
   return getJson<{ items: Article[] }>(`/v1/feed/sports/results?${params}`, options);
+}
+
+/** The outlet a source belongs to, or its own name from an API or a kept story before #382. */
+export function outletName(source: Source): string {
+  return source.outlet ?? source.name;
+}
+
+/**
+ * A story's other versions: those `elsewhere`, from other `outlets` (each counted once), and more
+ * articles from the `same` outlet, which don't mean anyone else reported the story (#382).
+ */
+export function otherVersions({ source, also }: Pick<Article, 'source' | 'also'>): {
+  elsewhere: OtherVersion[];
+  outlets: number;
+  same: OtherVersion[];
+} {
+  const own = outletName(source);
+  const elsewhere = also.filter((v) => outletName(v.source) !== own);
+  return {
+    elsewhere,
+    outlets: new Set(elsewhere.map((v) => outletName(v.source))).size,
+    same: also.filter((v) => outletName(v.source) === own),
+  };
 }
 
 /** A final score from the scores service: no AI chose it or wrote it. */

@@ -162,6 +162,32 @@ test('a reader can report a problem with a story', async ({ page }) => {
   ).toBeVisible();
 });
 
+test('a story’s controls tell screen readers their state (#383)', async ({ page }) => {
+  await page.goto('/');
+  await open(page, STORIES.farmBill.headline);
+
+  const why = page.getByRole('button', { name: /Why is this here/ });
+  await expect(why).toHaveAttribute('aria-expanded', 'false');
+  await why.click();
+  await expect(why).toHaveAttribute('aria-expanded', 'true');
+
+  await page.getByText('Report a problem with this story').click();
+  const reasons = page.getByRole('radiogroup', { name: 'What’s wrong?' }).getByRole('radio');
+  await expect(reasons).toHaveCount(5);
+  await expect(reasons.first()).toBeChecked({ checked: false });
+  await reasons.first().click();
+  await expect(reasons.first()).toBeChecked();
+  await expect(page.getByRole('textbox', { name: 'Details about the problem' })).toBeVisible();
+});
+
+test('the donate button shows as one, in light mode (#383)', async ({ page }) => {
+  await page.goto('/');
+  await tab(page, 'About');
+  const label = shown(page, 'Donate on Ko-fi');
+  await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(label.locator('..')).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+});
+
 test('a story is shared with the Web Share API, or else copied', async ({ page }) => {
   // Record what the page hands the browser instead of opening a real share sheet.
   await page.addInitScript(() => {
@@ -239,24 +265,123 @@ test('the region suggestion names the browser, not a phone', async ({ page }) =>
   await expect(shown(page, 'Your browser’s region is the United States.')).toBeVisible();
 });
 
-test('a story opened by its address leads back to the sections', async ({ page }) => {
-  await page.goto('/');
-  await open(page, STORIES.farmBill.headline);
-  await expect(page).toHaveURL(/\/article\//);
-  const address = page.url();
-  // The live site answers every screen's address with the app's page (app/Caddyfile);
-  // `expo serve` doesn't, so do it here.
+/**
+ * Open a screen by its own address. The live site answers every screen's address with the app's
+ * page (app/Caddyfile); `expo serve` doesn't, so do it here. End the test with `endVisits`.
+ */
+async function visit(page: Page, address: string) {
   const html = await (await page.request.get('/')).text();
   await page.route(address, (route) => route.fulfill({ contentType: 'text/html', body: html }));
   // Chromium doesn't let a page made here call a local server, so pass its API calls on.
   await page.route('**/v1/**', async (route) => route.fulfill({ response: await route.fetch() }));
-
   await page.goto('about:blank');
   await page.goto(address);
+}
+
+/** The feed may still be refreshing through route.fetch; ending the test under it is an error
+ * outside any test, and fails the run. */
+const endVisits = (page: Page) => page.unrouteAll({ behavior: 'ignoreErrors' });
+
+test('a story opened by its address leads back to the sections', async ({ page }) => {
+  await page.goto('/');
+  await open(page, STORIES.farmBill.headline);
+  await expect(page).toHaveURL(/\/article\//);
+
+  await visit(page, page.url());
   await expect(page.getByText('Why it matters').filter({ visible: true })).toBeVisible();
+  await expect(page).toHaveTitle(`${STORIES.farmBill.headline} · NoNews`);
   await page.getByRole('link', { name: /back/ }).click();
   await expect(headline(page, STORIES.courtRuling.headline)).toBeVisible();
-  // The feed may still be refreshing through route.fetch; ending the test under it is an error
-  // outside any test, and fails the run.
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await expect(page).toHaveTitle('NoNews');
+  await endVisits(page);
 });
+
+test('each page names itself in the browser, and again on the way back (#384)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle('NoNews');
+  await tab(page, 'Sports');
+  await expect(page).toHaveTitle('Sports · NoNews');
+
+  await tab(page, 'About');
+  await expect(page).toHaveTitle('About · NoNews');
+  const screens = [
+    ['Your interests', 'Your interests · NoNews'],
+    [/^Saved stories/, 'Saved stories · NoNews'],
+    ['See all corrections', 'Corrections · NoNews'],
+  ] as const;
+  for (const [link, title] of screens) {
+    await shown(page, link).click();
+    await expect(page).toHaveTitle(title);
+    await page.goBack();
+    await expect(page).toHaveTitle('About · NoNews');
+  }
+
+  await tab(page, 'Deep Dives');
+  await expect(page).toHaveTitle('Deep Dives · NoNews');
+  await open(page, STORIES.marsRock.headline);
+  await expect(page).toHaveTitle(`${STORIES.marsRock.headline} · NoNews`);
+  await page.goBack();
+  await expect(page).toHaveTitle('Deep Dives · NoNews');
+
+  // A section opened by its address, as from a bookmark.
+  await visit(page, '/sports');
+  await expect(page).toHaveTitle('Sports · NoNews');
+  await tab(page, 'Decisions');
+  await expect(page).toHaveTitle('NoNews');
+  await endVisits(page);
+});
+
+/** The titles in the browser's own history, by path, and the one it's at. Playwright's page title
+ * is document.title, which can be right while the browser shows another page's. */
+async function browserTitles(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
+  await cdp.detach();
+  const visited = entries.filter((e) => e.url.startsWith('http'));
+  return {
+    now: entries[currentIndex].title,
+    pages: visited.map((e) => [new URL(e.url).pathname.replace(/^(.article).*/, '$1'), e.title]),
+  };
+}
+
+test('the browser’s tab and history name each page by its own title (#384)', async ({ page }) => {
+  const story = `${STORIES.marsRock.headline} · NoNews`;
+  const visited = [
+    ['/', 'NoNews'], // and then one tab at a time: a tab takes the place of the one before
+    ['/deep-dives', 'Deep Dives · NoNews'],
+    ['/article', story],
+  ];
+  await page.goto('/');
+  await expect(page).toHaveTitle('NoNews');
+  await tab(page, 'Sports');
+  await expect.poll(async () => (await browserTitles(page)).now).toBe('Sports · NoNews');
+  await tab(page, 'Deep Dives');
+  await open(page, STORIES.marsRock.headline);
+  await expect.poll(() => browserTitles(page)).toEqual({ now: story, pages: visited });
+
+  // The app's own back arrow, then the browser's Back and Forward.
+  await page.getByRole('link', { name: /back/ }).click();
+  const deepDives = { now: 'Deep Dives · NoNews', pages: visited };
+  await expect.poll(() => browserTitles(page)).toEqual(deepDives);
+  await page.goBack();
+  await expect.poll(() => browserTitles(page)).toEqual({ now: 'NoNews', pages: visited });
+  await page.goForward();
+  await expect.poll(() => browserTitles(page)).toEqual(deepDives);
+});
+
+// Expo's generated list of the app's routes is one of them: it's switched off (app.json).
+for (const address of ['/nope', '/article/one/two', '/_sitemap']) {
+  test(`${address} is no page, and leads to Decisions (#384)`, async ({ page }) => {
+    await visit(page, address);
+    await expect(shown(page, 'Page not found')).toBeVisible();
+    await expect(page).toHaveTitle('Page not found · NoNews');
+
+    await page.getByRole('link', { name: 'Go to Decisions' }).click();
+    await expect(headline(page, STORIES.farmBill.headline)).toBeVisible();
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await expect(page).toHaveTitle('NoNews');
+    await endVisits(page);
+  });
+}
