@@ -5,6 +5,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 
 import { SourceKindPill } from '@/components/article-card';
 import { CorrectionNote } from '@/components/correction-note';
+import { ExternalLink } from '@/components/external-link';
 import { ReportProblem } from '@/components/report-problem';
 import { ShareButton } from '@/components/share-button';
 import { StoryFeedback } from '@/components/story-feedback';
@@ -283,7 +284,7 @@ function OtherVersions({ title, versions }: { title: string; versions: OtherVers
 
 /** The link to the source and the note on how the summary was written. A final score has
  * neither a page to link to nor an AI summary. */
-function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url'> }) {
+function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' | 'credit'> }) {
   const theme = useTheme();
   return isResult(article) ? (
     <ThemedText type="small" themeColor="textSecondary">
@@ -308,7 +309,25 @@ function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url'>
         This summary was written by AI from the source’s own text and checked against NoNews’s
         neutrality rules. Always read the original for the full story.
       </ThemedText>
+      <LicenceCredit article={article} />
     </>
+  );
+}
+
+/** What the source's open licence asks for: a credit, that the text was changed, and a link to
+ * the licence (#404). Nothing for a source whose licence asks for none. */
+function LicenceCredit({ article }: { article: Pick<Article, 'source' | 'credit'> }) {
+  const { licence } = article.source;
+  if (!licence || !article.credit) return null;
+  return (
+    <View>
+      <ThemedText type="small" themeColor="textSecondary">
+        {article.credit} Changed by NoNews: the headline and summary are its own.
+      </ThemedText>
+      <ExternalLink href={licence.url as `${string}:${string}`}>
+        <ThemedText type="linkPrimary">{licence.name}</ThemedText>
+      </ExternalLink>
+    </View>
   );
 }
 

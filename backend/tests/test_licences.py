@@ -1,0 +1,65 @@
+"""Sources under an open licence that asks for a credit (#404): every story from one carries it,
+with a link to the licence, and the source list names the licence."""
+
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from nonews.api import create_app
+from nonews.fetch import RawArticle
+from nonews.sources import SOURCES_BY_ID
+from tests.conftest import NOW
+from tests.test_merge import add
+
+UK = "Contains public sector information licensed under the Open Government Licence v3.0."
+IE = "Contains information from the Houses of the Oireachtas, © Houses of the Oireachtas."
+AU = (
+    "Based on content from the Federal Register of Legislation at 2 December 2026. For the latest "
+    "information on Australian Government legislation please go to https://www.legislation.gov.au."
+)
+CREDITS = {
+    "gb-legislation": UK,
+    "ie-oireachtas": IE,
+    "au-legislation": AU,
+    "au-instruments": AU,
+}
+
+
+@pytest.fixture
+def api(store):
+    return TestClient(create_app(store))
+
+
+def test_these_sources_ask_for_a_credit():
+    assert {s.id for s in SOURCES_BY_ID.values() if s.licence} == set(CREDITS)
+
+
+@pytest.mark.parametrize("source_id", CREDITS)
+def test_a_story_carries_its_credit_in_the_feed_and_on_its_page(store, api, source_id):
+    title = "Tenancy deposits are capped"
+    made = NOW - timedelta(days=2)
+    store.add_raw([RawArticle("law", source_id, "https://example.org/law", title, "", made)], NOW)
+    add(store, "law", source_id, title)  # its verdict: the credit says the day NoNews got it
+    source = SOURCES_BY_ID[source_id]
+    [item] = api.get("/v1/feed/decisions", params={"region": source.scope}).json()["items"]
+    page = api.get("/v1/articles/law").json()
+    for story in (item, page):
+        assert story["credit"] == CREDITS[source_id]
+        assert story["source"]["licence"] == {
+            "name": source.licence.name,
+            "url": source.licence.url,
+        }
+        assert "fetched_at" not in story
+
+
+def test_a_story_from_any_other_source_has_none(store, api):
+    add(store, "n1", "example-news", "Senate passes farm bill")
+    story = api.get("/v1/articles/n1").json()
+    assert (story["credit"], story["source"]["licence"]) == (None, None)
+
+
+def test_the_source_list_names_each_licence(api):
+    listed = {s["id"]: s["licence"] for s in api.get("/v1/sources").json()}
+    assert {i for i, licence in listed.items() if licence} == set(CREDITS)
+    assert listed["gb-legislation"]["name"] == "Open Government Licence v3.0"

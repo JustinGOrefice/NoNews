@@ -94,6 +94,12 @@ function Rows({ sources }: { sources: Source[] }) {
     <ThemedView key={s.id} type="backgroundElement" style={[styles.card, styles.row]}>
       <View style={styles.flex}>
         <SourceLink name={s.name} href={s.homepage} />
+        {s.licence && (
+          <>
+            <ThemedText type="small">Reused, with changes, under:</ThemedText>
+            <SourceLink name={s.licence.name} href={s.licence.url} />
+          </>
+        )}
       </View>
       <SourceKindPill kind={s.kind} />
     </ThemedView>
