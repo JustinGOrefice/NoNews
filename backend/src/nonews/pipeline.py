@@ -211,6 +211,10 @@ def _state_read(
 # City councils: look back further than for states. Cities often record a vote days later,
 # when the minutes are approved. Items seen before are skipped when stored.
 CITY_LOOKBACK = timedelta(days=10)
+# The look-back counts from the city's last answer, not from now, so what a council passed while
+# its service was down or refusing is read once it answers again (_city_since). Up to this long a
+# gap: older decisions are hardly news, and a longer read would be many minutes files at once.
+CITY_GAP_MAX = timedelta(days=90)
 # Each city at most this often. Councils meet weekly at most; neither Legistar nor eLMS publishes
 # limits, so stay polite: one request per city per run (Chicago's can take two or three pages
 # after a meeting), about 80 a day in all. The cities read from minutes are asked once a day:
@@ -248,6 +252,20 @@ def refused(e: httpx.HTTPError) -> bool:
     return isinstance(e, httpx.HTTPStatusError) and e.response.status_code in KEY_REFUSED
 
 
+def _city_since(store: Store, source: Source, now: datetime) -> date:
+    """The first day a poll asks the city about: its usual look-back before it last answered.
+    Counted from now, a decision passed early in an outage longer than the look-back would
+    never be read (#283). The look-back still comes on top, because votes and minutes from
+    before the outage can be posted during it. On a normal run the last answer is hours old, so
+    this is at most a day more than the look-back from now.
+
+    A city that has never answered counts from its first failure: Legistar was already refusing
+    every request when the server first started. One never asked before counts from now."""
+    answered = store.last_ok(source.id) or store.failing_since(source.id) or now
+    lookback = city_of(source).lookback or CITY_LOOKBACK
+    return (max(answered, now - CITY_GAP_MAX) - lookback).date()
+
+
 def fetch_city_decisions(
     store: Store, cities: Councils, report: IngestReport, now: datetime | None = None
 ) -> None:
@@ -259,7 +277,7 @@ def fetch_city_decisions(
         key = f"{city.system}:{source.id}"
         last = store.last_polled(key)
         if last is None or now - last >= (city.every or CITY_EVERY):
-            since = (now - (city.lookback or CITY_LOOKBACK)).date()
+            since = _city_since(store, source, now)
             try:
                 articles = cities.passed(source, since, now.date())
             except httpx.HTTPError as e:

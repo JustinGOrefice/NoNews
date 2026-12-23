@@ -1309,6 +1309,15 @@ class Store:
             ).fetchone()
         return datetime.fromisoformat(row["last_ok"]) if row and row["last_ok"] else None
 
+    def failing_since(self, source_id: str) -> datetime | None:
+        """When the source's fetches began to fail, or None while it works."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT failing_since FROM source_health WHERE source_id = ?", (source_id,)
+            ).fetchone()
+        since = row["failing_since"] if row else None
+        return datetime.fromisoformat(since) if since else None
+
     def fetch_failed(self, source_id: str, error: str, now: datetime) -> None:
         """Keeps the date it started failing; the date and error are the latest ones."""
         with self._conn() as conn:

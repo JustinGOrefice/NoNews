@@ -35,7 +35,9 @@
      minutes: Houston's (the City Secretary's PDFs), Mesa's (the City Clerk's PDFs), and San
      José's and Sacramento's (PDFs attached in their Legistar). Minutes come weeks after each
      meeting, so these cities look back 45 days (Sacramento, whose minutes lag up to eleven
-     weeks, 90) and are checked daily. Only items the council passed count, and only the item types that city
+     weeks, 90) and are checked daily; the others look back 10 days. The days count back from
+     the city's last answer, so what a council passes while its records can't be reached is
+     read afterwards, up to a gap of 90 days (see [[Backend Setup]]). Only items the council passed count, and only the item types that city
      uses for decisions (ordinances, resolutions, bills). Chicago's types are broad, so its
      routine bulk (parking permits, stop signs, sign permits, commendations, honorary street
      names) is also left out by eLMS category. A mayor's veto usually comes days or weeks
@@ -60,7 +62,7 @@
      the source posted late (minutes weeks after the meeting, a signing recorded late) is
      listed in the feed when NoNews got it, so it shows as new, with its card still giving the signing or meeting date. Late means
      more than a day old and dated before NoNews last checked that source, so a new source's
-     first look back, or a gap while the worker was down, adds nothing as new
+     first look back, or what was passed while the worker or the source was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Since about 8 December 2026 Legistar
      has refused every request, so only Chicago, Houston and Mesa bring new decisions for now
      ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
