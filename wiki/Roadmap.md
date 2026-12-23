@@ -6,7 +6,9 @@ The thinking behind these is in [[Philosophy]] (what a story is for) and [[Monet
 1. ~~**Editorial policy review**: neutrality, source balance, section scope.~~ **Done**: the
    owner's decisions and source criteria are on [[Editorial Policy Review]]; regular-season final
    scores for followers of the teams ([#69](https://github.com/JustinGOrefice/NoNews/pull/69), [#71](https://github.com/JustinGOrefice/NoNews/pull/71)); policy v0.6.3 with the rulings ([#73](https://github.com/JustinGOrefice/NoNews/pull/73)).
-   Follow-up: final scores for more leagues ([#74](https://github.com/JustinGOrefice/NoNews/issues/74)), a feature request. The ESPN check
+   Follow-up, done: the Premier League's final scores, live since 2026-12-22
+   ([#376](https://github.com/JustinGOrefice/NoNews/pull/376)). The NHL (its terms) and MLS (no free source) stay out by
+   the owner's decision ([#74](https://github.com/JustinGOrefice/NoNews/issues/74)). The ESPN check
    ([#75](https://github.com/JustinGOrefice/NoNews/issues/75)) was settled before launch: ESPN's feed answers servers with a bot check, so it was dropped ([#156](https://github.com/JustinGOrefice/NoNews/pull/156)).
 2. ~~**Personalization**: topics, teams, and region, without filter bubbles, and feeds that
    end ("You're caught up").~~ **Done**: interest tags in the classifier ([#55](https://github.com/JustinGOrefice/NoNews/pull/55)),
@@ -14,6 +16,8 @@ The thinking behind these is in [[Philosophy]] (what a story is for) and [[Monet
    Feedback beyond "see less" is done too ([#58](https://github.com/JustinGOrefice/NoNews/pull/58)).
    Local decisions, first step: laws enacted by state legislatures, shown to readers in that
    state ([#63](https://github.com/JustinGOrefice/NoNews/pull/63)). Second step: city council decisions from 19 cities, through Legistar ([#79](https://github.com/JustinGOrefice/NoNews/pull/79); New York and Philadelphia once their tokens are set). Chicago through the City Clerk's eLMS ([#99](https://github.com/JustinGOrefice/NoNews/pull/99)), Houston through the City Secretary's minutes ([#105](https://github.com/JustinGOrefice/NoNews/pull/105)), Mesa through the City Clerk's minutes ([#120](https://github.com/JustinGOrefice/NoNews/pull/120)), and San José and Sacramento through the minutes attached in their Legistar ([#121](https://github.com/JustinGOrefice/NoNews/pull/121), [#122](https://github.com/JustinGOrefice/NoNews/pull/122)). Los Angeles ([#100](https://github.com/JustinGOrefice/NoNews/issues/100)) waits on the City Clerk.
+   Since about 8 December 2026 Legistar has refused every request, so only Chicago, Houston and
+   Mesa bring new decisions for now ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
 3. ~~An eval set of labelled headlines, so policy changes can be measured.~~ **Done**
    ([#13](https://github.com/JustinGOrefice/NoNews/pull/13)): 86 reviewed cases with a Claude judge (112 once the balance pairs were extended; 195 since local, city and sports cases were added).
    It measured policies v0.4, v0.5.1, v0.5.4 and v0.5.8 (with the slant reviewer) before they shipped. See [[Classifier Eval]]. Next steps:
@@ -45,9 +49,12 @@ The thinking behind these is in [[Philosophy]] (what a story is for) and [[Monet
    ([#47](https://github.com/JustinGOrefice/NoNews/pull/47)): see [[How It Works]].
 6. Link Decisions stories to the primary document (bill text, ruling, rule). **Done for U.S.
    documents:** rules and executive orders (Federal Register,
-   [#48](https://github.com/JustinGOrefice/NoNews/pull/48)), bills (Congress.gov,
-   [#49](https://github.com/JustinGOrefice/NoNews/pull/49)), and federal and state court rulings (CourtListener,
-   #49 and [#85](https://github.com/JustinGOrefice/NoNews/pull/85)). State laws and city decisions come straight from the
+   [#48](https://github.com/JustinGOrefice/NoNews/pull/48)) and agencies' notices there
+   ([#372](https://github.com/JustinGOrefice/NoNews/pull/372), [#373](https://github.com/JustinGOrefice/NoNews/pull/373)),
+   bills (Congress.gov, [#49](https://github.com/JustinGOrefice/NoNews/pull/49),
+   [#369](https://github.com/JustinGOrefice/NoNews/pull/369)), the Supreme Court's rulings (its own lists on
+   supremecourt.gov, [#370](https://github.com/JustinGOrefice/NoNews/pull/370)), and other federal and state court
+   rulings (CourtListener, #49 and [#85](https://github.com/JustinGOrefice/NoNews/pull/85)). State laws and city decisions come straight from the
    official record ([#63](https://github.com/JustinGOrefice/NoNews/pull/63), [#79](https://github.com/JustinGOrefice/NoNews/pull/79)), so those stories already link
    to it. Outlet stories about a state law link to the law when the state source has stored
    it ([#97](https://github.com/JustinGOrefice/NoNews/pull/97), for [#83](https://github.com/JustinGOrefice/NoNews/issues/83)). Stories about an Act of Canada's, Australia's, Ireland's or the UK's parliament link to the Act the parliament source stored (the owner ran the live check of the changed prompt on 2026-12-17: 39 of 40 stories right, see pull request 343). Still open: other countries' other documents, such as UK statutory instruments and EU law ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)).

@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import balance
 from .env import flag, hours
+from .ops import backup_folder, newest_backup
 from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
 from .store import CURSOR_SEP, Store, cursor_after, local_scopes
 from .story_day import story_day
@@ -46,6 +47,9 @@ BALANCE_FRESH_FOR_S = 3600  # 30-day totals: an hour old is as good as new
 # the next UTC day, so stories get a day and a half.
 FETCH_LIMIT_HOURS = 3.0
 PUBLISH_LIMIT_HOURS = 36.0
+# The worker backs up once a day and tries again after each ingest when that fails (#386). Two
+# days is one missed night and a day of failed tries.
+BACKUP_LIMIT_HOURS = 48.0
 
 
 class ProblemReport(BaseModel):
@@ -185,6 +189,7 @@ def with_source(article: dict[str, Any]) -> dict[str, Any]:
             "homepage": s.homepage,
             "scope": s.scope,
             "league": s.league,
+            "outlet": s.outlet or s.name,  # the app counts outlets, not sources (#382)
         }
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
@@ -352,24 +357,28 @@ def stored_cursor(before: str) -> str:
 
 @dataclass(frozen=True)
 class HealthLimits:
-    """How old the newest fetch and the newest story may be before /health answers 503."""
+    """How old the newest fetch, story and backup may be before /health answers 503."""
 
     fetch: timedelta
     publish: timedelta
+    backup: timedelta
 
     @classmethod
     def from_env(cls) -> HealthLimits:
         return cls(
             timedelta(hours=hours("NONEWS_HEALTH_FETCH_HOURS", default=FETCH_LIMIT_HOURS)),
             timedelta(hours=hours("NONEWS_HEALTH_PUBLISH_HOURS", default=PUBLISH_LIMIT_HOURS)),
+            timedelta(hours=hours("NONEWS_HEALTH_BACKUP_HOURS", default=BACKUP_LIMIT_HOURS)),
         )
 
 
 def ingest_health(
     store: Store, now: datetime, started: datetime, limits: HealthLimits
 ) -> dict[str, Any]:
-    """Whether ingest is still running: when a source last answered a poll and when the newest
-    story in the feed was listed, how long ago, and whether that's within its limit.
+    """Whether the worker still does its work: when a source last answered a poll, when the
+    newest story in the feed was listed and when the newest backup was started, how long ago,
+    and whether that's within its limit. /health is public, so a backup gives its time only,
+    never its name or folder.
 
     With none yet (a new database), the age counts from the API's start instead: a new server
     is healthy for a limit's length, which gives the worker time for its first ingest, and a
@@ -377,6 +386,7 @@ def ingest_health(
     checks = {
         "last_fetch": (store.last_fetch(), limits.fetch),
         "last_story": (store.newest_listed(now), limits.publish),
+        "last_backup": (newest_backup(backup_folder(store.path), now), limits.backup),
     }
     report: dict[str, Any] = {}
     for name, (at, limit) in checks.items():
@@ -395,9 +405,10 @@ def add_health_routes(app: FastAPI, store: Store, limits: HealthLimits) -> None:
 
     @app.get("/health")
     def health(response: Response) -> dict[str, Any]:
-        """For the uptime monitor: 503 when no source has answered or no story has been listed
-        for longer than the limits (HealthLimits), so a stalled worker is noticed. The daily
-        budget isn't checked: reaching it is intended, and `nonews costs` shows it."""
+        """For the uptime monitor: 503 when no source has answered, no story has been listed or
+        no backup has been written for longer than the limits (HealthLimits), so a stalled
+        worker and failing backups are noticed. The daily budget isn't checked: reaching it is
+        intended, and `nonews costs` shows it."""
         ingest = ingest_health(store, datetime.now(UTC), started, limits)
         ok = all(check["ok"] for check in ingest.values())
         if not ok:

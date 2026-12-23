@@ -56,7 +56,7 @@ Everything else is in the **[wiki](https://github.com/JustinGOrefice/NoNews/wiki
 
 ```
 backend/   Python 3.15 + uv: ingest pipeline, Claude classifier, FastAPI API, tests
-app/       Expo SDK 58 (React Native + TypeScript, Expo Router): iOS, Android, web
+app/       Expo SDK 59 (React Native + TypeScript, Expo Router): iOS, Android, web
 ```
 
 ## License

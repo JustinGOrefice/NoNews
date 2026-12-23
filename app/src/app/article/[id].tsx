@@ -28,6 +28,9 @@ import {
   isResult,
   MAYOR_NOTE,
   NotFoundError,
+  type OtherVersion,
+  otherVersions,
+  outletName,
   scoreCredit,
   type StoryState,
   waitingForMayor,
@@ -91,6 +94,7 @@ export default function ArticleScreen() {
   }
 
   const doc = article.document;
+  const { elsewhere, same } = otherVersions(article);
 
   return (
     <ThemedView style={styles.flex}>
@@ -141,26 +145,8 @@ export default function ArticleScreen() {
 
         <StoryTags article={article} />
 
-        {article.also.length > 0 && (
-          <View style={styles.also}>
-            <ThemedText type="smallBold">Also reported by</ThemedText>
-            {article.also.map((other) => (
-              <Link
-                key={other.id}
-                href={{ pathname: '/article/[id]', params: { id: other.id } }}
-                asChild>
-                <Pressable style={({ pressed }) => pressed && styles.pressed}>
-                  <ThemedView type="backgroundElement" style={styles.version}>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {other.source.name} · {storyDate(other)}
-                    </ThemedText>
-                    <ThemedText type="small">{other.headline}</ThemedText>
-                  </ThemedView>
-                </Pressable>
-              </Link>
-            ))}
-          </View>
-        )}
+        <OtherVersions title="Also reported by" versions={elsewhere} />
+        <OtherVersions title={`More from ${outletName(article.source)}`} versions={same} />
 
         {doc && (
           <Pressable
@@ -270,6 +256,28 @@ function SectionAndState({ article }: { article: Article }) {
         </ThemedView>
       )}
     </>
+  );
+}
+
+/** Links to other articles on this story, under a heading. Nothing when there are none. */
+function OtherVersions({ title, versions }: { title: string; versions: OtherVersion[] }) {
+  if (versions.length === 0) return null;
+  return (
+    <View style={styles.also}>
+      <ThemedText type="smallBold">{title}</ThemedText>
+      {versions.map((other) => (
+        <Link key={other.id} href={{ pathname: '/article/[id]', params: { id: other.id } }} asChild>
+          <Pressable style={({ pressed }) => pressed && styles.pressed}>
+            <ThemedView type="backgroundElement" style={styles.version}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {other.source.name} · {storyDate(other)}
+              </ThemedText>
+              <ThemedText type="small">{other.headline}</ThemedText>
+            </ThemedView>
+          </Pressable>
+        </Link>
+      ))}
+    </View>
   );
 }
 

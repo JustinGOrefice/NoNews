@@ -246,17 +246,17 @@ def _regulation_titles(args: argparse.Namespace) -> str:
 
 
 def _server(store: Store, args: argparse.Namespace) -> None:
-    from .ops import Worker, backup
+    from .ops import Worker, backup, backup_folder
 
     if args.command == "backup":
-        folder = args.dir or Path(store.path).parent / "backups"
+        folder = args.dir or backup_folder(store.path)
         print(f"backup written: {backup(store, folder, args.keep, datetime.now(UTC))}")
         return
     Worker(
         store,
         every=timedelta(minutes=args.every),
         backup_hour=args.backup_hour,
-        backup_dir=args.backup_dir or Path(store.path).parent / "backups",
+        backup_dir=args.backup_dir or backup_folder(store.path),
         keep_days=args.keep,
         ingest_args=[],
     ).run()
