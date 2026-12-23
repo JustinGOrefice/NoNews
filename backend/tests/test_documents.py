@@ -369,6 +369,41 @@ def test_a_bill_that_just_passed_keeps_a_place_when_many_titles_match():
                                         "hr 7"]  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("published", "congresses"),
+    [
+        (date(2027, 1, 2), [119]),  # the 119th's last day
+        (date(2027, 1, 6), [120, 119]),  # passed in December, signed in January
+        (date(2027, 4, 2), [120, 119]),
+        (date(2027, 4, 3), [120]),
+        (date(2028, 1, 6), [120]),  # a new year, but the same Congress
+    ],
+)
+def test_a_bill_number_is_looked_up_in_the_congress_before_too_early_in_a_new_one(
+    published, congresses
+):
+    """Each Congress numbers its bills from 1, so the number alone doesn't say which (#379)."""
+    asked = []
+
+    def handler(request):
+        if request.url.host == "api.govinfo.gov":
+            return httpx.Response(200, json={"results": []})
+        congress, kind, number = request.url.path.split("/")[-3:]
+        asked.append(int(congress))
+        if congress == "120":  # no such bill there yet
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"bill": {"title": f"{kind} {number}"}})
+
+    resolver = Congress("k", httpx.Client(transport=httpx.MockTransport(handler)))
+    found = resolver.search(
+        DocRef.model_validate_json(ref(kind="us_bill", queries=["a"], number="H.R. 7147")),
+        published,
+    )
+    assert asked == congresses
+    old = ["https://www.congress.gov/bill/119th-congress/house-bill/7147"]
+    assert [c.url for c in found] == (old if 119 in congresses else [])
+
+
 def test_bill_status_reaches_the_pick_call(store):
     add(store, "a1", "npr-politics", "Epstein bill heads to Trump")
     claude = FakeClaude(identify=ref(kind="us_bill"))
