@@ -30,9 +30,16 @@ DEC_21 = date(2026, 12, 21)
         # A few seconds past midnight, or 05:00, is a real time from anyone else.
         ("bbc-world", "2026-12-21T00:00:21+00:00", None),
         ("npr-politics", "2026-12-21T05:00:00+00:00", None),
-        # Laws and council votes come with a date only: midnight UTC (#167).
+        # Laws, council votes and regulations come with a date only: midnight UTC (#167).
         ("oh-legislature", "2026-12-21T00:00:00+00:00", DEC_21),
+        ("houston-council", "2026-12-21T00:00:00+00:00", DEC_21),
+        ("ie-oireachtas", "2026-12-21T00:00:00+00:00", DEC_21),
+        ("au-instruments", "2026-12-21T00:00:00+00:00", DEC_21),
         ("a-retired-source", "2026-12-21T00:00:00+00:00", DEC_21),
+        # Anyone else's story at exactly midnight UTC is a real time (#428): 7 pm in New York.
+        ("npr-politics", "2026-12-21T00:00:00+00:00", None),
+        ("ca-parliament", "2026-12-21T00:00:00+00:00", None),
+        ("gb-legislation", "2026-12-21T00:00:00+00:00", None),
         # Games: the day the league lists them on.
         ("results-nba", "2026-12-22T00:00:00+00:00", DEC_21),  # 7 pm in New York
         ("results-nba", "2026-12-22T03:30:00+00:00", DEC_21),  # 7:30 pm in Los Angeles

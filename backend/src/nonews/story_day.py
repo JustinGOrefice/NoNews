@@ -11,11 +11,22 @@ from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
 from .results import LEAGUES, SCHEDULE_OFFSET
-from .sources import ALL_SOURCES_BY_ID
+from .sources import ALL_SOURCES_BY_ID, CITY_SOURCES, REGULATION_SOURCES, STATE_SOURCES
 
 FEDERAL_REGISTER = "federal-register-significant"
 KNOWABLE = "knowable"
 _WASHINGTON = ZoneInfo("America/New_York")
+# Sources whose records give a date only, which their readers send as midnight UTC: state laws
+# (states.py), council decisions (cities.py and the minutes readers), Australia's and Ireland's
+# Acts (national_laws._midnight) and both countries' regulations (regulations.py). Canada's and
+# the UK's Acts come with a real time (#428).
+DATE_ONLY_SOURCE_IDS: frozenset[str] = frozenset(
+    {
+        *(s.id for s in (*STATE_SOURCES, *CITY_SOURCES, *REGULATION_SOURCES)),
+        "au-legislation",
+        "ie-oireachtas",
+    }
+)
 
 
 def story_day(source_id: str, published_at: datetime) -> date | None:
@@ -32,4 +43,9 @@ def story_day(source_id: str, published_at: datetime) -> date | None:
             return local.date()
     if source_id == KNOWABLE and (when.hour, when.minute) == (0, 0):
         return when.date()  # its date-only stories are a few seconds past midnight UTC
-    return when.date() if when.time() == time(0) else None
+    # Only a source known to send dates as midnight gets its time read as a date: a story from
+    # anyone else at 00:00:00 UTC is a real time (#428). A source no longer on any list is
+    # read as before, as only stories stored from it then are left.
+    if source_id in DATE_ONLY_SOURCE_IDS or source is None:
+        return when.date() if when.time() == time(0) else None
+    return None

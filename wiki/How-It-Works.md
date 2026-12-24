@@ -322,7 +322,12 @@
      it that way: laws and council votes, Federal Register rules (sent as midnight in
      Washington) and some Knowable stories (Knowable is paused). A final score's `day` is the
      one its league lists the game on, which its summary names. Otherwise `day` is null
-     ([#380](https://github.com/JustinGOrefice/NoNews/issues/380)).
+     ([#380](https://github.com/JustinGOrefice/NoNews/issues/380)). Which sources date this way
+     is listed source by source (`DATE_ONLY_SOURCE_IDS`): state laws, council decisions,
+     Australia's and Ireland's Acts and both countries' regulations. Any other story at exactly
+     midnight UTC keeps its real time, and the app no longer reads midnight UTC as a date
+     ([#428](https://github.com/JustinGOrefice/NoNews/issues/428)). A story kept on a device
+     before #380 has no `day`, so a law among them can show the day before in the Americas.
 
 ## Policy version
 
