@@ -8,6 +8,7 @@ import io
 import ipaddress
 import logging
 import re
+import socket
 import urllib.request
 import zlib
 from collections.abc import Iterable
@@ -67,15 +68,28 @@ def refused_address(url: str) -> str | None:
     if parts.scheme != "https":
         return f"not HTTPS ({parts.scheme or 'no scheme'})"
     host = (parts.hostname or "").rstrip(".").lower()
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
+    ip = _as_ip(host)
+    if ip is None:
         if not host or "." not in host or host == "localhost" or host.endswith(_LOCAL_SUFFIXES):
             return f"a local host name ({host or 'none'})"
         return None
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
     return None if ip.is_global else f"not a public address ({ip})"
+
+
+def _as_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """The IP address a host is written as, or None for a name. The C library also reads
+    shorthand IPv4 (127.1, 0x7f.1, 0177.0.0.1, 169.254.43518) as an address, so the check
+    must too, or a redirect written that way would get past it."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            return ipaddress.IPv4Address(socket.inet_aton(host))
+        except OSError:
+            return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        return ip.ipv4_mapped
+    return ip
 
 
 def _check_request(request: httpx.Request) -> None:

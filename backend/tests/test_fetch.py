@@ -255,6 +255,11 @@ def test_the_writer_is_kept_only_where_the_licence_asks():
         ("https://10.0.0.5/", "not a public address"),
         ("https://[::1]/", "not a public address"),
         ("https://[::ffff:192.168.1.1]/", "not a public address"),
+        # Shorthand IPv4, which the C library reads as an address too
+        ("https://127.1/", "not a public address"),
+        ("https://0x7f.0.0.1/", "not a public address"),
+        ("https://0177.0.0.1/", "not a public address"),
+        ("https://169.254.43518/latest/meta-data/", "not a public address"),
         ("https://localhost/", "local host name"),
         ("https://api:8000/health", "local host name"),  # another container
         ("https://router.lan/", "local host name"),
