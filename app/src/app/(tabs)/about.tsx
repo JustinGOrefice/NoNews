@@ -25,7 +25,7 @@ const PRINCIPLES = [
   ],
   [
     'No sides',
-    'Headlines and summaries are rewritten in plain, neutral language using only facts from the source. We describe what was decided, not whether it was good.',
+    'Headlines and summaries are rewritten by AI in plain, neutral language using only facts from the source. We describe what was decided, not whether it was good.',
   ],
   [
     'Trusted sources only',

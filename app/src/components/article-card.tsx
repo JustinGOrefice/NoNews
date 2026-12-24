@@ -6,6 +6,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import {
   type Article,
+  isResult,
   storyDate,
   MAYOR_NOTE,
   otherVersions,
@@ -20,7 +21,8 @@ import { useOpened } from '@/lib/opened';
  * interests"). A story the reader has opened stays where it is, more quietly: its headline in the
  * secondary color and "Read" after the date, so it isn't shown by color alone (#257). A city
  * decision the mayor can still veto says so after the date (#273). "+ 2 more" counts the other
- * outlets that reported the story, not more articles from its own (#382).
+ * outlets that reported the story, not more articles from its own (#382). "Summary by AI" says
+ * the headline and summary are NoNews's own, not the outlet's.
  */
 export function ArticleCard({ article, reason }: { article: Article; reason?: string | null }) {
   const opened = useOpened(article.id);
@@ -32,6 +34,7 @@ export function ArticleCard({ article, reason }: { article: Article; reason?: st
           <ThemedText type="small" themeColor="textSecondary">
             {article.source.name}
             {outlets > 0 && ` + ${outlets} more`} · {storyDate(article)}
+            {aiNote(article)}
             {article.corrected && ' · Corrected'}
             {waitingForMayor(article) && ` · ${MAYOR_NOTE.title}`}
             {opened && ' · Read'}
@@ -61,6 +64,17 @@ export function ArticleCard({ article, reason }: { article: Article; reason?: st
       </Pressable>
     </Link>
   );
+}
+
+/**
+ * The label on text NoNews wrote: an AI model rewrites every story's headline and summary from
+ * the source's own text, except a final score's, which is written from the game data.
+ */
+export const AI_LABEL = 'Summary by AI';
+
+/** " · Summary by AI", for the line that names a story's source, or nothing for a final score. */
+export function aiNote(article: Pick<Article, 'source'>): string {
+  return isResult(article) ? '' : ` · ${AI_LABEL}`;
 }
 
 export function SourceKindPill({ kind }: { kind: Article['source']['kind'] }) {

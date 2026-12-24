@@ -1,7 +1,7 @@
 /**
- * Sharing a story (#255): its neutral headline and the source's link, through the system share
- * sheet. Nothing about a share is counted or sent anywhere (Philosophy 2.4): the text goes only
- * to the app or person the reader picks.
+ * Sharing a story (#255): its neutral headline, a line saying AI wrote it, and the source's link,
+ * through the system share sheet. Nothing about a share is counted or sent anywhere (Philosophy
+ * 2.4): the text goes only to the app or person the reader picks.
  */
 import { Share } from 'react-native';
 
@@ -22,9 +22,17 @@ export function canShare(article: Pick<Article, 'source' | 'url' | 'state'>): bo
   );
 }
 
-/** "<headline> (via NoNews) <source link>". */
+/** The headline is NoNews's own, so whoever gets it is told so, as the story page tells readers. */
+const AI_SHARE_LINE = 'Headline written by AI.';
+
+/** The text without the link: "<headline> (via NoNews)", then the AI line. */
+function shareText(article: Shareable): string {
+  return `${article.headline} (via NoNews)\n${AI_SHARE_LINE}`;
+}
+
+/** "<headline> (via NoNews)", then "Headline written by AI. Read the original: <source link>". */
 export function shareMessage(article: Shareable): string {
-  return `${article.headline} (via NoNews) ${article.url}`;
+  return `${shareText(article)} Read the original: ${article.url}`;
 }
 
 /** iOS and Android: the system share sheet. The link goes in the message, which Android and
@@ -50,7 +58,7 @@ export async function shareOnWeb(
     try {
       await nav.share({
         title: article.headline,
-        text: `${article.headline} (via NoNews)`,
+        text: shareText(article),
         url: article.url,
       });
       return 'shared';

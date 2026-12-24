@@ -197,8 +197,9 @@ that turned news into outrage.
 - NoNews measures weekly returning readers, story-level "this was useful" taps, and the
   "report a problem" rate. Never time in app.
 - Shares are not counted (decided 2026-12-09, [#255](https://github.com/JustinGOrefice/NoNews/issues/255)). Share on a story page passes its neutral
-  headline and the source's link ("… (via NoNews) https://…") to the system share sheet, or on
-  the web to the Web Share API or the clipboard. Nothing about it is sent to NoNews. Only
+  headline, a line saying AI wrote it, and the source's link ("… (via NoNews)", then "Headline
+  written by AI. Read the original: https://…") to the system share sheet, or on the web to the
+  Web Share API or the clipboard. Nothing about it is sent to NoNews. Only
   published stories with a source page have it; stories have no public NoNews page yet.
 - To save money, local sources are classified only for regions someone reads (decided
   2026-12-09, [#116](https://github.com/JustinGOrefice/NoNews/issues/116)). The server keeps which local regions were asked for on which day, and nothing
@@ -249,6 +250,12 @@ statistics and balance counts come after launch. The counts are measured from #8
   by one to two weeks and New York's by up to a month, and some cities' records don't show the
   signing. Instead, while the mayor can still veto it, the story carries a fixed note saying so,
   on its card and its page. The note is the same for every story, and no model writes it.
+- **AI label:** NoNews's AI writes every headline and summary, so each card, story page and saved
+  story says "Summary by AI" after its source and date, and the Corrections page says so too. A
+  final score, written from the game data, isn't labelled. The note under a story says the
+  summary was written by AI and that AI can get facts wrong, so check the original before relying
+  on it. Anthropic's Commercial Terms ask that readers are told this, and the EU AI Act
+  (Article 50) may require AI-written public-interest text to be labelled.
 - **No silent removals:** a story that's retracted or no longer meets the policy keeps its page,
   with a banner.
 - **Corrections list:** every correction is listed on a Corrections page linked from About.

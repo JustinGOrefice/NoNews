@@ -217,7 +217,7 @@ test('a story is shared with the Web Share API, or else copied', async ({ page }
   expect(shared).toEqual([
     {
       title: STORIES.farmBill.headline,
-      text: `${STORIES.farmBill.headline} (via NoNews)`,
+      text: `${STORIES.farmBill.headline} (via NoNews)\nHeadline written by AI.`,
       url: expect.stringMatching(/^https?:\/\//),
     },
   ]);
@@ -228,8 +228,9 @@ test('a story is shared with the Web Share API, or else copied', async ({ page }
   await share.click();
   await expect(page.getByText('Link copied')).toBeVisible();
   const after = await recorded();
+  const link = (shared[0] as { url: string }).url;
   expect(after.copied).toEqual([
-    `${STORIES.farmBill.headline} (via NoNews) ${(shared[0] as { url: string }).url}`,
+    `${STORIES.farmBill.headline} (via NoNews)\nHeadline written by AI. Read the original: ${link}`,
   ]);
 });
 
