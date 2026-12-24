@@ -141,14 +141,6 @@ SOURCES: tuple[Source, ...] = (
     ),
     # --- Science and long-form explainers ---
     Source(
-        id="knowable",
-        name="Knowable Magazine",
-        feed_url="https://knowablemagazine.org/rss",
-        homepage="https://knowablemagazine.org",
-        kind="science",
-        leaning_category="deep_dives",
-    ),
-    Source(
         id="the-conversation",
         name="The Conversation",
         feed_url="https://theconversation.com/us/articles.atom",
@@ -247,27 +239,6 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.fda.gov/news-events/fda-newsroom/press-announcements",
         kind="primary",
         leaning_category="decisions",
-    ),
-    # --- Another country's national news, shown only to readers in that country (#218,
-    # #222-#225). Judged by the same policy as any article, and classified only once the country
-    # has readers (#227). ---
-    Source(
-        id="cbc-politics",
-        name="CBC News: Politics",
-        feed_url="https://www.cbc.ca/webfeed/rss/rss-politics",
-        homepage="https://www.cbc.ca/news/politics",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        scope="ca",
-    ),
-    Source(
-        id="abc-au-politics",
-        name="ABC News (Australia): Politics",
-        feed_url="https://www.abc.net.au/news/feed/1534/rss.xml",
-        homepage="https://www.abc.net.au/news/politics",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        scope="au",
     ),
 )
 
@@ -380,6 +351,38 @@ PAUSED_SOURCES: tuple[Source, ...] = (
         homepage="https://www.goodnewsnetwork.org",
         kind="solutions_journalism",
         leaning_category="good_news",
+    ),
+    # Paused 2026-12-24 (#404): ABC Australia's terms keep its content to "personal,
+    # non-commercial use", with no derivative works without its written permission. Knowable's
+    # republishing rules ask for its approval before a headline is changed, and allow no
+    # "automatic or wholesale" republishing. CBC's help page says other uses of its text need a
+    # licence; CBC's terms page itself is still unread. Their words are in the wiki (Editorial
+    # Policy Review). With these, every country's public broadcaster is paused.
+    Source(
+        id="cbc-politics",
+        name="CBC News: Politics",
+        feed_url="https://www.cbc.ca/webfeed/rss/rss-politics",
+        homepage="https://www.cbc.ca/news/politics",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="ca",
+    ),
+    Source(
+        id="abc-au-politics",
+        name="ABC News (Australia): Politics",
+        feed_url="https://www.abc.net.au/news/feed/1534/rss.xml",
+        homepage="https://www.abc.net.au/news/politics",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="au",
+    ),
+    Source(
+        id="knowable",
+        name="Knowable Magazine",
+        feed_url="https://knowablemagazine.org/rss",
+        homepage="https://knowablemagazine.org",
+        kind="science",
+        leaning_category="deep_dives",
     ),
 )
 

@@ -144,15 +144,15 @@ def test_sources_lists_every_active_source_and_who_sees_it(store):
     """The app's About tab says stories come only from this list (#381)."""
     listed = {s["id"]: s for s in TestClient(create_app(store)).get("/v1/sources").json()}
     assert set(listed) == set(SOURCES_BY_ID)  # and not ESPN, which is retired
-    assert listed["cbc-politics"] == {
-        "id": "cbc-politics",
-        "name": "CBC News: Politics",
-        "kind": "public_broadcaster",
-        "homepage": "https://www.cbc.ca/news/politics",
+    assert listed["ca-parliament"] == {
+        "id": "ca-parliament",
+        "name": "Parliament of Canada",
+        "kind": "primary",
+        "homepage": "https://www.parl.ca/legisinfo/en/bills",
         "scope": "ca",
         "league": None,
         "postseason": False,
-        "outlet": "CBC News: Politics",
+        "outlet": "Parliament of Canada",
         "licence": None,
     }
     everyones = listed["federal-register-significant"]
