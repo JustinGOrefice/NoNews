@@ -61,7 +61,7 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   2026 only Chicago, Houston and Mesa bring new decisions, because Legistar refuses every request
   ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]), so the
   picker offers only those three. It shows the cities whose council the server's `/v1/sources`
-  lists, which leaves out a city that gets nothing for now (Philadelphia has no token yet,
+  marks as offered, which a city that gets nothing for now isn't (Philadelphia has no token yet,
   [#81](https://github.com/JustinGOrefice/NoNews/issues/81)). A reader who picked one of the
   others before keeps it: their city still shows as picked, and the note under Your city says
   it gets no new decisions for now in place of "can take a few hours". Until the list is in, or

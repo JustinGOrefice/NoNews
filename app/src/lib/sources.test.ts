@@ -62,11 +62,12 @@ it('names cities in order, and one city alone', () => {
   );
 });
 
-it('offers the cities whose council the server lists, and no other place', () => {
+it('offers the cities whose council the server marks as offered, and no other place', () => {
   const offered = offeredCities([
-    source('chicago-council', { scope: 'us-il-chicago' }),
-    source('houston-council', { scope: 'us-tx-houston' }),
-    legislature('wa'), // Seattle's council is left out while it gets nothing (#283)
+    source('chicago-council', { scope: 'us-il-chicago', offered: true }),
+    source('houston-council', { scope: 'us-tx-houston' }), // a list from before the mark
+    source('seattle-council', { scope: 'us-wa-seattle', offered: false }), // gets nothing (#283)
+    legislature('wa'),
     source('columbus-schools', { scope: 'us-oh-columbus' }),
     source('un-news'),
   ]);

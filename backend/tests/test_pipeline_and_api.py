@@ -143,8 +143,9 @@ def test_story_answers_may_be_reused_briefly_and_errors_not_at_all(store, raw_ar
 def test_sources_lists_every_active_source_and_who_sees_it(store):
     """The app's About tab says stories come only from this list (#381)."""
     listed = {s["id"]: s for s in TestClient(create_app(store)).get("/v1/sources").json()}
-    assert set(listed) == set(SOURCES_BY_ID) - HELD_SOURCE_IDS  # not ESPN, which is retired
-    assert set(SOURCES_BY_ID) > HELD_SOURCE_IDS  # cities that get nothing for now (#283)
+    assert set(listed) == set(SOURCES_BY_ID)  # not ESPN, which is retired
+    # Cities that get nothing for now (#283) are listed but not offered in the city picker.
+    assert {i for i, s in listed.items() if not s["offered"]} == HELD_SOURCE_IDS
     assert listed["cbc-politics"] == {
         "id": "cbc-politics",
         "name": "CBC News: Politics",
@@ -155,6 +156,7 @@ def test_sources_lists_every_active_source_and_who_sees_it(store):
         "postseason": False,
         "outlet": "CBC News: Politics",
         "licence": None,
+        "offered": True,
     }
     everyones = listed["federal-register-significant"]
     assert (everyones["scope"], everyones["league"]) == (None, None)

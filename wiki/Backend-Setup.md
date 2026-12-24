@@ -92,8 +92,9 @@ its new key, above). `nonews sources` lists them under "Failing now" until then.
 **Readers are offered only the cities that bring decisions**
 ([#283](https://github.com/JustinGOrefice/NoNews/issues/283),
 [#81](https://github.com/JustinGOrefice/NoNews/issues/81)). The councils of the 21 cities that
-get nothing are left out of `/v1/sources`, so the app's city picker doesn't offer them and About
-doesn't list them. Nothing else changes: the worker still asks every city it has a token for,
+get nothing are marked `"offered": false` in `/v1/sources`, so the app's city picker doesn't
+offer them. About still lists them, since their stories still reach readers who picked them
+earlier. Nothing else changes: the worker still asks every city it has a token for,
 their stories stay in their readers' feeds, and a reader who picked one of them earlier keeps
 it, with a note under Your city that it gets no new decisions for now. Two sets in
 [`sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)

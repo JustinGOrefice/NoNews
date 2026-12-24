@@ -31,8 +31,8 @@ def test_the_seed_gives_the_app_tests_their_stories(tmp_path):
     assert ids("deep_dives") == ["sleep-study", "mars-rock"]
     assert ids("good_news") == ["reef-recovery"]
     assert ids("sports") == ["marathon-record"]
-    # The app offers only the cities /v1/sources lists.
-    assert "chicago-council" in {s["id"] for s in api.get("/v1/sources").json()}
+    # The app offers only the cities /v1/sources marks as offered.
+    assert {s["id"]: s["offered"] for s in api.get("/v1/sources").json()}["chicago-council"]
     [correction] = api.get("/v1/corrections").json()
     assert (correction["article_id"], correction["note"]) == (CORRECTED, CORRECTION_NOTE)
 

@@ -12,7 +12,7 @@
    defence against misinformation. The About tab accounts for every one, under who sees it
    ([#381](https://github.com/JustinGOrefice/NoNews/issues/381)): the state legislatures, the
    city councils and the final scores each share one entry. A city that gets no decisions for
-   now isn't listed, or offered in Your interests (see [[Backend Setup]]).
+   now is still listed, but isn't offered in Your interests (see [[Backend Setup]]).
    - **Another country's national news** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)):
      each covered country's public broadcaster has a politics feed shown only to readers in that
      country: CBC News: Politics (`ca`) and ABC News (Australia): Politics (`au`). Their items
@@ -89,7 +89,7 @@
      first look back, or what was passed while the worker or the source was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Since about 8 December 2026 Legistar
      has refused every request, so only Chicago, Houston and Mesa bring new decisions for now,
-     and the app offers and lists only those three
+     and the app's city picker offers only those three
      ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
      the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United

@@ -352,14 +352,16 @@ def test_a_city_waits_for_the_service_its_records_come_from():
 
 
 def test_the_app_is_offered_only_the_cities_not_on_hold(store, monkeypatch):
-    """The app's city picker and About list the councils /v1/sources lists. A city on hold is
-    still fetched, and its stories still reach the readers who picked it before."""
+    """The app's city picker offers the councils /v1/sources marks as offered. A city on hold is
+    still listed (About says stories come only from the list) and still fetched, and its stories
+    still reach the readers who picked it before."""
     assert {f"{c.slug}-council" for c in CITIES if sources.on_hold(c)} == sources.HELD_SOURCE_IDS
     monkeypatch.setattr("nonews.api.HELD_SOURCE_IDS", frozenset({"seattle-council"}))
     add(store, "sea1", "seattle-council", "Seattle caps app-based delivery fees")
     api = TestClient(create_app(store))
-    listed = {s["id"] for s in api.get("/v1/sources").json()}
-    assert {s.id for s in CITY_SOURCES} - listed == {"seattle-council"}
+    listed = {s["id"]: s["offered"] for s in api.get("/v1/sources").json()}
+    assert {s.id for s in CITY_SOURCES} <= set(listed)
+    assert {i for i, offered in listed.items() if not offered} == {"seattle-council"}
     assert "seattle-council" in SOURCES_BY_ID  # what ingest fetches and feeds show
     feed = api.get("/v1/feed/decisions", params={"region": "us-wa-seattle"}).json()
     assert [i["id"] for i in feed["items"]] == ["sea1"]

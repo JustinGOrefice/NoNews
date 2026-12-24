@@ -54,12 +54,16 @@ export function groupSources(sources: Source[]): SourceGroups {
 }
 
 /**
- * The cities readers are offered, by region code: those whose council is on the server's list.
- * The server leaves out a city it can't get decisions from for now (#283, #81), so offering it
- * again needs no new build of the app.
+ * The cities readers are offered, by region code: those whose council the server's list marks as
+ * offered. The server marks a city it can't get decisions from for now (#283, #81), so offering
+ * it again needs no new build of the app. A list from before then has no mark: all are offered.
  */
 export function offeredCities(sources: Source[]): Set<string> {
-  return new Set(groupSources(sources).councils.map((s) => s.scope ?? ''));
+  return new Set(
+    groupSources(sources)
+      .councils.filter((s) => s.offered !== false)
+      .map((s) => s.scope ?? '')
+  );
 }
 
 /** "Boston, Chicago and Denver" */
