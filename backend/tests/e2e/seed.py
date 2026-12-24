@@ -74,7 +74,7 @@ STORIES = (
     ),
     Story(
         "sleep-study",
-        "knowable",
+        "the-conversation",
         "How sleep clears waste from the brain",
         1,
         category="deep_dives",

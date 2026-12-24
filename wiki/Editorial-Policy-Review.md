@@ -89,6 +89,19 @@ stories are hidden the same way until they give it.
 New Zealand has no source of its own until RNZ agrees or another is found. The review's other
 results, and the sources that could replace these, are in the issue.
 
+**Three more outlets, paused (2026-12-24, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):**
+pages read that day found that these ask for permission for what NoNews does too. Their stories
+are hidden the same way until they give it.
+
+| Outlet | What its terms say |
+| --- | --- |
+| [ABC (Australia)](https://help.abc.net.au/hc/en-us/articles/360001548096-ABC-Terms-of-Use) | Its content is for "personal, non-commercial use only", and nobody may prepare derivative works from it without "the ABC's prior written permission" |
+| [Knowable Magazine](https://knowablemagazine.org/republish) | Its material "cannot be edited" beyond small changes, "Headlines may be altered with the prior approval of Knowable Magazine", and nothing may be republished "automatically or wholesale". Its content is under a [CC BY-ND licence](https://knowablemagazine.org/about). NoNews picks items automatically and writes its own headline and summary |
+| [CBC](https://cbchelp.cbc.ca/hc/en-ca/articles/217732857-How-can-I-use-CBC-audio-video-text-and-photos) | Its help page says "CBC content is copyrighted" and other uses of its text need a licence. It allows a link that uses "the headline and first sentence"; NoNews writes its own summary instead. CBC's [terms of use](https://cbc.radio-canada.ca/en/vision/governance/terms-of-use-digital-services) are still unread (the page didn't load), so this pause rests on the help page |
+
+With these, every country's public broadcaster is paused. Canada and Australia keep their newly
+enacted Acts and regulations, and Deep Dives loses one science outlet.
+
 **Seven sources on trial (2026-12-23, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):** for
 two weeks from the day they go live. The same review looked for sources whose terms allow what
 NoNews does. Each one's terms and feed were read that day.
