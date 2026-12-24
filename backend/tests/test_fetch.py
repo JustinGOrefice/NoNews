@@ -504,6 +504,8 @@ def test_feed_links_are_https_only():
         ("Secure", "https://example.org/a"),
         ("Plain", "https://example.org/b"),  # moved to HTTPS
     ]
+    # The id still comes from the link as written, so stored articles keep theirs.
+    assert articles[1].id == article_id("http://example.org/b")
 
 
 def test_city_archive_links_stay_on_the_citys_own_site():

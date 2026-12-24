@@ -326,7 +326,8 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
     names_writer = source.licence is not None and source.licence.names_writer
     articles: list[RawArticle] = []
     for entry in parsed.entries:
-        url = https_link(entry.get("link") or "")
+        link = (entry.get("link") or "").strip()
+        url = https_link(link)
         title = clean_text(entry.get("title"), 300)
         if not url or not title or left_out(source, entry):
             continue
@@ -334,7 +335,9 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
         published = entry_published(entry)
         articles.append(
             RawArticle(
-                id=article_id(url, source.scope),
+                # From the link as the feed wrote it, so an http:// entry keeps the id it had
+                # before links moved to HTTPS, and isn't taken in again as new (#425).
+                id=article_id(link, source.scope),
                 source_id=source.id,
                 url=canonical_url(url),
                 title=title,
