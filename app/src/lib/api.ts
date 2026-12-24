@@ -242,7 +242,7 @@ const COMMIT = /^[0-9a-f]{7,40}$/;
  * Where to read the code of a build: the commit it was built from, or the repository's main page
  * when that isn't known or isn't a commit id.
  */
-export function sourceUrl(commit: string | undefined): string {
+export function sourceUrl(commit: string | undefined): `https://${string}` {
   const id = commit?.trim().toLowerCase();
   return id && COMMIT.test(id) ? `${REPO}/tree/${id}` : REPO;
 }
