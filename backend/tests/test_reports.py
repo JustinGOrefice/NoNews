@@ -133,6 +133,20 @@ def test_rate_limit_holds_a_bounded_number_of_addresses(monkeypatch):
     assert not limit.allow("e")
 
 
+def test_rate_limit_forgets_the_least_recently_used_address(monkeypatch):
+    monkeypatch.setattr(api_module.RateLimit, "MAX_KEYS", 3)
+    limit = api_module.RateLimit(2)
+    assert all(limit.allow(key) for key in "abc")
+    assert limit.allow("a")  # the first address, still calling
+    assert limit.allow("d")  # b is forgotten, not a
+    assert list(limit.calls) == ["c", "a", "d"]
+    assert limit.allow("c")
+    assert not limit.allow("a")  # at its limit; a refused call still counts as use
+    assert limit.allow("e")  # so d is forgotten, not a
+    assert list(limit.calls) == ["c", "a", "e"]
+    assert not limit.allow("a")  # a kept its count
+
+
 def test_editor_lists_and_resolves_reports(client, store, monkeypatch, capsys):
     report(client, note="Wrong vote count")
     run = ["nonews", "--db", store.path]
@@ -151,6 +165,18 @@ def test_editor_lists_and_resolves_reports(client, store, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.main()  # already resolved
     assert "no open report 1" in capsys.readouterr().err
+
+
+def test_a_note_cant_change_what_the_editors_terminal_shows(client, store, monkeypatch, capsys):
+    note = "Fine\x1b[2J\x1b]0;title\x07\r\n#2 2026-12-01 slanted [open]\u202eevil"
+    assert report(client, note=note).status_code == 201
+    monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "reports"])
+    cli.main()
+    out = capsys.readouterr().out
+    assert not {"\x1b", "\x07", "\r", "\u202e"} & set(out)
+    [line] = [x for x in out.splitlines() if "note:" in x]
+    assert line == "    note: Fine [2J ]0;title   #2 2026-12-01 slanted [open] evil"
+    assert store.reports()[0]["note"] == note.strip()  # stored as the reader sent it
 
 
 def test_report_rate_counts_stories_published_since(client, store):
