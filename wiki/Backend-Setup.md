@@ -132,9 +132,17 @@ had them classified.
 ## Key for team results (final scores)
 
 Readers who follow an NBA, NFL, MLB or WNBA team get its regular-season final scores in Sports
-(see [[Personalization]]). They come from [BALLDONTLIE](https://www.balldontlie.io/): create a free
-account, then copy the key from the dashboard. Set it as `BALLDONTLIE_API_KEY`. Without it, ingest
-skips those four leagues.
+(see [[Personalization]]), and every reader gets those leagues' playoff scores
+([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). They come from
+[BALLDONTLIE](https://www.balldontlie.io/): create a free account, then copy the key from the
+dashboard. Set it as `BALLDONTLIE_API_KEY`. Without it, ingest skips those four leagues.
+
+Playoff scores are their own sources (`playoffs-nba` and so on, `POSTSEASON_SOURCES` in
+`sources.py`), asked for with each league's postseason filter, and only in the months its
+playoffs can have games: the NFL in January and February, the NBA April to June, the WNBA
+September and October, MLB September to November. That adds at most one request an hour per
+league in those months. They're written up like the other scores, with no AI call, and shown in
+the main Sports feed. The NBA's play-in and NBA Cup final aren't included.
 
 The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
 requests 13 seconds apart and asks each league at most once an hour, for yesterday and today
@@ -142,9 +150,9 @@ requests 13 seconds apart and asks each league at most once an hour, for yesterd
 attribution required. Other leagues cost $9.99 a month each (the NWSL isn't covered).
 
 Scores are written from the game data with no AI call, so they add nothing to the Claude bill.
-Each request asks for the regular season only, since by default MLB's includes spring training.
-The NBA's would also include its play-in and the NBA Cup final. A game marked as another season
-type is skipped as well ([#184](https://github.com/JustinGOrefice/NoNews/issues/184)).
+Each regular-season request asks for the regular season only, since by default MLB's includes
+spring training. The NBA's would also include its play-in and the NBA Cup final. A game marked as
+another season type is skipped as well ([#184](https://github.com/JustinGOrefice/NoNews/issues/184)).
 
 Put the keys in `backend/.env`, one `NAME=value` per line. `nonews` reads that file at startup, and
 git ignores it. A variable already set in your shell wins over the file.

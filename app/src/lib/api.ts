@@ -32,6 +32,11 @@ export type Source = {
   /** Results sources only: the league of their final scores. */
   league?: string | null;
   /**
+   * Results sources only: true for a league's playoff scores, which everyone sees (#404).
+   * Missing from an API before then.
+   */
+  postseason?: boolean;
+  /**
    * The outlet it belongs to: "BBC" for BBC Sport, its own name when it's the outlet's only
    * source. Missing from an API before #382, and from stories kept on the device before then.
    */

@@ -286,10 +286,12 @@ function OtherVersions({ title, versions }: { title: string; versions: OtherVers
  * neither a page to link to nor an AI summary. */
 function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' | 'credit'> }) {
   const theme = useTheme();
+  const shown = article.source.postseason
+    ? 'A playoff final score, shown to every reader.'
+    : 'A final score, shown because you follow one of the teams.';
   return isResult(article) ? (
     <ThemedText type="small" themeColor="textSecondary">
-      A final score, shown because you follow one of the teams. No AI chose it or wrote it.{' '}
-      {scoreCredit(article)}.
+      {shown} No AI chose it or wrote it. {scoreCredit(article)}.
     </ThemedText>
   ) : (
     <>

@@ -45,6 +45,7 @@ from .sources import (
     ALL_SOURCES_BY_ID,
     CITY_SOURCES,
     NATIONAL_LAW_SOURCES,
+    POSTSEASON_SOURCES,
     REGULATION_SOURCES,
     RESULTS_SOURCES,
     SOURCES,
@@ -445,11 +446,12 @@ def fetch_results(
     report: IngestReport,
     now: datetime | None = None,
 ) -> None:
-    """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74)."""
+    """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74), and the
+    playoff games of BALLDONTLIE's (#404)."""
     now = now or datetime.now(UTC)
     days = [(now - timedelta(days=1)).date(), now.date()]
     for reader in results:
-        for source in RESULTS_SOURCES:
+        for source in (*RESULTS_SOURCES, *POSTSEASON_SOURCES):
             if source.league not in reader.leagues:
                 continue
             key = f"{reader.name}:{source.id}"

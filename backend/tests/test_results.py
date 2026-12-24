@@ -1,4 +1,5 @@
-"""Regular-season final scores from BALLDONTLIE, for followers of the teams."""
+"""Final scores from BALLDONTLIE: the regular season for followers of the teams, the playoffs
+for everyone (#404)."""
 
 from datetime import UTC, date, datetime, timedelta
 
@@ -11,12 +12,13 @@ from nonews.api import create_app
 from nonews.fetch import RawArticle
 from nonews.football_data import COMPETITIONS, FootballData
 from nonews.merge import group_stories
-from nonews.results import LEAGUES, BallDontLie, is_final, write_up
-from nonews.sources import RESULTS_SOURCES, SOURCES_BY_ID
+from nonews.results import LEAGUES, WHY_PLAYOFFS, BallDontLie, is_final, write_up
+from nonews.sources import POSTSEASON_SOURCES, RESULTS_SOURCES, SOURCES_BY_ID
 from tests.conftest import NOW
 from tests.test_merge import add
 
 NBA = SOURCES_BY_ID["results-nba"]
+NBA_PLAYOFFS = SOURCES_BY_ID["playoffs-nba"]
 DAYS = [date(2026, 12, 1), date(2026, 12, 2)]
 
 
@@ -355,3 +357,91 @@ def test_an_unexpected_answer_fails_that_league_only(store):
     results.calls.clear()
     pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW + timedelta(minutes=30))
     assert results.calls == []  # waits its usual hour
+
+
+# Playoff scores, for everyone (#404)
+
+
+def test_postseason_sources_are_balldontlies_leagues():
+    assert [s.id for s in POSTSEASON_SOURCES] == [
+        "playoffs-nba",
+        "playoffs-nfl",
+        "playoffs-mlb",
+        "playoffs-wnba",
+    ]
+    assert all(s.postseason and s.kind == "results" and s.scope is None for s in POSTSEASON_SOURCES)
+    assert not any(s.postseason for s in RESULTS_SOURCES)
+    assert {s.league for s in POSTSEASON_SOURCES} == set(LEAGUES)
+
+
+def test_a_playoff_game_is_written_up_for_everyone():
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, postseason=True)
+    article, verdict = write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game)
+    assert article.source_id == "playoffs-nba"
+    assert verdict.neutral_headline == "Boston Celtics beat New York Knicks 112-104"
+    assert verdict.summary == (
+        "The Boston Celtics beat the New York Knicks 112-104 at home on December 1. "
+        "NBA playoffs, final score."
+    )
+    assert verdict.why_it_matters == WHY_PLAYOFFS
+    # The same game from the regular-season source is skipped, and the other way round.
+    assert write_up(NBA, "nba", LEAGUES["nba"], game) is None
+    regular = nba_game(2, "Utah Jazz", "Denver Nuggets", 99, 120)
+    assert write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], regular) is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "kept"),
+    [("playoffs", True), ("postseason", True), (3, True), ("playin", False), ("ist", False)],
+)
+def test_a_playoff_source_keeps_only_postseason_games(kind, kept):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, season_type=kind)
+    del game["postseason"]
+    assert (write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is not None) is kept
+    # A game's type decides, even when it's also marked postseason.
+    game["postseason"] = True
+    assert (write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is not None) is kept
+
+
+def test_a_playoff_source_skips_a_game_marked_neither_way():
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104)
+    del game["postseason"]
+    assert write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is None
+
+
+@pytest.mark.parametrize(
+    ("league", "param", "value", "month"),
+    [
+        ("nba", "season_type", "playoffs", 5),
+        ("nfl", "season_types[]", "3", 1),
+        ("wnba", "season_type", "3", 9),
+        ("mlb", "season_type", "postseason", 10),
+    ],
+)
+def test_each_league_asks_for_its_playoffs_only_in_their_months(league, param, value, month):
+    source = SOURCES_BY_ID[f"playoffs-{league}"]
+    client, requests = balldontlie([[]])
+    assert client.finals(source, DAYS) == []  # December: no league's playoffs
+    assert requests == []
+    days = [date(2027, month, 1), date(2027, month, 2)]
+    client.finals(source, days)
+    assert requests[0].url.params.get_list(param) == [value]
+
+
+def test_playoff_scores_are_in_the_main_feed_for_everyone(store):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, postseason=True)
+    game["datetime"] = NOW.isoformat()
+    store.add_results([write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game)], NOW, "balldontlie")
+    api = TestClient(create_app(store))
+    [item] = api.get("/v1/feed/sports").json()["items"]
+    assert item["headline"] == "Boston Celtics beat New York Knicks 112-104"
+    assert item["source"]["league"] == "nba"
+    assert item["source"]["postseason"] is True
+    # Not among the followers' scores, and never sent to the classifier or merged.
+    since = (NOW - timedelta(days=1)).isoformat()
+    params = {"leagues": ["nba"], "since": since}
+    assert api.get("/v1/feed/sports/results", params=params).json() == {"items": []}
+    assert store.pending(10) == []
+    assert store.included_between(NOW - timedelta(days=1), NOW + timedelta(days=1)) == []
+    # Nor do they count as the newest story, which /health watches for a stalled classifier.
+    assert store.newest_listed(NOW) is None
