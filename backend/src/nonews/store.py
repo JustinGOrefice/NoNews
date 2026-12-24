@@ -472,6 +472,12 @@ def cursor_after(item: dict[str, Any]) -> str:
     return f"{item['listed_at']}{CURSOR_SEP}{item['id']}"
 
 
+def results_cursor(item: dict[str, Any]) -> str:
+    """The cursor for the final scores after `item` (Store.results): its time and its id.
+    Games often start at the same time, so the time alone would skip the rest of them."""
+    return f"{item['published_at']}{CURSOR_SEP}{item['id']}"
+
+
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
@@ -646,10 +652,16 @@ class Store:
         return added
 
     def results(
-        self, leagues: list[str], *, since: str | None = None, limit: int = 100
+        self,
+        leagues: list[str],
+        *,
+        since: str | None = None,
+        before: str | None = None,
+        limit: int = 100,
     ) -> list[dict[str, Any]]:
         """Final scores in these leagues, newest first. The reader's device keeps only its
-        teams' games, so the server never learns which teams anyone follows."""
+        teams' games, so the server never learns which teams anyone follows. `before` is a
+        cursor from results_cursor, for the games after that one, or a bare time."""
         ids = [RESULTS_BY_LEAGUE[lg] for lg in leagues if lg in RESULTS_BY_LEAGUE]
         if not ids:
             return []
@@ -661,6 +673,13 @@ class Store:
         if since:
             sql += " AND published_at >= ?"
             params.append(since)
+        when, _, last_id = (before or "").partition(CURSOR_SEP)
+        if last_id:  # a cursor: the games after that one, in this order
+            sql += " AND (published_at < ? OR (published_at = ? AND id > ?))"
+            params += [when, when, last_id]
+        elif when:  # a bare time: the games before it
+            sql += " AND published_at < ?"
+            params.append(when)
         sql += " ORDER BY published_at DESC, id LIMIT ?"
         params.append(limit)
         with self._conn() as conn:

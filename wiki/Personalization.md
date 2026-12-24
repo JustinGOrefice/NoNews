@@ -77,7 +77,9 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   from the game data with no AI call ("Boston Celtics beat New York Knicks 112-104"). The app
   asks `/v1/feed/sports/results` for every league with scores, only when the reader follows a
   team, and keeps that team's games on the device, so the server never learns which teams anyone
-  follows.
+  follows. It asks for 200 games at a time, the most the server sends, and when a busy few days
+  fill that, it reads on from the answer's `next_cursor` (up to five answers in all), so a
+  followed team's older games aren't cut off.
   Teams match by full name. The classifier's team tags are rewritten to BALLDONTLIE's names for
   those four leagues (`backend/src/nonews/teams.py`): "Los Angeles Clippers" becomes "LA Clippers",
   and a nickname alone counts only on a story from those leagues, when only one of their teams has it

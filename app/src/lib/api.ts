@@ -399,17 +399,40 @@ export function fetchFeed(
 /** Leagues with final scores (backend results.py and football_data.py). */
 export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba', 'premier-league'] as const;
 
+/** The most final scores the server sends in one answer (backend api.py MAX_RESULTS). */
+export const RESULTS_PAGE = 200;
+/** Far more pages than any few days' games need, so a broken answer can't keep the app asking. */
+const RESULTS_MAX_PAGES = 5;
+
+type ResultsPage = {
+  items: Article[];
+  /** For the games after a full page. An API from before it pages sends none. */
+  next_cursor?: string | null;
+};
+
 /**
- * Regular-season final scores since `since`, in every results league. The app keeps only the
- * games of teams the reader follows, so the server never learns which teams those are.
+ * Regular-season final scores since `since`, in every results league, newest first. Playoff
+ * scores are in the main Sports feed, for every reader (#404). The app keeps only the games of
+ * teams the reader follows, so the server never learns which teams those are. A busy few days can
+ * hold more games than one answer, so a full page is followed by the next, from its cursor:
+ * otherwise a followed team's oldest games would drop out with no sign.
  */
-export function fetchResults(
+export async function fetchResults(
   since: string,
   options?: RequestOptions
 ): Promise<{ items: Article[] }> {
-  const params = new URLSearchParams({ since });
-  for (const league of RESULTS_LEAGUES) params.append('leagues', league);
-  return getJson<{ items: Article[] }>(`/v1/feed/sports/results?${params}`, options);
+  const items: Article[] = [];
+  let before: string | null = null;
+  for (let page = 0; page < RESULTS_MAX_PAGES; page++) {
+    const params = new URLSearchParams({ since, limit: String(RESULTS_PAGE) });
+    for (const league of RESULTS_LEAGUES) params.append('leagues', league);
+    if (before) params.set('before', before);
+    const answer = await getJson<ResultsPage>(`/v1/feed/sports/results?${params}`, options);
+    items.push(...answer.items);
+    before = answer.next_cursor ?? null;
+    if (!before) break;
+  }
+  return { items };
 }
 
 /** The outlet a source belongs to, or its own name from an API or a kept story before #382. */

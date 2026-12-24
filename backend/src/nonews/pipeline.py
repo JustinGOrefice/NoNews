@@ -435,8 +435,11 @@ def with_summaries(
     return out
 
 
-# Final scores: each league at most this often, for yesterday and today (UTC), which covers
-# evening games in the Americas that end after midnight UTC. Four requests an hour in all.
+# Final scores: each source at most this often, for yesterday and today (UTC), which covers
+# evening games in the Americas that end after midnight UTC. One request a source, up to
+# results.MAX_PAGES, though two days of a league's games fit in one: to BALLDONTLIE, 4 an hour,
+# 5 in a month with one league's playoffs and 6 in September and October (the WNBA's and MLB's),
+# and 1 to football-data.org.
 RESULTS_EVERY = timedelta(hours=1)
 
 
