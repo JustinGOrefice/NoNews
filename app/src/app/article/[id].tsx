@@ -64,6 +64,8 @@ export default function ArticleScreen() {
   const [gone, setGone] = useState(false);
   const saved = useSaved();
   const copy = saved.find((s) => s.id === id);
+  /** The last tap on Save couldn't be written to the device (#428): Saved shows what it has. */
+  const [saveError, setSaveError] = useState<string | null>(null);
   useMarkOpened(id);
   useStoryTitle(article, copy);
 
@@ -114,8 +116,15 @@ export default function ArticleScreen() {
             {aiNote(article)}
           </ThemedText>
           <Pressable
-            // Refused if the saved list can't be read (#188): the star stays as it was.
-            onPress={() => toggleSaved(article).catch(() => {})}
+            // Refused if the saved list can't be read (#188) or written: the star goes back to
+            // what the device has, and a line says so, so the tap doesn't look ignored (#428).
+            onPress={() => {
+              const removing = isSaved(saved, article.id);
+              setSaveError(null);
+              toggleSaved(article).catch(() =>
+                setSaveError(removing ? SAVE_ERROR.remove : SAVE_ERROR.save)
+              );
+            }}
             accessibilityRole="button"
             style={styles.save}>
             <ThemedText type="smallBold">
@@ -124,6 +133,11 @@ export default function ArticleScreen() {
           </Pressable>
           <ShareButton article={article} />
         </View>
+        {saveError && (
+          <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
+            {saveError}
+          </ThemedText>
+        )}
 
         {waitingForMayor(article) && (
           <ThemedView type="backgroundSelected" style={styles.callout}>
@@ -177,6 +191,12 @@ export default function ArticleScreen() {
     </ThemedView>
   );
 }
+
+/** What the article page says when a tap on Save couldn't be written to the device (#428). */
+const SAVE_ERROR = {
+  save: 'Couldn’t save this story. Try again.',
+  remove: 'Couldn’t remove this story from Saved. Try again.',
+};
 
 /** The browser's title is the headline, or the saved copy's when there's no other. */
 function useStoryTitle(article: Article | null, copy: SavedStory | undefined) {
