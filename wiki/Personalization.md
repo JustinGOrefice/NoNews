@@ -73,7 +73,10 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   covers (a Columbus reader: Columbus and Ohio) in `wanted_scopes`: **only the scope and the UTC
   day**, at most once a day, with no count, reader ID, address or time of day. When a place gets
   its first reader, its items from the last 30 days are classified at the next ingest; older ones
-  stay pending. The state and city pickers say the first stories can take a few hours.
+  stay pending. The state and city pickers say the first stories can take a few hours. Local
+  work gets only a share of the daily budget (`NONEWS_LOCAL_SHARE`, half by default, see
+  [[Backend Setup]]), and each run takes national articles first, so requests for every region
+  can't stop national stories ([#424](https://github.com/JustinGOrefice/NoNews/issues/424)).
 - **Team results** ([#69](https://github.com/JustinGOrefice/NoNews/pull/69)): a reader who follows an NBA, NFL, MLB or WNBA team
   gets its regular-season final scores in Sports, ranked up like any followed story. Everyone
   else's Sports section keeps only postseason games, records and other significant results

@@ -36,6 +36,12 @@ NotForMe = Literal["see_less", "too_minor", "not_interesting"]
 SectionAmount = Literal["too_few", "about_right", "too_many"]
 FEEDBACK_PER_HOUR = 60
 CHECKINS_PER_HOUR = 30  # one per device a week; leaves room for shared networks
+# From every address together (#424). Feedback and check-ins are the editor's counts, and each
+# one is a row on the server's disk, so many addresses (an IPv6 /48 holds 65,536 /64s) must not
+# be able to inflate them or fill the disk. Sized well above real traffic: past them, the rest
+# are refused until the hour has moved on.
+FEEDBACK_PER_HOUR_IN_ALL = 2000
+CHECKINS_PER_HOUR_IN_ALL = 2000
 # How long a reader's device or browser may reuse a story or feed answer. Feeds change at most
 # once per ingest, but a correction or retraction should reach readers within a minute or two.
 FRESH_FOR_S = 60
@@ -311,8 +317,8 @@ def add_results_routes(app: FastAPI, store: Store) -> None:
 def add_feedback_routes(app: FastAPI, store: Store) -> None:
     """Readers' feedback and weekly check-ins, counted for the editor (`nonews feedback`,
     `nonews metrics`). None of it ranks stories."""
-    feedback_limit = RateLimit(FEEDBACK_PER_HOUR)
-    checkin_limit = RateLimit(CHECKINS_PER_HOUR)
+    feedback_limit = RateLimit(FEEDBACK_PER_HOUR, total=FEEDBACK_PER_HOUR_IN_ALL)
+    checkin_limit = RateLimit(CHECKINS_PER_HOUR, total=CHECKINS_PER_HOUR_IN_ALL)
 
     @app.post("/v1/checkins", status_code=201)
     def checkin(body: Checkin, request: Request) -> dict[str, bool]:

@@ -245,7 +245,7 @@ def test_local_screen(store, screen, kept):
     )
     report = pipeline.IngestReport()
     remaining = pipeline._screen(store, store.pending(50, NOW), report, screen)
-    assert [a.id for a in remaining] == (["oh1", "n2"] if kept else ["n2"])
+    assert [a.id for a in remaining] == (["n2", "oh1"] if kept else ["n2"])  # national first
     assert screen.seen == ["oh1"]  # the bridge was dropped by its title, for free
     assert (report.prefiltered, report.screened_out) == (1, 0 if kept else 1)
 
@@ -288,7 +288,7 @@ def test_a_stopped_screen_leaves_local_laws_pending(store, error):
     screen = StoppingScreen(error, ok=1)
     report = pipeline.IngestReport()
     remaining = pipeline._screen(store, store.pending(50, NOW), report, screen)
-    assert [a.id for a in remaining] == ["oh1", "n1"]  # screened before the stop; national
+    assert [a.id for a in remaining] == ["n1", "oh1"]  # national first; screened before the stop
     assert screen.seen == ["oh1", "oh2"]  # one failed call, then no more
     assert report.prefiltered == 1  # the bridge, by its free title rule
     assert {a.id for a in store.pending(50, NOW)} >= {"oh2", "oh3"}  # still waiting, not rejected

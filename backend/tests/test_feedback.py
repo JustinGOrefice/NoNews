@@ -123,6 +123,22 @@ def test_feedback_is_rate_limited_per_address(client):
     assert client.post("/v1/articles/a1/reports", json={"reason": "slanted"}).status_code == 201
 
 
+def test_feedback_has_a_ceiling_across_addresses(store, client, monkeypatch):
+    """#424: many addresses (an IPv6 /48 is 65,536 /64s) mustn't inflate the editor's counts
+    or fill the disk."""
+    monkeypatch.setattr(api_module, "FEEDBACK_PER_HOUR_IN_ALL", 3)
+    api = TestClient(create_app(store))
+    answers = [
+        story(TestClient(api.app, client=(f"2001:db8:{n}::1", 50000)), kind="useful").status_code
+        for n in range(3)
+    ]
+    other = TestClient(api.app, client=("203.0.113.9", 50000))
+    assert answers == [201, 201, 201]
+    assert story(other, kind="useful").status_code == 429
+    assert section(other, amount="about_right").status_code == 429
+    assert len(rows(store)) == 3
+
+
 def test_feedback_never_changes_the_feed(client):
     before = client.get("/v1/feed/sports").json()
     for _ in range(5):

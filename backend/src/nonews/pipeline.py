@@ -90,6 +90,8 @@ class IngestReport:
     classifier_error: str | None = None
     spent_today: float | None = None  # dollars recorded for Claude calls today (UTC)
     over_budget: bool = False  # NONEWS_DAILY_BUDGET reached: Claude steps skipped, pending
+    # NONEWS_LOCAL_SHARE of the budget reached: wanted local scopes' new articles wait (#424)
+    local_over_budget: bool = False
     revised_meanwhile: int = 0  # the source text changed while its answer was awaited: pending
     busy: list[str] = field(default_factory=list)  # parts another ingest was running: skipped
     source_errors: dict[str, str] = field(default_factory=dict)
@@ -478,15 +480,19 @@ def fetch_results(
             store.mark_polled(key, now)
 
 
-def classify_pending(
+def classify_pending(  # noqa: PLR0913 - optional settings are keyword-only
     store: Store,
     classifier: VerdictClassifier,
     limit: int,
     report: IngestReport,
     screen: LocalScreen | None = None,
+    *,
+    local: bool = True,
 ) -> None:
-    # Local items wait for a reader in their region (#116).
-    to_classify = _screen(store, store.pending(limit, datetime.now(UTC)), report, screen)
+    # Local items wait for a reader in their region (#116), and with `local` false they wait
+    # for the next UTC day: local work has used its share of the daily budget (#424).
+    pending = store.pending(limit, datetime.now(UTC), local=local)
+    to_classify = _screen(store, pending, report, screen)
 
     def record(article: RawArticle, verdict: Verdict | None) -> None:
         if verdict is None:
@@ -677,6 +683,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     results: Sequence[ResultsReader] = (),
     tagger: Tagger | None = None,
     budget: float | None = None,
+    local_share: float = 1.0,
 ) -> IngestReport:
     """Both parts of an ingest, one after the other: fetch every source (fetch_new), then
     judge, group, link and tag what's new (judge_new). The command line runs the two parts
@@ -704,6 +711,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
             screen=screen,
             tagger=tagger,
             budget=budget,
+            local_share=local_share,
         )
     return report
 
@@ -747,15 +755,20 @@ def judge_new(  # noqa: PLR0913 - optional settings are keyword-only
     screen: LocalScreen | None = None,
     tagger: Tagger | None = None,
     budget: float | None = None,
+    local_share: float = 1.0,
 ) -> None:
     """The part that calls Claude: classify what's pending, group it into stories, link
     documents and tag. In batch mode this can wait hours for a batch. With a `budget` (US
     dollars, costs.daily_budget), each step first checks today's recorded spend, and once it
     has reached the budget the rest makes no calls: articles stay pending until the next UTC
-    day."""
-    spend = DailySpend(store, budget, report)
+    day. Once it has reached `local_share` of the budget (costs.local_share), wanted local
+    scopes' new articles wait for the next day too, and national ones go on to the whole
+    budget, so readers' requests for local scopes can't stop national stories (#424)."""
+    spend = DailySpend(store, budget, report, local_share)
     if spend.allows():
-        classify_pending(store, classifier, classify_limit, report, screen)
+        classify_pending(
+            store, classifier, classify_limit, report, screen, local=spend.allows_local()
+        )
         if spend.allows():
             report.merged, report.merge_failed = group_stories(store, matcher)
     if documents is not None and spend.allows():
@@ -769,10 +782,14 @@ def judge_new(  # noqa: PLR0913 - optional settings are keyword-only
 
 
 class DailySpend:
-    """Today's recorded Claude spend (UTC day) against the daily budget, if there is one."""
+    """Today's recorded Claude spend (UTC day) against the daily budget, if there is one, and
+    against the part of it local scopes may use."""
 
-    def __init__(self, store: Store, budget: float | None, report: IngestReport) -> None:
+    def __init__(
+        self, store: Store, budget: float | None, report: IngestReport, local_share: float = 1.0
+    ) -> None:
         self.store, self.budget, self.report = store, budget, report
+        self.local_share = local_share
 
     def today(self) -> float:
         midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -785,6 +802,24 @@ class DailySpend:
             log.warning("Claude spend today reached the $%.2f budget; the rest waits", budget)
             self.report.over_budget = True
         return not self.report.over_budget
+
+    def allows_local(self) -> bool:
+        """False once today's spend has reached the local share of the budget, so the rest of
+        the budget is kept for national stories. All spend counts, national too: what local
+        work cost isn't recorded apart, and the share only has to leave national work its
+        part. Then False for the rest of the run."""
+        budget = self.budget
+        if budget is None or self.local_share >= 1:
+            return self.allows()
+        if not self.report.local_over_budget and self.today() >= budget * self.local_share:
+            log.warning(
+                "Claude spend today reached the local share ($%.2f of $%.2f); local scopes' "
+                "new articles wait for tomorrow",
+                budget * self.local_share,
+                budget,
+            )
+            self.report.local_over_budget = True
+        return self.allows() and not self.report.local_over_budget
 
 
 TAG_WINDOW = timedelta(days=30)  # the balance report's window: older articles aren't counted

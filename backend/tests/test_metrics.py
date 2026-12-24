@@ -55,6 +55,20 @@ def test_checkins_are_rate_limited_per_address(client):
     assert client.post("/v1/feed/sports/feedback", json={"amount": "too_few"}).status_code == 201
 
 
+def test_checkins_have_a_ceiling_across_addresses(store, monkeypatch):
+    """#424: many addresses mustn't inflate the weekly count of returning readers."""
+    monkeypatch.setattr(api_module, "CHECKINS_PER_HOUR_IN_ALL", 3)
+    app = create_app(store)
+    answers = [
+        TestClient(app, client=(f"203.0.113.{n}", 50000))
+        .post("/v1/checkins", json={"returning": True})
+        .status_code
+        for n in range(4)
+    ]
+    assert answers == [201, 201, 201, 429]
+    assert len(checkins(store)) == 3
+
+
 def test_weekly_metrics(store, monkeypatch, capsys):
     this_week = NOW  # Wednesday 2026-12-02
     last_week = NOW - timedelta(weeks=1)

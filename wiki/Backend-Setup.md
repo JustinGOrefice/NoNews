@@ -460,6 +460,16 @@ who's asking.
   A call answered by a model with no price in `costs.PRICES` counts at the highest listed
   rates, so the cap still holds ([#178](https://github.com/JustinGOrefice/NoNews/issues/178));
   `nonews costs` shows it as unpriced, and the log asks for the price to be added.
+- `NONEWS_LOCAL_SHARE=0.5`: the part of `NONEWS_DAILY_BUDGET`, from 0 to 1, that states',
+  cities' and other countries' new articles may use (default: 0.5). Readers' requests decide
+  which of those are classified (#116), so without a share one request per region could use up
+  the whole budget and stop national stories for the day
+  ([#424](https://github.com/JustinGOrefice/NoNews/issues/424)). Once today's costs, national
+  ones included, reach that part of the budget, the local articles wait for the next UTC day
+  (the report says `"local_over_budget": true`), and national ones carry on until the whole
+  budget is used. Each run also takes national articles before local ones. A published local
+  story the source revised, and articles in a batch already sent, aren't held back. No effect
+  without `NONEWS_DAILY_BUDGET`; 1 turns the share off.
 - `NONEWS_PUBLISH_BALANCE=1`: publish the 30-day balance counts at `/v1/balance`, and with them
   the app's Balance page (default: off, a 404). The API reads it at start, so restart it after a
   change: on the server, `docker compose up -d api` ([[Hosting]]). See

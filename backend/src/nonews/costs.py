@@ -63,6 +63,29 @@ def daily_budget() -> float | None:
     return budget
 
 
+DEFAULT_LOCAL_SHARE = 0.5
+
+
+def local_share() -> float:
+    """NONEWS_LOCAL_SHARE: the part of the daily budget that local scopes' new articles (states,
+    cities, other countries, #116) may use, from 0 to 1. Readers' requests decide which local
+    scopes are classified, so without a share anyone could use up the whole budget by asking
+    for every region, and national stories would stop for the day (#424). Once today's spend
+    reaches this part of the budget, local articles wait for the next UTC day and national ones
+    carry on until the whole budget is used. Unset or empty: DEFAULT_LOCAL_SHARE. No effect
+    without NONEWS_DAILY_BUDGET."""
+    value = os.environ.get("NONEWS_LOCAL_SHARE", "").strip()
+    if not value:
+        return DEFAULT_LOCAL_SHARE
+    try:
+        share = float(value)
+    except ValueError:
+        share = -1.0
+    if not 0 <= share <= 1:  # also rejects nan
+        raise ValueError(f"NONEWS_LOCAL_SHARE must be a number from 0 to 1, got {value!r}")
+    return share
+
+
 Task = Literal["classify", "review", "match", "document", "screen", "tag", "format"]
 
 
