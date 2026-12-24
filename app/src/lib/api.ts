@@ -46,6 +46,11 @@ export type Source = {
    * rest; missing from an API before #404, and from stories kept on the device before then.
    */
   licence?: { name: string; url: string } | null;
+  /**
+   * From /v1/sources only: false for a city council that gets no decisions for now (#283, #81),
+   * which the city picker doesn't offer. Missing from an API before then, which counts as offered.
+   */
+  offered?: boolean;
 };
 
 /**

@@ -358,6 +358,30 @@ export function citiesIn(state: string): [string, string][] {
     .sort(([, a], [, b]) => a.localeCompare(b));
 }
 
+/**
+ * The cities the picker shows in a state, by name: those offered (`offered`, null until the
+ * server's list is in), and the reader's own city even when it isn't, so their pick still shows.
+ */
+export function cityChoices(
+  state: string,
+  offered: ReadonlySet<string> | null,
+  region: string | null
+): [string, string][] {
+  return citiesIn(state).filter(([code]) => code === region || offered?.has(code) === true);
+}
+
+/**
+ * Said under Your city when the reader picked a city before NoNews stopped offering it, because
+ * it gets no decisions for now (#283, #81). Null otherwise, and while the list isn't in.
+ */
+export function cityOnHoldNote(
+  region: string | null,
+  offered: ReadonlySet<string> | null
+): string | null {
+  if (!region || !Object.hasOwn(US_CITIES, region) || !offered || offered.has(region)) return null;
+  return `No new decisions from ${US_CITIES[region]} for now: NoNews can’t get its council’s records at the moment.`;
+}
+
 /** The state part of a region code: "us-wa" for "us-wa-seattle" or "us-wa"; else null. */
 export function stateOf(region: string | null): string | null {
   const parts = region?.split('-') ?? [];
