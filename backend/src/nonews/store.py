@@ -294,10 +294,16 @@ _WS = re.compile(r"\s+")
 PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.kind == "primary")
 LOCAL_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.scope)
 SCOPES = frozenset(s.scope for s in SOURCES_BY_ID.values() if s.scope)
-# Final scores (results.py): only for followers of the teams, never in the main feed, in a
-# story or in the counts of stories published.
-RESULTS_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league)
-RESULTS_BY_LEAGUE = {s.league: s.id for s in SOURCES_BY_ID.values() if s.league}
+# Final scores (results.py): written up from the game data, never classified, and never part
+# of another story. Regular-season ones (RESULTS_SOURCE_IDS) are only for followers of the teams,
+# never in the main feed or the counts of stories published. Playoff ones (POSTSEASON_SOURCES)
+# are for everyone, in the main feed like any sports story (#404).
+SCORE_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league)
+RESULTS_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league and not s.postseason)
+RESULTS_BY_LEAGUE = {
+    s.league: s.id for s in SOURCES_BY_ID.values() if s.league and not s.postseason
+}
+NOT_SCORES = f"source_id NOT IN ({', '.join(repr(i) for i in SCORE_SOURCE_IDS)})"
 NOT_RESULTS = f"source_id NOT IN ({', '.join(repr(i) for i in RESULTS_SOURCE_IDS)})"
 # Articles the editorial classifier judged: not those the free rules or the local screen
 # rejected first ("prefilter"), and not final scores ("results").
@@ -1491,7 +1497,7 @@ class Store:
             rows = conn.execute(
                 "SELECT source_id, status, CASE WHEN policy_version = 'prefilter' "  # noqa: S608
                 f"THEN reject_reason END AS rule, {to_classify} AS waiting, count(*) AS n "
-                f"FROM articles WHERE fetched_at >= ? AND {NOT_RESULTS} "
+                f"FROM articles WHERE fetched_at >= ? AND {NOT_SCORES} "
                 "GROUP BY source_id, status, rule, waiting",
                 (*params, since.astimezone(UTC).isoformat()),
             ).fetchall()
@@ -1641,7 +1647,7 @@ class Store:
     def included_between(self, start: datetime, end: datetime) -> list[Item]:
         with self._conn() as conn:
             rows = conn.execute(
-                f"SELECT * FROM articles WHERE status = 'included' AND {NOT_RESULTS} "  # noqa: S608
+                f"SELECT * FROM articles WHERE status = 'included' AND {NOT_SCORES} "  # noqa: S608
                 f"AND {NOT_PAUSED} AND published_at BETWEEN ? AND ?",
                 (start.isoformat(), end.isoformat()),
             ).fetchall()

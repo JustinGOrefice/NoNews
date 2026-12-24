@@ -40,7 +40,8 @@
      included. Nothing of theirs goes to Claude. The stories stay in the database, so moving a
      source back to `SOURCES` shows them again. The BBC's three feeds, NPR's three, RNZ, RTÉ,
      Quanta, Science News and Good News Network have been paused since 2026-12-23, because their
-     terms don't allow this use without permission. That leaves Sports with final scores only
+     terms don't allow this use without permission. That leaves Sports with final scores only:
+     a followed team's regular season, and the playoffs for everyone
      ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
      [#404](https://github.com/JustinGOrefice/NoNews/issues/404), [[Editorial Policy Review]]).
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):

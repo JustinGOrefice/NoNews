@@ -12,6 +12,7 @@ import { citiesCovered, groupSources, scoreServices, statesCovered } from '@/lib
 /** Every source on About, under who sees it. States, cities and scores are one entry each (#381). */
 export function SourceList({ sources }: { sources: Source[] }) {
   const { everyone, countries, legislatures, councils, scores, other } = groupSources(sources);
+  const playoffs = scores.some((s) => s.postseason); // everyone sees these (#404)
   // A list from before #381 doesn't say who sees what, so nothing is said about it.
   const grouped = everyone.length < sources.length;
   return (
@@ -53,10 +54,18 @@ export function SourceList({ sources }: { sources: Source[] }) {
         </Group>
       )}
       {scores.length > 0 && (
-        <Group title="For readers who follow a team">
+        <Group
+          title={
+            playoffs
+              ? 'For every reader, and readers who follow a team'
+              : 'For readers who follow a team'
+          }>
           <Entry name="Final scores" kind={scores[0].kind}>
             <ThemedText type="small">
-              Each score is shown only to readers who follow one of the teams.
+              {playoffs
+                ? 'Playoff scores are shown to every reader. Other scores are shown only to readers ' +
+                  'who follow one of the teams.'
+                : 'Each score is shown only to readers who follow one of the teams.'}
             </ThemedText>
             {scoreServices(scores).map(({ credit, homepage, leagues }) => (
               <View key={credit}>

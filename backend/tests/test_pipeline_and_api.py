@@ -151,6 +151,7 @@ def test_sources_lists_every_active_source_and_who_sees_it(store):
         "homepage": "https://www.cbc.ca/news/politics",
         "scope": "ca",
         "league": None,
+        "postseason": False,
         "outlet": "CBC News: Politics",
         "licence": None,
     }

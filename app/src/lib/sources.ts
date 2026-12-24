@@ -79,7 +79,8 @@ export function scoreServices(
   const credits = [...new Set(scores.map((source) => scoreCredit({ source })))];
   return credits.map((credit) => {
     const from = scores.filter((source) => scoreCredit({ source }) === credit);
-    const leagues = from.map((s) => interestLabel(`league:${s.league}`));
+    // A league's regular season and its playoffs are two sources with one name (#404).
+    const leagues = [...new Set(from.map((s) => interestLabel(`league:${s.league}`)))];
     return { credit, homepage: from[0].homepage, leagues: listNames(leagues) };
   });
 }

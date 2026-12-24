@@ -71,7 +71,9 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
 - **Team results** ([#69](https://github.com/JustinGOrefice/NoNews/pull/69)): a reader who follows an NBA, NFL, MLB or WNBA team
   gets its regular-season final scores in Sports, ranked up like any followed story. Everyone
   else's Sports section keeps only postseason games, records and other significant results
-  (decided in the [[Editorial Policy Review]]). The scores come from BALLDONTLIE and are written
+  (decided in the [[Editorial Policy Review]]). Those leagues' playoff scores come from
+  BALLDONTLIE too, for every reader, in the main feed
+  ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). The scores come from BALLDONTLIE and are written
   from the game data with no AI call ("Boston Celtics beat New York Knicks 112-104"). The app
   asks `/v1/feed/sports/results` for every league with scores, only when the reader follows a
   team, and keeps that team's games on the device, so the server never learns which teams anyone

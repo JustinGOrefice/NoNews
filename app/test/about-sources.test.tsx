@@ -97,6 +97,27 @@ it('lists each source under who sees it, with one entry for states, cities and s
   ]);
 });
 
+it('says playoff scores are for every reader, once they are a source (#404)', async () => {
+  const playoffs = source('playoffs-nba', 'NBA playoffs', {
+    kind: 'results',
+    league: 'nba',
+    postseason: true,
+  });
+  await showSources([NPR, ...SCORES, playoffs]);
+  const lines = listed();
+  expect(lines.slice(lines.indexOf('Final scores') - 1)).toEqual([
+    'For every reader, and readers who follow a team',
+    'Final scores',
+    'Final score',
+    'Playoff scores are shown to every reader. Other scores are shown only to readers ' +
+      'who follow one of the teams.',
+    'NBA, NFL, MLB and WNBA',
+    'BALLDONTLIE game data',
+    'Premier League',
+    'Football data provided by the Football-Data.org API',
+  ]);
+});
+
 it('names the licence of a source that asks for it, with a link', async () => {
   const licence = { name: 'Open Government Licence v3.0', url: 'https://example.org/ogl' };
   await showSources([NPR, { ...BBC_UK, name: 'legislation.gov.uk', licence }]);

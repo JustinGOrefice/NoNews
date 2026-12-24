@@ -186,6 +186,7 @@ def source_details(s: Source) -> dict[str, Any]:
         "homepage": s.homepage,
         "scope": s.scope,
         "league": s.league,
+        "postseason": s.postseason,  # playoff scores, shown to everyone (#404)
         "outlet": s.outlet or s.name,  # the app counts outlets, not sources (#382)
         "licence": {"name": s.licence.name, "url": s.licence.url} if s.licence else None,
     }

@@ -191,6 +191,10 @@ def test_each_service_reads_its_own_leagues_and_its_rate_limit_stops_only_them(s
         "results-nfl",
         "results-mlb",
         "results-wnba",
+        "playoffs-nba",
+        "playoffs-nfl",
+        "playoffs-mlb",
+        "playoffs-wnba",
     ]
     assert list(report.source_errors) == ["results-premier-league"]
     assert report.results == 1  # the NBA game

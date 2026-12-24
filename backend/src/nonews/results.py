@@ -1,10 +1,15 @@
-"""Regular-season final scores from BALLDONTLIE, for readers who follow one of the teams.
+"""Final scores from BALLDONTLIE: the regular season for readers who follow one of the teams,
+and the playoffs for everyone.
 
 The editorial policy keeps feed recaps of regular-season games out of the Sports section for
-everyone; postseason games, records and milestones still come through the feeds. A fan's own
-team's games come from here instead: complete and factual, written from the score with no
+everyone; postseason games, records and milestones are significant. A fan's own team's
+regular-season games come from here: complete and factual, written from the score with no
 classifier call, and shown only to readers who follow one of the teams (/v1/feed/sports/results;
 the app filters to its teams on the device).
+
+Playoff games come from here too (#404), written up the same way and shown to everyone in the
+main feed, since no feed carries them while BBC Sport and NPR Sports are paused (#389). They're
+asked for only in the months a league's postseason can have games (`playoff_months`).
 
 The free tier covers these four leagues, at 5 requests a minute. Docs: https://docs.balldontlie.io/
 The Premier League's come from football-data.org instead (football_data.py, #74).
@@ -37,6 +42,7 @@ MAX_PAGES = 3  # per league per run; a full NBA or MLB slate over two days fits 
 REQUEST_GAP_S = 13.0
 RATE_LIMIT_WAIT_S = 60.0
 WHY = "A regular-season result for a team you follow."
+WHY_PLAYOFFS = "A playoff result, shown to every reader."
 # All four leagues play in North America and list games by the local date. A start time in UTC
 # minus 5 hours gives that date: an evening game at 00:00-03:00 UTC belongs to the day before.
 SCHEDULE_OFFSET = timedelta(hours=5)
@@ -66,6 +72,10 @@ class LeagueApi:
     # The request filter for regular-season games only (#184). Each league names it its own
     # way. Without it MLB returns spring training, and the NBA its play-in and NBA Cup final.
     regular: tuple[str, str | int]
+    # The request filter for postseason games only (#404), and the months (UTC) the league's
+    # postseason can have games in. Outside them no request is made.
+    playoffs: tuple[str, str | int]
+    playoff_months: frozenset[int]
 
 
 LEAGUES: dict[str, LeagueApi] = {
@@ -77,6 +87,8 @@ LEAGUES: dict[str, LeagueApi] = {
         ("home_team_score",),
         ("visitor_team_score",),
         ("season_type", "regular"),  # not preseason, ist (the NBA Cup final), playin, playoffs
+        ("season_type", "playoffs"),  # not the play-in or the NBA Cup final
+        frozenset({4, 5, 6}),
     ),
     "nfl": LeagueApi(
         "/nfl/v1/games",
@@ -86,6 +98,8 @@ LEAGUES: dict[str, LeagueApi] = {
         ("home_team_score",),
         ("visitor_team_score",),
         ("season_types[]", 2),  # 1 preseason, 2 regular season, 3 postseason
+        ("season_types[]", 3),
+        frozenset({1, 2}),  # wild card weekend to the Super Bowl
     ),
     "wnba": LeagueApi(
         "/wnba/v1/games",
@@ -95,6 +109,8 @@ LEAGUES: dict[str, LeagueApi] = {
         ("home_score",),
         ("away_score",),
         ("season_type", 2),  # 2 regular season, 3 postseason
+        ("season_type", 3),
+        frozenset({9, 10}),
     ),
     "mlb": LeagueApi(
         "/mlb/v1/games",
@@ -104,6 +120,8 @@ LEAGUES: dict[str, LeagueApi] = {
         ("home_team_data", "runs"),
         ("away_team_data", "runs"),
         ("season_type", "regular"),  # not spring_training or postseason
+        ("season_type", "postseason"),
+        frozenset({9, 10, 11}),
     ),
 }
 
@@ -140,17 +158,21 @@ class BallDontLie:
         return body
 
     def finals(self, source: Source, days: list[date]) -> list[tuple[RawArticle, Verdict]]:
-        """The league's regular-season games that finished on these days, written up.
+        """The league's games that finished on these days, written up: its regular season,
+        or for a postseason source its playoffs, and none outside `playoff_months`.
         Raises httpx.HTTPError when the service fails (a 429 included: retried next run)."""
         league = source.league or ""
         api = LEAGUES[league]
         games: list[tuple[RawArticle, Verdict]] = []
+        if source.postseason and not any(d.month in api.playoff_months for d in days):
+            return games
+        kind = api.playoffs if source.postseason else api.regular
         cursor: Any = None
         for _ in range(MAX_PAGES):
             params: list[tuple[str, str | int | float | bool | None]] = [
                 ("dates[]", d.isoformat()) for d in days
             ]
-            params += [api.regular, ("per_page", PER_PAGE)]
+            params += [kind, ("per_page", PER_PAGE)]
             if cursor is not None:
                 params.append(("cursor", cursor))
             body = self._get(api.path, httpx.QueryParams(params))
@@ -177,6 +199,17 @@ def _regular(game: dict[str, Any]) -> bool:
     don't give it at all."""
     kind = game.get("season_type")
     return kind is None or str(kind).lower() in {"regular", "2"}
+
+
+def _postseason(game: dict[str, Any]) -> bool:
+    """True for a game the request asked for as the postseason, unless it says it's of
+    another type: the NBA's play-in and NBA Cup final are left out."""
+    if game.get("postseason") is True:
+        return True
+    kind = game.get("season_type")
+    if kind is not None:
+        return str(kind).lower() in {"playoffs", "postseason", "3"}
+    return game.get("postseason") is not False
 
 
 def _dig(game: dict[str, Any], path: tuple[str, ...]) -> Any:
@@ -212,10 +245,15 @@ def game_day(game: dict[str, Any], when: datetime) -> date:
 def write_up(
     source: Source, league: str, api: LeagueApi, game: dict[str, Any]
 ) -> tuple[RawArticle, Verdict] | None:
-    """A finished regular-season game as an article and its verdict, or None to skip it.
-    Postseason games are left to the feeds, which every reader sees. The request asks for the
-    regular season only; a game that says it's of another type is skipped all the same."""
-    if game.get("postseason") or not is_final(game) or not _regular(game):
+    """A finished game as an article and its verdict, or None to skip it: a regular-season
+    game for a results source, a playoff game for a postseason one. The request asks for that
+    kind only; a game that says it's of another type is skipped all the same."""
+    if not is_final(game):
+        return None
+    if source.postseason:
+        if not _postseason(game):
+            return None
+    elif game.get("postseason") or not _regular(game):
         return None
     home = clean_text(_dig(game, (api.home, api.name)), 80)
     away = clean_text(_dig(game, (api.away, api.name)), 80)
@@ -238,7 +276,7 @@ def write_up(
         headline = f"{winner} beat {loser} {high}-{low}"
         where = "at home" if won_home else "on the road"
         summary = f"The {winner} beat the {loser} {high}-{low} {where} on {day}."
-    summary += f" {label} regular season, final score."
+    summary += f" {label} {'playoffs' if source.postseason else 'regular season'}, final score."
     return scored(
         source,
         key=f"balldontlie/{league}/{game['id']}",
@@ -248,6 +286,7 @@ def write_up(
         summary=summary,
         when=when,
         teams=[home, away],
+        why=WHY_PLAYOFFS if source.postseason else WHY,
     )
 
 

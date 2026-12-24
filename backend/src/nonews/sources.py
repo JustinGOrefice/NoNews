@@ -56,9 +56,12 @@ class Source:
     # or city ("us-wa-seattle"), or another country ("gb"). Sources with None are shown to
     # everyone.
     scope: str | None = None
-    # Results sources only: the league of these final scores. They go only to readers who
-    # follow one of the teams, through /v1/feed/sports/results, never the main feed.
+    # Results sources only: the league of these final scores. Regular-season scores go only to
+    # readers who follow one of the teams, through /v1/feed/sports/results, never the main feed.
     league: str | None = None
+    # Results sources only: this source's games are the league's postseason, shown to everyone
+    # in the main feed like any other sports story (#404).
+    postseason: bool = False
     # The outlet, as readers know it, when more than one source here is its. Two articles from
     # one outlet aren't two outlets reporting the story (#382).
     outlet: str | None = None
@@ -713,6 +716,22 @@ RESULTS_SOURCES: tuple[Source, ...] = tuple(
     )
     for league, label in RESULTS_LEAGUES.items()
 )
+# The same leagues' playoff games, for everyone: the editorial policy counts a postseason game
+# as significant, and with BBC Sport and NPR Sports paused (#389) no feed carries them (#404).
+# BALLDONTLIE's leagues only: the Premier League has no playoffs.
+POSTSEASON_SOURCES: tuple[Source, ...] = tuple(
+    Source(
+        id=f"playoffs-{league}",
+        name=f"{RESULTS_LEAGUES[league]} playoffs",
+        feed_url="",  # fetched through a scores API, not a feed
+        homepage="https://www.balldontlie.io/",
+        kind="results",
+        leaning_category="sports",
+        league=league,
+        postseason=True,
+    )
+    for league in ("nba", "nfl", "mlb", "wnba")
+)
 
 
 def us_local(scope: str | None) -> bool:
@@ -729,6 +748,7 @@ SOURCES_BY_ID: dict[str, Source] = {
         *NATIONAL_LAW_SOURCES,
         *REGULATION_SOURCES,
         *RESULTS_SOURCES,
+        *POSTSEASON_SOURCES,
     )
 }
 
