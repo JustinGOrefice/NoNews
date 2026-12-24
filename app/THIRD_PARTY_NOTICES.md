@@ -3,8 +3,9 @@
 The NoNews app is licensed under the GNU Affero General Public License, version 3 only
 (AGPL-3.0-only): see the repository's root `LICENSE`. This file keeps the notices of code from
 elsewhere that is kept in the app's own files. The packages the app installs from npm, with
-their licences, are listed in `licences.txt`, which `scripts/write-licences.js` writes when the
-web version is built and the web version serves at `/licences.txt` (#429).
+their licences, are listed by `scripts/write-licences.js` when the app is built: the web
+version serves the list at `/licences.txt`, and the iOS and Android apps show it on their
+Open-source licences screen (#429).
 
 ## Expo's app template
 

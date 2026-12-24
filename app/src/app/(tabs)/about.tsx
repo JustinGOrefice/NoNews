@@ -15,6 +15,7 @@ import {
   EDITOR_EMAIL,
   fetchBalance,
   fetchSources,
+  LICENCES_FILE_URL,
   POLICY_LINKS,
   SOURCE_URL,
   type Source,
@@ -39,13 +40,6 @@ const PRINCIPLES = [
     'Stories come only from the sources listed below: primary documents, public broadcasters, science outlets, solutions journalism, nonprofit media, and score services. Every story except a final score links to the original.',
   ],
 ] as const;
-
-// The licences of the packages the app is built from. The web build has them as a file
-// (scripts/write-licences.js, #429); the iOS and Android builds don't yet.
-const LICENCES_URL =
-  process.env.EXPO_OS === 'web' && globalThis.location
-    ? (`${globalThis.location.origin}/licences.txt` as `${string}:${string}`)
-    : null;
 
 export default function AboutScreen() {
   usePageTitle('About');
@@ -177,10 +171,17 @@ export default function AboutScreen() {
             <ExternalLink href={SOURCE_URL}>
               <ThemedText type="linkPrimary">Source code</ThemedText>
             </ExternalLink>
-            {LICENCES_URL && (
-              <ExternalLink href={LICENCES_URL}>
+            {/* The packages' licences: a file of the web build, a screen of the phone apps'. */}
+            {LICENCES_FILE_URL ? (
+              <ExternalLink href={LICENCES_FILE_URL}>
                 <ThemedText type="linkPrimary">Open-source licences</ThemedText>
               </ExternalLink>
+            ) : (
+              <Link href="/licences" asChild>
+                <Pressable>
+                  <ThemedText type="linkPrimary">Open-source licences</ThemedText>
+                </Pressable>
+              </Link>
             )}
           </View>
 

@@ -28,6 +28,17 @@ both stores require for every upload: EAS keeps the number (`"appVersionSource":
 ([#190](https://github.com/JustinGOrefice/NoNews/issues/190)). The version readers see,
 `version` in `app/app.json`, is still raised by hand for each release.
 
+Each EAS build runs `app/scripts/eas-build-post-install.sh` after it installs the packages
+(package.json's `eas-build-post-install`, one of EAS's build lifecycle hooks). It writes the
+packages' licences list that About's **Open-source licences** screen shows, and builds in the
+commit the build is made from (EAS's `EAS_BUILD_GIT_COMMIT_HASH`) for About's **Source code**
+link, which then goes to that commit's code
+([#429](https://github.com/JustinGOrefice/NoNews/issues/429)). It hands the commit to Expo in
+`.env.production.local` on EAS's build machine, which Expo reads when it bundles the app's
+JavaScript for a release build. A build that has no commit, or bundles without that file, links
+to the repository's main page instead. Build from a clean, pushed commit, so that the link
+shows the code that's in the app.
+
 Apple asks of every iOS build whether it uses encryption that needs export papers. The answer is
 in `app/app.json`, so no build or upload stops to ask:
 `ios.infoPlist.ITSAppUsesNonExemptEncryption` is `false`

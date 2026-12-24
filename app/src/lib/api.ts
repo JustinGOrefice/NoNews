@@ -235,8 +235,33 @@ export const POLICY_LINKS = {
   /** The privacy policy (wiki/Privacy.md), also the stores' privacy policy URL (#254). */
   privacy: `${REPO}/wiki/Privacy`,
 } as const;
-/** NoNews's source code, which the AGPL asks a network service to offer its users (#429). */
-export const SOURCE_URL = REPO;
+/** A commit id: 7 to 40 hexadecimal digits, as git abbreviates or writes it in full. */
+const COMMIT = /^[0-9a-f]{7,40}$/;
+
+/**
+ * Where to read the code of a build: the commit it was built from, or the repository's main page
+ * when that isn't known or isn't a commit id.
+ */
+export function sourceUrl(commit: string | undefined): string {
+  const id = commit?.trim().toLowerCase();
+  return id && COMMIT.test(id) ? `${REPO}/tree/${id}` : REPO;
+}
+
+/**
+ * NoNews's source code, which the AGPL asks a network service to offer its users (#429): the
+ * code this build runs. The web image is given its commit (deploy/compose.yaml), and an EAS build
+ * its own (scripts/eas-build-post-install.sh).
+ */
+export const SOURCE_URL = sourceUrl(process.env.EXPO_PUBLIC_SOURCE_COMMIT);
+
+/**
+ * The web version's licences file, written into its build by scripts/write-licences.js. The iOS
+ * and Android apps have none: they show the same list on a screen of their own (#429).
+ */
+export const LICENCES_FILE_URL =
+  process.env.EXPO_OS === 'web' && globalThis.location
+    ? (`${globalThis.location.origin}/licences.txt` as `${string}:${string}`)
+    : null;
 
 /**
  * The feed's quality bar, by section (backend store.BAR; a backend test keeps the two the same).

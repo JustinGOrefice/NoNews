@@ -6,6 +6,7 @@
 uv tool install pre-commit
 pre-commit install                 # runs checks on every commit and push
 cd app && npm run typegen          # Expo route types (fresh clones only)
+npm run licences                   # the packages' licences list (again after npm install)
 ```
 
 The app's pre-commit checks run `npm`, so Node 26 must be on the `PATH` where you commit. With

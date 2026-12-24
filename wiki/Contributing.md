@@ -35,6 +35,17 @@
 
 Name branches `feature/<name>` (or `fix/<name>` for bug fixes).
 
+## Licence of contributions
+
+NoNews is licensed under the AGPL (`AGPL-3.0-only`) with an additional permission, under the
+AGPL's section 7, to distribute it through app stores such as Apple's App Store and Google Play,
+whose terms add restrictions the AGPL alone doesn't allow. The permission's text is in the
+[README](https://github.com/JustinGOrefice/NoNews#additional-permission-for-app-stores-agpl-section-7).
+Contributions are accepted under the same terms: by opening a pull request, you license your
+contribution under `AGPL-3.0-only` with that permission. Code from elsewhere that a pull request
+adds keeps its own licence: say which in the pull request, and add its notice to
+`app/THIRD_PARTY_NOTICES.md` if it goes into the app.
+
 ## Issues
 
 Use the issue forms: **Bug report**, **Feature request**, or **Story problem** for a

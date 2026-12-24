@@ -28,6 +28,7 @@ export default function RootLayout() {
         <Stack.Screen name="balance" options={{ title: 'Balance' }} />
         <Stack.Screen name="saved" options={{ title: 'Saved stories' }} />
         <Stack.Screen name="interests" options={{ title: 'Your interests' }} />
+        <Stack.Screen name="licences" options={{ title: 'Open-source licences' }} />
         <Stack.Screen name="article/[id]" options={{ title: '' }} />
         <Stack.Screen name="+not-found" options={{ title: '' }} />
       </Stack>

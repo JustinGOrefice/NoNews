@@ -49,6 +49,7 @@ example
 
 # written at build time by scripts/write-licences.js
 /public/licences.txt
+/src/generated/
 
 # end-to-end test output
 /test-results

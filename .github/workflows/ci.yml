@@ -92,6 +92,11 @@ jobs:
             > "$RUNNER_TEMP/compose.json"
           test "$(jq -r .services.caddy.environment.SPORTSTOOLS_HOSTNAME "$RUNNER_TEMP/compose.json")" \
             = sportstools.localhost
+          echo "The web version is built with the commit being deployed, for its Source code link"
+          COMPOSE_PROFILES=web NONEWS_COMMIT=0123abc docker compose config --format json \
+            > "$RUNNER_TEMP/web.json"
+          test "$(jq -r .services.web.build.args.EXPO_PUBLIC_SOURCE_COMMIT "$RUNNER_TEMP/web.json")" \
+            = 0123abc
       - name: The Caddyfile is valid
         run: |
           docker run --rm -e NONEWS_HOSTNAME=api.example.com \
@@ -112,7 +117,8 @@ jobs:
           grep -q '"sports.example.com"' "$RUNNER_TEMP/adapted.json"
       - name: The web image serves the app
         run: |
-          docker build -t nonews-web --build-arg EXPO_PUBLIC_API_URL=https://api.example.com app
+          docker build -t nonews-web --build-arg EXPO_PUBLIC_API_URL=https://api.example.com \
+            --build-arg EXPO_PUBLIC_SOURCE_COMMIT="$GITHUB_SHA" app
           docker run -d --name web -p 8080:8080 nonews-web
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o index.html http://localhost:8080/
           grep -q '<div id="root">' index.html
@@ -124,6 +130,8 @@ jobs:
           grep -qi 'cache-control: .*immutable' headers
           grep -qi "connect-src https://api.example.com;" headers
           grep -rq 'https://api.example.com' app.js
+          echo "About's Source code link names the commit it was built from (#429)"
+          grep -q "$GITHUB_SHA" app.js
           echo "The packages' licences are served, after the app's own notices (#429)"
           curl -fsS -o licences.txt http://localhost:8080/licences.txt
           grep -q '^react-native 0\.' licences.txt
