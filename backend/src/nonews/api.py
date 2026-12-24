@@ -21,7 +21,7 @@ from . import balance
 from .env import flag, hours
 from .ops import backup_folder, newest_backup
 from .sources import ALL_SOURCES_BY_ID, HELD_SOURCE_IDS, RESULTS_LEAGUES, SOURCES_BY_ID, Source
-from .store import CURSOR_SEP, Store, cursor_after, local_scopes
+from .store import CURSOR_SEP, Store, cursor_after, local_scopes, results_cursor
 from .story_day import story_day
 
 log = logging.getLogger(__name__)
@@ -285,14 +285,24 @@ def add_results_routes(app: FastAPI, store: Store) -> None:
         since: Annotated[
             datetime | None, Query(description="ISO timestamp: only games from then on")
         ] = None,
+        before: str | None = Query(
+            None,
+            max_length=100,
+            description="For the next page: the next_cursor of the page before. An ISO "
+            "timestamp also works, in any zone (none means UTC): the games before it.",
+        ),
         limit: int = Query(100, ge=1, le=MAX_RESULTS),
     ) -> dict[str, Any]:
-        """Regular-season final scores, for readers who follow one of the teams. The app asks
-        for whole leagues and keeps its own teams' games, so the server never learns which
-        teams a reader follows."""
+        """Regular-season final scores, for readers who follow one of the teams, newest first.
+        The app asks for whole leagues and keeps its own teams' games, so the server never
+        learns which teams a reader follows. A full page has a `next_cursor` for the games
+        after it, so a busy few days' games can all be read; otherwise it's null."""
         start = since or datetime.now(UTC) - timedelta(days=RESULTS_LOOKBACK_DAYS)
-        found = store.results(leagues, since=stored_time(start), limit=limit)
-        return {"items": [with_source(a) for a in found]}
+        until = stored_cursor(before) if before else None
+        found = store.results(leagues, since=stored_time(start), before=until, limit=limit)
+        items = [with_source(a) for a in found]
+        next_cursor = results_cursor(items[-1]) if len(items) == limit else None
+        return {"items": items, "next_cursor": next_cursor}
 
 
 def add_feedback_routes(app: FastAPI, store: Store) -> None:

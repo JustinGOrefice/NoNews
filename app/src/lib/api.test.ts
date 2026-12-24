@@ -1,5 +1,6 @@
 import {
   API_URL,
+  type Article,
   barNotes,
   categoryInfo,
   documentLabel,
@@ -13,6 +14,7 @@ import {
   fetchFeed,
   fetchResults,
   isResult,
+  RESULTS_PAGE,
   NotFoundError,
   reportProblem,
   scoreCredit,
@@ -124,14 +126,48 @@ describe('fetchResults', () => {
       'premier-league',
     ]);
     expect(u.searchParams.get('since')).toBe('2026-12-01T00:00:00.000Z');
+    // As many games as the server sends at once, so a busy few days needs one answer at most.
+    expect(u.searchParams.get('limit')).toBe(String(RESULTS_PAGE));
     expect([...u.searchParams.keys()].sort()).toEqual([
       'leagues',
       'leagues',
       'leagues',
       'leagues',
       'leagues',
+      'limit',
       'since',
     ]);
+  });
+
+  it('reads on past a full page, so no followed team’s game is cut off', async () => {
+    const game = (id: string) => ({ id }) as unknown as Article;
+    const pages = [
+      { items: [game('g1'), game('g2')], next_cursor: '2026-12-02T00:30:00+00:00|g2' },
+      { items: [game('g3')], next_cursor: null },
+    ];
+    let answered = 0;
+    const mock = jest.fn(async (_url: string, _init?: RequestInit) => {
+      const page = pages[answered++];
+      return { ok: true, status: 200, json: async () => page };
+    });
+    globalThis.fetch = mock as unknown as typeof fetch;
+    const { items } = await fetchResults('2026-12-01T00:00:00.000Z');
+    expect(items.map((g) => g.id)).toEqual(['g1', 'g2', 'g3']);
+    const asked = mock.mock.calls.map(([u]) => new URL(u).searchParams);
+    expect(asked.map((p) => p.get('before'))).toEqual([null, '2026-12-02T00:30:00+00:00|g2']);
+    // The next page asks for the same leagues and window: still no teams.
+    expect(asked[1].getAll('leagues')).toEqual(asked[0].getAll('leagues'));
+    expect(asked[1].get('since')).toBe('2026-12-01T00:00:00.000Z');
+  });
+
+  it('stops after one answer from a server that doesn’t page, and after a few pages', async () => {
+    const old = respond(200, { items: [{ id: 'g1' }] });
+    await fetchResults('2026-12-01T00:00:00.000Z');
+    expect(old).toHaveBeenCalledTimes(1);
+
+    const endless = respond(200, { items: [{ id: 'g1' }], next_cursor: 'x|g1' });
+    await fetchResults('2026-12-01T00:00:00.000Z');
+    expect(endless).toHaveBeenCalledTimes(5);
   });
 
   it('tells final scores from stories', () => {

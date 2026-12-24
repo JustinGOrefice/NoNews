@@ -168,9 +168,13 @@ league in those months. They're written up like the other scores, with no AI cal
 the main Sports feed. The NBA's play-in and NBA Cup final aren't included.
 
 The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
-requests 13 seconds apart and asks each league at most once an hour, for yesterday and today
-(UTC): 4 requests an hour in all. Its terms allow commercial use on the free plan, with no
-attribution required. Other leagues cost $9.99 a month each (the NWSL isn't covered).
+requests 13 seconds apart and asks each source at most once an hour, for yesterday and today
+(UTC): the four regular-season sources all year, and each playoff source in its months. That's
+4 requests an hour, 5 in a month with one league's playoffs (January, February, April to June,
+November), and 6 in September and October, when the WNBA's and MLB's overlap. A source can take
+up to three pages (`MAX_PAGES` in `results.py`), but two days of any league's games fit in one.
+Its terms allow commercial use on the free plan, with no attribution required. Other leagues
+cost $9.99 a month each (the NWSL isn't covered).
 
 Scores are written from the game data with no AI call, so they add nothing to the Claude bill.
 Each regular-season request asks for the regular season only, since by default MLB's includes
