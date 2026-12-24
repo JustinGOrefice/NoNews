@@ -68,4 +68,11 @@ app/       Expo SDK 59 (React Native + TypeScript, Expo Router): iOS, Android, w
 NoNews, including the editorial policy, is licensed under the
 [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You may use, modify, and
 share it. If you distribute a modified version, or run one as a service that others use over a
-network, you must make its source code available under the same license.
+network, you must make its source code available under the same license. The app's About
+screen links to this repository for that.
+
+Code from elsewhere keeps its own licence. The app started from Expo's MIT-licensed template:
+its notice, and the files that came from it, are in
+[`app/THIRD_PARTY_NOTICES.md`](app/THIRD_PARTY_NOTICES.md). The web version serves the licences
+of the npm packages it's built from at `/licences.txt`, written by `app/scripts/write-licences.js`
+when it's built, and About links to them.

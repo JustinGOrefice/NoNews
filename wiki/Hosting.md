@@ -100,6 +100,10 @@ stories. It needs no store, account or extra server.
 - **The API's address and the editor's email are built in**, so changing either needs `--build`.
 - **The link preview** (`app/public/index.html`, `app/public/preview.png`) names `nonews.dev`.
   Change it for another site.
+- **The packages' licences** are served at `/licences.txt` and linked from About. The build
+  writes the file (`app/scripts/write-licences.js`) from the installed packages, after the
+  app's own notices (`app/THIRD_PARTY_NOTICES.md`), so it matches each build and isn't
+  committed.
 - **To turn it off:** `docker compose rm -sf web`, then remove the three settings and run
   `docker compose up -d`.
 
