@@ -180,6 +180,10 @@ Scores are written from the game data with no AI call, so they add nothing to th
 Each regular-season request asks for the regular season only, since by default MLB's includes
 spring training. The NBA's would also include its play-in and the NBA Cup final. A game marked as
 another season type is skipped as well ([#184](https://github.com/JustinGOrefice/NoNews/issues/184)).
+A game asked for again with a different score (a stat correction, or one marked final before
+its last points) has its write-up replaced, and the old one is kept as a public correction
+([#428](https://github.com/JustinGOrefice/NoNews/issues/428)). The same game with new wording
+alone is left as it is.
 
 Put the keys in `backend/.env`, one `NAME=value` per line. `nonews` reads that file at startup, and
 git ignores it. A variable already set in your shell wins over the file.

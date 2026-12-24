@@ -172,6 +172,13 @@
      Other countries' Acts and regulations get the title rules only: the Haiku check is written for U.S. states
      and cities, and on 2026-12-17 it failed all three of the UK's newest Acts. The four
      countries together passed 34 Acts in the 30 days before ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)).
+   - **Fetching safely** ([`fetch.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/fetch.py),
+     [#425](https://github.com/JustinGOrefice/NoNews/issues/425)): NoNews fetches only over HTTPS,
+     and follows a redirect only to another public HTTPS address, never to the server itself,
+     the other containers or a private network. It reads at most 20 MB of a feed and 50 MB of
+     any other answer, unzipped, and the first 500 pages of a PDF. An article's link reaches
+     readers only as HTTPS: a plain HTTP link is moved to HTTPS, and any other kind is dropped.
+     The minutes readers take a minutes file only from the city's own site.
 2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
    obvious noise ("slams", "red carpet") before any AI call.
 3. **Classifier** ([`classify.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/classify.py)): Claude (`claude-opus-5-5`)

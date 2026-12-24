@@ -21,7 +21,7 @@ from unittest import mock
 
 import httpx
 
-from nonews import classify, pipeline, states
+from nonews import classify, fetch, pipeline, states
 from nonews.classify import Classifier
 from nonews.documents import Congress, CourtListener, DocumentFinder, FederalRegister
 from nonews.local_screen import HaikuScreen
@@ -193,7 +193,8 @@ def run(  # noqa: PLR0913 - keyword-only settings
     store.want({f"us-{code}" for code in STATES}, now)
     with (
         frozen(now),
-        mock.patch("urllib.request.urlopen", urlopen),
+        # Feeds are read through fetch's own opener, which checks redirects (#425).
+        mock.patch.object(fetch, "_OPENER", SimpleNamespace(open=urlopen)),
         mock.patch.object(pipeline, "STATE_SOURCES", state_sources),
         # Open States records signatures a few days late: look back further than production.
         mock.patch.object(pipeline, "STATE_LOOKBACK", STATE_LOOKBACK),

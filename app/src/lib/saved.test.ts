@@ -35,6 +35,41 @@ describe('saved stories', () => {
     expect(result.current.map((s) => s.id)).toEqual(['new', 'old']);
   });
 
+  it('undoes a save it could not write, so a story never looks saved when it isn’t', async () => {
+    const { mod, storage } = load();
+    const { result } = await renderHook(() => mod.useSaved());
+    await act(() => mod.toggleSaved(article('a')));
+    jest.spyOn(storage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+    await act(() => expect(mod.toggleSaved(article('b'))).rejects.toThrow('disk full'));
+    expect(result.current.map((s) => s.id)).toEqual(['a']);
+    await act(() => mod.toggleSaved(article('b'))); // tapping again saves it
+    expect(result.current.map((s) => s.id)).toEqual(['b', 'a']);
+    jest.spyOn(storage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+    await act(() => expect(mod.removeSaved('a')).rejects.toThrow('disk full'));
+    expect(result.current.map((s) => s.id)).toEqual(['b', 'a']); // still saved on the device
+    const saved = JSON.parse((await storage.getItem(KEY))!) as SavedStory[];
+    expect(saved.map((s) => s.id)).toEqual(['b', 'a']);
+  });
+
+  it('keeps a failed save that a later, written change already includes', async () => {
+    const { mod, storage } = load();
+    const { result } = await renderHook(() => mod.useSaved());
+    let fail!: (e: Error) => void;
+    jest
+      .spyOn(storage, 'setItem')
+      .mockReturnValueOnce(new Promise<void>((_, reject) => (fail = reject)));
+    let first!: Promise<void>;
+    await act(() => {
+      first = mod.toggleSaved(article('a'));
+    });
+    await act(() => mod.toggleSaved(article('b'))); // writes a too
+    await act(async () => {
+      fail(new Error('disk full'));
+      await expect(first).rejects.toThrow('disk full');
+    });
+    expect(result.current.map((s) => s.id)).toEqual(['b', 'a']);
+  });
+
   it('starts empty when the stored list is unreadable', async () => {
     const { mod, storage } = load();
     await storage.setItem(KEY, 'nope');

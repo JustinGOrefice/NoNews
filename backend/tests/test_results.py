@@ -1,6 +1,7 @@
 """Final scores from BALLDONTLIE: the regular season for followers of the teams, the playoffs
 for everyone (#404)."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import httpx
@@ -306,6 +307,35 @@ def test_results_reach_only_readers_who_ask_and_stay_out_of_everything_else(stor
     assert [
         i.id for i in store.included_between(NOW - timedelta(days=1), NOW + timedelta(days=1))
     ] == ["s1"]
+
+
+def test_a_corrected_final_score_replaces_the_old_one_as_a_public_correction(store):
+    def poll(game, when):
+        return store.add_results([write_up(NBA, "nba", LEAGUES["nba"], game)], when, "balldontlie")
+
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, datetime=NOW.isoformat())
+    gid = write_up(NBA, "nba", LEAGUES["nba"], game)[0].id
+    assert poll(game, NOW) == 1
+    assert poll(game, NOW) == 0  # the next poll gives the same score: nothing changes
+    article, verdict = write_up(NBA, "nba", LEAGUES["nba"], game)
+    reworded = replace(article, description="The Celtics won.")  # new wording, same score
+    assert store.add_results([(reworded, verdict)], NOW, "balldontlie") == 0
+    assert store.get(gid)["corrections"] == []
+
+    later = NOW + timedelta(hours=1)
+    assert poll({**game, "visitor_team_score": 114}, later) == 0  # the service corrects it
+    item = store.get(gid)
+    assert item["headline"] == "New York Knicks beat Boston Celtics 114-112"
+    assert item["summary"].startswith("The New York Knicks beat the Boston Celtics 114-112")
+    [correction] = item["corrections"]
+    assert correction["kind"] == "source_correction"
+    assert correction["before"]["headline"] == "Boston Celtics beat New York Knicks 112-104"
+    assert store.stats() == {"included": 1}
+
+    # A score the editor retracted stays as it was.
+    store.retract(gid, "wrong game", later)
+    poll({**game, "visitor_team_score": 116}, later)
+    assert store.get(gid)["headline"] == "New York Knicks beat Boston Celtics 114-112"
 
 
 def test_a_busy_few_days_of_scores_can_all_be_read_page_by_page(store):

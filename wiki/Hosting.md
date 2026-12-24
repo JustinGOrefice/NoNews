@@ -9,7 +9,7 @@ folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
 | `caddy` | HTTPS for the API's hostname, and the web version's, and SportsTools's once configured ([below](#sportstools)). Gets and renews certificates itself. Refuses request bodies over 16 KB. |
 | `api` | `nonews serve`, reachable only through Caddy. Gets the settings it reads from `.env`, and none of the keys. |
 | `web` | The web version of the app: static files, reachable only through Caddy. Off until configured ([below](#the-web-version)). |
-| `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. |
+| `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. Limited to 1 GB of memory, so a runaway ingest stops alone and restarts. |
 | `backup-offsite` | Copies the backups to S3-compatible storage every hour. Off until configured. |
 
 The database (`/data/nonews.db`) and its backups (`/data/backups/`) live in the `data` Docker

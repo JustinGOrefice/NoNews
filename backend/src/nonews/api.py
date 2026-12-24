@@ -108,7 +108,8 @@ class RateLimit:
     together. Keys stay in memory for about an hour after their last call, and are never
     stored."""
 
-    MAX_KEYS = 20_000  # past this the oldest key is forgotten, so a flood can't use up memory
+    # Past this the least recently used key is forgotten, so a flood can't use up memory.
+    MAX_KEYS = 20_000
     SWEEP_EVERY_S = 300
 
     def __init__(self, limit: int, *, total: int | None = None) -> None:
@@ -126,15 +127,17 @@ class RateLimit:
                 self.sweep_at = now + self.SWEEP_EVERY_S
                 for idle in [k for k, c in self.calls.items() if not c or c[-1] < hour_ago]:
                     del self.calls[idle]
-            calls = self.calls.get(key) or deque()
+            # Taken out and put back last, so the keys run from least to most recently used.
+            calls = self.calls.pop(key, None) or deque()
             for recent in (calls, self.all_calls):
                 while recent and recent[0] < hour_ago:
                     recent.popleft()
-            if len(calls) >= self.limit:
+            full = self.total is not None and len(self.all_calls) >= self.total
+            if len(calls) >= self.limit or full:
+                if calls:
+                    self.calls[key] = calls
                 return False
-            if self.total is not None and len(self.all_calls) >= self.total:
-                return False
-            if key not in self.calls and len(self.calls) >= self.MAX_KEYS:
+            if len(self.calls) >= self.MAX_KEYS:
                 del self.calls[next(iter(self.calls))]
             self.calls[key] = calls
             calls.append(now)

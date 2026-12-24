@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import sqlite3
+import unicodedata
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -359,12 +360,22 @@ def _retag(store: Store, args: argparse.Namespace, now: datetime) -> None:
         )
 
 
+# Bidirectional overrides and isolates: they reorder the text that follows them on screen.
+_BIDI = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
+def printable(text: str) -> str:
+    """A reader's text on one line, with no control character that could make the terminal show
+    something else: escape sequences, a carriage return, a line that looks like another report."""
+    return "".join(" " if unicodedata.category(c) == "Cc" or c in _BIDI else c for c in text)
+
+
 def print_report(r: dict[str, Any]) -> None:
     state = f"resolved: {r['resolution']}" if r["resolved_at"] else "open"
     print(f"#{r['id']} {r['at'][:16]} {r['reason']} [{state}]")
     print(f"    {r['article_id']} {r['source_id']}: {r['headline']}")
     if r["note"]:
-        print(f"    note: {r['note']}")
+        print(f"    note: {printable(r['note'])}")
 
 
 def _delete_report(store: Store, report_id: int, yes: bool) -> None:
@@ -491,7 +502,8 @@ def print_costs(rows: list[dict[str, Any]]) -> None:
                 f"${r['cost'] or 0:>8,.2f}{unpriced}"
             )
         if classified:
-            print(f"    per article classified (all tasks): ${total / classified:.4f}")
+            # Calls, not articles: a cache warm-up and a question asked again are calls too.
+            print(f"    per classify call (all tasks): ${total / classified:.4f}")
     print(
         "Input tokens: new (not cached), written to the prompt cache (a miss: 2x the input "
         "price for 1 hour, 1.25x for 5 minutes) and read from it (5-10% of the input price). "
