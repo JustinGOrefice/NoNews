@@ -398,6 +398,9 @@ def test_a_playoff_source_keeps_only_postseason_games(kind, kept):
     game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, season_type=kind)
     del game["postseason"]
     assert (write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is not None) is kept
+    # A game's type decides, even when it's also marked postseason.
+    game["postseason"] = True
+    assert (write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is not None) is kept
 
 
 @pytest.mark.parametrize(

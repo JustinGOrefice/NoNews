@@ -203,9 +203,8 @@ def _regular(game: dict[str, Any]) -> bool:
 
 def _postseason(game: dict[str, Any]) -> bool:
     """True for a game the request asked for as the postseason, unless it says it's of
-    another type: the NBA's play-in and NBA Cup final are left out."""
-    if game.get("postseason") is True:
-        return True
+    another type: the NBA's play-in and NBA Cup final are left out, even when they're also
+    marked `postseason`. A game's type decides; the flag only when it gives none."""
     kind = game.get("season_type")
     if kind is not None:
         return str(kind).lower() in {"playoffs", "postseason", "3"}
