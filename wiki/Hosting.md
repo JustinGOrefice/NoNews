@@ -91,19 +91,28 @@ stories. It needs no store, account or extra server.
    NONEWS_WEB_HOSTNAME=<your-domain>
    NONEWS_EDITOR_EMAIL=editor@<your-domain>
    ```
-4. **Start it:** `docker compose up -d --build`, then `docker compose ps` should show `web` as
-   healthy. After a change to `deploy/Caddyfile`, also `docker compose restart caddy`.
+4. **Start it:** `NONEWS_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`, then
+   `docker compose ps` should show `web` as healthy. After a change to `deploy/Caddyfile`, also
+   `docker compose restart caddy`.
 
 - **Memory:** the build peaked at 660–780 MB with the one worker the Dockerfile sets (3.5 GB with
   Expo's default on a 16-core machine), so it fits a 2 GB server with swap while ingest runs.
   Docker skips it when nothing in `app/` changed.
-- **The API's address and the editor's email are built in**, so changing either needs `--build`.
+- **The API's address, the editor's email and the commit are built in**, so changing any of them
+  needs `--build`.
+- **The commit** (`NONEWS_COMMIT`) is the one the server runs, for About's **Source code** link,
+  which the AGPL expects a network service to offer: it goes to that commit's code on GitHub
+  ([#429](https://github.com/JustinGOrefice/NoNews/issues/429)). The update command below sets it.
+  Built without it (a plain `docker compose up -d --build`), the link goes to the repository's
+  main page instead. A new commit is a new build of the web version, so each update rebuilds
+  it, even when nothing in `app/` changed.
 - **The link preview** (`app/public/index.html`, `app/public/preview.png`) names `nonews.dev`.
   Change it for another site.
 - **The packages' licences** are served at `/licences.txt` and linked from About. The build
   writes the file (`app/scripts/write-licences.js`) from the installed packages, after the
   app's own notices (`app/THIRD_PARTY_NOTICES.md`), so it matches each build and isn't
-  committed.
+  committed. The iOS and Android apps show the same list on a screen of their own
+  ([[App Setup]]).
 - **To turn it off:** `docker compose rm -sf web`, then remove the three settings and run
   `docker compose up -d`.
 
@@ -220,7 +229,10 @@ able to change them. Copies never overwrite: every backup has its own name.
   was taken.
 - **A manual ingest:** `docker compose exec worker nonews ingest`. If the scheduled one is
   fetching or classifying, the manual one skips that part and lists it in its report's `busy`.
-- **Updates:** `git pull && docker compose up -d --build`. If the update changed
+- **Updates:** `git pull && NONEWS_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`.
+  `NONEWS_COMMIT` tells the web version which commit it runs, for About's Source code link (see
+  "The web version"): leave it out and the link goes to the repository's main page. If the
+  update changed
   `deploy/Caddyfile`, also run `docker compose restart caddy`: Caddy reads that file only when
   it starts. Updating is safe during an ingest run: the
   database keeps the id of each batch sent to Claude, so the restarted worker collects those

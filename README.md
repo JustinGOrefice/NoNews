@@ -66,13 +66,37 @@ app/       Expo SDK 59 (React Native + TypeScript, Expo Router): iOS, Android, w
 ## License
 
 NoNews, including the editorial policy, is licensed under the
-[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You may use, modify, and
-share it. If you distribute a modified version, or run one as a service that others use over a
-network, you must make its source code available under the same license. The app's About
-screen links to this repository for that.
+[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`), with the additional
+permission for app stores below. You may use, modify, and share it. If you distribute a
+modified version, or run one as a service that others use over a network, you must make its
+source code available under the same license. The app's About screen links to the code of the
+version it runs: the commit the build was made from, or this repository's main page when the
+build doesn't know its commit.
+
+### Additional permission for app stores (AGPL section 7)
+
+The app stores' own terms add restrictions that the AGPL doesn't allow, so NoNews adds this
+permission to it. The `LICENSE` file is the AGPL's own text, unchanged.
+
+> As an additional permission under section 7 of the GNU Affero General Public License,
+> version 3, the copyright holders of NoNews give you permission to convey NoNews, or a work
+> based on it, through an app store or a similar distribution service, such as Apple's App
+> Store or Google Play, even where the service's terms, usage rules or technical measures (such
+> as digital rights management or limits on how many devices may install a copy) impose
+> restrictions or requirements on recipients that the license would otherwise forbid. The
+> permission covers only those restrictions and requirements of the service. Every other
+> condition of the license still applies: whoever conveys NoNews this way must still offer its
+> Corresponding Source under the license, and may not add restrictions of their own. If you
+> modify NoNews, you may extend this permission to your version, but you are not obliged to. If
+> you do not wish to, delete this permission from your version.
+
+Contributions are accepted under the AGPL with this permission ([Contributing](https://github.com/JustinGOrefice/NoNews/wiki/Contributing)).
+
+### Code from elsewhere
 
 Code from elsewhere keeps its own licence. The app started from Expo's MIT-licensed template:
 its notice, and the files that came from it, are in
-[`app/THIRD_PARTY_NOTICES.md`](app/THIRD_PARTY_NOTICES.md). The web version serves the licences
-of the npm packages it's built from at `/licences.txt`, written by `app/scripts/write-licences.js`
-when it's built, and About links to them.
+[`app/THIRD_PARTY_NOTICES.md`](app/THIRD_PARTY_NOTICES.md). The licences of the npm packages
+the app is built from are written by `app/scripts/write-licences.js` when it's built, and About
+links to them: the web version serves them at `/licences.txt`, and the iOS and Android apps
+show them on an Open-source licences screen built into the app, which works offline.

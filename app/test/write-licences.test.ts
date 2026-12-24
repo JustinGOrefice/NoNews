@@ -1,9 +1,15 @@
 /**
- * The web build's licences file lists every package the app may ship, once each, with its
- * licence (#429). The file itself is written from node_modules after `npm ci`, and the deploy
- * check in CI looks for it in the web image; these test the parts that decide what's in it.
+ * The licences list (the web build's file, and the iOS and Android apps' screen) has every
+ * package the app may ship, once each, with its licence (#429). It's written from node_modules
+ * after `npm ci`, and the deploy check in CI looks for the file in the web image; these test the
+ * parts that decide what's in it.
  */
-const { isNoticeFile, section, shippedPackages } = require('../scripts/write-licences');
+const {
+  isNoticeFile,
+  licenceList,
+  section,
+  shippedPackages,
+} = require('../scripts/write-licences');
 
 const LOCK = {
   packages: {
@@ -71,5 +77,36 @@ describe('section', () => {
 
   it('says so when a package has no licence file', () => {
     expect(section(pkg, [])).toContain('package.json gives its licence as MIT');
+  });
+});
+
+describe('licenceList', () => {
+  const babel = 'MIT License\n\nCopyright (c) 2014-present Sebastian McKenzie';
+  const list = licenceList('# Third-party notices\n', [
+    { name: '@babel/core', version: '7.29.0', license: 'MIT', dir: 'x', texts: [`${babel}\n`] },
+    { name: '@babel/runtime', version: '7.28.4', license: 'MIT', dir: 'y', texts: [babel] },
+    { name: 'react', version: '19.3.1', license: 'MIT', dir: 'z', texts: ['React', 'NOTICE'] },
+    { name: 'no-licence', version: '0.1.0', license: 'ISC', dir: 'w', texts: [] },
+  ]);
+
+  it('keeps the app’s own notices, then each package in order', () => {
+    expect(list.notices).toBe('# Third-party notices');
+    expect(list.packages.map((p: { name: string }) => p.name)).toEqual([
+      '@babel/core',
+      '@babel/runtime',
+      'react',
+      'no-licence',
+    ]);
+    expect(list.packages[0]).toEqual({
+      name: '@babel/core',
+      version: '7.29.0',
+      license: 'MIT',
+      texts: [0],
+    });
+  });
+
+  it('keeps a text that several packages share once', () => {
+    expect(list.texts).toEqual([babel, 'React', 'NOTICE']);
+    expect(list.packages.map((p: { texts: number[] }) => p.texts)).toEqual([[0], [0], [1, 2], []]);
   });
 });

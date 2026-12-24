@@ -1,7 +1,7 @@
 # NoNews on one small server: HTTPS (Caddy), the API, the web version, the scheduled ingest and
 # off-server backups.
 # Setup, updates and restores are on the wiki's Hosting page. Run from this folder:
-#   docker compose up -d --build
+#   NONEWS_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
 # Settings and secrets go in deploy/.env (start from .env.example; git ignores .env).
 
 x-logging: &logging
@@ -63,6 +63,9 @@ services:
       args:
         EXPO_PUBLIC_API_URL: https://${NONEWS_HOSTNAME}
         EXPO_PUBLIC_EDITOR_EMAIL: ${NONEWS_EDITOR_EMAIL:-}
+        # The commit being deployed, for About's Source code link (#429): the update command
+        # sets it (wiki: Hosting). Without it, the link goes to the repository's main page.
+        EXPO_PUBLIC_SOURCE_COMMIT: ${NONEWS_COMMIT:-}
     image: nonews-web
     profiles: ["web"]
     restart: unless-stopped

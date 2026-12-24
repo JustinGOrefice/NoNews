@@ -21,6 +21,8 @@ import {
   sendCheckin,
   sendSectionFeedback,
   sendStoryFeedback,
+  SOURCE_URL,
+  sourceUrl,
   waitingForMayor,
 } from './api';
 
@@ -367,5 +369,25 @@ describe('what “Why is this here?” says of the bar', () => {
 
   it('says nothing of a section it doesn’t know', () => {
     expect(barNotes('new-section')).toEqual({ substance: '', sensationalism: '' });
+  });
+});
+
+describe('the Source code link (#429)', () => {
+  const REPO = 'https://github.com/JustinGOrefice/NoNews';
+
+  it('goes to the commit the build was made from', () => {
+    expect(sourceUrl('a20b993')).toBe(`${REPO}/tree/a20b993`);
+    const full = 'a20b993805933ed1033e2db70df8854eff2f1cd1';
+    expect(sourceUrl(full)).toBe(`${REPO}/tree/${full}`);
+    expect(sourceUrl(' A20B993\n')).toBe(`${REPO}/tree/a20b993`);
+  });
+
+  it.each([undefined, '', 'main', 'a20b99', 'a20b993/../../x', 'a20b993 b53e370', 'a'.repeat(41)])(
+    'goes to the repository for %p, which isn’t a commit id',
+    (commit) => expect(sourceUrl(commit)).toBe(REPO)
+  );
+
+  it('is the repository in a build given no commit', () => {
+    expect(SOURCE_URL).toBe(REPO);
   });
 });

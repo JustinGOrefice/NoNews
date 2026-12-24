@@ -10,9 +10,12 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 # The packages' licences, served at /licences.txt and linked from About (#429).
 RUN node scripts/write-licences.js
-# Built into the JavaScript, so changing either needs a new build.
+# Built into the JavaScript, so changing any of them needs a new build. The commit is the one
+# the server runs, for About's Source code link (#429): without it, the link goes to the
+# repository's main page.
 ARG EXPO_PUBLIC_API_URL
 ARG EXPO_PUBLIC_EDITOR_EMAIL
+ARG EXPO_PUBLIC_SOURCE_COMMIT
 # One worker: the server it's built on has 2 GB of memory and is running ingest.
 RUN test -n "$EXPO_PUBLIC_API_URL" || { echo "set the build argument EXPO_PUBLIC_API_URL"; exit 1; } \
     && npx expo export --platform web --max-workers 1 --output-dir /site

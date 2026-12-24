@@ -1,7 +1,13 @@
 #!/usr/bin/env node
-// Writes the licences of the packages the app is built from into the web build, which serves
-// them at /licences.txt for About to link to (#429). MIT, BSD and ISC ask for their notice in
-// every copy, Apache-2.0 for its NOTICE file too, and the web build is a copy.
+// Writes the licences of the packages the app is built from, for About to link to (#429). MIT,
+// BSD and ISC ask for their notice in every copy, Apache-2.0 for its NOTICE file too, and each
+// build is a copy. It writes them twice:
+//
+// - public/licences.txt, which Expo copies into the web build: the web version serves it at
+//   /licences.txt.
+// - src/generated/licences.json, which the iOS and Android apps build in and show on their
+//   Open-source licences screen (src/app/licences.tsx), with no connection needed. The web
+//   version doesn't load it (src/lib/licences.web.ts).
 //
 // Run it after `npm ci`: the texts come from node_modules, and no package is added to read them.
 // package-lock.json says which packages only the development tools need ("dev": true) and each
@@ -9,14 +15,17 @@
 // expo package depends on (Metro, Babel), so the list is longer than what the build holds,
 // never shorter.
 //
-//   node scripts/write-licences.js [file]    (default: public/licences.txt, not committed)
+//   node scripts/write-licences.js [file]    (default: public/licences.txt; neither is committed)
+//   npm run licences                          (the same)
 //
-// Expo copies public/ into the web build (app/Dockerfile and the e2e tests run this first).
-// The app's own third-party notices, THIRD_PARTY_NOTICES.md, come first in the file.
+// app/Dockerfile, the e2e tests, `npm run check`, `npm start` and EAS builds
+// (scripts/eas-build-post-install.sh) run it first. The app's own third-party notices,
+// THIRD_PARTY_NOTICES.md, come first in both files.
 const fs = require('node:fs');
 const path = require('node:path');
 
 const app = path.resolve(__dirname, '..');
+const LIST = path.join(app, 'src/generated/licences.json');
 const SOURCE = 'https://github.com/JustinGOrefice/NoNews';
 const RULE = '='.repeat(80);
 const NODE_MODULES = 'node_modules/';
@@ -74,6 +83,34 @@ function header(count) {
   ].join('\n');
 }
 
+/**
+ * What the iOS and Android apps show: the app's own notices, then each package with its licence
+ * texts. Many packages carry the same text (every @babel package has one LICENSE), so each text
+ * is kept once, in `texts`, and a package names its texts by their place there.
+ */
+function licenceList(notices, packages) {
+  const texts = [];
+  const place = new Map();
+  const textId = (text) => {
+    const trimmed = text.trim();
+    if (!place.has(trimmed)) {
+      place.set(trimmed, texts.length);
+      texts.push(trimmed);
+    }
+    return place.get(trimmed);
+  };
+  return {
+    notices: notices.trim(),
+    texts,
+    packages: packages.map((pkg) => ({
+      name: pkg.name,
+      version: pkg.version,
+      license: pkg.license,
+      texts: pkg.texts.map(textId),
+    })),
+  };
+}
+
 /** The texts of a package's licence and notice files, in name order. */
 function readNotices(dir) {
   const folder = path.join(app, dir);
@@ -90,21 +127,19 @@ function main(output) {
   const lock = JSON.parse(fs.readFileSync(path.join(app, 'package-lock.json'), 'utf8'));
   const packages = shippedPackages(lock, (dir) =>
     fs.existsSync(path.join(app, dir, 'package.json'))
-  );
+  ).map((pkg) => ({ ...pkg, texts: readNotices(pkg.dir) }));
   if (packages.length === 0) {
     console.error('No packages are installed: run `npm ci` first.');
     process.exit(1);
   }
   const own = fs.readFileSync(path.join(app, 'THIRD_PARTY_NOTICES.md'), 'utf8');
-  const parts = [
-    header(packages.length),
-    own,
-    ...packages.map((pkg) => section(pkg, readNotices(pkg.dir))),
-  ];
-  fs.mkdirSync(path.dirname(output), { recursive: true });
+  const parts = [header(packages.length), own, ...packages.map((pkg) => section(pkg, pkg.texts))];
+  for (const file of [output, LIST]) fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(output, parts.join('\n'));
+  fs.writeFileSync(LIST, JSON.stringify(licenceList(own, packages)));
   process.stdout.write(
-    `Wrote the licences of ${packages.length} packages to ${path.relative(app, output)}.\n`
+    `Wrote the licences of ${packages.length} packages to ${path.relative(app, output)} and ` +
+      `${path.relative(app, LIST)}.\n`
   );
 }
 
@@ -112,4 +147,4 @@ if (require.main === module) {
   main(path.resolve(app, process.argv[2] ?? 'public/licences.txt'));
 }
 
-module.exports = { isNoticeFile, section, shippedPackages };
+module.exports = { isNoticeFile, licenceList, section, shippedPackages };
