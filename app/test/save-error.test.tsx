@@ -30,18 +30,17 @@ beforeEach(async () => {
   })) as unknown as typeof fetch;
 });
 
-afterEach(() => jest.restoreAllMocks());
-
-/** Make the device refuse the next write to Saved, and only that one. */
+/**
+ * Make the device refuse the next write to Saved, and only that one. AsyncStorage's jest mock
+ * is already a mock function, so the refusal wraps its own implementation.
+ */
 function refuseNextSave() {
-  const setItem = AsyncStorage.setItem.bind(AsyncStorage);
-  let refused = false;
-  jest.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key: string, value: string) => {
-    if (key === SAVED_KEY && !refused) {
-      refused = true;
-      throw new Error('disk full');
-    }
-    return setItem(key, value);
+  const setItem = jest.mocked(AsyncStorage.setItem);
+  const original = setItem.getMockImplementation()!;
+  setItem.mockImplementation(async (key: string, value: string) => {
+    if (key !== SAVED_KEY) return original(key, value);
+    setItem.mockImplementation(original);
+    throw new Error('disk full');
   });
 }
 
