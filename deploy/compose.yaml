@@ -75,6 +75,9 @@ services:
     restart: unless-stopped
     env_file: .env
     command: ["nonews", "-v", "worker", "--every", "30", "--backup-hour", "3", "--keep", "7"]
+    # Past 1 GB the kernel stops the worker alone, and compose restarts it, rather than taking
+    # the API or Caddy down with it on a 2 GB server (#425). Ingest normally needs far less.
+    mem_limit: 1g
     volumes:
       - data:/data
     healthcheck:

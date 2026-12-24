@@ -13,7 +13,6 @@ Authority, the Financing Authority) don't.
 
 from __future__ import annotations
 
-import io
 import logging
 import re
 from dataclasses import dataclass
@@ -22,10 +21,9 @@ from itertools import pairwise
 from typing import Any
 
 import httpx
-from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from .fetch import RawArticle, article_id, clean_text, http_client
+from .fetch import RawArticle, article_id, clean_text, http_client, pdf_pages
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
@@ -192,7 +190,7 @@ def minutes_pdfs(attachments: list[dict[str, Any]], since: date) -> list[str]:
 
 
 def minutes_articles(source: Source, city: City, url: str, pdf: bytes) -> list[RawArticle]:
-    pages = [page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages]
+    pages = pdf_pages(pdf, url)
     articles = []
     for d in decisions(pages):
         if d.kind not in city.types:

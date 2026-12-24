@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import html
+import io
+import ipaddress
 import logging
 import re
 import urllib.request
+import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from email.message import Message
 from http import HTTPStatus
 from time import struct_time
+from typing import IO, Any, override
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 import feedparser
 import httpx
+from pypdf import PdfReader
 
 from .sources import Source
 
@@ -33,17 +39,169 @@ MAX_FULL_TEXT = 200_000  # of an entry's full text, read only by a source's leav
 # It is the time in Bethesda: the pages' own metadata gives the same times with -05:00.
 _NIH_DATE = re.compile(r"\b\d\d/\d\d/\d{4} - \d\d:\d\d\b")
 _NIH_ZONE = ZoneInfo("America/New_York")
+# The most NoNews reads of one answer, after unzipping (#425). The biggest real ones are council
+# minutes PDFs of a few MB; a feed is well under 1 MB. A source that breaks or is taken over
+# could send far more, or a small gzip that unzips to gigabytes.
+MAX_FEED_BYTES = 20_000_000
+MAX_BODY_BYTES = 50_000_000
+# Pages read of one PDF. Council minutes run to a hundred pages or so.
+MAX_PDF_PAGES = 500
+# Host names that are never a source's: this machine and the other containers (compose names
+# them with one word, like "api"), and names kept for local networks.
+_LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa", ".lan")
 
 
-def http_client(timeout: float, *, follow_redirects: bool = False) -> httpx.Client:
-    """A client for the APIs and clerk sites, naming NoNews like the feed reader does."""
-    return httpx.Client(
-        timeout=timeout, follow_redirects=follow_redirects, headers={"User-Agent": USER_AGENT}
+class TooLargeError(httpx.HTTPError):
+    """An answer was bigger than NoNews reads."""
+
+
+class RedirectRefusedError(httpx.HTTPError):
+    """A source's site sent NoNews somewhere it doesn't go: off HTTPS, or to a local address."""
+
+
+def refused_address(url: str) -> str | None:
+    """Why NoNews won't fetch this address, or None if it may. NoNews fetches only over HTTPS
+    and never from this server, the other containers or a private network, wherever a redirect
+    points (#425). Host names aren't looked up: the check is of the address as written."""
+    parts = urlsplit(url)
+    if parts.scheme != "https":
+        return f"not HTTPS ({parts.scheme or 'no scheme'})"
+    host = (parts.hostname or "").rstrip(".").lower()
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        if not host or "." not in host or host == "localhost" or host.endswith(_LOCAL_SUFFIXES):
+            return f"a local host name ({host or 'none'})"
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return None if ip.is_global else f"not a public address ({ip})"
+
+
+def _check_request(request: httpx.Request) -> None:
+    if why := refused_address(str(request.url)):
+        raise RedirectRefusedError(f"refused {request.url.host}: {why}")
+
+
+class _Client(httpx.Client):
+    """An httpx client that stops reading an answer past MAX_BODY_BYTES (after unzipping)."""
+
+    max_bytes = MAX_BODY_BYTES
+
+    @override
+    def send(
+        self, request: httpx.Request, *, stream: bool = False, **kwargs: Any
+    ) -> httpx.Response:
+        response = super().send(request, stream=True, **kwargs)
+        if stream:
+            return response
+        try:
+            body = read_capped(response.iter_bytes(), self.max_bytes, request.url.host)
+        finally:
+            response.close()
+        # The body is unzipped now, so the new answer mustn't say it is zipped.
+        headers = [
+            (k, v)
+            for k, v in response.headers.multi_items()
+            if k.lower() not in {"content-encoding", "content-length", "transfer-encoding"}
+        ]
+        answer = httpx.Response(
+            response.status_code, headers=headers, content=body, request=response.request
+        )
+        answer.history = response.history
+        return answer
+
+
+def read_capped(chunks: Iterable[bytes], limit: int, what: str) -> bytes:
+    """Join the chunks, raising TooLargeError once they pass `limit` bytes."""
+    body = bytearray()
+    for chunk in chunks:
+        body += chunk
+        if len(body) > limit:
+            raise TooLargeError(f"{what} sent more than {limit:,} bytes")
+    return bytes(body)
+
+
+def http_client(
+    timeout: float,
+    *,
+    follow_redirects: bool = False,
+    transport: httpx.BaseTransport | None = None,
+) -> httpx.Client:
+    """A client for the APIs and clerk sites, naming NoNews like the feed reader does. It reads
+    at most MAX_BODY_BYTES of an answer, and one that follows redirects fetches only public
+    HTTPS addresses, each hop checked (#425)."""
+    return _Client(
+        timeout=timeout,
+        follow_redirects=follow_redirects,
+        headers={"User-Agent": USER_AGENT},
+        event_hooks={"request": [_check_request]} if follow_redirects else None,
+        transport=transport,
     )
+
+
+def pdf_pages(pdf: bytes, what: str) -> list[str]:
+    """The text of each page of a PDF, the first MAX_PDF_PAGES of them."""
+    pages = PdfReader(io.BytesIO(pdf)).pages
+    if len(pages) > MAX_PDF_PAGES:
+        log.warning("%s has %d pages; reading the first %d", what, len(pages), MAX_PDF_PAGES)
+    return [pages[i].extract_text() or "" for i in range(min(len(pages), MAX_PDF_PAGES))]
+
+
+def https_link(url: str) -> str | None:
+    """An article's link as readers get it: HTTPS, with a plain HTTP link moved to HTTPS, and
+    None for any other scheme (javascript:, data:, a relative link), which no reader gets."""
+    parts = urlsplit(url.strip())
+    if parts.scheme.lower() == "http" and parts.netloc:
+        return urlunsplit(("https", *parts[1:]))
+    return url if parts.scheme.lower() == "https" and parts.netloc else None
+
+
+def own_link(href: str, site: str) -> str | None:
+    """A full link from a city's own archive page, if it's on the city's own site: moved to
+    HTTPS, and None for a link to anywhere else (#425)."""
+    link = https_link(href)
+    return link if link and urlsplit(link).hostname == urlsplit(site).hostname else None
 
 
 class FeedError(Exception):
     """The feed's server answered, but not with a feed."""
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """Follows a feed's redirects only to public HTTPS addresses (#425)."""
+
+    @override
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: Message,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        if why := refused_address(newurl):
+            raise FeedError(
+                f"HTTP {code}: refused a redirect to {urlsplit(newurl).hostname}: {why}"
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+# urlopen's own opener also reads file:// and ftp://, and follows a redirect anywhere.
+_OPENER = urllib.request.build_opener(_Redirects)
+
+
+def gunzip_capped(payload: bytes, limit: int) -> bytes:
+    """Unzip a gzip answer, raising FeedError if it unzips past `limit` bytes."""
+    unzip = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+    try:
+        body = unzip.decompress(payload, limit + 1)
+    except zlib.error as e:
+        raise FeedError(f"bad gzip: {e}") from None
+    if len(body) > limit:
+        raise FeedError(f"unzips to more than {limit:,} bytes")
+    return body
 
 
 @dataclass(frozen=True)
@@ -118,7 +276,7 @@ def parse_feed(source: Source, payload: bytes, now: datetime) -> list[RawArticle
     names_writer = source.licence is not None and source.licence.names_writer
     articles: list[RawArticle] = []
     for entry in parsed.entries:
-        url = entry.get("link")
+        url = https_link(entry.get("link") or "")
         title = clean_text(entry.get("title"), 300)
         if not url or not title or left_out(source, entry):
             continue
@@ -146,10 +304,12 @@ def fetch_source(source: Source, now: datetime) -> list[RawArticle]:
     req = urllib.request.Request(  # noqa: S310 - scheme checked above
         source.feed_url, headers={"User-Agent": USER_AGENT}
     )
-    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S) as resp:  # noqa: S310
+    with _OPENER.open(req, timeout=FETCH_TIMEOUT_S) as resp:
         status = resp.status
         challenge = resp.headers.get("x-amzn-waf-action")
-        payload = resp.read()
+        payload = resp.read(MAX_FEED_BYTES + 1)
+    if len(payload) > MAX_FEED_BYTES:
+        raise FeedError(f"more than {MAX_FEED_BYTES:,} bytes")
     # urlopen raises on 4xx and 5xx, but a 2xx that isn't 200 parses as an empty feed: a bot
     # challenge would look like a quiet day instead of a source error.
     if challenge:
@@ -159,5 +319,5 @@ def fetch_source(source: Source, now: datetime) -> list[RawArticle]:
     if not payload.strip():
         raise FeedError("empty answer")
     if payload[:2] == b"\x1f\x8b":  # some servers gzip even without Accept-Encoding
-        payload = gzip.decompress(payload)
+        payload = gunzip_capped(payload, MAX_FEED_BYTES)
     return parse_feed(source, payload, now)

@@ -1,3 +1,5 @@
+import io
+
 import pytest
 
 from nonews.fetch import article_id, canonical_url, clean_text, parse_feed
@@ -40,18 +42,20 @@ def test_fetch_refuses_non_https_urls():
 
 def _answer(monkeypatch, status, body=b"", headers=()):
     import io
-    import urllib.request
     from email.message import Message
     from urllib.response import addinfourl
+
+    from nonews import fetch
 
     msg = Message()
     for name, value in headers:
         msg[name] = value
 
-    def urlopen(req, timeout=None):
-        return addinfourl(io.BytesIO(body), msg, req.full_url, status)
+    class Opener:
+        def open(self, req, timeout=None):
+            return addinfourl(io.BytesIO(body), msg, req.full_url, status)
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(fetch, "_OPENER", Opener())
 
 
 @pytest.mark.parametrize(
@@ -236,3 +240,218 @@ def test_the_writer_is_kept_only_where_the_licence_asks():
     unsigned = ("https://site.example/news/1", "A story", "", "")
     [article] = parse_feed(SOURCES_BY_ID["global-voices"], feed(unsigned), NOW)
     assert article.author is None
+
+
+# Download caps and redirect checks (#425)
+
+
+@pytest.mark.parametrize(
+    ("url", "why"),
+    [
+        ("http://example.org/feed", "not HTTPS"),
+        ("file:///etc/passwd", "not HTTPS"),
+        ("https://169.254.169.254/metadata/v1/", "not a public address"),  # the droplet's metadata
+        ("https://127.0.0.1:8000/v1/stories", "not a public address"),
+        ("https://10.0.0.5/", "not a public address"),
+        ("https://[::1]/", "not a public address"),
+        ("https://[::ffff:192.168.1.1]/", "not a public address"),
+        ("https://localhost/", "local host name"),
+        ("https://api:8000/health", "local host name"),  # another container
+        ("https://router.lan/", "local host name"),
+        ("https://www.example.org/feed", None),
+        ("https://8.8.8.8/", None),
+    ],
+)
+def test_only_public_https_addresses_are_fetched(url, why):
+    from nonews.fetch import refused_address
+
+    found = refused_address(url)
+    assert found is None if why is None else why in (found or "")
+
+
+def _redirecting(location: str):
+    """A site whose feed address redirects to `location`, which answers with the sample feed."""
+    import httpx
+
+    from tests.conftest import FIXTURES
+
+    feed = (FIXTURES / "sample_feed.xml").read_bytes()
+    seen: list[str] = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        if request.url.path == "/feed":
+            return httpx.Response(301, headers={"location": location})
+        return httpx.Response(200, content=feed)
+
+    return httpx.MockTransport(handler), seen
+
+
+def test_a_client_follows_a_redirect_to_another_public_https_address():
+    from nonews.fetch import http_client
+
+    transport, seen = _redirecting("https://feeds.example.org/moved")
+    with http_client(5, follow_redirects=True, transport=transport) as http:
+        assert http.get("https://example.org/feed").status_code == 200
+    assert seen == ["https://example.org/feed", "https://feeds.example.org/moved"]
+
+
+@pytest.mark.parametrize(
+    "location", ["http://example.org/moved", "https://169.254.169.254/metadata/v1/"]
+)
+def test_a_client_refuses_a_redirect_off_https_or_to_a_private_address(location):
+    import httpx
+
+    from nonews.fetch import RedirectRefusedError, http_client
+
+    transport, seen = _redirecting(location)
+    with (
+        http_client(5, follow_redirects=True, transport=transport) as http,
+        pytest.raises(RedirectRefusedError),
+    ):
+        http.get("https://example.org/feed")
+    assert seen == ["https://example.org/feed"]  # the redirect's target is never asked
+    assert issubclass(RedirectRefusedError, httpx.HTTPError)  # readers skip it like any error
+
+
+def test_a_client_stops_reading_a_body_past_its_cap(monkeypatch):
+    import httpx
+
+    from nonews import fetch
+
+    monkeypatch.setattr(fetch._Client, "max_bytes", 1000)
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, content=b"x" * 1001))
+    with fetch.http_client(5, transport=transport) as http, pytest.raises(fetch.TooLargeError):
+        http.get("https://example.org/big.pdf")
+
+
+def test_a_client_caps_a_zipped_body_by_its_unzipped_size(monkeypatch):
+    import gzip
+
+    import httpx
+
+    from nonews import fetch
+
+    monkeypatch.setattr(fetch._Client, "max_bytes", 1000)
+    bomb = gzip.compress(b"\0" * 100_000)  # 100 KB of zeros zips to a few hundred bytes
+    assert len(bomb) < 1000
+
+    def handler(request):
+        return httpx.Response(200, headers={"content-encoding": "gzip"}, content=bomb)
+
+    transport = httpx.MockTransport(handler)
+    with fetch.http_client(5, transport=transport) as http, pytest.raises(fetch.TooLargeError):
+        http.get("https://example.org/feed")
+
+
+def test_a_capped_client_still_answers_like_httpx():
+    import gzip
+
+    import httpx
+
+    from nonews.fetch import http_client
+
+    def handler(request):
+        body = gzip.compress("Café".encode())
+        return httpx.Response(
+            200,
+            headers={"content-encoding": "gzip", "content-type": "text/plain; charset=utf-8"},
+            content=body,
+        )
+
+    with http_client(5, transport=httpx.MockTransport(handler)) as http:
+        resp = http.get("https://example.org/x", params={"q": "1"})
+    assert resp.text == "Café"
+    assert resp.content == "Café".encode()
+    assert str(resp.url) == "https://example.org/x?q=1"
+    assert not resp.is_error
+
+
+def test_a_feed_past_its_cap_is_an_error(monkeypatch, source):
+    from nonews import fetch
+    from nonews.fetch import FeedError, fetch_source
+    from tests.conftest import NOW
+
+    monkeypatch.setattr(fetch, "MAX_FEED_BYTES", 100)
+    _answer(monkeypatch, 200, b"<rss>" + b" " * 200)
+    with pytest.raises(FeedError, match="more than 100 bytes"):
+        fetch_source(source, NOW)
+
+
+def test_a_zipped_feed_is_read_and_a_gzip_bomb_is_refused(monkeypatch, source, raw_articles):
+    import gzip
+
+    from nonews import fetch
+    from nonews.fetch import FeedError, fetch_source
+    from tests.conftest import FIXTURES, NOW
+
+    feed = (FIXTURES / "sample_feed.xml").read_bytes()
+    _answer(monkeypatch, 200, gzip.compress(feed))
+    assert fetch_source(source, NOW) == raw_articles
+
+    monkeypatch.setattr(fetch, "MAX_FEED_BYTES", len(feed) - 1)
+    with pytest.raises(FeedError, match="unzips to more than"):
+        fetch_source(source, NOW)
+
+
+def test_a_feed_redirect_off_https_or_to_a_private_address_is_refused():
+    import urllib.request
+    from email.message import Message
+
+    from nonews.fetch import FeedError, _Redirects
+
+    req = urllib.request.Request("https://example.org/feed")
+    for target in ("http://example.org/feed", "https://10.1.2.3/feed"):
+        with pytest.raises(FeedError, match="refused a redirect"):
+            _Redirects().redirect_request(req, None, 301, "Moved", Message(), target)
+    moved = _Redirects().redirect_request(
+        req, None, 301, "Moved", Message(), "https://feeds.example.org/feed"
+    )
+    assert moved is not None
+    assert moved.full_url == "https://feeds.example.org/feed"
+
+
+def test_feed_links_are_https_only():
+    from nonews.fetch import parse_feed
+    from nonews.sources import SOURCES_BY_ID
+    from tests.conftest import NOW
+
+    feed = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>
+    <item><title>Secure</title><link>https://example.org/a</link></item>
+    <item><title>Plain</title><link>http://example.org/b</link></item>
+    <item><title>Script</title><link>javascript:alert(1)</link></item>
+    <item><title>Data</title><link>data:text/html,hi</link></item>
+    </channel></rss>"""
+    articles = parse_feed(SOURCES_BY_ID["example-news"], feed, NOW)
+    assert [(a.title, a.url) for a in articles] == [
+        ("Secure", "https://example.org/a"),
+        ("Plain", "https://example.org/b"),  # moved to HTTPS
+    ]
+
+
+def test_city_archive_links_stay_on_the_citys_own_site():
+    from nonews.fetch import own_link
+
+    site = "https://www.houstontx.gov"
+    assert own_link("https://www.houstontx.gov/a/20261110.pdf", site) == (
+        "https://www.houstontx.gov/a/20261110.pdf"
+    )
+    assert own_link("http://www.houstontx.gov/a/20261110.pdf", site) == (
+        "https://www.houstontx.gov/a/20261110.pdf"
+    )
+    assert own_link("https://evil.example/20261110.pdf", site) is None
+
+
+def test_a_long_pdf_is_read_up_to_the_page_cap(monkeypatch, caplog):
+    from pypdf import PdfWriter
+
+    from nonews import fetch
+
+    writer = PdfWriter()
+    for _ in range(5):
+        writer.add_blank_page(width=72, height=72)
+    out = io.BytesIO()
+    writer.write(out)
+    monkeypatch.setattr(fetch, "MAX_PDF_PAGES", 3)
+    assert fetch.pdf_pages(out.getvalue(), "minutes.pdf") == ["", "", ""]
+    assert "reading the first 3" in caplog.text
