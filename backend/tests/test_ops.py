@@ -11,6 +11,7 @@ import pytest
 
 from nonews import backends, cli, ops, pipeline
 from nonews.ops import BackupRunningError, Worker, backup, backup_lock, ingest_lock
+from nonews.store import WANTED_FOR
 from tests.test_merge import add
 
 
@@ -317,6 +318,30 @@ def test_a_restart_doesnt_back_up_twice_in_a_day(store, tmp_path):
     again.run(rounds=1)
     by_hand.unlink()
     assert len(list((tmp_path / "backups").iterdir())) == 1
+
+
+def test_a_backup_by_hand_before_the_hour_doesnt_skip_that_nights(store, tmp_path):
+    clock = Clock(datetime(2026, 12, 4, 1, 0, tzinfo=UTC))
+    backup(store, tmp_path / "backups", 7, clock())  # `nonews backup` at 01:00
+    worker, _ = make_worker(store, tmp_path, clock)
+    assert worker.last_backup is None
+    worker.run(rounds=6)  # 01:00 to 03:30
+    assert sorted(p.name for p in (tmp_path / "backups").iterdir()) == [
+        "nonews-20261204-0100.db",
+        "nonews-20261204-0305.db",  # the nightly one, at its hour
+    ]
+
+
+def test_the_worker_deletes_old_region_notes_each_night(store, tmp_path):
+    clock = Clock(datetime(2026, 12, 4, 3, 0, tzinfo=UTC))
+    store.want({"us-oh"}, clock() - WANTED_FOR - timedelta(days=1))
+    store.want({"us-tx"}, clock() - WANTED_FOR)
+    worker, _ = make_worker(store, tmp_path, clock)
+    worker.run(rounds=1)  # no reader asked for a region today
+    with closing(sqlite3.connect(store.path)) as conn:
+        assert conn.execute("SELECT scope FROM wanted_scopes").fetchall() == [("us-tx",)]
+    with closing(sqlite3.connect(tmp_path / "backups" / "nonews-20261204-0305.db")) as conn:
+        assert conn.execute("SELECT scope FROM wanted_scopes").fetchall() == [("us-tx",)]
 
 
 def test_a_failed_backup_is_retried_after_the_next_ingest(store, tmp_path, monkeypatch, caplog):

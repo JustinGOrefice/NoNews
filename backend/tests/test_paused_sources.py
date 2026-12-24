@@ -13,6 +13,7 @@ from nonews.api import create_app
 from nonews.fetch import RawArticle
 from nonews.merge import group_stories
 from nonews.sources import ALL_SOURCES_BY_ID, PAUSED_SOURCES, SOURCES, SOURCES_BY_ID
+from nonews.tagger import Tags
 from tests import outlets
 from tests.conftest import NOW
 from tests.test_merge import FakeMatcher, add
@@ -128,3 +129,12 @@ def test_its_stories_stay_in_the_database(store):
     with closing(sqlite3.connect(store.path)) as conn:
         kept = conn.execute("SELECT id, status, headline, retracted_at FROM articles").fetchall()
     assert kept == [("hidden", "included", HEADLINE, None)]
+
+
+def test_its_verdicts_stay_out_of_the_topic_reject_rates(store):
+    add(store, "shown", "example-news", "Council adopts water budget")
+    add(store, "hidden", PAUSED, HEADLINE)
+    tags = Tags(topics=["health"], decided_by="none", advances="neither", body="other")
+    for aid in ("shown", "hidden"):
+        store.save_tags(aid, tags, "tag-model")
+    assert store.topic_rows(NOW - timedelta(days=30)) == [(True, ["health"])]
