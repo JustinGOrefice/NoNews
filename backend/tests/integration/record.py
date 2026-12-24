@@ -20,7 +20,6 @@ import shutil
 import sys
 import tempfile
 import time
-import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -28,6 +27,7 @@ from urllib.response import addinfourl
 
 import httpx
 
+from nonews import fetch
 from nonews.cli import load_env_file
 from nonews.store import Store
 from tests.integration import scenario
@@ -98,7 +98,7 @@ def main() -> int:
         sys.stderr.write(f"missing in backend/.env: {', '.join(missing)}\n")
         return 1
     keys = {k: os.environ[k] for k in KEYS}
-    real_urlopen = urllib.request.urlopen
+    real_urlopen = fetch._OPENER.open
     feeds: dict[str, bytes] = {}
 
     def urlopen(req: Any, timeout: float | None = None) -> addinfourl:

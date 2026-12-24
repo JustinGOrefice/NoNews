@@ -135,6 +135,25 @@ def test_a_country_feed_s_copy_of_a_national_story_is_skipped(store):
     assert store.add_raw([mine, mine], NOW) == 1
 
 
+def test_an_http_link_in_both_feeds_is_still_one_story(store):
+    """#425: feed links move to HTTPS, but ids stay from the link as written (http://), so the
+    country feed's copy must still find the national one."""
+    from nonews.fetch import parse_feed
+
+    feed = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>
+    <item><title>Life expectancy at record high</title>
+      <link>http://example.org/news/articles/c9</link>
+      <pubDate>Mon, 30 Nov 2026 10:00:00 GMT</pubDate></item>
+    </channel></rss>"""
+    [national] = parse_feed(SOURCES_BY_ID["example-herald"], feed, NOW)
+    [abroad] = parse_feed(SOURCES_BY_ID[CANADA], feed, NOW)
+    assert national.url == abroad.url == "https://example.org/news/articles/c9"
+    assert store.add_raw([national], NOW) == 1
+    other = RawArticle(abroad.id, CANADA, abroad.url, "Another headline", "", NOW)
+    assert store.add_raw([other], NOW) == 0  # the same link, though the headline differs
+    assert stored(store) == ["example-herald"]
+
+
 def test_a_headline_elsewhere_never_costs_a_country_its_copy(store):
     """Two countries' feeds, or a country's and a U.S. state's records, have no readers in
     common, so the same headline in one is no duplicate in the other."""
