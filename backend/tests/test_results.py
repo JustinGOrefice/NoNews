@@ -403,6 +403,12 @@ def test_a_playoff_source_keeps_only_postseason_games(kind, kept):
     assert (write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is not None) is kept
 
 
+def test_a_playoff_source_skips_a_game_marked_neither_way():
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104)
+    del game["postseason"]
+    assert write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is None
+
+
 @pytest.mark.parametrize(
     ("league", "param", "value", "month"),
     [
@@ -437,3 +443,5 @@ def test_playoff_scores_are_in_the_main_feed_for_everyone(store):
     assert api.get("/v1/feed/sports/results", params=params).json() == {"items": []}
     assert store.pending(10) == []
     assert store.included_between(NOW - timedelta(days=1), NOW + timedelta(days=1)) == []
+    # Nor do they count as the newest story, which /health watches for a stalled classifier.
+    assert store.newest_listed(NOW) is None

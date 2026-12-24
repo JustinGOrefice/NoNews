@@ -1924,14 +1924,14 @@ class Store:
         return datetime.fromisoformat(newest["listed_at"]) if newest else None
 
     def newest_story(self, now: datetime) -> dict[str, str] | None:
-        """The newest story in any section's feed, final scores aside: its listed_at, source_id
-        and published_at, or None if there is none. A story dated after `now` doesn't count: it
-        would hide a stall until then. One short index walk per section (idx_listed), so it's
-        cheap to poll."""
+        """The newest story in any section's feed, final scores aside (playoff ones too: they
+        skip the classifier, so they'd hide a stall): its listed_at, source_id and published_at,
+        or None if there is none. A story dated after `now` doesn't count: it would hide a stall
+        until then. One short index walk per section (idx_listed), so it's cheap to poll."""
         sql = (
             "SELECT listed_at, source_id, published_at "  # noqa: S608
             f"FROM articles WHERE {VISIBLE} AND category = ? "
-            f"AND listed_at <= ? AND {NOT_RESULTS} ORDER BY listed_at DESC LIMIT 1"
+            f"AND listed_at <= ? AND {NOT_SCORES} ORDER BY listed_at DESC LIMIT 1"
         )
         with self._conn() as conn:
             found = [

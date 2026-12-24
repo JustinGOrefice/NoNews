@@ -202,13 +202,14 @@ def _regular(game: dict[str, Any]) -> bool:
 
 
 def _postseason(game: dict[str, Any]) -> bool:
-    """True for a game the request asked for as the postseason, unless it says it's of
-    another type: the NBA's play-in and NBA Cup final are left out, even when they're also
-    marked `postseason`. A game's type decides; the flag only when it gives none."""
+    """True for a game marked as the postseason. A game's type decides, so the NBA's play-in
+    and NBA Cup final are left out even when they're also flagged `postseason`; the flag only
+    when it gives no type. A game marked neither way is skipped: in a month with regular-season
+    games too, a filter the API ignored would otherwise publish them to everyone."""
     kind = game.get("season_type")
     if kind is not None:
         return str(kind).lower() in {"playoffs", "postseason", "3"}
-    return game.get("postseason") is not False
+    return game.get("postseason") is True
 
 
 def _dig(game: dict[str, Any], path: tuple[str, ...]) -> Any:
