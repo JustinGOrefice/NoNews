@@ -97,6 +97,14 @@ def _check_request(request: httpx.Request) -> None:
         raise RedirectRefusedError(f"refused {request.url.host}: {why}")
 
 
+def _cap_redirect(response: httpx.Response) -> None:
+    """Read a redirect's own body under the cap. httpx reads each hop's body whole before it
+    follows the redirect; once `_content` is set, that read uses what was read here."""
+    if response.has_redirect_location:
+        host = response.request.url.host
+        response._content = read_capped(response.iter_bytes(), _Client.max_bytes, host)
+
+
 class _Client(httpx.Client):
     """An httpx client that stops reading an answer past MAX_BODY_BYTES (after unzipping)."""
 
@@ -149,7 +157,10 @@ def http_client(
         timeout=timeout,
         follow_redirects=follow_redirects,
         headers={"User-Agent": USER_AGENT},
-        event_hooks={"request": [_check_request]} if follow_redirects else None,
+        event_hooks={
+            "request": [_check_request] if follow_redirects else [],
+            "response": [_cap_redirect],
+        },
         transport=transport,
     )
 
@@ -199,6 +210,9 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
             raise FeedError(
                 f"HTTP {code}: refused a redirect to {urlsplit(newurl).hostname}: {why}"
             )
+        # urllib reads the redirect's own body whole once this returns: read it here, capped.
+        if len(fp.read(MAX_FEED_BYTES + 1)) > MAX_FEED_BYTES:
+            raise FeedError(f"HTTP {code}: the redirect sent more than {MAX_FEED_BYTES:,} bytes")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 

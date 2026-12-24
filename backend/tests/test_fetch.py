@@ -349,6 +349,52 @@ def test_a_client_caps_a_zipped_body_by_its_unzipped_size(monkeypatch):
         http.get("https://example.org/feed")
 
 
+def test_a_client_caps_the_body_of_a_redirect_too(monkeypatch):
+    """httpx reads each hop's body before it follows the redirect: that read is capped too."""
+    import httpx
+
+    from nonews import fetch
+
+    monkeypatch.setattr(fetch._Client, "max_bytes", 1000)
+    seen: list[str] = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        if request.url.path == "/feed":
+            return httpx.Response(301, headers={"location": "/moved"}, content=b"x" * 1001)
+        return httpx.Response(200, content=b"<rss/>")
+
+    transport = httpx.MockTransport(handler)
+    with (
+        fetch.http_client(5, follow_redirects=True, transport=transport) as http,
+        pytest.raises(fetch.TooLargeError),
+    ):
+        http.get("https://example.org/feed")
+    assert seen == ["/feed"]
+
+    def small(request):
+        if request.url.path == "/feed":
+            return httpx.Response(301, headers={"location": "/moved"}, content=b"Moved")
+        return httpx.Response(200, content=b"<rss/>")
+
+    with fetch.http_client(5, follow_redirects=True, transport=httpx.MockTransport(small)) as http:
+        assert http.get("https://example.org/feed").content == b"<rss/>"
+
+
+def test_a_feed_redirect_with_a_huge_body_is_refused(monkeypatch):
+    import urllib.request
+    from http.client import HTTPMessage
+
+    from nonews import fetch
+
+    monkeypatch.setattr(fetch, "MAX_FEED_BYTES", 100)
+    req = urllib.request.Request("https://example.org/feed")
+    with pytest.raises(fetch.FeedError, match="redirect sent more than 100 bytes"):
+        fetch._Redirects().redirect_request(
+            req, io.BytesIO(b"x" * 101), 302, "Found", HTTPMessage(), "https://example.org/b"
+        )
+
+
 def test_a_capped_client_still_answers_like_httpx():
     import gzip
 
@@ -408,9 +454,9 @@ def test_a_feed_redirect_off_https_or_to_a_private_address_is_refused():
     req = urllib.request.Request("https://example.org/feed")
     for target in ("http://example.org/feed", "https://10.1.2.3/feed"):
         with pytest.raises(FeedError, match="refused a redirect"):
-            _Redirects().redirect_request(req, None, 301, "Moved", HTTPMessage(), target)
+            _Redirects().redirect_request(req, io.BytesIO(), 301, "Moved", HTTPMessage(), target)
     moved = _Redirects().redirect_request(
-        req, None, 301, "Moved", HTTPMessage(), "https://feeds.example.org/feed"
+        req, io.BytesIO(b"Moved"), 301, "Moved", HTTPMessage(), "https://feeds.example.org/feed"
     )
     assert moved is not None
     assert moved.full_url == "https://feeds.example.org/feed"
