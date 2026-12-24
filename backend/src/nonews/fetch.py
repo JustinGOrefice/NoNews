@@ -13,8 +13,8 @@ import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from email.message import Message
 from http import HTTPStatus
+from http.client import HTTPMessage
 from time import struct_time
 from typing import IO, Any, override
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -178,7 +178,7 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         fp: IO[bytes],
         code: int,
         msg: str,
-        headers: Message,
+        headers: HTTPMessage,
         newurl: str,
     ) -> urllib.request.Request | None:
         if why := refused_address(newurl):

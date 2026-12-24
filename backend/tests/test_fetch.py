@@ -396,16 +396,16 @@ def test_a_zipped_feed_is_read_and_a_gzip_bomb_is_refused(monkeypatch, source, r
 
 def test_a_feed_redirect_off_https_or_to_a_private_address_is_refused():
     import urllib.request
-    from email.message import Message
+    from http.client import HTTPMessage
 
     from nonews.fetch import FeedError, _Redirects
 
     req = urllib.request.Request("https://example.org/feed")
     for target in ("http://example.org/feed", "https://10.1.2.3/feed"):
         with pytest.raises(FeedError, match="refused a redirect"):
-            _Redirects().redirect_request(req, None, 301, "Moved", Message(), target)
+            _Redirects().redirect_request(req, None, 301, "Moved", HTTPMessage(), target)
     moved = _Redirects().redirect_request(
-        req, None, 301, "Moved", Message(), "https://feeds.example.org/feed"
+        req, None, 301, "Moved", HTTPMessage(), "https://feeds.example.org/feed"
     )
     assert moved is not None
     assert moved.full_url == "https://feeds.example.org/feed"
