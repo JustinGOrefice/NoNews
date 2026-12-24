@@ -219,9 +219,18 @@ function EarlierFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
   );
 }
 
+/**
+ * Why an empty Sports section is empty: no sports outlet is a source while BBC Sport and NPR
+ * Sports are paused (#389, #404), so it isn't a quiet day. Remove it once one is back.
+ */
+const NO_SPORTS_OUTLET =
+  'No sports news outlet is among NoNews’s sources right now, so Sports has final scores only. ' +
+  'Follow a team in Your interests to get its scores.';
+
 function caughtUpNote(category: Category, empty: boolean, stalled: boolean): string {
   if (!empty) return `That’s everything from the last ${RECENT_DAYS[category]} days.`;
   if (stalled) return 'NoNews only shows stories that pass its filter.';
+  if (category === 'sports') return NO_SPORTS_OUTLET;
   return 'NoNews only shows stories that pass its filter. Quiet days are a feature.';
 }
 

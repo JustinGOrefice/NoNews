@@ -128,8 +128,16 @@ describe('an empty section', () => {
 
   it('says quiet days are a feature when stories came in elsewhere', async () => {
     serve(ago(30), null);
-    await render(<FeedScreen category="sports" />);
+    await render(<FeedScreen category="deep_dives" />);
     expect(await screen.findByText(QUIET)).toBeTruthy();
     expect(screen.queryByText(NO_NEW)).toBeNull();
+  });
+
+  it('says why Sports is empty, not that it is a quiet day (#404)', async () => {
+    serve(ago(30), null);
+    await render(<FeedScreen category="sports" />);
+    expect(await screen.findByText(/^No sports news outlet/)).toBeTruthy();
+    expect(screen.getByText(/Follow a team in Your interests/)).toBeTruthy();
+    expect(screen.queryByText(QUIET)).toBeNull();
   });
 });
