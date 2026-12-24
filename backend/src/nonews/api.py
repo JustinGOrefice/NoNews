@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import balance
 from .env import flag, hours
 from .ops import backup_folder, newest_backup
-from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES_BY_ID, Source
+from .sources import ALL_SOURCES_BY_ID, HELD_SOURCE_IDS, RESULTS_LEAGUES, SOURCES_BY_ID, Source
 from .store import CURSOR_SEP, Store, cursor_after, local_scopes
 from .story_day import story_day
 
@@ -535,7 +535,9 @@ def create_app(
     @app.get("/v1/sources", dependencies=[cache_for(SOURCES_FRESH_FOR_S)])
     def sources() -> list[dict[str, Any]]:
         """Every source NoNews reads, local ones and scores included (#381). The app's About tab
-        groups them by `scope` and `league`, which say whose readers get each one."""
-        return [source_details(s) for s in SOURCES_BY_ID.values()]
+        groups them by `scope` and `league`, which say whose readers get each one. A city that
+        gets no decisions for now is left out (sources.HELD_SOURCE_IDS): the app offers readers
+        only the cities whose council is listed."""
+        return [source_details(s) for s in SOURCES_BY_ID.values() if s.id not in HELD_SOURCE_IDS]
 
     return app

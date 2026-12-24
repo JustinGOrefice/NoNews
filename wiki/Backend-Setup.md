@@ -89,6 +89,28 @@ NoNews won't get around the block by passing as another client. It keeps asking 
 interval, so the cities come back by themselves if Legistar lets it in again (New York also needs
 its new key, above). `nonews sources` lists them under "Failing now" until then.
 
+**Readers are offered only the cities that bring decisions**
+([#283](https://github.com/JustinGOrefice/NoNews/issues/283),
+[#81](https://github.com/JustinGOrefice/NoNews/issues/81)). The councils of the 21 cities that
+get nothing are left out of `/v1/sources`, so the app's city picker doesn't offer them and About
+doesn't list them. Nothing else changes: the worker still asks every city it has a token for,
+their stories stay in their readers' feeds, and a reader who picked one of them earlier keeps
+it, with a note under Your city that it gets no new decisions for now. Two sets in
+[`sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)
+say which cities wait:
+
+- `SERVICES_ON_HOLD`: services that refuse NoNews, now `{"legistar"}`. Its cities wait, and so do
+  Sacramento and San José, whose minutes are read through it.
+- `TOKENS_NOT_SET`: cities whose token the server hasn't got, now `{"philadelphia"}`. The API
+  isn't given the tokens (`deploy/compose.yaml`), so this is set by hand.
+
+**To offer them again:** once `nonews sources` shows the Legistar cities answering, take
+`"legistar"` out of `SERVICES_ON_HOLD` and deploy. If New York still answers 403 then because
+its key is old, add `"nyc"` to `TOKENS_NOT_SET` until its new key is set. Once Philadelphia's
+token is set, take `"philadelphia"` out of `TOKENS_NOT_SET`. The app reads the list from the
+server, which lets a phone keep it for up to a day, so no new build is needed. A build of the app
+from before this change still offers every city.
+
 **What a council passes during an outage is read once its city answers again.** Each poll looks
 back 10 days (Houston, Mesa and San José 45, Sacramento 90), counted from the city's last answer
 and not from the day of the poll. A city that has never answered counts from the first time it

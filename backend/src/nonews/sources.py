@@ -483,6 +483,12 @@ class City:
     def homepage(self) -> str:
         return self.site or f"https://{self.client}.legistar.com"
 
+    @property
+    def service(self) -> str:
+        """The service NoNews asks for the city's records. Sacramento's and San José's minutes
+        are attached in their Legistar, so they're asked of Legistar's Web API too."""
+        return "legistar" if self.system in {"legistar", "sacramento", "sanjose"} else self.system
+
 
 def _types(*names: str) -> frozenset[str]:
     return frozenset(names)
@@ -598,6 +604,28 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
     )
     for c in CITIES
 )
+
+# Cities that get no decisions for now, so readers aren't offered them (#283, #81). Their
+# councils are left out of /v1/sources, which the app's city picker and About list from. Nothing
+# else changes: the worker still asks every city it has a token for, so `nonews sources` shows
+# when one answers again, and a reader who picked one before keeps it. To offer them again,
+# take the service or the city out of its set below.
+#
+# Services that refuse NoNews: Legistar's Web API has answered 403 to every request since about
+# 2026-12-08 (#283). Its cities wait, and so do Sacramento and San José (City.service).
+SERVICES_ON_HOLD: frozenset[str] = frozenset({"legistar"})
+# Cities whose token the server hasn't got, so they're never asked: Philadelphia (#81). The API
+# isn't given the tokens (deploy/compose.yaml), so it can't tell by itself.
+TOKENS_NOT_SET: frozenset[str] = frozenset({"philadelphia"})
+
+
+def on_hold(city: City) -> bool:
+    """Whether readers aren't offered the city for now (SERVICES_ON_HOLD, TOKENS_NOT_SET)."""
+    return city.service in SERVICES_ON_HOLD or city.slug in TOKENS_NOT_SET
+
+
+# The councils of the cities on hold: left out of /v1/sources.
+HELD_SOURCE_IDS: frozenset[str] = frozenset(f"{c.slug}-council" for c in CITIES if on_hold(c))
 
 # legislation.gov.au/terms-of-use gives these words for content that was changed.
 AU_REGISTER_LICENCE = Licence(

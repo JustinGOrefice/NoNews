@@ -11,7 +11,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from nonews import backends, pipeline
+from nonews import backends, pipeline, sources
 from nonews.api import create_app
 from nonews.cities import MINUTES, Councils, Elms, Legistar, LegistarError
 from nonews.fetch import RawArticle
@@ -20,7 +20,7 @@ from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT, HaikuScreen, 
 from nonews.mesa import MesaMinutes
 from nonews.sacramento import SacramentoMinutes
 from nonews.sanjose import SanJoseMinutes
-from nonews.sources import CITIES, CITY_SOURCES, SOURCES_BY_ID, US_STATES
+from nonews.sources import CITIES, CITIES_BY_SLUG, CITY_SOURCES, SOURCES_BY_ID, US_STATES
 from nonews.store import BACKLOG, local_scopes
 from tests.conftest import NOW
 from tests.test_merge import FakeMessagesClient, add
@@ -317,6 +317,53 @@ def test_the_app_lists_the_same_cities():
     block = app.read_text().split("export const US_CITIES")[1].split("};")[0]
     listed = dict(re.findall(r"'(us-[a-z]{2}-[a-z]+)': '([^']+)'", block))
     assert listed == {c.scope: c.name for c in CITIES}
+
+
+def test_a_city_is_on_hold_while_its_service_refuses_or_it_has_no_token(monkeypatch):
+    """#283, #81: readers aren't offered a city that gets no decisions for now."""
+    monkeypatch.setattr(sources, "SERVICES_ON_HOLD", frozenset({"legistar"}))
+    monkeypatch.setattr(sources, "TOKENS_NOT_SET", frozenset({"philadelphia"}))
+    offered = {c.slug for c in CITIES if not sources.on_hold(c)}
+    assert offered == {"chicago", "houston", "mesa"}  # read from the cities' own sites
+    monkeypatch.setattr(sources, "SERVICES_ON_HOLD", frozenset())  # Legistar answers again
+    assert {c.slug for c in CITIES if sources.on_hold(c)} == {"philadelphia"}  # still no token
+    monkeypatch.setattr(sources, "TOKENS_NOT_SET", frozenset())  # and its token is set
+    assert not any(sources.on_hold(c) for c in CITIES)
+
+
+def test_a_city_waits_for_the_service_its_records_come_from():
+    """Sacramento's and San José's minutes are read through Legistar's Web API, so they wait
+    for it like its own cities (#283)."""
+    from nonews import cities, houston, mesa, sacramento, sanjose
+
+    read_from = {
+        "legistar": cities.API,
+        "elms": cities.ELMS_API,
+        "houston": houston.SITE,
+        "mesa": mesa.SITE,
+        "sacramento": sacramento.API,
+        "sanjose": sanjose.API,
+    }
+    for city in CITIES:
+        through_legistar = read_from[city.system].startswith(cities.API)
+        assert (city.service == "legistar") is through_legistar, city.slug
+    assert CITIES_BY_SLUG["sanjose"].service == "legistar"
+    assert CITIES_BY_SLUG["chicago"].service == "elms"
+
+
+def test_the_app_is_offered_only_the_cities_not_on_hold(store, monkeypatch):
+    """The app's city picker and About list the councils /v1/sources lists. A city on hold is
+    still fetched, and its stories still reach the readers who picked it before."""
+    assert sources.HELD_SOURCE_IDS == {f"{c.slug}-council" for c in CITIES if sources.on_hold(c)}
+    monkeypatch.setattr("nonews.api.HELD_SOURCE_IDS", frozenset({"seattle-council"}))
+    add(store, "sea1", "seattle-council", "Seattle caps app-based delivery fees")
+    api = TestClient(create_app(store))
+    listed = {s["id"] for s in api.get("/v1/sources").json()}
+    assert {s.id for s in CITY_SOURCES} - listed == {"seattle-council"}
+    assert "seattle-council" in SOURCES_BY_ID  # what ingest fetches and feeds show
+    feed = api.get("/v1/feed/decisions", params={"region": "us-wa-seattle"}).json()
+    assert [i["id"] for i in feed["items"]] == ["sea1"]
+    assert api.get("/v1/articles/sea1").json()["source"]["name"] == "Seattle City Council"
 
 
 def test_backends_pass_only_the_tokens_that_are_set(monkeypatch):

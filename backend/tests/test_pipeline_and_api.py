@@ -8,7 +8,7 @@ from nonews import pipeline
 from nonews.api import create_app
 from nonews.classify import Classifier
 from nonews.fetch import RawArticle
-from nonews.sources import SOURCES_BY_ID, us_local
+from nonews.sources import HELD_SOURCE_IDS, SOURCES_BY_ID, us_local
 from tests.conftest import NOW
 from tests.fakes import FakeClient, stopped_json
 
@@ -143,7 +143,8 @@ def test_story_answers_may_be_reused_briefly_and_errors_not_at_all(store, raw_ar
 def test_sources_lists_every_active_source_and_who_sees_it(store):
     """The app's About tab says stories come only from this list (#381)."""
     listed = {s["id"]: s for s in TestClient(create_app(store)).get("/v1/sources").json()}
-    assert set(listed) == set(SOURCES_BY_ID)  # and not ESPN, which is retired
+    assert set(listed) == set(SOURCES_BY_ID) - HELD_SOURCE_IDS  # not ESPN, which is retired
+    assert HELD_SOURCE_IDS < set(SOURCES_BY_ID)  # cities that get nothing for now (#283)
     assert listed["cbc-politics"] == {
         "id": "cbc-politics",
         "name": "CBC News: Politics",
