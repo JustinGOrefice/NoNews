@@ -66,7 +66,8 @@ privacy forms below. The character limits are the stores' own, and each field is
 > proposals or predictions.
 > • Good News: people and communities doing constructive things with real results.
 > • Deep Dives: science, technology and ideas worth understanding.
-> • Sports: results, records and league decisions, without rumors or hot takes.
+> • Sports: final scores, of the playoffs for everyone and of the regular season for the teams
+> you follow.
 >
 > What stays out: celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors,
 > betting and clickbait.
@@ -79,8 +80,8 @@ privacy forms below. The character limits are the stores' own, and each field is
 >
 > TRUSTED SOURCES ONLY
 > Stories come from a short, published list of sources: primary documents such as the Federal
-> Register and court rulings, public broadcasters, and science outlets. The About tab lists
-> every one.
+> Register, court rulings and the laws legislatures pass, and a few news and science outlets.
+> The About tab lists every one.
 >
 > NEWS THAT ENDS
 > Each section ends with "You're caught up". There is no endless feed: quiet days are a
@@ -232,7 +233,7 @@ source sites and Ko-fi are opened by the reader.
 - **Is all of the user data collected by your app encrypted in transit?** Yes (HTTPS only).
 - **Account creation:** the app has no accounts.
 - **Do you provide a way for users to request that their data is deleted?** Yes: a problem
-  report's note is deleted on request to the editor ([[Privacy]], "Your choices"). The rest
+  report is deleted whole on request to the editor ([[Privacy]], "Your choices"). The rest
   can't be found per reader, because nothing ties it to one.
 
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes |

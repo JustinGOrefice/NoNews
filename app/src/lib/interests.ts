@@ -61,7 +61,11 @@ export const LEAGUE_LABELS: Record<string, string> = {
   'other-sports': 'Other sports',
 };
 
-/** Countries NoNews's sources cover, by ISO code. */
+/**
+ * Countries a reader can pick as their region, by ISO code. India and New Zealand have no
+ * source of their own for now (#226; RNZ is paused, #404): their readers get the stories shown
+ * to everyone.
+ */
 export const COUNTRIES: Record<string, string> = {
   us: 'United States',
   gb: 'United Kingdom',

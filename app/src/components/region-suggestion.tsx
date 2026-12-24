@@ -9,7 +9,7 @@ const DEVICE = process.env.EXPO_OS === 'web' ? 'browser' : 'phone';
 
 /**
  * "Your phone’s region is the United Kingdom. Use it": offered while the reader has no region,
- * when the phone's Region setting names a country NoNews covers (#218). Only a tap sets it. On
+ * when the phone's Region setting names a country in COUNTRIES (#218). Only a tap sets it. On
  * the web it comes from the browser's language, so it says "browser".
  * Until the stored interests are read, `region` is null for every reader, so it waits (#139):
  * a tap then would replace a region the reader already picked.

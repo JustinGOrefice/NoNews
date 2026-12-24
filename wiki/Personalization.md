@@ -98,7 +98,7 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   NHL (its terms forbid automated compiling) and MLS (no free source) stay out.
 - **Format** ([#92](https://github.com/JustinGOrefice/NoNews/pull/92), decided 2026-12-05): a reader can prefer quick updates or long reads. A
   separate Haiku call judges each published story's format from the source's headline and summary
-  (`format_policy.md`; only 4 of 15 feeds carry full text, so there is no word count). Within
+  (`format_policy.md`; many feeds carry only a summary, so there is no word count). Within
   each group below the substance-5 Decisions, the preferred format comes first, newest first
   otherwise. Long reads that moved up say "Because you prefer long reads"; quick updates aren't
   labelled, since nearly every story is one. "Why is this here?" shows the format. It is not in
@@ -108,8 +108,8 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   of the feeds), and the topic, sport and team chips on every story page. Teams are followed
   only from stories.
 - **Region from the phone** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)): while a reader has no region, the one-time card and
-  the Your region section offer the country the phone's Region setting names, if NoNews covers it
-  ("Your phone's region is the United Kingdom. Use it"). It is read on the device with
+  the Your region section offer the country the phone's Region setting names, if the section
+  lists it ("Your phone's region is the United Kingdom. Use it"). It is read on the device with
   `expo-localization` and never sent; only a tap sets it. On the web it comes from the browser's
   language, and may be missing.
 - **Feeds end:** the last 3 days, then "You're caught up", then "Show earlier stories" one page

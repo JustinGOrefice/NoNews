@@ -1,12 +1,15 @@
 # NoNews
 
-**News that matters, without the noise.** NoNews is an iPhone and Android app that collects
-news from trusted sources and keeps only four kinds of stories:
+**News that matters, without the noise.** NoNews is an app for iPhone and Android, not yet in
+the App Store or Google Play
+([Publishing](https://github.com/JustinGOrefice/NoNews/wiki/Publishing)), that collects news from
+trusted sources and keeps only four kinds of stories:
 
 - **Decisions**: laws, court rulings, regulations, and treaties that were actually decided.
 - **Good News**: people and communities doing constructive things with real results.
 - **Deep Dives**: science, technology, and ideas worth understanding.
-- **Sports**: results, records, achievements, and league decisions, without rumors or hot takes.
+- **Sports**: final scores, of the playoffs for everyone and of the regular season for the teams
+  you follow.
 
 It leaves out celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors, and
 clickbait. It aims to be apolitical: headlines and summaries are rewritten in neutral language
@@ -18,10 +21,11 @@ using only facts from the source, and every story links to the original.
 ## How it works
 
 Stories come from a short allowlist of trusted RSS feeds, plus laws signed in each state (from
-Open States), city council decisions, and final scores for the teams a reader follows. State and
-city stories are shown only to readers there. Final scores are written straight from the score,
-with no classifier call, and go only to readers who follow one of the teams. Everything else is
-deduplicated and passed through a keyword prefilter. Claude then classifies each story against
+Open States), city council decisions, and final scores. State and city stories are shown only
+to readers there. Final scores are written straight from the score, with no classifier call: a
+regular-season game goes only to readers who follow one of the teams, and a playoff game (NBA,
+NFL, MLB, WNBA) to every reader. Everything else is deduplicated and passed through a keyword
+prefilter. Claude then classifies each story against
 the [editorial policy](backend/src/nonews/editorial_policy.md), rewrites the headline and summary
 neutrally, and scores it. The API serves only stories that pass, and also takes readers' problem
 reports, feedback, and anonymous weekly check-ins. Details are in

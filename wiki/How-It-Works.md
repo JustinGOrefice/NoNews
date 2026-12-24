@@ -72,7 +72,12 @@
      after the vote, so once a day each Legistar city and Chicago is also asked which items it
      passed in the last 60 days have been vetoed since. A vetoed story already published is
      retracted with a public note; one not yet judged is never sent to the classifier
-     ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). A council can override a
+     ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). The check reads each item's
+     status, so a veto recorded only in an item's history, as in Seattle, Milwaukee, Saint Paul,
+     Columbus and Nashville, isn't caught yet
+     ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). Legistar's status names for a
+     veto come from research, and are unchecked until Legistar answers NoNews again
+     ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). A council can override a
      veto, so once a day each of those cities is also asked about the decisions NoNews took
      out for a veto in the last 90 days. An overridden one is restored: the retracted story
      comes back as it was, with a second public note, at the top of the feed, and one never
