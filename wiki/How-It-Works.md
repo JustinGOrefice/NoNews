@@ -11,14 +11,16 @@
    allowlist. Nothing comes from social media or aggregators. Limiting sources is the main
    defence against misinformation. The About tab accounts for every one, under who sees it
    ([#381](https://github.com/JustinGOrefice/NoNews/issues/381)): the state legislatures, the
-   city councils and the final scores each share one entry.
+   city councils and the final scores each share one entry. A city that gets no decisions for
+   now is still listed, but isn't offered in Your interests (see [[Backend Setup]]).
    - **Another country's national news** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)):
      each covered country's public broadcaster has a politics feed shown only to readers in that
-     country: CBC News: Politics (`ca`) and ABC News (Australia): Politics (`au`). Their items
-     are judged by the same policy as every article, skip the local screen below, and are
-     classified only once the country has readers. BBC News UK (`gb`), RTÉ News: Politics (`ie`)
-     and RNZ: Politics (`nz`) are paused (below), which leaves New Zealand with no source of its
-     own. A country's feed that
+     country. All five are paused (below): BBC News UK (`gb`), RTÉ News: Politics (`ie`), RNZ:
+     Politics (`nz`), CBC News: Politics (`ca`) and ABC News (Australia): Politics (`au`). So for
+     now a country's readers get only its newly enacted Acts, and Canada's and Australia's their
+     regulations too (below), and New Zealand has no source of its own. While a country's feed
+     is on the list, its items are judged by the same policy as every article, skip the local
+     screen below, and are classified only once the country has readers. A country's feed that
      carries some of a national source's links, as two feeds of one outlet can, never costs
      the national feed its copy: the country feed's copy is skipped when the national one is
      already stored, and the national copy is always stored.
@@ -38,10 +40,13 @@
    - **Paused sources** (`PAUSED_SOURCES` in `sources.py`): not fetched, and their stories are
      hidden from the feeds, story pages, corrections and counts, those already published
      included. Nothing of theirs goes to Claude. The stories stay in the database, so moving a
-     source back to `SOURCES` shows them again. The BBC's three feeds, NPR's three, RNZ, RTÉ,
-     Quanta, Science News and Good News Network have been paused since 2026-12-23, because their
-     terms don't allow this use without permission. That leaves Sports with final scores only:
-     a followed team's regular season, and the playoffs for everyone
+     source back to `SOURCES` shows them again. That brings back only the stories already
+     published: its articles still waiting for the classifier when it was paused are rejected
+     at the next ingest (`source_removed`), and stay rejected. The BBC's three feeds, NPR's three, RNZ, RTÉ,
+     Quanta, Science News and Good News Network have been paused since 2026-12-23, and CBC, the
+     ABC (Australia) and Knowable since 2026-12-24, because their terms don't allow this use
+     without permission. That leaves Sports with final scores only: a followed team's regular
+     season, and the playoffs for everyone
      ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
      [#404](https://github.com/JustinGOrefice/NoNews/issues/404), [[Editorial Policy Review]]).
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
@@ -92,7 +97,8 @@
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or what was passed while the worker or the source was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Since about 8 December 2026 Legistar
-     has refused every request, so only Chicago, Houston and Mesa bring new decisions for now
+     has refused every request, so only Chicago, Houston and Mesa bring new decisions for now,
+     and the app's city picker offers only those three
      ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
      the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United
@@ -307,8 +313,8 @@
      the app shows a story's time as a date in the reader's time zone, which is wrong for a
      source that gives a date and no time. So each story carries a `day` when its source dates
      it that way: laws and council votes, Federal Register rules (sent as midnight in
-     Washington) and some Knowable stories. A final score's `day` is the one its league lists
-     the game on, which its summary names. Otherwise `day` is null
+     Washington) and some Knowable stories (Knowable is paused). A final score's `day` is the
+     one its league lists the game on, which its summary names. Otherwise `day` is null
      ([#380](https://github.com/JustinGOrefice/NoNews/issues/380)).
 
 ## Policy version

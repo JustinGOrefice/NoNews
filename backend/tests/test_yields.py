@@ -225,10 +225,10 @@ def test_the_report_reads_as_a_table_with_group_totals(archive):
     everything = row(out, "all sources")
     assert everything[:8] == ["60", "7", "5", "4", "1", "41", "8", "19.5%"]
     assert everything[9] == "$0.0194"  # $0.155 over 8 stories
-    assert "Nothing fetched: 18 national (ecdc, eu-commission, eu-court, example-health, " in out
+    assert "Nothing fetched: 17 national (ecdc, eu-commission, eu-court, example-health, " in out
     assert (
-        "; 50 state legislatures; 23 city councils; 8 other countries (abc-au-politics, "
-        "au-instruments, au-legislation, "
+        "; 50 state legislatures; 23 city councils; 6 other countries (au-instruments, "
+        "au-legislation, ca-gazette, "
     ) in out
     assert "$0.0030 per classified article and $0.0040 per included story" in out
     assert "* 1 under 5% on at least 20 verdicts." in out

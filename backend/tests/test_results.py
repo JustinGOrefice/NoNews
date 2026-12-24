@@ -294,7 +294,8 @@ def test_results_reach_only_readers_who_ask_and_stay_out_of_everything_else(stor
     assert item["source"]["league"] == "nba"
     assert results(leagues=["mlb"], since=since).json()["items"] == []
     assert results(leagues=["nba"], since=(NOW + timedelta(hours=1)).isoformat()).json() == {
-        "items": []
+        "items": [],
+        "next_cursor": None,
     }
     assert results().status_code == 422  # leagues are required
     assert store.results(["curling"]) == []
@@ -305,6 +306,46 @@ def test_results_reach_only_readers_who_ask_and_stay_out_of_everything_else(stor
     assert [
         i.id for i in store.included_between(NOW - timedelta(days=1), NOW + timedelta(days=1))
     ] == ["s1"]
+
+
+def test_a_busy_few_days_of_scores_can_all_be_read_page_by_page(store):
+    """A full page has a cursor for the games after it, so a followed team's game is never cut
+    off when the window holds more games than a page."""
+    teams = [("Boston Celtics", "New York Knicks"), ("Utah Jazz", "Denver Nuggets")]
+    games = [
+        nba_game(
+            n, *teams[n % 2], 100 + n, 90, datetime=(NOW - timedelta(hours=n // 2)).isoformat()
+        )
+        for n in range(1, 6)
+    ]  # games 2 and 3 share a time, as games 4 and 5 do
+    store.add_results([write_up(NBA, "nba", LEAGUES["nba"], g) for g in games], NOW, "balldontlie")
+    api = TestClient(create_app(store))
+    since = (NOW - timedelta(days=1)).isoformat()
+
+    seen, before, pages = [], None, 0
+    while True:
+        params = {"leagues": ["nba"], "since": since, "limit": 2}
+        if before:
+            params["before"] = before
+        page = api.get("/v1/feed/sports/results", params=params).json()
+        seen += [i["id"] for i in page["items"]]
+        pages += 1
+        before = page["next_cursor"]
+        if before is None:
+            break
+    everything = [i["id"] for i in store.results(["nba"], since=since)]
+    assert len(everything) == len(games)
+    assert seen == everything  # newest first, each game once
+    assert pages == 3  # 2, 2 and the last 1
+
+    # A bare time also works: the games before it.
+    earlier = (NOW - timedelta(minutes=30)).isoformat()
+    params = {"leagues": ["nba"], "since": since, "before": earlier}
+    assert [i["id"] for i in api.get("/v1/feed/sports/results", params=params).json()["items"]] == (
+        everything[1:]
+    )
+    params["before"] = "not a time"
+    assert api.get("/v1/feed/sports/results", params=params).status_code == 422
 
 
 def test_a_pending_result_is_never_classified(store):
@@ -440,7 +481,10 @@ def test_playoff_scores_are_in_the_main_feed_for_everyone(store):
     # Not among the followers' scores, and never sent to the classifier or merged.
     since = (NOW - timedelta(days=1)).isoformat()
     params = {"leagues": ["nba"], "since": since}
-    assert api.get("/v1/feed/sports/results", params=params).json() == {"items": []}
+    assert api.get("/v1/feed/sports/results", params=params).json() == {
+        "items": [],
+        "next_cursor": None,
+    }
     assert store.pending(10) == []
     assert store.included_between(NOW - timedelta(days=1), NOW + timedelta(days=1)) == []
     # Nor do they count as the newest story, which /health watches for a stalled classifier.

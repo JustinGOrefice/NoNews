@@ -178,8 +178,9 @@ NOT_PAUSED = f"source_id NOT IN ({', '.join(repr(s.id) for s in PAUSED_SOURCES)}
 # session (#161). Both halves must be served by an index (the primary key, idx_title_lower),
 # or every fetched article scans the whole table. A paused source's headline doesn't count:
 # readers don't get that copy, so they'd get neither.
-# Another country's news feeds (CBC): their copies never make a national feed's copy
-# of the same story a duplicate, or readers elsewhere would lose it (#218).
+# Another country's news feeds (none while every country's broadcaster is paused, #404): their
+# copies never make a national feed's copy of the same story a duplicate, or readers elsewhere
+# would lose it (#218).
 ABROAD_SOURCE_IDS = tuple(
     s.id for s in SOURCES_BY_ID.values() if s.scope and s.feed_url and not us_local(s.scope)
 )
@@ -472,6 +473,12 @@ def cursor_after(item: dict[str, Any]) -> str:
     return f"{item['listed_at']}{CURSOR_SEP}{item['id']}"
 
 
+def results_cursor(item: dict[str, Any]) -> str:
+    """The cursor for the final scores after `item` (Store.results): its time and its id.
+    Games often start at the same time, so the time alone would skip the rest of them."""
+    return f"{item['published_at']}{CURSOR_SEP}{item['id']}"
+
+
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
@@ -646,10 +653,16 @@ class Store:
         return added
 
     def results(
-        self, leagues: list[str], *, since: str | None = None, limit: int = 100
+        self,
+        leagues: list[str],
+        *,
+        since: str | None = None,
+        before: str | None = None,
+        limit: int = 100,
     ) -> list[dict[str, Any]]:
         """Final scores in these leagues, newest first. The reader's device keeps only its
-        teams' games, so the server never learns which teams anyone follows."""
+        teams' games, so the server never learns which teams anyone follows. `before` is a
+        cursor from results_cursor, for the games after that one, or a bare time."""
         ids = [RESULTS_BY_LEAGUE[lg] for lg in leagues if lg in RESULTS_BY_LEAGUE]
         if not ids:
             return []
@@ -661,6 +674,13 @@ class Store:
         if since:
             sql += " AND published_at >= ?"
             params.append(since)
+        when, _, last_id = (before or "").partition(CURSOR_SEP)
+        if last_id:  # a cursor: the games after that one, in this order
+            sql += " AND (published_at < ? OR (published_at = ? AND id > ?))"
+            params += [when, when, last_id]
+        elif when:  # a bare time: the games before it
+            sql += " AND published_at < ?"
+            params.append(when)
         sql += " ORDER BY published_at DESC, id LIMIT ?"
         params.append(limit)
         with self._conn() as conn:

@@ -141,14 +141,6 @@ SOURCES: tuple[Source, ...] = (
     ),
     # --- Science and long-form explainers ---
     Source(
-        id="knowable",
-        name="Knowable Magazine",
-        feed_url="https://knowablemagazine.org/rss",
-        homepage="https://knowablemagazine.org",
-        kind="science",
-        leaning_category="deep_dives",
-    ),
-    Source(
         id="the-conversation",
         name="The Conversation",
         feed_url="https://theconversation.com/us/articles.atom",
@@ -247,27 +239,6 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.fda.gov/news-events/fda-newsroom/press-announcements",
         kind="primary",
         leaning_category="decisions",
-    ),
-    # --- Another country's national news, shown only to readers in that country (#218,
-    # #222-#225). Judged by the same policy as any article, and classified only once the country
-    # has readers (#227). ---
-    Source(
-        id="cbc-politics",
-        name="CBC News: Politics",
-        feed_url="https://www.cbc.ca/webfeed/rss/rss-politics",
-        homepage="https://www.cbc.ca/news/politics",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        scope="ca",
-    ),
-    Source(
-        id="abc-au-politics",
-        name="ABC News (Australia): Politics",
-        feed_url="https://www.abc.net.au/news/feed/1534/rss.xml",
-        homepage="https://www.abc.net.au/news/politics",
-        kind="public_broadcaster",
-        leaning_category="decisions",
-        scope="au",
     ),
 )
 
@@ -381,6 +352,38 @@ PAUSED_SOURCES: tuple[Source, ...] = (
         kind="solutions_journalism",
         leaning_category="good_news",
     ),
+    # Paused 2026-12-24 (#404): ABC Australia's terms keep its content to "personal,
+    # non-commercial use", with no derivative works without its written permission. Knowable's
+    # republishing rules ask for its approval before a headline is changed, and allow no
+    # "automatic or wholesale" republishing. CBC's help page says other uses of its text need a
+    # licence; CBC's terms page itself is still unread. Their words are in the wiki (Editorial
+    # Policy Review). With these, every country's public broadcaster is paused.
+    Source(
+        id="cbc-politics",
+        name="CBC News: Politics",
+        feed_url="https://www.cbc.ca/webfeed/rss/rss-politics",
+        homepage="https://www.cbc.ca/news/politics",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="ca",
+    ),
+    Source(
+        id="abc-au-politics",
+        name="ABC News (Australia): Politics",
+        feed_url="https://www.abc.net.au/news/feed/1534/rss.xml",
+        homepage="https://www.abc.net.au/news/politics",
+        kind="public_broadcaster",
+        leaning_category="decisions",
+        scope="au",
+    ),
+    Source(
+        id="knowable",
+        name="Knowable Magazine",
+        feed_url="https://knowablemagazine.org/rss",
+        homepage="https://knowablemagazine.org",
+        kind="science",
+        leaning_category="deep_dives",
+    ),
 )
 
 # No longer fetched. Kept only so the classifier eval cases taken from their feeds still name
@@ -482,6 +485,12 @@ class City:
     @property
     def homepage(self) -> str:
         return self.site or f"https://{self.client}.legistar.com"
+
+    @property
+    def service(self) -> str:
+        """The service NoNews asks for the city's records. Sacramento's and San José's minutes
+        are attached in their Legistar, so they're asked of Legistar's Web API too."""
+        return "legistar" if self.system in {"legistar", "sacramento", "sanjose"} else self.system
 
 
 def _types(*names: str) -> frozenset[str]:
@@ -598,6 +607,29 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
     )
     for c in CITIES
 )
+
+# Cities that get no decisions for now, so readers aren't offered them (#283, #81). Their
+# councils stay in /v1/sources but are marked `offered: false`, so the app's city picker doesn't
+# offer them (About still lists them, since their stories still reach readers). Nothing else
+# changes: the worker still asks every city it has a token for, so `nonews sources` shows
+# when one answers again, and a reader who picked one before keeps it. To offer them again,
+# take the service or the city out of its set below.
+#
+# Services that refuse NoNews: Legistar's Web API has answered 403 to every request since about
+# 2026-12-08 (#283). Its cities wait, and so do Sacramento and San José (City.service).
+SERVICES_ON_HOLD: frozenset[str] = frozenset({"legistar"})
+# Cities whose token the server hasn't got, so they're never asked: Philadelphia (#81). The API
+# isn't given the tokens (deploy/compose.yaml), so it can't tell by itself.
+TOKENS_NOT_SET: frozenset[str] = frozenset({"philadelphia"})
+
+
+def on_hold(city: City) -> bool:
+    """Whether readers aren't offered the city for now (SERVICES_ON_HOLD, TOKENS_NOT_SET)."""
+    return city.service in SERVICES_ON_HOLD or city.slug in TOKENS_NOT_SET
+
+
+# The councils of the cities on hold: marked not offered in /v1/sources.
+HELD_SOURCE_IDS: frozenset[str] = frozenset(f"{c.slug}-council" for c in CITIES if on_hold(c))
 
 # legislation.gov.au/terms-of-use gives these words for content that was changed.
 AU_REGISTER_LICENCE = Licence(

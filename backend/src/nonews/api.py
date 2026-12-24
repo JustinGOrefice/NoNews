@@ -20,8 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import balance
 from .env import flag, hours
 from .ops import backup_folder, newest_backup
-from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES_BY_ID, Source
-from .store import CURSOR_SEP, Store, cursor_after, local_scopes
+from .sources import ALL_SOURCES_BY_ID, HELD_SOURCE_IDS, RESULTS_LEAGUES, SOURCES_BY_ID, Source
+from .store import CURSOR_SEP, Store, cursor_after, local_scopes, results_cursor
 from .story_day import story_day
 
 log = logging.getLogger(__name__)
@@ -285,14 +285,24 @@ def add_results_routes(app: FastAPI, store: Store) -> None:
         since: Annotated[
             datetime | None, Query(description="ISO timestamp: only games from then on")
         ] = None,
+        before: str | None = Query(
+            None,
+            max_length=100,
+            description="For the next page: the next_cursor of the page before. An ISO "
+            "timestamp also works, in any zone (none means UTC): the games before it.",
+        ),
         limit: int = Query(100, ge=1, le=MAX_RESULTS),
     ) -> dict[str, Any]:
-        """Regular-season final scores, for readers who follow one of the teams. The app asks
-        for whole leagues and keeps its own teams' games, so the server never learns which
-        teams a reader follows."""
+        """Regular-season final scores, for readers who follow one of the teams, newest first.
+        The app asks for whole leagues and keeps its own teams' games, so the server never
+        learns which teams a reader follows. A full page has a `next_cursor` for the games
+        after it, so a busy few days' games can all be read; otherwise it's null."""
         start = since or datetime.now(UTC) - timedelta(days=RESULTS_LOOKBACK_DAYS)
-        found = store.results(leagues, since=stored_time(start), limit=limit)
-        return {"items": [with_source(a) for a in found]}
+        until = stored_cursor(before) if before else None
+        found = store.results(leagues, since=stored_time(start), before=until, limit=limit)
+        items = [with_source(a) for a in found]
+        next_cursor = results_cursor(items[-1]) if len(items) == limit else None
+        return {"items": items, "next_cursor": next_cursor}
 
 
 def add_feedback_routes(app: FastAPI, store: Store) -> None:
@@ -535,7 +545,13 @@ def create_app(
     @app.get("/v1/sources", dependencies=[cache_for(SOURCES_FRESH_FOR_S)])
     def sources() -> list[dict[str, Any]]:
         """Every source NoNews reads, local ones and scores included (#381). The app's About tab
-        groups them by `scope` and `league`, which say whose readers get each one."""
-        return [source_details(s) for s in SOURCES_BY_ID.values()]
+        groups them by `scope` and `league`, which say whose readers get each one. `offered` is
+        false for a city council that gets no decisions for now (sources.HELD_SOURCE_IDS): it
+        stays listed, since its stories still reach readers who picked it, but the app's city
+        picker doesn't offer it."""
+        return [
+            {**source_details(s), "offered": s.id not in HELD_SOURCE_IDS}
+            for s in SOURCES_BY_ID.values()
+        ]
 
     return app

@@ -13,6 +13,7 @@ from nonews.api import create_app
 from nonews.fetch import RawArticle
 from nonews.merge import group_stories
 from nonews.sources import ALL_SOURCES_BY_ID, PAUSED_SOURCES, SOURCES, SOURCES_BY_ID
+from tests import outlets
 from tests.conftest import NOW
 from tests.test_merge import FakeMatcher, add
 
@@ -40,6 +41,9 @@ def test_paused_outlets_are_not_listed_as_sources(api):
         "Quanta Magazine",
         "Science News",
         "Good News Network",
+        "CBC News: Politics",
+        "ABC News (Australia): Politics",
+        "Knowable Magazine",
     }
     assert not {s.outlet or s.name for s in SOURCES} & paused  # every feed of theirs
     listed = {s["id"] for s in api.get("/v1/sources").json()}
@@ -76,9 +80,12 @@ def test_a_story_other_outlets_carried_is_led_by_one_of_them(store, api):
     assert [o["id"] for o in api.get("/v1/articles/pbs").json()["also"]] == ["npr"]
 
 
-@pytest.mark.parametrize("source", ["example-news", "cbc-politics"])
+@pytest.mark.parametrize("source", ["example-news", outlets.COUNTRY_FEEDS[0].id])
 @pytest.mark.parametrize("dated", [True, False])
-def test_its_headline_doesnt_make_another_outlets_copy_a_duplicate(store, source, dated):
+def test_its_headline_doesnt_make_another_outlets_copy_a_duplicate(
+    store, source, dated, monkeypatch
+):
+    outlets.list_country_feeds(monkeypatch)  # a country's feed: none is on the list (#404)
     add(store, "hidden", PAUSED, HEADLINE)
     copy = RawArticle("copy", source, "https://example.org/c", HEADLINE, "", NOW, dated=dated)
     assert store.add_raw([copy], NOW) == 1  # or readers would get neither

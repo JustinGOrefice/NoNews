@@ -89,6 +89,29 @@ NoNews won't get around the block by passing as another client. It keeps asking 
 interval, so the cities come back by themselves if Legistar lets it in again (New York also needs
 its new key, above). `nonews sources` lists them under "Failing now" until then.
 
+**Readers are offered only the cities that bring decisions**
+([#283](https://github.com/JustinGOrefice/NoNews/issues/283),
+[#81](https://github.com/JustinGOrefice/NoNews/issues/81)). The councils of the 21 cities that
+get nothing are marked `"offered": false` in `/v1/sources`, so the app's city picker doesn't
+offer them. About still lists them, since their stories still reach readers who picked them
+earlier. Nothing else changes: the worker still asks every city it has a token for,
+their stories stay in their readers' feeds, and a reader who picked one of them earlier keeps
+it, with a note under Your city that it gets no new decisions for now. Two sets in
+[`sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)
+say which cities wait:
+
+- `SERVICES_ON_HOLD`: services that refuse NoNews, now `{"legistar"}`. Its cities wait, and so do
+  Sacramento and San José, whose minutes are read through it.
+- `TOKENS_NOT_SET`: cities whose token the server hasn't got, now `{"philadelphia"}`. The API
+  isn't given the tokens (`deploy/compose.yaml`), so this is set by hand.
+
+**To offer them again:** once `nonews sources` shows the Legistar cities answering, take
+`"legistar"` out of `SERVICES_ON_HOLD` and deploy. If New York still answers 403 then because
+its key is old, add `"nyc"` to `TOKENS_NOT_SET` until its new key is set. Once Philadelphia's
+token is set, take `"philadelphia"` out of `TOKENS_NOT_SET`. The app reads the list from the
+server, which lets a phone keep it for up to a day, so no new build is needed. A build of the app
+from before this change still offers every city.
+
 **What a council passes during an outage is read once its city answers again.** Each poll looks
 back 10 days (Houston, Mesa and San José 45, Sacramento 90), counted from the city's last answer
 and not from the day of the poll. A city that has never answered counts from the first time it
@@ -145,9 +168,13 @@ league in those months. They're written up like the other scores, with no AI cal
 the main Sports feed. The NBA's play-in and NBA Cup final aren't included.
 
 The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
-requests 13 seconds apart and asks each league at most once an hour, for yesterday and today
-(UTC): 4 requests an hour in all. Its terms allow commercial use on the free plan, with no
-attribution required. Other leagues cost $9.99 a month each (the NWSL isn't covered).
+requests 13 seconds apart and asks each source at most once an hour, for yesterday and today
+(UTC): the four regular-season sources all year, and each playoff source in its months. That's
+4 requests an hour, 5 in a month with one league's playoffs (January, February, April to June,
+November), and 6 in September and October, when the WNBA's and MLB's overlap. A source can take
+up to three pages (`MAX_PAGES` in `results.py`), but two days of any league's games fit in one.
+Its terms allow commercial use on the free plan, with no attribution required. Other leagues
+cost $9.99 a month each (the NWSL isn't covered).
 
 Scores are written from the game data with no AI call, so they add nothing to the Claude bill.
 Each regular-season request asks for the regular season only, since by default MLB's includes

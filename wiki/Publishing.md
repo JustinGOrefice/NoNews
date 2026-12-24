@@ -73,9 +73,10 @@ privacy forms below. The character limits are the stores' own, and each field is
 > betting and clickbait.
 >
 > NO SIDES
-> Headlines and summaries are rewritten in plain, neutral language, using only facts from the
-> source. NoNews describes what was decided, not whether it was good. Every story links to the
-> original, and "Why is this here?" shows why it was chosen.
+> Headlines and summaries are rewritten by AI in plain, neutral language, using only facts from
+> the source, and each one is labelled "Summary by AI". NoNews describes what was decided, not
+> whether it was good. AI can get facts wrong, so every story links to the original, and "Why is
+> this here?" shows why it was chosen.
 >
 > TRUSTED SOURCES ONLY
 > Stories come from a short, published list of sources: primary documents such as the Federal
