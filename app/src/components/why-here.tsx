@@ -14,6 +14,16 @@ import {
   scoreCredit,
 } from '@/lib/api';
 
+/** How the story was chosen: by the editorial policy, or as a final score (#404 for playoffs). */
+function chosenNote(article: Article, result: boolean): string {
+  if (!result) {
+    return 'An AI model applies NoNews’s public editorial policy to every story from the allowlisted sources. It chose this one and wrote the neutral summary from the source’s own text.';
+  }
+  return article.source.postseason
+    ? 'A playoff final score. NoNews shows these to every reader, since its editorial policy counts every postseason game as significant. It comes straight from the game data: no AI chose it or wrote it.'
+    : 'A regular-season final score. NoNews shows these only to readers who follow one of the teams, so the Sports section stays short for everyone else. It comes straight from the game data: no AI chose it or wrote it.';
+}
+
 /** "Why is this here?": how NoNews chose this story, so readers can check it (Philosophy 2.5). */
 export function WhyHere({ article }: { article: Article }) {
   const [open, setOpen] = useState(false);
@@ -54,9 +64,7 @@ export function WhyHere({ article }: { article: Article }) {
       {open && (
         <View style={styles.body}>
           <ThemedText type="small">
-            {result
-              ? 'A regular-season final score. NoNews shows these only to readers who follow one of the teams, so the Sports section stays short for everyone else. It comes straight from the game data: no AI chose it or wrote it.'
-              : 'An AI model applies NoNews’s public editorial policy to every story from the allowlisted sources. It chose this one and wrote the neutral summary from the source’s own text.'}
+            {chosenNote(article, result)}
           </ThemedText>
           {rows.map(([label, value]) => (
             <View key={label} style={styles.row}>
