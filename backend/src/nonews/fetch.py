@@ -236,15 +236,22 @@ _OPENER = _https_opener()
 
 
 def gunzip_capped(payload: bytes, limit: int) -> bytes:
-    """Unzip a gzip answer, raising FeedError if it unzips past `limit` bytes."""
-    unzip = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
-    try:
-        body = unzip.decompress(payload, limit + 1)
-    except zlib.error as e:
-        raise FeedError(f"bad gzip: {e}") from None
-    if len(body) > limit:
-        raise FeedError(f"unzips to more than {limit:,} bytes")
-    return body
+    """Unzip a gzip answer, raising FeedError if it unzips past `limit` bytes or ends early. A
+    gzip can be several members joined together, as gzip.decompress reads it."""
+    body = bytearray()
+    rest = payload
+    while rest:
+        unzip = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+        try:
+            body += unzip.decompress(rest, limit + 1 - len(body))
+        except zlib.error as e:
+            raise FeedError(f"bad gzip: {e}") from None
+        if len(body) > limit:
+            raise FeedError(f"unzips to more than {limit:,} bytes")
+        if not unzip.eof:  # a dropped connection, or a server that stopped mid-answer
+            raise FeedError("gzip ended early")
+        rest = unzip.unused_data.lstrip(b"\0")  # gzip.decompress also skips zero padding
+    return bytes(body)
 
 
 @dataclass(frozen=True)

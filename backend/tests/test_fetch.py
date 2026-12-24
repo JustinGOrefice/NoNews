@@ -445,6 +445,20 @@ def test_a_zipped_feed_is_read_and_a_gzip_bomb_is_refused(monkeypatch, source, r
         fetch_source(source, NOW)
 
 
+def test_a_cut_off_gzip_feed_is_an_error_and_joined_members_are_all_read():
+    import gzip
+
+    from nonews.fetch import FeedError, gunzip_capped
+
+    feed = b"<rss>" + b"x" * 100_000 + b"</rss>"
+    with pytest.raises(FeedError, match="gzip ended early"):
+        gunzip_capped(gzip.compress(feed)[:-30], 1_000_000)
+    joined = gzip.compress(b"<rss>one") + gzip.compress(b" two</rss>") + b"\0\0"
+    assert gunzip_capped(joined, 1000) == b"<rss>one two</rss>"
+    with pytest.raises(FeedError, match="unzips to more than"):
+        gunzip_capped(joined, 10)  # the cap covers every member together
+
+
 def test_a_feed_redirect_off_https_or_to_a_private_address_is_refused():
     import urllib.request
     from http.client import HTTPMessage
