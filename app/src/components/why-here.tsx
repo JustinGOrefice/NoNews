@@ -63,9 +63,7 @@ export function WhyHere({ article }: { article: Article }) {
       </Pressable>
       {open && (
         <View style={styles.body}>
-          <ThemedText type="small">
-            {chosenNote(article, result)}
-          </ThemedText>
+          <ThemedText type="small">{chosenNote(article, result)}</ThemedText>
           {rows.map(([label, value]) => (
             <View key={label} style={styles.row}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.label}>
