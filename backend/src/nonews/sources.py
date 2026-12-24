@@ -606,8 +606,9 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
 )
 
 # Cities that get no decisions for now, so readers aren't offered them (#283, #81). Their
-# councils are left out of /v1/sources, which the app's city picker and About list from. Nothing
-# else changes: the worker still asks every city it has a token for, so `nonews sources` shows
+# councils stay in /v1/sources but are marked `offered: false`, so the app's city picker doesn't
+# offer them (About still lists them, since their stories still reach readers). Nothing else
+# changes: the worker still asks every city it has a token for, so `nonews sources` shows
 # when one answers again, and a reader who picked one before keeps it. To offer them again,
 # take the service or the city out of its set below.
 #
@@ -624,7 +625,7 @@ def on_hold(city: City) -> bool:
     return city.service in SERVICES_ON_HOLD or city.slug in TOKENS_NOT_SET
 
 
-# The councils of the cities on hold: left out of /v1/sources.
+# The councils of the cities on hold: marked not offered in /v1/sources.
 HELD_SOURCE_IDS: frozenset[str] = frozenset(f"{c.slug}-council" for c in CITIES if on_hold(c))
 
 # legislation.gov.au/terms-of-use gives these words for content that was changed.
