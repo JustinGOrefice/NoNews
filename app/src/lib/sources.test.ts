@@ -1,6 +1,12 @@
 import type { Source } from './api';
 import { US_STATES } from './interests';
-import { citiesCovered, groupSources, scoreServices, statesCovered } from './sources';
+import {
+  citiesCovered,
+  groupSources,
+  offeredCities,
+  scoreServices,
+  statesCovered,
+} from './sources';
 
 const source = (id: string, extra: Partial<Source> = {}): Source => ({
   id,
@@ -54,6 +60,19 @@ it('names cities in order, and one city alone', () => {
   expect(citiesCovered(['us-wa-seattle', 'us-ca-sanjose', 'us-mn-stpaul'].map(council))).toBe(
     'Saint Paul, San José and Seattle.'
   );
+});
+
+it('offers the cities whose council the server marks as offered, and no other place', () => {
+  const offered = offeredCities([
+    source('chicago-council', { scope: 'us-il-chicago', offered: true }),
+    source('houston-council', { scope: 'us-tx-houston' }), // a list from before the mark
+    source('seattle-council', { scope: 'us-wa-seattle', offered: false }), // gets nothing (#283)
+    legislature('wa'),
+    source('columbus-schools', { scope: 'us-oh-columbus' }),
+    source('un-news'),
+  ]);
+  expect(offered).toEqual(new Set(['us-il-chicago', 'us-tx-houston']));
+  expect(offeredCities([]).size).toBe(0);
 });
 
 it('links each scores service to its own site', () => {

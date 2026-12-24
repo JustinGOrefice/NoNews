@@ -8,7 +8,7 @@ from nonews import pipeline
 from nonews.api import create_app
 from nonews.classify import Classifier
 from nonews.fetch import RawArticle
-from nonews.sources import SOURCES_BY_ID, us_local
+from nonews.sources import HELD_SOURCE_IDS, SOURCES_BY_ID, us_local
 from tests.conftest import NOW
 from tests.fakes import FakeClient, stopped_json
 
@@ -144,16 +144,19 @@ def test_sources_lists_every_active_source_and_who_sees_it(store):
     """The app's About tab says stories come only from this list (#381)."""
     listed = {s["id"]: s for s in TestClient(create_app(store)).get("/v1/sources").json()}
     assert set(listed) == set(SOURCES_BY_ID)  # and not ESPN, which is retired
-    assert listed["cbc-politics"] == {
-        "id": "cbc-politics",
-        "name": "CBC News: Politics",
-        "kind": "public_broadcaster",
-        "homepage": "https://www.cbc.ca/news/politics",
+    # Cities that get nothing for now (#283) are listed but not offered in the city picker.
+    assert {i for i, s in listed.items() if not s["offered"]} == HELD_SOURCE_IDS
+    assert listed["ca-parliament"] == {
+        "id": "ca-parliament",
+        "name": "Parliament of Canada",
+        "kind": "primary",
+        "homepage": "https://www.parl.ca/legisinfo/en/bills",
         "scope": "ca",
         "league": None,
         "postseason": False,
-        "outlet": "CBC News: Politics",
+        "outlet": "Parliament of Canada",
         "licence": None,
+        "offered": True,
     }
     everyones = listed["federal-register-significant"]
     assert (everyones["scope"], everyones["league"]) == (None, None)
