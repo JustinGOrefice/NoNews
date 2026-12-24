@@ -80,10 +80,7 @@ it('links each scores service to its own site', () => {
 });
 
 it('names a league once when its playoffs are a source of their own (#404)', () => {
-  const nba = { kind: 'results' as const, league: 'nba', homepage: 'https://www.balldontlie.io/' };
-  expect(
-    scoreServices([source('results-nba', nba), source('playoffs-nba', { ...nba, postseason: true })])
-  ).toEqual([
-    { credit: 'BALLDONTLIE game data', homepage: 'https://www.balldontlie.io/', leagues: 'NBA' },
-  ]);
+  const nba = { kind: 'results' as const, league: 'nba' };
+  const both = [source('results-nba', nba), source('playoffs-nba', { ...nba, postseason: true })];
+  expect(scoreServices(both).map((service) => service.leagues)).toEqual(['NBA']);
 });
