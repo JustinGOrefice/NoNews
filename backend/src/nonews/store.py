@@ -772,16 +772,23 @@ class Store:
             ).fetchall()
         return {r["scope"] for r in rows}
 
-    def pending(self, limit: int, now: datetime | None = None) -> list[RawArticle]:
-        """Articles to classify (_to_classify), up to `limit`."""
-        to_classify, params = self._to_classify(now or datetime.now(UTC))
+    def pending(
+        self, limit: int, now: datetime | None = None, *, local: bool = True
+    ) -> list[RawArticle]:
+        """Articles to classify (_to_classify), up to `limit`. With `local` false, a wanted
+        local scope's new items are left out: they wait while local work is over its share of
+        the daily budget (#424)."""
+        to_classify, params = self._to_classify(now or datetime.now(UTC), local=local)
+        places = ", ".join("?" * len(LOCAL_SOURCE_IDS))
         with self._conn() as conn:
             rows = conn.execute(
                 f"SELECT * FROM articles WHERE {to_classify} "  # noqa: S608
                 # Articles in a batch an earlier run submitted come first, so all the
                 # answers already paid for have their article when that batch is collected.
-                f"ORDER BY {IN_BATCH} DESC, published_at DESC LIMIT ?",
-                (*params, limit),
+                # Then national ones, so readers' requests for local scopes never take the
+                # places of national stories in a run (#424).
+                f"ORDER BY {IN_BATCH} DESC, source_id IN ({places}), published_at DESC LIMIT ?",
+                (*params, *LOCAL_SOURCE_IDS, limit),
             ).fetchall()
         return [
             RawArticle(
@@ -795,20 +802,21 @@ class Store:
             for r in rows
         ]
 
-    def _to_classify(self, now: datetime) -> tuple[str, list[Any]]:
+    def _to_classify(self, now: datetime, *, local: bool = True) -> tuple[str, list[Any]]:
         """The SQL condition for an article that waits for a verdict, and its parameters. A
         local item is one only while its scope is wanted and it was listed within BACKLOG
         (#116), unless it's in a saved batch or a published story the source revised: the
-        others stay pending without an attempt and take none of the places."""
-        wanted = self.wanted_scopes(now)
+        others stay pending without an attempt and take none of the places. With `local`
+        false, no scope counts as wanted, so only those two kinds of local item are left."""
+        wanted = self.wanted_scopes(now) if local else set()
         ids = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope in wanted]
-        local = ", ".join("?" * len(LOCAL_SOURCE_IDS))
+        places = ", ".join("?" * len(LOCAL_SOURCE_IDS))
         here = ", ".join("?" * len(ids))
         condition = (
             "(status = 'pending' AND attempts < ? "  # noqa: S608
             # A published story the source revised (it has a correction) is always
             # reclassified: until then it's out of the feed and its page says "updating".
-            f"AND (source_id NOT IN ({local}) OR {IN_BATCH} "
+            f"AND (source_id NOT IN ({places}) OR {IN_BATCH} "
             "OR id IN (SELECT article_id FROM corrections) "
             f"OR (source_id IN ({here}) AND listed_at >= ?)))"
         )

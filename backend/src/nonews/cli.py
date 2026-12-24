@@ -278,7 +278,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_state_fetcher,
         make_tagger,
     )
-    from .costs import Meter, daily_budget
+    from .costs import Meter, daily_budget, local_share
     from .ops import ingest_lock
     from .pipeline import IngestReport, fetch_new, judge_new
 
@@ -311,6 +311,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
                     screen=make_local_screen(meter),
                     tagger=make_tagger(meter),
                     budget=daily_budget(),
+                    local_share=local_share(),
                 )
             else:
                 report.busy.append("classify")

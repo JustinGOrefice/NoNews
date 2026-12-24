@@ -62,7 +62,10 @@ def test_a_law_no_one_reads_waits_and_takes_no_place(store):
     assert pending_ids(store) == ["national"]
 
     store.want({"us-oh"}, NOW)
-    assert pending_ids(store) == ["ohio-law", "national"]
+    assert pending_ids(store) == ["national", "ohio-law"]  # national first (#424)
+    assert pending_ids(store, limit=1) == ["national"]
+    # Past the local share of the daily budget, the wanted law waits again.
+    assert [a.id for a in store.pending(50, NOW, local=False)] == ["national"]
 
 
 def test_a_city_reader_also_wants_their_state(store):
