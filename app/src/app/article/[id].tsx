@@ -3,7 +3,7 @@ import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser'
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { SourceKindPill } from '@/components/article-card';
+import { aiNote, SourceKindPill } from '@/components/article-card';
 import { CorrectionNote } from '@/components/correction-note';
 import { ExternalLink } from '@/components/external-link';
 import { ReportProblem } from '@/components/report-problem';
@@ -111,6 +111,7 @@ export default function ArticleScreen() {
           <SourceKindPill kind={article.source.kind} />
           <ThemedText type="small" themeColor="textSecondary">
             {article.source.name} · {storyDate(article)}
+            {aiNote(article)}
           </ThemedText>
           <Pressable
             // Refused if the saved list can't be read (#188): the star stays as it was.
@@ -215,6 +216,7 @@ function Unavailable({
         <ThemedText style={styles.headline}>{copy.headline}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {copy.source.name} · {storyDate(copy)}
+          {aiNote(copy)}
         </ThemedText>
         <ThemedText style={styles.body}>{copy.summary}</ThemedText>
         <ThemedView type="backgroundElement" style={styles.callout}>
@@ -309,7 +311,7 @@ function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' 
 
       <ThemedText type="small" themeColor="textSecondary">
         This summary was written by AI from the source’s own text and checked against NoNews’s
-        neutrality rules. Always read the original for the full story.
+        neutrality rules. AI can get facts wrong, so check the original before relying on it.
       </ThemedText>
       <LicenceCredit article={article} />
     </>

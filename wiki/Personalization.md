@@ -59,7 +59,13 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   and also gets what its council passes. The reason line names the closest place ("Because
   you're in Columbus"). Policy v0.6.4 judges their substance for that city. Since about 8 December
   2026 only Chicago, Houston and Mesa bring new decisions, because Legistar refuses every request
-  ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
+  ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]), so the
+  picker offers only those three. It shows the cities whose council the server's `/v1/sources`
+  marks as offered, which a city that gets nothing for now isn't (Philadelphia has no token yet,
+  [#81](https://github.com/JustinGOrefice/NoNews/issues/81)). A reader who picked one of the
+  others before keeps it: their city still shows as picked, and the note under Your city says
+  it gets no new decisions for now in place of "can take a few hours". Until the list is in, or
+  if it can't be had, the picker shows only the reader's own city.
 - **Only regions with readers are classified** ([#116](https://github.com/JustinGOrefice/NoNews/issues/116), [#227](https://github.com/JustinGOrefice/NoNews/issues/227), decided 2026-12-09): every
   local source is still fetched and stored, but a state's laws and a city's decisions go through
   the screen and the classifier, and a country's own sources through the classifier, only while a

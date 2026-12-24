@@ -41,20 +41,21 @@ STORIES = (
         regions=["us"],
     ),
     Story(
-        "ohio-insulin",
-        "oh-legislature",
-        "Ohio HB 96: Caps insulin copays at $35 a month",
+        "illinois-insulin",
+        "il-legislature",
+        "Illinois HB 96: Caps insulin copays at $35 a month",
         5,
         topics=["health"],
-        regions=["us-oh"],
+        regions=["us-il"],
     ),
     Story(
-        "columbus-fees",
-        "columbus-council",
-        "Columbus City Council caps late fees on water bills",
+        # A city the app offers: one that gets no decisions for now isn't (sources.on_hold).
+        "chicago-fees",
+        "chicago-council",
+        "Chicago City Council caps late fees on water bills",
         6,
         topics=["economy"],
-        regions=["us-oh"],
+        regions=["us-il"],
     ),
     Story(
         "court-ruling",
@@ -74,7 +75,7 @@ STORIES = (
     ),
     Story(
         "sleep-study",
-        "knowable",
+        "the-conversation",
         "How sleep clears waste from the brain",
         1,
         category="deep_dives",

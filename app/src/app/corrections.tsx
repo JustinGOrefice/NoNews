@@ -32,7 +32,8 @@ export default function CorrectionsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <ThemedText type="small" themeColor="textSecondary">
           When a source corrects a story, or NoNews gets something wrong, the change is listed here
-          with the earlier wording. Nothing is updated or removed silently.
+          with the earlier wording. Nothing is updated or removed silently. The headlines and
+          summaries are NoNews’s own, written by AI.
         </ThemedText>
         {error && <ThemedText type="small">Couldn’t load corrections.</ThemedText>}
         {!error && items === null && <ActivityIndicator color={theme.textSecondary} />}

@@ -1,6 +1,7 @@
 """Another country's national news (#218, #222-#225): its feeds are shown only to readers in
 that country, never go through the U.S. local-law screen, and never cost a national feed its
-copy of a story."""
+copy of a story. Every country's public broadcaster is paused (#389, #404), so these tests use
+stand-in feeds (tests/outlets.py)."""
 
 from datetime import timedelta
 
@@ -11,24 +12,35 @@ from fastapi.testclient import TestClient
 from nonews import pipeline
 from nonews.api import create_app
 from nonews.fetch import RawArticle, article_id
-from nonews.sources import NATIONAL_LAW_SOURCES, SOURCES, SOURCES_BY_ID, us_local
+from nonews.sources import NATIONAL_LAW_SOURCES, PAUSED_SOURCES, SOURCES, SOURCES_BY_ID, us_local
 from nonews.store import listed_at
 from nonews.yields import group
+from tests import outlets
 from tests.conftest import NOW
 from tests.test_merge import add
 from tests.test_states import FakeScreen, api_error, law
 
-COUNTRIES = {
-    "cbc-politics": "ca",
-    "abc-au-politics": "au",
-}
+COUNTRIES = {s.id: s.scope for s in outlets.COUNTRY_FEEDS}
+CANADA = "example-canada"
 LINK = "https://example.org/news/articles/c1?at_medium=RSS&at_campaign=rss"
 
 
-def test_each_country_has_its_public_broadcaster_feed():
-    scoped = {s.id: s for s in SOURCES if s.scope}
-    assert {i: s.scope for i, s in scoped.items()} == COUNTRIES
-    for source in scoped.values():
+@pytest.fixture(autouse=True)
+def country_feeds(monkeypatch):
+    outlets.list_country_feeds(monkeypatch)
+
+
+def test_each_country_s_public_broadcaster_feed_is_paused():
+    assert not [s.id for s in SOURCES if s.scope]
+    paused = {s.id: s for s in PAUSED_SOURCES if s.scope}
+    assert {i: s.scope for i, s in paused.items()} == {
+        "bbc-news-uk": "gb",
+        "rnz-politics": "nz",
+        "rte-politics": "ie",
+        "cbc-politics": "ca",
+        "abc-au-politics": "au",
+    }
+    for source in (*paused.values(), *outlets.COUNTRY_FEEDS):
         assert source.kind == "public_broadcaster"
         assert source.feed_url.startswith("https://")
         assert not us_local(source.scope)
@@ -42,7 +54,7 @@ def test_us_local_tells_states_and_cities_from_countries():
 
 
 def test_a_country_s_stories_reach_only_its_readers(store):
-    add(store, "ca1", "cbc-politics", "Parliament passes the renters' rights bill")
+    add(store, "ca1", CANADA, "Parliament passes the renters' rights bill")
     add(store, "n1", "example-news", "Senate passes farm bill", hours=1)
     api = TestClient(create_app(store))
 
@@ -58,7 +70,7 @@ def test_a_country_s_stories_reach_only_its_readers(store):
 
 def test_country_feeds_skip_the_local_law_screen(store):
     law(store, "oh1", "Ohio HB 96: Caps insulin copays")
-    abroad = RawArticle("ca1", "cbc-politics", "https://example.org/ca1", "MPs vote on X", "", NOW)
+    abroad = RawArticle("ca1", CANADA, "https://example.org/ca1", "MPs vote on X", "", NOW)
     store.add_raw([abroad], NOW)
     store.want({"ca"}, NOW)
     screen = FakeScreen(False)
@@ -107,19 +119,19 @@ def stored(store):
 def test_the_national_copy_is_kept_whichever_feed_has_it_first(store):
     # The country's feed first: the national feed's copy (same link, same headline) is still
     # stored.
-    assert store.add_raw([feed_item("cbc-politics")], NOW) == 1
+    assert store.add_raw([feed_item(CANADA)], NOW) == 1
     assert store.add_raw([feed_item("example-herald")], NOW) == 1
-    assert stored(store) == ["cbc-politics", "example-herald"]
+    assert stored(store) == [CANADA, "example-herald"]
 
 
 def test_a_country_feed_s_copy_of_a_national_story_is_skipped(store):
     assert store.add_raw([feed_item("example-herald")], NOW) == 1
-    assert store.add_raw([feed_item("cbc-politics")], NOW) == 0  # same link
+    assert store.add_raw([feed_item(CANADA)], NOW) == 0  # same link
     other = "https://example.org/news/articles/c2"
-    assert store.add_raw([feed_item("cbc-politics", url=other)], NOW) == 0  # same headline
+    assert store.add_raw([feed_item(CANADA, url=other)], NOW) == 0  # same headline
     assert stored(store) == ["example-herald"]
     # Its own stories go in, and only once.
-    mine = feed_item("cbc-politics", "Councils get new housing powers", other)
+    mine = feed_item(CANADA, "Councils get new housing powers", other)
     assert store.add_raw([mine, mine], NOW) == 1
 
 
@@ -141,11 +153,11 @@ def test_country_feed_ids_differ_only_for_scoped_feeds():
 
 
 def test_a_country_feed_s_late_entry_isn_t_listed_as_new():
-    old = feed_item("cbc-politics", at=NOW - timedelta(days=5))
+    old = feed_item(CANADA, at=NOW - timedelta(days=5))
     assert listed_at(old, NOW, last_poll=NOW - timedelta(hours=1)) == old.published_at
 
 
 def test_yields_count_country_feeds_apart():
-    assert group("cbc-politics") == "country"
+    assert group(CANADA) == "country"
     assert group("oh-legislature") == "state"
     assert group("example-news") == "national"

@@ -178,8 +178,9 @@ NOT_PAUSED = f"source_id NOT IN ({', '.join(repr(s.id) for s in PAUSED_SOURCES)}
 # session (#161). Both halves must be served by an index (the primary key, idx_title_lower),
 # or every fetched article scans the whole table. A paused source's headline doesn't count:
 # readers don't get that copy, so they'd get neither.
-# Another country's news feeds (CBC): their copies never make a national feed's copy
-# of the same story a duplicate, or readers elsewhere would lose it (#218).
+# Another country's news feeds (none while every country's broadcaster is paused, #404): their
+# copies never make a national feed's copy of the same story a duplicate, or readers elsewhere
+# would lose it (#218).
 ABROAD_SOURCE_IDS = tuple(
     s.id for s in SOURCES_BY_ID.values() if s.scope and s.feed_url and not us_local(s.scope)
 )
