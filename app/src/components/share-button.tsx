@@ -7,8 +7,8 @@ import { canShare, shareStory } from '@/lib/share';
 
 const NOTE = { copied: 'Link copied', failed: 'Couldn’t share this story' } as const;
 
-/** "Share": the story's headline and the source's link, through the system share sheet (#255).
- * Shares aren't counted (Philosophy 2.4). */
+/** "Share": the story's headline, a line saying AI wrote it, and the source's link, through the
+ * system share sheet (#255). Shares aren't counted (Philosophy 2.4). */
 export function ShareButton({ article }: { article: Article }) {
   const [note, setNote] = useState<keyof typeof NOTE | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

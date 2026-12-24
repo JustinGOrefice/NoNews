@@ -1,11 +1,12 @@
 import { Link } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { AI_LABEL } from '@/components/article-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { categoryInfo, storyDate } from '@/lib/api';
+import { categoryInfo, isResult, storyDate } from '@/lib/api';
 import { removeSaved, useSaved } from '@/lib/saved';
 
 /** Stories saved on this device, newest first. */
@@ -28,7 +29,12 @@ export default function SavedScreen() {
             <Link href={{ pathname: '/article/[id]', params: { id: s.id } }} asChild>
               <Pressable style={({ pressed }) => [styles.story, pressed && styles.pressed]}>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {[categoryInfo(s.category)?.title, s.source.name, storyDate(s)]
+                  {[
+                    categoryInfo(s.category)?.title,
+                    s.source.name,
+                    storyDate(s),
+                    !isResult(s) && AI_LABEL,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </ThemedText>
