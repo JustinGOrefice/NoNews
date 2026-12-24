@@ -292,6 +292,7 @@ CORRECTION_MARK = re.compile(
     r"\b(correction|corrected|clarification|retracted|retraction|editor'?s note)\b", re.I
 )
 _WS = re.compile(r"\s+")
+_NUMBER = re.compile(r"\d+")
 PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.kind == "primary")
 LOCAL_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.scope)
 SCOPES = frozenset(s.scope for s in SOURCES_BY_ID.values() if s.scope)
@@ -552,6 +553,8 @@ class Store:
                     kind = "source_update"
                     note = f"{name} revised its story; NoNews reclassified it from the new text."
                 self._record(conn, row, now, kind, note)
+                if row["story_id"] == a.id:
+                    self._pass_on_story(conn, a.id)
                 # Back through the classifier; merging and the document lookup follow. The
                 # document was found for the old text, so it's looked up afresh (#177). The link
                 # stays until a new lookup replaces it: a story revised late in the lookup
@@ -563,6 +566,22 @@ class Store:
                     (a.id,),
                 )
         return revised
+
+    @staticmethod
+    def _pass_on_story(conn: sqlite3.Connection, story_id: str) -> None:
+        """The story's first version is going back to be reclassified: its other versions
+        become a story of their own, under the oldest of them. The revised article is then
+        matched afresh, and rejoins them only if the matcher says it's still the same event."""
+        heir = conn.execute(
+            "SELECT id FROM articles WHERE story_id = ? AND id != ? ORDER BY published_at, id "
+            "LIMIT 1",
+            (story_id, story_id),
+        ).fetchone()
+        if heir is not None:
+            conn.execute(
+                "UPDATE articles SET story_id = ? WHERE story_id = ? AND id != ?",
+                (heir["id"], story_id, story_id),
+            )
 
     def add_raw(
         self, articles: list[RawArticle], fetched_at: datetime, last_poll: datetime | None = None
@@ -614,10 +633,13 @@ class Store:
         self, games: list[tuple[RawArticle, Verdict]], fetched_at: datetime, classified_by: str
     ) -> int:
         """Insert final scores already written up, with no classifier: each is published at
-        once as its own story. Games we have are skipped."""
+        once as its own story. A game we have is updated when its score has changed since, as
+        a public source correction. Returns how many games were new."""
         added = 0
         with self._conn() as conn:
             for a, v in games:
+                if self._correct_score(conn, a, v, fetched_at):
+                    continue
                 cur = conn.execute(
                     "INSERT OR IGNORE INTO articles (id, source_id, url, original_title, "
                     "description, published_at, fetched_at, status, category, reject_reason, "
@@ -651,6 +673,34 @@ class Store:
                 )
                 added += cur.rowcount
         return added
+
+    def _correct_score(
+        self, conn: sqlite3.Connection, a: RawArticle, v: Verdict, now: datetime
+    ) -> bool:
+        """Whether this game is stored already. If its score changed since (a stat correction,
+        or a game reported final before its last score), the published write-up is replaced
+        and the old one kept as a public correction. The numbers in the title (the date and
+        the scores) are compared, so new wording in results.py alone corrects nothing."""
+        row = conn.execute("SELECT * FROM articles WHERE id = ?", (a.id,)).fetchone()
+        if row is None:
+            return False
+        if row["status"] != "included" or row["retracted_at"]:
+            return True  # retracted by the editor: leave it
+        if _NUMBER.findall(row["original_title"]) == _NUMBER.findall(a.title):
+            return True
+        self._record(
+            conn,
+            row,
+            now,
+            "source_correction",
+            "The score service corrected this game's final score. NoNews updated it.",
+        )
+        conn.execute(
+            "UPDATE articles SET original_title = ?, description = ?, headline = ?, "
+            "summary = ?, teams = ? WHERE id = ?",
+            (a.title, a.description, v.neutral_headline, v.summary, json.dumps(v.teams), a.id),
+        )
+        return True
 
     def results(
         self,
@@ -700,9 +750,15 @@ class Store:
                 "INSERT OR IGNORE INTO wanted_scopes (scope, day) VALUES (?, ?)",
                 [(scope, day.isoformat()) for scope in sorted(scopes & SCOPES)],
             )
-            conn.execute(
-                "DELETE FROM wanted_scopes WHERE day < ?", ((day - WANTED_FOR).isoformat(),)
-            )
+        self.forget_wanted(now)
+
+    def forget_wanted(self, now: datetime) -> int:
+        """Delete the notes of local scopes asked for more than WANTED_FOR ago. Run when a
+        reader asks for one and by the worker each night, so they go even on a day no reader
+        asks. Returns how many were deleted."""
+        since = (now.astimezone(UTC).date() - WANTED_FOR).isoformat()
+        with self._conn() as conn:
+            return conn.execute("DELETE FROM wanted_scopes WHERE day < ?", (since,)).rowcount
 
     def wanted_scopes(self, now: datetime) -> set[str]:
         """The local scopes a reader asked for within WANTED_FOR."""
@@ -1916,11 +1972,11 @@ class Store:
     def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]] | None]:
         """(included, tagger topics) for every article the classifier judged since a date, or
         None for one not tagged yet. Articles rejected by the free rules or the local screen
-        never reach the classifier and are left out."""
+        never reach the classifier and are left out, and so are paused sources' (#389)."""
         with self._conn() as conn:
             rows = conn.execute(
                 f"SELECT status, tag_topics, tagged_by FROM articles WHERE {_JUDGED} "  # noqa: S608
-                "AND published_at >= ?",
+                f"AND {NOT_PAUSED} AND published_at >= ?",
                 (since.isoformat(),),
             ).fetchall()
         return [

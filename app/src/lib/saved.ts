@@ -25,6 +25,9 @@ export type SavedStory = Pick<
 > & { saved_at: string };
 
 let saved: SavedStory[] = [];
+let stored: SavedStory[] = []; // what the device has: read from it, or the newest write that worked
+let writes = 0;
+let storedWrite = 0;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -34,13 +37,29 @@ function emit() {
 /** Read once. If the device can't be read, Saved shows nothing, and a change reads again. */
 const load = readOnce(async () => {
   saved = await readStored(KEY, (raw) => (raw ? (JSON.parse(raw) as SavedStory[]) : []));
+  stored = saved;
   emit();
 });
 
 async function persist(next: SavedStory[]) {
+  const write = ++writes;
   saved = next;
   emit();
-  await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  try {
+    await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  } catch (e) {
+    // Not saved: show what the device has, so a story never looks saved (or removed) when it
+    // isn't, and tapping again retries. A later change saves everything, this one included.
+    if (write === writes) {
+      saved = stored;
+      emit();
+    }
+    throw e;
+  }
+  if (write > storedWrite) {
+    stored = next;
+    storedWrite = write;
+  }
 }
 
 function subscribe(listener: () => void) {
