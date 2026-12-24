@@ -144,7 +144,7 @@ def test_sources_lists_every_active_source_and_who_sees_it(store):
     """The app's About tab says stories come only from this list (#381)."""
     listed = {s["id"]: s for s in TestClient(create_app(store)).get("/v1/sources").json()}
     assert set(listed) == set(SOURCES_BY_ID) - HELD_SOURCE_IDS  # not ESPN, which is retired
-    assert HELD_SOURCE_IDS < set(SOURCES_BY_ID)  # cities that get nothing for now (#283)
+    assert set(SOURCES_BY_ID) > HELD_SOURCE_IDS  # cities that get nothing for now (#283)
     assert listed["cbc-politics"] == {
         "id": "cbc-politics",
         "name": "CBC News: Politics",

@@ -214,9 +214,7 @@ export default function InterestsScreen() {
         )}
 
         {state && cities.length > 0 && (
-          <Section
-            title="Your city"
-            note={`${CITY_NOTE} ${onHold ?? CITY_FIRST_STORIES}`}>
+          <Section title="Your city" note={`${CITY_NOTE} ${onHold ?? CITY_FIRST_STORIES}`}>
             <Chip
               label="None"
               selected={interests.region === state}

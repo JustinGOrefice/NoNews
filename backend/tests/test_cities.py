@@ -354,7 +354,7 @@ def test_a_city_waits_for_the_service_its_records_come_from():
 def test_the_app_is_offered_only_the_cities_not_on_hold(store, monkeypatch):
     """The app's city picker and About list the councils /v1/sources lists. A city on hold is
     still fetched, and its stories still reach the readers who picked it before."""
-    assert sources.HELD_SOURCE_IDS == {f"{c.slug}-council" for c in CITIES if sources.on_hold(c)}
+    assert {f"{c.slug}-council" for c in CITIES if sources.on_hold(c)} == sources.HELD_SOURCE_IDS
     monkeypatch.setattr("nonews.api.HELD_SOURCE_IDS", frozenset({"seattle-council"}))
     add(store, "sea1", "seattle-council", "Seattle caps app-based delivery fees")
     api = TestClient(create_app(store))
