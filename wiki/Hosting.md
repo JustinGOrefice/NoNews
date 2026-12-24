@@ -51,11 +51,11 @@ part: about $18 a month at launch volume, measured with `nonews costs` from 18 t
    ```bash
    git clone https://github.com/JustinGOrefice/NoNews.git && cd NoNews/deploy
    cp .env.example .env && chmod 600 .env
-   nano .env   # NONEWS_HOSTNAME, ANTHROPIC_API_KEY, NONEWS_DAILY_BUDGET, and the optional keys
+   vim .env    # NONEWS_HOSTNAME, ANTHROPIC_API_KEY, NONEWS_DAILY_BUDGET, and the optional keys
    ```
-   Set `NONEWS_DAILY_BUDGET` (US dollars per UTC day; Claude costs an estimated $2 a day, so 2–3
-   times that leaves room for busy days). `ingest` stops calling Claude for the day once today's
-   costs reach it ([[Backend Setup]]).
+   Set `NONEWS_DAILY_BUDGET` (US dollars per UTC day; Claude cost $0.49–0.73 a day from 18 to 21
+   December 2026, [[Monetization]], so 2–3 times that leaves room for busy days). `ingest` stops
+   calling Claude for the day once today's costs reach it ([[Backend Setup]]).
 7. **Set a spend limit in the Claude Console** as a backstop that doesn't depend on NoNews's own
    cost records: in the [Claude Console](https://platform.claude.com/), open the workspace the
    API key belongs to and set its monthly spend limit, for example 2–3 times the expected

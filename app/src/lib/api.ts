@@ -288,7 +288,7 @@ export const CATEGORY_INFO: Record<Category, SectionInfo> = {
   },
   sports: {
     title: 'Sports',
-    blurb: 'Results, records, and real achievements. No rumors, hot takes, or drama.',
+    blurb: 'Final scores, from the playoffs and the teams you follow. No rumors or hot takes.',
   },
 };
 
