@@ -192,6 +192,24 @@ def test_a_reclassified_article_is_matched_afresh(store):
     assert tuple(row) == ("pending", 0)
 
 
+def test_a_revised_first_version_can_leave_its_story(store):
+    """The other versions keep a story of their own, so the revised article rejoins them only
+    when the matcher says it's still the same event."""
+    add(store, "a1", "example-news", HEARING)
+    add(store, "a2", "example-herald", HEARING + " on Tuesday", 1)
+    add(store, "a3", "example-herald", HEARING + " this week", 2)
+    group_stories(store, FakeMatcher(answer=0))
+    assert stories(store) == {"a1": "a1", "a2": "a1", "a3": "a1"}
+
+    title = "Senate passes chip export bill"
+    revised = RawArticle("a1", "example-news", "https://example.org/a1", title, "", NOW)
+    assert store.apply_source_updates([revised], NOW + timedelta(hours=3)) == 1
+    assert stories(store) == {"a2": "a2", "a3": "a2"}  # a1 waits to be reclassified
+    add(store, "a1", "example-news", title)  # reclassified and published again
+    group_stories(store, FakeMatcher(answer=None))  # now a different event
+    assert stories(store) == {"a1": "a1", "a2": "a2", "a3": "a2"}
+
+
 def test_candidates_stay_in_section_and_window(store):
     add(store, "a1", "example-news", HEARING)
     add(store, "s1", "espn", HEARING + " (sports desk)", 1, category="sports")

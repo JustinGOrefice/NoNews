@@ -175,9 +175,11 @@ class Worker:
         self.backup_dir, self.keep_days, self.ingest_args = backup_dir, keep_days, ingest_args
         self.clock, self.sleep, self.start, self.ingest = clock, sleep, start, ingest
         self.running: Running | None = None  # the full ingest, while it runs
-        # The newest one on disk, so a restart doesn't back up again.
+        # The newest one on disk, so a restart doesn't back up again. One taken before
+        # backup_hour, by hand say, isn't that night's: the nightly one still runs at the hour.
         newest = newest_backup(backup_dir, clock())
-        self.last_backup: date | None = newest.date() if newest else None
+        late = newest if newest and newest.hour >= backup_hour else None
+        self.last_backup: date | None = late.date() if late else None
 
     def backup_due(self, now: datetime) -> bool:
         return now.hour >= self.backup_hour and self.last_backup != now.date()
@@ -199,18 +201,27 @@ class Worker:
         ended = self._wait_for_ingest(started + self.every)
         now = self.clock()
         if self.backup_due(now):
-            try:
-                path = backup(self.store, self.backup_dir, self.keep_days, now)
-            except Exception:
-                log.exception("backup failed; trying again after the next ingest")
-            else:
-                self.last_backup = now.date()
-                log.info("backup written: %s", path)
+            self._nightly(now)
         if overdue and ended:
             return  # a long ingest just ended: the next one is already due
         wait = (started + self.every - self.clock()).total_seconds()
         if wait > 0:
             self.sleep(wait)
+
+    def _nightly(self, now: datetime) -> None:
+        """Delete old region notes, then back up. The notes go here too, so they go on a day no
+        reader asks for a region, and before the backup copies them."""
+        try:
+            self.store.forget_wanted(now)
+        except Exception:
+            log.exception("couldn't delete old region notes")
+        try:
+            path = backup(self.store, self.backup_dir, self.keep_days, now)
+        except Exception:
+            log.exception("backup failed; trying again after the next ingest")
+        else:
+            self.last_backup = now.date()
+            log.info("backup written: %s", path)
 
     def _wait_for_ingest(self, until: datetime) -> bool:
         """Wait for the full ingest to end, at most until `until`. Returns whether it has."""
