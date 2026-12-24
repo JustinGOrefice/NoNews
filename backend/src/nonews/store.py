@@ -205,7 +205,7 @@ def _duplicate_abroad(scope: str | None) -> str:
     country's own), never from another country's or a U.S. state's or city's."""
     elsewhere = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope != scope]
     return (
-        "SELECT 1 FROM articles WHERE id IN (?, ?) OR "  # noqa: S608 - ids from the allowlist
+        "SELECT 1 FROM articles WHERE id IN (?, ?, ?) OR "  # noqa: S608 - ids from the allowlist
         "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? "
         f"AND source_id NOT IN ({', '.join(repr(i) for i in elsewhere)}) AND {NOT_PAUSED})"
     )
@@ -597,9 +597,12 @@ class Store:
                 when = a.published_at.astimezone(UTC)
                 window = ((when - TITLE_WINDOW).isoformat(), (when + TITLE_WINDOW).isoformat())
                 if source is not None and source.id in ABROAD_SOURCE_IDS:
-                    national = feed_article_id(a.url)  # the same link in a national feed
+                    # The same link in a national feed. Its id is from the link as that feed
+                    # wrote it, which may be http:// where url is now https:// (#425).
+                    national = feed_article_id(a.url)
+                    plain = feed_article_id(a.url.replace("https://", "http://", 1))
                     dup = conn.execute(
-                        DUPLICATE_ABROAD[source.id], (a.id, national, a.title, *window)
+                        DUPLICATE_ABROAD[source.id], (a.id, national, plain, a.title, *window)
                     ).fetchone()
                 elif source is not None and source.scope is not None:
                     dup = conn.execute(DUPLICATE_ID, (a.id,)).fetchone()
