@@ -271,12 +271,17 @@ describe('listings', () => {
     ['America/Chicago', /Dec 3|3 Dec/],
     ['Pacific/Auckland', /Dec 4|4 Dec/],
     ['UTC', /Dec 4|4 Dec/],
-  ])('shows a date-only story on its own day, in %s (#167)', (zone, lateDay) => {
-    // Signed December 4: sent as midnight UTC.
-    expect(formatDate('2026-12-04T00:00:00+00:00', zone)).toMatch(/Dec 4, 2026|4 Dec 2026/);
-    // A real time stays in the reader's zone: 03:00 UTC is still December 3 in Chicago.
-    expect(formatDate('2026-12-04T03:00:00+00:00', zone)).toMatch(lateDay);
-  });
+  ])(
+    'shows a plain date on its own day, and any time in the reader’s zone, in %s',
+    (zone, lateDay) => {
+      // The day the server names for a law signed December 4 (#380).
+      expect(formatDate('2026-12-04', zone)).toMatch(/Dec 4, 2026|4 Dec 2026/);
+      // A real time stays in the reader's zone: 03:00 UTC is still December 3 in Chicago, and so
+      // is midnight UTC (#428).
+      expect(formatDate('2026-12-04T03:00:00+00:00', zone)).toMatch(lateDay);
+      expect(formatDate('2026-12-04T00:00:00+00:00', zone)).toMatch(lateDay);
+    }
+  );
 
   it.each(['America/Los_Angeles', 'America/New_York', 'UTC', 'Pacific/Auckland'])(
     'shows a story on the day the server names, in %s (#380)',
@@ -295,8 +300,10 @@ describe('listings', () => {
     const dec3 = /Dec 3, 2026|3 Dec 2026/;
     expect(storyDate({ published_at: late, day: null }, 'America/Chicago')).toMatch(dec3);
     expect(storyDate({ published_at: late }, 'America/Chicago')).toMatch(dec3); // an older API
-    const law = { published_at: '2026-12-04T00:00:00+00:00' }; // kept before #380
-    expect(storyDate(law, 'America/Chicago')).toMatch(/Dec 4, 2026|4 Dec 2026/);
+    // A story at midnight UTC with no day is a real time, 6 pm the evening before in Chicago
+    // (#428). A law kept on the device before #380 shows that day too.
+    const midnight = { published_at: '2026-12-04T00:00:00+00:00' };
+    expect(storyDate(midnight, 'America/Chicago')).toMatch(dec3);
   });
 });
 

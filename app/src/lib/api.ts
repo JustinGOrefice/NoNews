@@ -585,19 +585,21 @@ export function storyDate(story: Pick<Article, 'published_at' | 'day'>, zone?: s
   return formatDate(story.day ?? story.published_at, zone);
 }
 
+/** A date with no time, as the server sends a story's day: "2026-12-21". */
+export const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * A time's date in the reader's time zone, or a plain date ("2026-12-21") as it is. A time of
- * exactly midnight UTC is shown as the date it names too: an API before #380, and stories kept on
- * the device then, have only that for a law's date (#167).
+ * exactly midnight UTC is a real time like any other: the server names the day of a story whose
+ * source sends a date only (story_day.py, #428). Stories kept on the device before #380 have no
+ * day, so a law among them can show the day before in the Americas.
  * `zone` is the reader's time zone: the device's unless given.
  */
 export function formatDate(iso: string, zone?: string): string {
-  const d = new Date(iso);
-  const dateOnly = d.getTime() % (24 * 3600 * 1000) === 0;
-  return d.toLocaleDateString(undefined, {
+  return new Date(iso).toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    timeZone: dateOnly ? 'UTC' : zone,
+    timeZone: PLAIN_DATE.test(iso) ? 'UTC' : zone,
   });
 }

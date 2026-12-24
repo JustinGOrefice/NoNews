@@ -18,15 +18,18 @@ function daysBefore(day: number, now: number): number {
   return Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - day) / DAY_MS);
 }
 
+/** A date with no time, as the server sends a story's day: "2026-12-08". */
+const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * The day of `iso` for "since …": its weekday in the last week ("Tuesday"), else its date
- * ("Dec 1", with the year if it isn't this year's). A time of exactly midnight UTC is a date-only
- * story's date (formatDate in lib/api.ts), so it names that day in every time zone, and so is a
- * plain date ("2026-12-08").
+ * ("Dec 1", with the year if it isn't this year's). A plain date ("2026-12-08"), the day the
+ * server names (#380), is that day in every time zone; any time, midnight UTC included, is read
+ * in the reader's zone (#428).
  */
 export function sinceDay(iso: string, now: number): string {
   const d = new Date(iso);
-  const dateOnly = d.getTime() % DAY_MS === 0;
+  const dateOnly = PLAIN_DATE.test(iso);
   const timeZone = dateOnly ? 'UTC' : undefined;
   const day = dateOnly ? d.getTime() : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   if (daysBefore(day, now) < 7) {
