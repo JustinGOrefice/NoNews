@@ -91,5 +91,6 @@ with **overwrite** ticked.
 
 Besides `wiki/`, the repository keeps what code or GitHub reads directly:
 the [README](https://github.com/JustinGOrefice/NoNews/blob/main/README.md), the [editorial policy](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/editorial_policy.md),
-`SECURITY.md`, `LICENSE`, `CLAUDE.md` (instructions for AI agents working on the project),
+`SECURITY.md`, `LICENSE`, `app/THIRD_PARTY_NOTICES.md` (the notices of code from elsewhere,
+such as Expo's app template), `CLAUDE.md` (instructions for AI agents working on the project),
 `app/AGENTS.md` (the app's instructions for AI coding agents), and the `.github/` templates.

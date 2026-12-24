@@ -11,7 +11,14 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { EDITOR_EMAIL, fetchBalance, fetchSources, POLICY_LINKS, type Source } from '@/lib/api';
+import {
+  EDITOR_EMAIL,
+  fetchBalance,
+  fetchSources,
+  POLICY_LINKS,
+  SOURCE_URL,
+  type Source,
+} from '@/lib/api';
 import { useSaved } from '@/lib/saved';
 
 const PRINCIPLES = [
@@ -32,6 +39,13 @@ const PRINCIPLES = [
     'Stories come only from the sources listed below: primary documents, public broadcasters, science outlets, solutions journalism, nonprofit media, and score services. Every story except a final score links to the original.',
   ],
 ] as const;
+
+// The licences of the packages the app is built from. The web build has them as a file
+// (scripts/write-licences.js, #429); the iOS and Android builds don't yet.
+const LICENCES_URL =
+  process.env.EXPO_OS === 'web' && globalThis.location
+    ? (`${globalThis.location.origin}/licences.txt` as `${string}:${string}`)
+    : null;
 
 export default function AboutScreen() {
   usePageTitle('About');
@@ -150,6 +164,22 @@ export default function AboutScreen() {
             {EDITOR_EMAIL && (
               <ExternalLink href={`mailto:${EDITOR_EMAIL}`}>
                 <ThemedText type="linkPrimary">Contact the NoNews editor</ThemedText>
+              </ExternalLink>
+            )}
+          </View>
+
+          <View style={styles.section}>
+            <ThemedText type="smallBold">Open source</ThemedText>
+            <ThemedText type="small">
+              NoNews is free software, under the GNU Affero General Public License (AGPL-3.0).
+              Anyone may read, change and share its code.
+            </ThemedText>
+            <ExternalLink href={SOURCE_URL}>
+              <ThemedText type="linkPrimary">Source code</ThemedText>
+            </ExternalLink>
+            {LICENCES_URL && (
+              <ExternalLink href={LICENCES_URL}>
+                <ThemedText type="linkPrimary">Open-source licences</ThemedText>
               </ExternalLink>
             )}
           </View>

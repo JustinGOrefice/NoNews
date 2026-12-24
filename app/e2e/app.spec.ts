@@ -188,6 +188,22 @@ test('the donate button shows as one, in light mode (#383)', async ({ page }) =>
   await expect(label.locator('..')).toHaveCSS('background-color', 'rgb(37, 99, 235)');
 });
 
+test('About links to the source code and the packages’ licences (#429)', async ({ page }) => {
+  await page.goto('/');
+  await tab(page, 'About');
+  const link = (name: string) =>
+    page.getByRole('link', { name, exact: true }).filter({ visible: true });
+  await expect(link('Source code')).toHaveAttribute(
+    'href',
+    'https://github.com/JustinGOrefice/NoNews'
+  );
+  const address = await link('Open-source licences').getAttribute('href');
+  expect(address).toMatch(/\/licences\.txt$/);
+  const licences = await (await page.request.get(address!)).text();
+  expect(licences).toMatch(/^react-native 0\.\d+\.\d+ \(MIT\)$/m);
+  expect(licences).toContain('650 Industries'); // the Expo template's notice
+});
+
 test('a story is shared with the Web Share API, or else copied', async ({ page }) => {
   // Record what the page hands the browser instead of opening a real share sheet.
   await page.addInitScript(() => {

@@ -8,6 +8,8 @@ ENV CI=1 EXPO_NO_TELEMETRY=1
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+# The packages' licences, served at /licences.txt and linked from About (#429).
+RUN node scripts/write-licences.js
 # Built into the JavaScript, so changing either needs a new build.
 ARG EXPO_PUBLIC_API_URL
 ARG EXPO_PUBLIC_EDITOR_EMAIL

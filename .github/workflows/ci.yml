@@ -124,6 +124,10 @@ jobs:
           grep -qi 'cache-control: .*immutable' headers
           grep -qi "connect-src https://api.example.com;" headers
           grep -rq 'https://api.example.com' app.js
+          echo "The packages' licences are served, after the app's own notices (#429)"
+          curl -fsS -o licences.txt http://localhost:8080/licences.txt
+          grep -q '^react-native 0\.' licences.txt
+          grep -q '650 Industries' licences.txt
           echo "A missing script is a 404 that browsers don't keep"
           curl -sS -D headers -o /dev/null http://localhost:8080/_expo/static/js/web/old.js
           head -1 headers | grep -q 404

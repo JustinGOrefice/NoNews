@@ -47,6 +47,9 @@ example
 # test coverage reports
 /coverage
 
+# written at build time by scripts/write-licences.js
+/public/licences.txt
+
 # end-to-end test output
 /test-results
 /playwright-report

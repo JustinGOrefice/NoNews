@@ -235,6 +235,8 @@ export const POLICY_LINKS = {
   /** The privacy policy (wiki/Privacy.md), also the stores' privacy policy URL (#254). */
   privacy: `${REPO}/wiki/Privacy`,
 } as const;
+/** NoNews's source code, which the AGPL asks a network service to offer its users (#429). */
+export const SOURCE_URL = REPO;
 
 /**
  * The feed's quality bar, by section (backend store.BAR; a backend test keeps the two the same).
