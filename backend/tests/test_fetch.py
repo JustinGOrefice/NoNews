@@ -462,6 +462,18 @@ def test_a_feed_redirect_off_https_or_to_a_private_address_is_refused():
     assert moved.full_url == "https://feeds.example.org/feed"
 
 
+@pytest.mark.parametrize(
+    "url", ["file:///etc/passwd", "ftp://example.org/feed", "data:,hi", "http://example.org/"]
+)
+def test_the_feed_opener_reads_only_https(url):
+    import urllib.error
+
+    from nonews.fetch import _OPENER
+
+    with pytest.raises(urllib.error.URLError, match="unknown url type"):
+        _OPENER.open(url, timeout=1)
+
+
 def test_feed_links_are_https_only():
     from nonews.fetch import parse_feed
     from nonews.sources import SOURCES_BY_ID

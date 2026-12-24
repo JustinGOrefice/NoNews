@@ -216,8 +216,23 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-# urlopen's own opener also reads file:// and ftp://, and follows a redirect anywhere.
-_OPENER = urllib.request.build_opener(_Redirects)
+def _https_opener() -> urllib.request.OpenerDirector:
+    """An opener for HTTPS alone. urlopen's (and build_opener's) also reads file://, ftp:// and
+    data: addresses, and follows a redirect anywhere."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.ProxyHandler(),  # a proxy set in the environment, as urlopen uses
+        urllib.request.UnknownHandler(),  # any other scheme is an error
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        _Redirects(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
+_OPENER = _https_opener()
 
 
 def gunzip_capped(payload: bytes, limit: int) -> bytes:
