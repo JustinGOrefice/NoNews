@@ -138,7 +138,16 @@ services:
           sleep 3600
         done
     volumes:
-      - data:/data:ro
+      # nocopy: when the volume is new and empty, Docker fills it from the image of each container
+      # created with it, ownership included, and rclone's image has a root-owned /data. Without
+      # this, a new volume could end up owned by root, and the API (user nonews) couldn't create
+      # the database in it.
+      - type: volume
+        source: data
+        target: /data
+        read_only: true
+        volume:
+          nocopy: true
     logging: *logging
 
 volumes:
