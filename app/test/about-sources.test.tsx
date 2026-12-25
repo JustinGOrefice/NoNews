@@ -165,3 +165,16 @@ it('keeps a row for a source of a place or league this build doesn’t know', as
     'Final score',
   ]);
 });
+
+it('names a city council’s licence in the City councils entry (#439)', async () => {
+  const licence = { name: 'CC BY-NC-SA 3.0 US', url: 'https://example.org/by-nc-sa' };
+  const councils = COUNCILS.map((c) => (c.id === 'mesa-council' ? { ...c, licence } : c));
+  await showSources([NPR, ...councils]);
+  const lines = listed();
+  expect(lines.slice(lines.indexOf('City councils') + 3)).toEqual([
+    'Each council’s decisions come from the city’s own records and are shown only to that ' +
+      'city’s readers.',
+    'Mesa City Council: reused, with changes, under:',
+    'CC BY-NC-SA 3.0 US',
+  ]);
+});

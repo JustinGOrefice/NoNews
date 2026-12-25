@@ -56,6 +56,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "audit": "npm audit --omit=dev --audit-level=high",
+    "audit:all": "npm audit --audit-level=high",
     "check": "npm run expo:versions && npm run --silent licences && npm run typecheck && npm run lint && npm run format:check && npm test",
     "expo:versions": "node scripts/check-expo-versions.js",
     "typegen": "./scripts/generate-types.sh",
@@ -98,6 +99,9 @@
     "@expo/fingerprint": {
       "minimatch": "^11.0.10"
     },
-    "plist": "^5.2.2"
+    "plist": "^5.2.2",
+    "jest-environment-jsdom": {
+      "parse5": "^8.1.1"
+    }
   }
 }

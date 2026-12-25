@@ -50,6 +50,7 @@ export function SourceList({ sources }: { sources: Source[] }) {
               Each council’s decisions come from the city’s own records and are shown only to that
               city’s readers.
             </ThemedText>
+            <Licences sources={councils} />
           </Entry>
         </Group>
       )}
@@ -113,6 +114,19 @@ function Rows({ sources }: { sources: Source[] }) {
       <SourceKindPill kind={s.kind} />
     </ThemedView>
   ));
+}
+
+/** In a card of many sources, the licences of those that have one, each with its source (#439). */
+function Licences({ sources }: { sources: Source[] }) {
+  return sources.map(
+    ({ id, name, licence }) =>
+      licence && (
+        <View key={id}>
+          <ThemedText type="small">{name}: reused, with changes, under:</ThemedText>
+          <SourceLink name={licence.name} href={licence.url} />
+        </View>
+      )
+  );
 }
 
 /** Many sources in one card. */
