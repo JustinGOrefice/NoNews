@@ -1,5 +1,6 @@
-"""The whole ingest, run against recorded responses from the real feeds and APIs, then the API
-on the database it produced. Re-record with: uv run python -m tests.integration.record
+"""The whole ingest, run against recorded responses from the real feeds and APIs, and a made-up
+news outlet's feed (scenario.OUTLET_STORIES), then the API on the database it produced.
+Re-record with: uv run python -m tests.integration.record
 
 The assertions are invariants, computed from the recording itself, so a new recording needs no
 new expectations.
@@ -69,6 +70,11 @@ def test_every_source_was_read(run):
     assert run.report.source_errors == {}
     feeds = {SOURCES_BY_ID[s].feed_url for s in scenario.FEEDS}
     assert feeds <= set(run.rec.feeds)
+    with run.store._conn() as conn:
+        read = {r[0] for r in conn.execute("SELECT DISTINCT source_id FROM articles")}
+    assert {*scenario.FEEDS, scenario.OUTLET} <= read
+    # The outlet's feed is made up: no outlet's text is in the recording (#440).
+    assert SOURCES_BY_ID[scenario.OUTLET].feed_url not in run.rec.feeds
     laws = [r for r in run.requests if r.url.host == "v3.openstates.org"]
     asked = {r.url.params["jurisdiction"].split(":")[-1].split("/")[0] for r in laws}
     assert asked == set(scenario.STATES)
@@ -125,6 +131,7 @@ def test_feeds_keep_the_quality_bar_and_order(run):
 
 def test_merged_versions_show_on_one_story(run):
     assert run.report.merged == run.matcher.calls  # the scripted matcher always says "same"
+    assert run.report.merged >= 1, "the made-up outlet's last two stories should merge"
     stories = {i["id"]: i for items in run.every_feed().values() for i in items}
     versions = [a["id"] for i in stories.values() for a in i["also"]]
     assert len(versions) == run.report.merged

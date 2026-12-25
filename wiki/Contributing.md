@@ -50,6 +50,11 @@ contribution under `AGPL-3.0-only` with that permission. Code from elsewhere tha
 adds keeps its own licence: say which in the pull request, and add its notice to
 `app/THIRD_PARTY_NOTICES.md` if it goes into the app.
 
+Text that other publishers wrote, saved for tests under `backend/tests/fixtures/` or quoted in
+eval cases, isn't covered by the AGPL and belongs to its publishers (see the
+[README](https://github.com/JustinGOrefice/NoNews#text-from-other-publishers)). Where a test
+only needs a news story, make one up, as the integration tests' news outlet does.
+
 ## Issues
 
 Use the issue forms: **Bug report**, **Feature request**, or **Story problem** for a
