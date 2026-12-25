@@ -1,5 +1,5 @@
 """Running NoNews on a server: one ingest at a time, nightly backups, and the worker loop that
-schedules both (wiki: Hosting)."""
+schedules both and emails the editor about new problem reports (wiki: Hosting)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,12 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from .store import Store
+
+if TYPE_CHECKING:
+    from .alerts import ReportAlert
 
 log = logging.getLogger(__name__)
 
@@ -170,10 +173,12 @@ class Worker:
         sleep: Callable[[float], None] = time.sleep,
         start: Callable[[str, list[str]], Running] = start_ingest_process,
         ingest: Callable[[str, list[str]], int] = run_ingest_process,
+        alert: ReportAlert | None = None,
     ) -> None:
         self.store, self.every, self.backup_hour = store, every, backup_hour
         self.backup_dir, self.keep_days, self.ingest_args = backup_dir, keep_days, ingest_args
         self.clock, self.sleep, self.start, self.ingest = clock, sleep, start, ingest
+        self.alert = alert  # the editor's email about new reports, when the mail settings are set
         self.running: Running | None = None  # the full ingest, while it runs
         # The newest one on disk, so a restart doesn't back up again. One taken before
         # backup_hour, by hand say, isn't that night's: the nightly one still runs at the hour.
@@ -202,6 +207,7 @@ class Worker:
         now = self.clock()
         if self.backup_due(now):
             self._nightly(now)
+        self._alert()
         if overdue and ended:
             return  # a long ingest just ended: the next one is already due
         wait = (started + self.every - self.clock()).total_seconds()
@@ -222,6 +228,16 @@ class Worker:
         else:
             self.last_backup = now.date()
             log.info("backup written: %s", path)
+
+    def _alert(self) -> None:
+        """Email the editor about new problem reports, if that's due. A failure is only logged:
+        the next round tries again."""
+        if self.alert is None:
+            return
+        try:
+            self.alert.check(self.clock())
+        except Exception:
+            log.exception("couldn't check for new problem reports")
 
     def _wait_for_ingest(self, until: datetime) -> bool:
         """Wait for the full ingest to end, at most until `until`. Returns whether it has."""

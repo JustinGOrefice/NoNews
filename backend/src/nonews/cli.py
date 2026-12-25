@@ -247,12 +247,14 @@ def _regulation_titles(args: argparse.Namespace) -> str:
 
 
 def _server(store: Store, args: argparse.Namespace) -> None:
+    from .alerts import MailSettings, ReportAlert
     from .ops import Worker, backup, backup_folder
 
     if args.command == "backup":
         folder = args.dir or backup_folder(store.path)
         print(f"backup written: {backup(store, folder, args.keep, datetime.now(UTC))}")
         return
+    mail = MailSettings.from_env()  # None: the editor isn't emailed (wiki: Hosting)
     Worker(
         store,
         every=timedelta(minutes=args.every),
@@ -260,6 +262,7 @@ def _server(store: Store, args: argparse.Namespace) -> None:
         backup_dir=args.backup_dir or backup_folder(store.path),
         keep_days=args.keep,
         ingest_args=[],
+        alert=ReportAlert(store, mail) if mail else None,
     ).run()
 
 
