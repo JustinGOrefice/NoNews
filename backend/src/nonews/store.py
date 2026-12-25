@@ -160,6 +160,14 @@ CREATE TABLE IF NOT EXISTS batches (
     collected     INTEGER NOT NULL DEFAULT 0,  -- 1 once its results were read and costed
     sent          TEXT  -- JSON: article id -> fingerprint of the request (classify.sent_digest)
 );
+
+-- The editor's email about new problem reports (alerts.py, #427): the newest report it has
+-- told the editor about, and when that email went. One row, written once a mail is sent.
+CREATE TABLE IF NOT EXISTS report_alerts (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    last_report_id  INTEGER NOT NULL,
+    sent_at         TEXT NOT NULL
+);
 """
 
 MAX_ATTEMPTS = 3
@@ -1145,8 +1153,13 @@ class Store:
 
     def add_report(self, article_id: str, reason: str, note: str, now: datetime) -> int:
         with self._conn() as conn:
+            # Never an id the editor's email already covered: SQLite would reuse a deleted
+            # newest row's id, and the email sends only reports above the last one it named.
             cur = conn.execute(
-                "INSERT INTO reports (article_id, at, reason, note) VALUES (?, ?, ?, ?)",
+                "INSERT INTO reports (id, article_id, at, reason, note) VALUES ("
+                "max(coalesce((SELECT max(id) FROM reports), 0), "
+                "coalesce((SELECT last_report_id FROM report_alerts WHERE id = 1), 0)) + 1, "
+                "?, ?, ?, ?)",
                 (article_id, now.isoformat(), reason, note),
             )
             return int(cur.lastrowid or 0)
@@ -1258,6 +1271,35 @@ class Store:
             )
             if cur.rowcount == 0:
                 raise LookupError(f"no open report {report_id}")
+
+    def reports_to_alert(self) -> tuple[list[dict[str, Any]], datetime | None]:
+        """Open reports the editor hasn't been emailed about, oldest first, and when the last
+        such email went (None before the first). A report resolved or deleted before the email
+        goes isn't in it."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT last_report_id, sent_at FROM report_alerts WHERE id = 1"
+            ).fetchone()
+            after = int(row["last_report_id"]) if row else 0
+            rows = conn.execute(
+                "SELECT r.id, r.article_id, r.at, r.reason, r.note != '' AS has_note, "
+                "a.headline, a.source_id FROM reports r "
+                "LEFT JOIN articles a ON a.id = r.article_id "
+                "WHERE r.id > ? AND r.resolved_at IS NULL ORDER BY r.id",
+                (after,),
+            ).fetchall()
+        sent = datetime.fromisoformat(row["sent_at"]) if row else None
+        return [dict(r) for r in rows], sent
+
+    def mark_reports_alerted(self, last_report_id: int, now: datetime) -> None:
+        """Record that the editor was emailed about every report up to `last_report_id`."""
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO report_alerts (id, last_report_id, sent_at) VALUES (1, ?, ?) "
+                "ON CONFLICT (id) DO UPDATE SET last_report_id = excluded.last_report_id, "
+                "sent_at = excluded.sent_at",
+                (last_report_id, now.isoformat()),
+            )
 
     def report_rate(self, since: datetime) -> tuple[int, int]:
         """(reports, stories published) since a date: the report-a-problem rate."""

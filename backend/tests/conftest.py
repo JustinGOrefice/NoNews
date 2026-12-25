@@ -59,6 +59,7 @@ def _no_real_keys(monkeypatch):
         "CONGRESS_API_KEY",
         "COURTLISTENER_TOKEN",
         "BALLDONTLIE_API_KEY",
+        "NONEWS_SMTP_HOST",  # the editor's email about reports (alerts.py): never real mail
     ):
         monkeypatch.delenv(key, raising=False)
 
