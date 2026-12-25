@@ -10,10 +10,23 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+# Every service starts with no Linux capabilities, and nothing in it can gain more (setuid
+# programs, file capabilities) than it started with (#427). Each runs as is: the API, the
+# worker and the web version as their own unprivileged users, Caddy and rclone as root inside
+# their containers, which reads and writes only files root owns or anyone may read.
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    <<: *hardening
+    # Ports 80 and 443. Docker already lets a container's processes bind ports below 1024
+    # (net.ipv4.ip_unprivileged_port_start=0), so this one is kept only in case a Docker setup
+    # doesn't.
+    cap_add: [NET_BIND_SERVICE]
     ports:
       - "80:80"
       - "443:443"
@@ -44,6 +57,7 @@ services:
     build: ../backend
     image: nonews-backend
     restart: unless-stopped
+    <<: *hardening
     environment:
       NONEWS_PUBLISH_BALANCE: ${NONEWS_PUBLISH_BALANCE:-}
       NONEWS_HEALTH_FETCH_HOURS: ${NONEWS_HEALTH_FETCH_HOURS:-}
@@ -69,6 +83,7 @@ services:
     image: nonews-web
     profiles: ["web"]
     restart: unless-stopped
+    <<: *hardening
     logging: *logging
 
   # Ingest every 30 minutes (one at a time) and a nightly backup to /data/backups.
@@ -76,6 +91,7 @@ services:
     build: ../backend
     image: nonews-backend
     restart: unless-stopped
+    <<: *hardening
     env_file: .env
     command: ["nonews", "-v", "worker", "--every", "30", "--backup-hour", "3", "--keep", "7"]
     # Past 1 GB the kernel stops the worker alone, and compose restarts it, rather than taking
@@ -96,6 +112,7 @@ services:
   backup-offsite:
     image: rclone/rclone:1
     restart: unless-stopped
+    <<: *hardening
     environment:
       NONEWS_BACKUP_REMOTE: ${OFFSITE_BUCKET:+offsite:${OFFSITE_BUCKET}/nonews}
       RCLONE_CONFIG_OFFSITE_TYPE: s3
