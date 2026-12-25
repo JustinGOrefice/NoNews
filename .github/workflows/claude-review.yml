@@ -61,7 +61,7 @@ jobs:
           found=$(jq '
             [ .[] | .filename, (.previous_filename // empty)
               | select(
-                  startswith("backend/tests/fixtures/recorded/")
+                  startswith("backend/tests/fixtures/")
                   or ((startswith("backend/evals/") or startswith(".claude/hillclimb/"))
                       and (endswith(".py") | not))
                 ) ] | length' "$RUNNER_TEMP/files.json")
