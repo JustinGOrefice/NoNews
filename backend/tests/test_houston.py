@@ -154,7 +154,7 @@ def houston(files: dict[str, object]):
     return HoustonMinutes(httpx.Client(transport=httpx.MockTransport(handler))), requests
 
 
-INDEX = f"{SITE}/citysec/agenda/agendaindex.html"
+INDEX = f"{SITE}/citysec/agenda/agendaindex"
 LATER = f"{SITE}/sites/default/files/citysec/2026/20261117.pdf"
 ARCHIVE = f'<a href="{LATER}">minutes</a><a href="{NEW}">minutes</a><a href="{OLD}">minutes</a>'
 
