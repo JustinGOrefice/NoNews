@@ -36,6 +36,10 @@ classify, merge, document links), then checks the API on the database it produce
   email addresses in responses are replaced with `[email removed]` before saving: the
   fixtures are public, and a document can quote a private person's address. A test fails if
   one gets in.
+- **The news outlet is made up:** its feed is written in `tests/integration/scenario.py`
+  (`OUTLET_STORIES`), not recorded, so no outlet's articles are kept in the repository. The
+  one recorded feed is the Federal Register's. The made-up stories' document lookups are real
+  requests, recorded like the rest.
 - **Claude is scripted:** the classifier, screen, matcher and document finder get stand-ins
   that decide from a hash of the headline. No paid calls, and the same answer every time.
 - **The clock is frozen** at the recording time, so date windows match the recorded requests.
