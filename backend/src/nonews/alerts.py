@@ -19,7 +19,7 @@ import smtplib
 import ssl
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
@@ -48,7 +48,7 @@ class MailSettings:
     host: str
     port: int
     user: str
-    password: str
+    password: str = field(repr=False)  # never in a log or a traceback's locals
     sender: str
     to: str
 

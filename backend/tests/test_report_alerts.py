@@ -186,6 +186,11 @@ def test_settings_from_the_environment(mail_env):
     assert MailSettings.from_env().port == 587
 
 
+def test_the_password_isnt_in_the_settings_text():
+    assert "secret" not in repr(SETTINGS)
+    assert "smtp.example.com" in repr(SETTINGS)
+
+
 def test_a_missing_setting_stops_the_worker_at_start(mail_env):
     mail_env.setenv("NONEWS_SMTP_HOST", "smtp.example.com")
     mail_env.setenv("NONEWS_SMTP_USER", "apikey")
