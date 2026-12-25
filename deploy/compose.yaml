@@ -10,17 +10,21 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
-# Every service starts with no Linux capabilities, and nothing in it can gain more (setuid
-# programs, file capabilities) than it started with (#427). Each runs as is: the API, the
-# worker and the web version as their own unprivileged users, Caddy and rclone as root inside
-# their containers, which reads and writes only files root owns or anyone may read.
+# The images pulled from Docker Hub (caddy, rclone) are pinned by digest beside their tags, like
+# the Dockerfiles' bases, so the server runs the images CI tested; Dependabot updates both (#427).
+#
+# Every service starts with no Linux capabilities, and nothing in it can gain one (setuid
+# programs, file capabilities) (#427). The API, the worker and the web version run as their own
+# unprivileged users. Caddy and rclone run as root inside their containers, and without
+# capabilities that root can read and write only files it owns or anyone may read: Caddy's own
+# certificates, and the backups (mode 644). Caddy alone gets one capability back, below.
 x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 
 services:
   caddy:
-    image: caddy:2
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     restart: unless-stopped
     <<: *hardening
     # Ports 80 and 443. Docker already lets a container's processes bind ports below 1024
@@ -110,7 +114,7 @@ services:
   # B2, Cloudflare R2, ...). Off until the OFFSITE_* settings are in deploy/.env. It gets only
   # those settings, not the API keys, and reads the backups without being able to change them.
   backup-offsite:
-    image: rclone/rclone:1
+    image: rclone/rclone:1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
     restart: unless-stopped
     <<: *hardening
     environment:
