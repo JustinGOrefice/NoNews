@@ -10,6 +10,7 @@ from pypdf import PdfReader
 
 from nonews import pipeline
 from nonews.cities import Councils, Legistar
+from nonews.fetch import http_client
 from nonews.houston import HoustonMinutes, decisions, minutes_links, session_end
 from nonews.sources import SOURCES_BY_ID
 from tests.conftest import NOW
@@ -154,7 +155,7 @@ def houston(files: dict[str, object]):
     return HoustonMinutes(httpx.Client(transport=httpx.MockTransport(handler))), requests
 
 
-INDEX = f"{SITE}/citysec/agenda/agendaindex.html"
+INDEX = f"{SITE}/citysec/agenda/agendaindex"
 LATER = f"{SITE}/sites/default/files/citysec/2026/20261117.pdf"
 ARCHIVE = f'<a href="{LATER}">minutes</a><a href="{NEW}">minutes</a><a href="{OLD}">minutes</a>'
 
@@ -164,7 +165,9 @@ def test_houston_decisions_become_articles(caplog):
     with caplog.at_level(logging.WARNING):
         articles = client.passed(HOUSTON, date(2026, 10, 20), date(2026, 12, 2))
     assert OLD not in requests  # before the look-back
-    assert "minutes 2026-11-17 skipped: HTTPStatusError" in caplog.text
+    assert "minutes 2026-11-17 skipped: HTTPStatusError: Houston City Secretary answered 404" in (
+        caplog.text
+    )
     assert len(articles) == 5
     loan = articles[0]
     assert loan.source_id == "houston-council"
@@ -192,7 +195,7 @@ def test_houston_failures(caplog):
         raise httpx.ConnectError("down")
 
     offline = HoustonMinutes(httpx.Client(transport=httpx.MockTransport(broken)))
-    with pytest.raises(httpx.TransportError, match="Houston City Secretary: ConnectError"):
+    with pytest.raises(httpx.TransportError, match="Houston City Secretary: ConnectError: down"):
         offline.passed(HOUSTON, date(2026, 10, 1), date(2026, 12, 2))
 
     client, _ = houston({INDEX: f'<a href="{NEW}">minutes</a>', NEW: b"not a pdf"})
@@ -205,6 +208,26 @@ def test_houston_failures(caplog):
     with caplog.at_level(logging.INFO):
         assert client.passed(HOUSTON, date(2026, 10, 1), date(2026, 12, 2)) == []
     assert "no adopted ordinances or resolutions" in caplog.text
+
+
+def test_a_refused_redirect_says_where_it_went():
+    """#449: the old archive address redirects to plain HTTP. The error names the address and
+    why it was refused, and the archive is asked for at its HTTPS address."""
+    old_index = f"{SITE}/citysec/agenda/agendaindex.html"
+
+    def handler(request):
+        if str(request.url) == old_index:
+            return httpx.Response(301, headers={"location": INDEX.replace("https:", "http:")})
+        return httpx.Response(200, text=ARCHIVE if str(request.url) == INDEX else "")
+
+    http = http_client(5, follow_redirects=True, transport=httpx.MockTransport(handler))
+    with pytest.raises(httpx.TransportError) as refused:
+        HoustonMinutes(http)._get(old_index)
+    assert str(refused.value) == (
+        "Houston City Secretary: RedirectRefusedError: "
+        "refused http://www.houstontx.gov/citysec/agenda/agendaindex: not HTTPS (http)"
+    )
+    assert HoustonMinutes(http)._get(INDEX).text == ARCHIVE
 
 
 def test_councils_send_houston_to_its_minutes():
