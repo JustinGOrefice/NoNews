@@ -99,6 +99,9 @@
     "@expo/fingerprint": {
       "minimatch": "^11.0.10"
     },
-    "plist": "^5.2.2"
+    "plist": "^5.2.2",
+    "jest-environment-jsdom": {
+      "parse5": "^8.1.1"
+    }
   }
 }
