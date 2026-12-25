@@ -16,6 +16,9 @@
   required, and a second ruleset, "Require an approval", requires one approval, which Claude's
   is enough for. Admins and Dependabot can bypass the approval, and nothing else: the checks,
   resolved threads and linear history apply to admins too.
+- The reviewer may run only the commands the workflow lists: it reads the pull request, comments
+  on that pull request alone with the text given inline, and approves only that one. Any other
+  command is denied, not left to a safety review.
 - The approval has to come after the branch's last push. GitHub keeps an approval when a push
   leaves the diff as it was, such as bringing the branch up to date with `main`, but the
   ruleset no longer counts it, so Claude's review of the new commit has to approve again.
@@ -25,10 +28,11 @@
 - A pull request that changes `claude-review.yml` isn't reviewed, because the action runs only
   the version on `main`. It gets no approval, so an admin merges it, bypassing the rule.
 - A pull request that changes text written outside the project is reviewed but not approved.
-  That means recorded feeds (`backend/tests/fixtures/recorded/`) and eval cases and results
-  (everything but the Python files in `backend/evals/` and `.claude/hillclimb/`). Claude reads
-  that text with the diff, and it could tell Claude to approve, so Claude isn't given the
-  approve command for such a pull request. An admin reads it and merges it, bypassing the rule.
+  That means test fixtures (everything under `backend/tests/fixtures/`: recorded feeds, saved
+  pages and sample data) and eval cases and results (everything but the Python files in
+  `backend/evals/` and `.claude/hillclimb/`). Claude reads that text with the diff, and it could
+  tell Claude to approve, so Claude isn't given the approve command for such a pull request. An
+  admin reads it and merges it, bypassing the rule.
 - Merged branches are deleted automatically. Turn on auto-merge (`gh pr merge --auto --squash`)
   and a pull request merges as soon as Claude approves, the checks pass and the threads are
   resolved.
