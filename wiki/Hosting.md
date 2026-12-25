@@ -9,7 +9,7 @@ folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
 | `caddy` | HTTPS for the API's hostname, and the web version's, and SportsTools's once configured ([below](#sportstools)). Gets and renews certificates itself. Refuses request bodies over 16 KB. |
 | `api` | `nonews serve`, reachable only through Caddy. Gets the settings it reads from `.env`, and none of the keys. |
 | `web` | The web version of the app: static files, reachable only through Caddy. Off until configured ([below](#the-web-version)). |
-| `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. Limited to 1 GB of memory, so a runaway ingest stops alone and restarts. |
+| `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. Emails the editor about new problem reports once configured ([below](#email-about-new-problem-reports)). Limited to 1 GB of memory, so a runaway ingest stops alone and restarts. |
 | `backup-offsite` | Copies the backups to S3-compatible storage every hour. Off until configured. |
 
 The database (`/data/nonews.db`) and its backups (`/data/backups/`) live in the `data` Docker
@@ -183,6 +183,37 @@ The nightly backups on the server don't survive losing the server. To copy them 
 
 The copier gets only these settings, not the Claude key, and reads the backups without being
 able to change them. Copies never overwrite: every backup has its own name.
+
+## Email about new problem reports
+
+The privacy policy says the editor reads every problem report ([[Privacy]]), so the worker
+emails the editor when new ones come in
+([#427](https://github.com/JustinGOrefice/NoNews/issues/427)). It looks every round (30
+minutes) and sends at most one email an hour, listing every open report since the last one, so
+a burst of reports is one email. It names up to 20 reports (each one's number, time, reason
+and story, and whether it has a note) and counts the rest. The note stays on the server: it is
+the reader's own words, and the mail service would otherwise hold a copy. Read the reports with
+`nonews reports` (below). A report resolved or deleted before the email goes isn't in it.
+
+It's off until the mail settings are in `deploy/.env`. It sends through a mail service's SMTP
+server, with TLS only:
+
+1. **Pick a mail service** with SMTP and a free tier for a few emails a day, for example Brevo
+   (`smtp-relay.brevo.com`). **DigitalOcean blocks outbound ports 25, 465 and 587** on every
+   droplet, so use a service that also listens on another port, such as 2525, which Brevo
+   offers. Any port but 465 must offer STARTTLS; 465 is TLS from the start.
+2. **Verify the sender address** with the service (for example `alerts@<your-domain>`), and
+   create an SMTP login for NoNews. Keep the password only in `deploy/.env`.
+3. **Fill in** `NONEWS_SMTP_HOST`, `NONEWS_SMTP_PORT`, `NONEWS_SMTP_USER`,
+   `NONEWS_SMTP_PASSWORD` and `NONEWS_ALERT_FROM` in `deploy/.env`. The email goes to
+   `NONEWS_ALERT_TO`, or, without it, to `NONEWS_EDITOR_EMAIL`.
+4. **Restart the worker:** `docker compose up -d worker`. With `NONEWS_SMTP_HOST` set and
+   another setting missing or a port mistyped, the worker stops at start and says which:
+   `docker compose logs worker`.
+
+A failed send is logged (`docker compose logs worker`) and tried again the next round; no
+report is marked as emailed until the mail service has taken the email. The worker sends with
+Python's own mail library, so it needs no more memory.
 
 ## Day to day
 

@@ -117,7 +117,10 @@ def build_parser() -> argparse.ArgumentParser:
     backup = sub.add_parser("backup", help="write a consistent snapshot of the database")
     backup.add_argument("--dir", type=Path, help="default: backups/ next to the database")
     backup.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
-    worker = sub.add_parser("worker", help="run ingest on a schedule, and back up nightly")
+    worker = sub.add_parser(
+        "worker",
+        help="run ingest on a schedule, back up nightly, and email the editor about new reports",
+    )
     worker.add_argument("--every", type=int, default=30, help="minutes between ingest starts")
     worker.add_argument("--backup-hour", type=int, default=3, help="UTC hour for the backup")
     worker.add_argument("--backup-dir", type=Path)

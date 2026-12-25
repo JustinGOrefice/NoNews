@@ -130,7 +130,7 @@ def compose(settings: MailSettings, reports: list[dict[str, Any]], now: datetime
         "",
         "Notes stay on the server. To read the reports, on the server in ~/NoNews/deploy run:",
         "    docker compose exec api nonews reports",
-        "and close each with `nonews resolve <id> <what was done>` (wiki: Hosting).",
+        'and close each with `nonews resolve <id> --note "<what was done>"` (wiki: Hosting).',
     ]
     message = EmailMessage()
     message["Subject"] = f"NoNews: {count} new problem {'report' if count == 1 else 'reports'}"
