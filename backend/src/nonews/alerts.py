@@ -120,7 +120,9 @@ def compose(settings: MailSettings, reports: list[dict[str, Any]], now: datetime
     for r in reports[:LISTED]:
         headline = one_line(r["headline"] or "(story no longer stored)")
         note = ", with a note" if r["has_note"] else ""
-        lines.append(f"#{r['id']} {r['at'][:16]} UTC: {REASONS.get(r['reason'], r['reason'])}{note}")
+        lines.append(
+            f"#{r['id']} {r['at'][:16]} UTC: {REASONS.get(r['reason'], r['reason'])}{note}"
+        )
         lines.append(f"    {r['article_id']} ({r['source_id'] or 'unknown source'}): {headline}")
     if count > LISTED:
         lines.append(f"... and {count - LISTED} more.")
