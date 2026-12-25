@@ -25,10 +25,14 @@
      the national feed its copy: the country feed's copy is skipped when the national one is
      already stored, and the national copy is always stored.
    - **Licence credits** (`licence` in `sources.py`): the UK's, Australia's and Ireland's official
-     records, and five of the sources on trial (Global Voices, SciDev.Net, the European Commission,
-     the EU's Court of Justice and ECDC), are under terms that ask for a credit, a link to the
-     licence or a note that the text was changed. Each of their stories shows all three under "Read
-     the original", kept in saved copies too, and About names the licence beside the source.
+     records, Mesa's council minutes, and five of the sources on trial (Global Voices, SciDev.Net,
+     the European Commission, the EU's Court of Justice and ECDC), are under terms that ask for a
+     credit, a link to the licence or a note that the text was changed. Each of their stories shows
+     all three under "Read the original", kept in saved copies too, and About names the licence
+     beside the source, or in the City councils entry for Mesa. Mesa's site puts its content under
+     CC BY-NC-SA 3.0 United States and gives no words for a credit, so its credit is worded from
+     the licence's terms ([#439](https://github.com/JustinGOrefice/NoNews/issues/439)); whether
+     NoNews meets its noncommercial and share-alike terms is still open (#404).
      Australia's credit includes the day NoNews got the text. Global Voices and SciDev.Net ask for
      the writer's name too, so it's stored for their stories only, and follows the feed if it
      changes there. A new source under a licence like these needs a `licence` before it's added
