@@ -15,6 +15,21 @@ folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
 The database (`/data/nonews.db`) and its backups (`/data/backups/`) live in the `data` Docker
 volume, on the server's own disk.
 
+**What each container may do** ([#427](https://github.com/JustinGOrefice/NoNews/issues/427)):
+every service starts with no Linux capabilities (`cap_drop: [ALL]`), and nothing in it can gain
+one (`no-new-privileges`), so a hole in one of them can't reach further. Caddy alone gets one
+back, `NET_BIND_SERVICE`, for ports 80 and 443. The API, the worker and the web version run as
+their own unprivileged users. Caddy and rclone run as root inside their containers, but a root
+without capabilities can read only files that it owns or that anyone may read, so the files
+mounted into Caddy (`deploy/Caddyfile`, and SportsTools's folder) must be readable by anyone
+(mode 644, as `git clone` leaves them). CI starts the services with these settings and checks
+that Caddy serves both sites and that the copier can read a backup the worker wrote.
+
+**Images are pinned by digest** beside their tags (`caddy:2@sha256:...`), in
+`backend/Dockerfile`, `app/Dockerfile` and `deploy/compose.yaml`, so the server builds and runs
+the images CI tested. Dependabot opens a pull request when one changes, even a new release
+under the same tag. After it merges, the usual update (below) pulls the new images.
+
 **Running costs:** a server at about $12 a month (DigitalOcean's 1 vCPU / 2 GB plan; 2 GB RAM is
 plenty), about $1 a month for the provider's own usage-based backups, a domain at about $12–15 a
 year, and nothing for off-server backups within the free tier. Claude calls are the largest
@@ -234,7 +249,9 @@ able to change them. Copies never overwrite: every backup has its own name.
   "The web version"): leave it out and the link goes to the repository's main page. If the
   update changed
   `deploy/Caddyfile`, also run `docker compose restart caddy`: Caddy reads that file only when
-  it starts. Updating is safe during an ingest run: the
+  it starts. An update that changes an image's digest (a Dependabot pull request) pulls the new
+  image. Before they were pinned, the server kept the Caddy and rclone it first pulled, since
+  compose pulls an image only when it has none. Updating is safe during an ingest run: the
   database keeps the id of each batch sent to Claude, so the restarted worker collects those
   results on its next run instead of sending the articles again. Only an article its source
   revised in between is sent again, from the new text. (A batch still running after 3

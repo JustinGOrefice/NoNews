@@ -21,7 +21,7 @@ profile may not find it.
 | Formatting | `uv run ruff format` | `npm run format` |
 | Types | `uv run mypy` | `npm run typecheck` |
 | Tests (80% coverage floor) | `uv run pytest` | `npm test` |
-| Vulnerable dependencies | `uv run pip-audit` | `npm run audit` |
+| Vulnerable dependencies | `uv run pip-audit` | `npm run audit` (the app's own), `npm run audit:all` (with the build and test tools, which run in the web image's build) |
 | Everything | | `npm run check` |
 
 `pre-commit run --all-files` runs every hook across the repo.
