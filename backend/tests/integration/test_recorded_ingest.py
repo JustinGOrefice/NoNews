@@ -131,6 +131,7 @@ def test_feeds_keep_the_quality_bar_and_order(run):
 
 def test_merged_versions_show_on_one_story(run):
     assert run.report.merged == run.matcher.calls  # the scripted matcher always says "same"
+    assert run.report.merged >= 1, "the made-up outlet's last two stories should merge"
     stories = {i["id"]: i for items in run.every_feed().values() for i in items}
     versions = [a["id"] for i in stories.values() for a in i["also"]]
     assert len(versions) == run.report.merged
