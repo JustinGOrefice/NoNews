@@ -24,7 +24,9 @@ from .sources import CITIES_BY_SLUG, City, Source
 log = logging.getLogger(__name__)
 
 SITE = "https://www.houstontx.gov"
-INDEX = f"{SITE}/citysec/agenda/agendaindex.html"
+# The archive page. Since 2026-12-24 the old address, agendaindex.html, answers a redirect to this
+# one over plain HTTP, which NoNews doesn't follow (#425), so it asks for this one directly (#449).
+INDEX = f"{SITE}/citysec/agenda/agendaindex"
 HTTP_TIMEOUT_S = 60
 DESCRIPTION_CHARS = 1200
 HEADLINE_CHARS = 200
@@ -92,7 +94,7 @@ class HoustonMinutes:
                 pdf = self._get(url).content
                 found = minutes_articles(source, city, url, pdf, began)
             except (httpx.HTTPError, PdfReadError) as e:
-                log.warning("%s: minutes %s skipped: %s", city.slug, began, type(e).__name__)
+                log.warning("%s: minutes %s skipped: %s: %s", city.slug, began, type(e).__name__, e)
                 continue
             if not found:
                 log.info("%s: no adopted ordinances or resolutions in %s", city.slug, url)
@@ -103,7 +105,8 @@ class HoustonMinutes:
         try:
             resp = self.http.get(url)
         except httpx.HTTPError as e:
-            raise httpx.TransportError(f"Houston City Secretary: {type(e).__name__}") from None
+            # The error's own text says what failed, such as the address a redirect was refused for.
+            raise httpx.TransportError(f"Houston City Secretary: {type(e).__name__}: {e}") from None
         if resp.is_error:
             raise httpx.HTTPStatusError(
                 f"Houston City Secretary answered {resp.status_code}",

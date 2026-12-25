@@ -5,7 +5,9 @@
 Needs OPENSTATES_API_KEY, CONGRESS_API_KEY and COURTLISTENER_TOKEN in backend/.env. Makes no
 Claude calls (they're scripted). Takes a few minutes: Open States requests are spaced out.
 Recording replaces http.json.gz, meta.json and feeds/, and leaves the rest of the folder alone
-(gazette/ holds pages saved by hand). The tests' expectations may then need updating.
+(gazette/ holds pages saved by hand). The news outlet's feed isn't recorded: it's made up, in
+scenario.py, so no outlet's text is kept (#440). Its stories' document lookups are recorded.
+The tests' expectations may then need updating.
 """
 
 from __future__ import annotations

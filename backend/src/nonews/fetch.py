@@ -94,7 +94,9 @@ def _as_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
 
 def _check_request(request: httpx.Request) -> None:
     if why := refused_address(str(request.url)):
-        raise RedirectRefusedError(f"refused {request.url.host}: {why}")
+        # The address without its query, which can carry a key, so the log says where (#449).
+        where = f"{request.url.scheme}://{request.url.host}{request.url.path}"
+        raise RedirectRefusedError(f"refused {where}: {why}")
 
 
 def _cap_redirect(response: httpx.Response) -> None:

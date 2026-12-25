@@ -1,6 +1,7 @@
 """Stand-in news outlets, for a test that only needs "a national outlet" or two. Real ones come
 and go from the source list, and pausing one mustn't break tests that aren't about it (#389).
-conftest.py lists them for every test; the recorded ingest and the app's tests use real ones."""
+conftest.py lists them for every test. The recorded ingest's outlet is one of them too
+(example-news, with a made-up feed, #440); the app's tests use real ones."""
 
 from dataclasses import replace
 

@@ -100,3 +100,10 @@ its notice, and the files that came from it, are in
 the app is built from are written by `app/scripts/write-licences.js` when it's built, and About
 links to them: the web version serves them at `/licences.txt`, and the iOS and Android apps
 show them on an Open-source licences screen built into the app, which works offline.
+
+### Text from other publishers
+
+The AGPL covers what the project wrote, not text written outside it that the repository keeps
+to test NoNews: the feeds, pages and API answers saved from their publishers under
+`backend/tests/fixtures/`, and the articles quoted in the classifier's eval cases and results
+(`backend/evals/` and `.claude/hillclimb/`). That text belongs to its publishers.
