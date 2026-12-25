@@ -39,7 +39,7 @@
     "eslint-config-expo": "~59.0.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-sonarjs": "^4.2.3",
-    "expo-modules-core": "~59.0.5",
+    "expo-modules-core": "~59.0.6",
     "jest": "~30.5.2",
     "jest-expo": "~59.0.1",
     "prettier": "^3.10.3",
