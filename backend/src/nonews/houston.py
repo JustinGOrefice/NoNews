@@ -106,9 +106,7 @@ class HoustonMinutes:
             resp = self.http.get(url)
         except httpx.HTTPError as e:
             # The error's own text says what failed, such as the address a redirect was refused for.
-            raise httpx.TransportError(
-                f"Houston City Secretary: {type(e).__name__}: {e}"
-            ) from None
+            raise httpx.TransportError(f"Houston City Secretary: {type(e).__name__}: {e}") from None
         if resp.is_error:
             raise httpx.HTTPStatusError(
                 f"Houston City Secretary answered {resp.status_code}",
