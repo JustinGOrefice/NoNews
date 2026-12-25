@@ -124,6 +124,18 @@ def test_resolved_and_deleted_reports_arent_emailed(reported):
     assert outbox.sent == []
 
 
+def test_a_report_after_the_newest_was_deleted_is_still_emailed(reported):
+    first = reported.add_report("a1", "slanted", "", NOW)
+    outbox = Outbox()
+    alert = ReportAlert(reported, SETTINGS, outbox)
+    assert alert.check(NOW)
+    reported.delete_report(first)  # its writer asked for it to go (wiki: Privacy)
+    later = reported.add_report("a2", "other", "", NOW + timedelta(hours=1))
+    assert later > first  # SQLite alone would hand out the deleted row's id again
+    assert alert.check(NOW + timedelta(hours=1))
+    assert f"#{later} " in body(outbox.sent[1])
+
+
 def test_a_failed_send_is_tried_again_and_nothing_is_marked_sent(reported, caplog):
     reported.add_report("a1", "slanted", "", NOW)
     down = Outbox(fail=True)
@@ -188,7 +200,7 @@ def test_settings_from_the_environment(mail_env):
 
 def test_the_password_isnt_in_the_settings_text():
     assert "secret" not in repr(SETTINGS)
-    assert "smtp.example.com" in repr(SETTINGS)
+    assert "port=2525" in repr(SETTINGS)
 
 
 def test_a_missing_setting_stops_the_worker_at_start(mail_env):

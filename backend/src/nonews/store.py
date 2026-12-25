@@ -1153,8 +1153,13 @@ class Store:
 
     def add_report(self, article_id: str, reason: str, note: str, now: datetime) -> int:
         with self._conn() as conn:
+            # Never an id the editor's email already covered: SQLite would reuse a deleted
+            # newest row's id, and the email sends only reports above the last one it named.
             cur = conn.execute(
-                "INSERT INTO reports (article_id, at, reason, note) VALUES (?, ?, ?, ?)",
+                "INSERT INTO reports (id, article_id, at, reason, note) VALUES ("
+                "max(coalesce((SELECT max(id) FROM reports), 0), "
+                "coalesce((SELECT last_report_id FROM report_alerts WHERE id = 1), 0)) + 1, "
+                "?, ?, ?, ?)",
                 (article_id, now.isoformat(), reason, note),
             )
             return int(cur.lastrowid or 0)
