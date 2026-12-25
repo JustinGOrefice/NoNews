@@ -28,6 +28,7 @@ CREDITS = {
     "eu-commission": "Source: European Commission, © European Union.",
     "eu-court": "Source: Court of Justice of the European Union.",
     "ecdc": "Source: European Centre for Disease Prevention and Control, © ECDC.",
+    "mesa-council": "Based on the Mesa City Council's minutes, by the City of Mesa.",
 }
 WRITER = "Lina Ma"
 NAMES_WRITER = {"global-voices", "scidev-net"}  # their licences ask for the writer's name
@@ -92,3 +93,7 @@ def test_the_source_list_names_each_licence(api):
     listed = {s["id"]: s["licence"] for s in api.get("/v1/sources").json()}
     assert {i for i, licence in listed.items() if licence} == set(CREDITS)
     assert listed["gb-legislation"]["name"] == "Open Government Licence v3.0"
+    assert listed["mesa-council"] == {
+        "name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 United States",
+        "url": "https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
+    }

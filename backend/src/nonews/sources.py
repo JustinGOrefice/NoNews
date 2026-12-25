@@ -477,6 +477,8 @@ class City:
     veto_days: int | None = None
     veto_types: frozenset[str] | None = None
     veto_title: str | None = None
+    # The open licence the city's records are reused under, for a city that gives one (#439).
+    licence: Licence | None = None
 
     @property
     def scope(self) -> str:
@@ -516,6 +518,17 @@ CHICAGO_ROUTINE = (
     "CITY COUNCIL | REGULAR MEETINGS",  # setting the next meeting's time
     "PROPERTY | Plats",
     "HISTORICAL LANDMARKS | Permit Fee Waivers",
+)
+
+# Mesa's Policies & Disclaimer page (mesaaz.gov/Government/Policies-Disclaimer, read 2026-12-24):
+# "Content on City of Mesa websites and social media pages is governed by a Creative Commons
+# Attribution-Noncommercial-Share Alike 3.0 United States licensing." It gives no words for the
+# credit, so these follow the licence's (section 4(d)): the author, the work and that NoNews's
+# story is based on it. Its noncommercial and share-alike terms are the owner's call (#404).
+MESA_LICENCE = Licence(
+    name="Creative Commons Attribution-NonCommercial-ShareAlike 3.0 United States",
+    url="https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
+    credit="Based on the Mesa City Council's minutes, by the City of Mesa.",
 )
 
 # Large cities whose records say what passed. Mesa's, Sacramento's and San José's Legistar have
@@ -558,7 +571,7 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution"), veto_days=5),
     City("mesa", "Mesa", "az", "Mesa City Council", "mesa", _types("Ordinance", "Resolution"),
          site="https://apps.mesaaz.gov/meetingarchive", system="mesa",
-         lookback=timedelta(days=45), every=timedelta(days=1)),
+         lookback=timedelta(days=45), every=timedelta(days=1), licence=MESA_LICENCE),
     City("milwaukee", "Milwaukee", "wi", "Milwaukee Common Council", "milwaukee",
          _types("Ordinance", "Charter Ordinance", "Resolution", "Resolution-Immediate Adoption",
                 "Budget"), veto_days=5),
@@ -604,6 +617,7 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
         kind="primary",
         leaning_category="decisions",
         scope=c.scope,
+        licence=c.licence,
     )
     for c in CITIES
 )
