@@ -245,19 +245,8 @@ SOURCES: tuple[Source, ...] = (
         kind="primary",
         leaning_category="decisions",
     ),
-    # --- On trial for two weeks from the day it goes live (#404). The Global Legal Monitor: new
-    # laws and rulings around the world, written up by the Library's own legal researchers. A U.S.
-    # government work, free to reuse; the Library suggests this name as the credit. ---
-    Source(
-        id="global-legal-monitor",
-        name="Law Library of Congress",
-        feed_url="https://www.loc.gov/collections/global-legal-monitor/?sb=date_desc&fo=rss",
-        homepage="https://www.loc.gov/collections/global-legal-monitor/",
-        kind="primary",
-        leaning_category="decisions",
-    ),
-    # On trial with it: wildlife and pest-control results, for Good News. For everyone, not only
-    # readers in New Zealand.
+    # --- On trial for two weeks from the day it goes live (#404): wildlife and pest-control
+    # results, for Good News. For everyone, not only readers in New Zealand. ---
     Source(
         id="doc-nz",
         name="Department of Conservation (New Zealand)",
