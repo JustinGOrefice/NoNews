@@ -8,8 +8,9 @@ trusted sources and keeps only four kinds of stories:
 - **Decisions**: laws, court rulings, regulations, and treaties that were actually decided.
 - **Good News**: people and communities doing constructive things with real results.
 - **Deep Dives**: science, technology, and ideas worth understanding.
-- **Sports**: final scores, of the playoffs and the Champions League's knockout rounds for
-  everyone, and of the regular season for the teams you follow.
+- **Sports**: final scores, of the playoffs, the Champions League's knockout rounds and the men's
+  NCAA basketball tournament from the Sweet 16 on for everyone, and of the regular season for the
+  teams you follow.
 
 It leaves out celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors, and
 clickbait. It aims to be apolitical: headlines and summaries are rewritten in neutral language
@@ -24,7 +25,8 @@ Stories come from a short allowlist of trusted RSS feeds, plus laws signed in ea
 Open States), city council decisions, and final scores. State and city stories are shown only
 to readers there. Final scores are written straight from the score, with no classifier call: a
 regular-season game goes only to readers who follow one of the teams, and a playoff game (NBA,
-NFL, MLB, WNBA, College Football Playoff) or Champions League knockout match to every reader.
+NFL, MLB, WNBA, College Football Playoff, and the men's NCAA basketball tournament from the Sweet
+16 on) or Champions League knockout match to every reader.
 Everything else is deduplicated and passed through a keyword prefilter. Claude then classifies each story against
 the [editorial policy](backend/src/nonews/editorial_policy.md), rewrites the headline and summary
 neutrally, and scores it. The API serves only stories that pass, and also takes readers' problem

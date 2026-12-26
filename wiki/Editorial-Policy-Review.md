@@ -21,7 +21,9 @@ item 1).
   The Champions League's knockout scores go to everyone, as an international competition's
   ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). So do the College Football
   Playoff's, as postseason games, but not the other bowls'
-  ([#461](https://github.com/JustinGOrefice/NoNews/issues/461)).
+  ([#461](https://github.com/JustinGOrefice/NoNews/issues/461)). The men's NCAA basketball
+  tournament's go to everyone only from the Sweet 16 on: its earlier rounds have too many games
+  ([#464](https://github.com/JustinGOrefice/NoNews/issues/464)).
 - **Completed trades, transfers and signings** belong in Sports, stated as fact. Rumors and talks
   stay out.
 - **Sources: primary sources first.** Prefer official records (laws, rulings, rules, results) to

@@ -102,7 +102,9 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   too, for every reader, in the main feed
   ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)): "Arsenal beat Bayern Munich 4-2
   on aggregate". The College Football Playoff's come from College Football Data, also for every
-  reader ([#461](https://github.com/JustinGOrefice/NoNews/issues/461)).
+  reader ([#461](https://github.com/JustinGOrefice/NoNews/issues/461)), and so do the men's NCAA
+  basketball tournament's from the Sweet 16 on, from College Basketball Data
+  ([#464](https://github.com/JustinGOrefice/NoNews/issues/464)).
   The NHL (its terms forbid automated compiling) and MLS (no free source) stay out.
 - **Format** ([#92](https://github.com/JustinGOrefice/NoNews/pull/92), decided 2026-12-05): a reader can prefer quick updates or long reads. A
   separate Haiku call judges each published story's format from the source's headline and summary

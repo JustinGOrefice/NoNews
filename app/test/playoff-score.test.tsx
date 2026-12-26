@@ -56,6 +56,18 @@ const collegePlayoff = article('a1', {
   },
 });
 
+const madness = article('a1', {
+  category: 'sports',
+  headline: 'UConn beat Duke 73-72 to reach the Final Four of the men’s NCAA tournament',
+  source: {
+    id: 'playoffs-college-basketball',
+    name: 'NCAA men’s basketball tournament',
+    kind: 'results',
+    league: 'college-basketball',
+    postseason: true,
+  },
+});
+
 async function open(story: Article) {
   globalThis.fetch = jest.fn(async () => ({
     ok: true,
@@ -103,4 +115,20 @@ it('“Why is this here?” gives the policy’s reason for a knockout score', a
   await render(<WhyHere article={knockout} />);
   await fireEvent.press(screen.getByRole('button', { name: /Why is this here/ }));
   expect(screen.getByText(/counts international competitions as significant/)).toBeTruthy();
+});
+
+it('says a men’s NCAA tournament score is for every reader, with its service’s credit (#464)', async () => {
+  await open(madness);
+  expect(
+    screen.getByText(
+      /^A tournament final score, shown to every reader\..*CollegeBasketballData\.com\.$/
+    )
+  ).toBeTruthy();
+});
+
+it('“Why is this here?” says which of the tournament’s rounds are shown (#464)', async () => {
+  await render(<WhyHere article={madness} />);
+  await fireEvent.press(screen.getByRole('button', { name: /Why is this here/ }));
+  expect(screen.getByText(/^A final score from the last four rounds of the men’s/)).toBeTruthy();
+  expect(screen.getByText(/It leaves out the earlier rounds/)).toBeTruthy();
 });

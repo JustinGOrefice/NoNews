@@ -53,7 +53,8 @@
      without permission. Reasons to be Cheerful has been paused since 2026-12-26, because its AI
      policy seems to rule this use out. Without the BBC's and NPR's sports feeds, Sports has final
      scores only: a followed team's regular season, and for everyone the playoffs (the College
-     Football Playoff's included) and the Champions League's knockout rounds
+     Football Playoff's included), the Champions League's knockout rounds and the men's NCAA
+     basketball tournament from the Sweet 16 on
      ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
      [#404](https://github.com/JustinGOrefice/NoNews/issues/404), [[Editorial Policy Review]]).
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
