@@ -570,7 +570,10 @@ def test_a_refused_override_check_waits_a_day(store, status):
     again = Overrides(overridden=["a"])
     assert run(store, again, NOW + DAY + timedelta(hours=1)).restored == 0
     assert again.asked == []  # marked as checked
+    # Kept as that check's failure, though the veto check and the decisions work.
+    assert [f["source_id"] for f in store.failing_sources()] == [f"override:{SEATTLE.id}"]
     assert run(store, Overrides(overridden=["a"]), NOW + 2 * DAY).restored == 1
+    assert store.failing_sources() == []
 
 
 def test_an_unexpected_override_answer_fails_that_city_only(store):
@@ -578,6 +581,7 @@ def test_an_unexpected_override_answer_fails_that_city_only(store):
     run(store, Overrides(vetoed=["a"]), NOW)
     report = run(store, Overrides(error=KeyError("actions")), NOW + DAY)
     assert list(report.source_errors) == [SEATTLE.id]
+    assert [f["source_id"] for f in store.failing_sources()] == [f"override:{SEATTLE.id}"]
     again = Overrides(overridden=["a"])
     run(store, again, NOW + DAY + timedelta(hours=1))
     assert again.asked == []  # waits its usual day, like any unexpected answer

@@ -122,7 +122,8 @@ GONE = frozenset({404, 410})
 # Answers that mean the service is turning NoNews away: nothing more is asked.
 TURNED_AWAY = frozenset({401, 403, 429})
 # Reading one published story's history after another, this many failures in a row mean the service
-# is failing. Fewer are those items', which are asked about again the next day.
+# is failing. Fewer are those items', which are asked about again the next day, unless no item's
+# history could be read: a city with one or two published stories never fails three in a row.
 MAX_HISTORY_FAILURES = 3
 # A Legistar item title can run to pages; the description keeps the start.
 DESCRIPTION_CHARS = 1200
@@ -219,9 +220,11 @@ class Legistar:
         so (City.veto_in_history). One request an item, and each id as soon as it's known, so a
         later failure doesn't lose it. An item the service no longer has, or whose history can't
         be read this time, is passed over. Raises httpx.HTTPError when the service turns NoNews
-        away or keeps failing."""
+        away or keeps failing, or when it answered for none of the items."""
         city = city_of(source)
         failures = 0
+        answered = False
+        unread: httpx.HTTPError | None = None
         for story, page in stories.items():
             matter_id = _query(page, "ID")
             if not matter_id.isdigit():
@@ -234,10 +237,17 @@ class Legistar:
                 if status in TURNED_AWAY or failures == MAX_HISTORY_FAILURES:
                     raise
                 log.warning("%s: item %s's history can't be read: %s", city.slug, matter_id, e)
+                if status in GONE:
+                    answered = True
+                else:
+                    unread = e
                 continue
             failures = 0
+            answered = True
             if _vetoed(history):
                 yield story
+        if unread is not None and not answered:
+            raise unread
 
     def overridden(self, source: Source, stories: Mapping[str, str]) -> list[str]:
         """Of the source's decisions NoNews took out for a veto, or is about to (`stories`:

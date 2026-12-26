@@ -30,7 +30,9 @@ a trial of a new source is read (#288): whether a thin description, such as an A
 Royal Assent, is enough to judge it by, and which titles a rule could reject for free.
 
 Sources whose latest fetch failed are listed apart, with the date they started failing and the
-error: the criteria also drop a feed broken for two weeks with no fix in sight, marked here.
+error: the criteria also drop a feed broken for two weeks with no fix in sight, marked here. A
+city's daily veto or override check that fails is listed there by itself, since the city's
+decisions are read all the same.
 Private, like `nonews costs`: never published.
 """
 
@@ -73,8 +75,9 @@ class YieldStore(Protocol):
         """Average dollars of a Claude call since a date, by task (None if all unpriced)."""
 
     def failing_sources(self) -> list[dict[str, Any]]:
-        """Sources whose latest fetch failed: source_id, last_ok (or None), failing_since,
-        last_failed and last_error, longest failing first."""
+        """Sources whose latest fetch failed, and cities' veto and override checks that did:
+        source_id (or the check's key), last_ok (or None), failing_since, last_failed and
+        last_error, longest failing first."""
 
 
 class VerdictStore(Protocol):
@@ -159,7 +162,24 @@ class Failing:
     last_ok: datetime | None  # None: it hasn't worked since this was first recorded
     last_tried: datetime  # the latest failure
     error: str  # the latest failure's
-    broken: bool  # still asked, and failing for BROKEN_FOR or longer
+    broken: bool  # a source still asked, and failing for BROKEN_FOR or longer
+    check: str = ""  # "veto" or "override" when only that check of the city's fails
+
+    @property
+    def key(self) -> str:
+        """Its row in source_health."""
+        return f"{self.check}:{self.source_id}" if self.check else self.source_id
+
+    @property
+    def label(self) -> str:
+        return f"{self.source_id} {self.check} check" if self.check else self.source_id
+
+    @property
+    def worked(self) -> str:
+        """When it last worked, to follow the date it started failing. Not kept for a check."""
+        if self.check:
+            return ""
+        return f", last worked {self.last_ok:%Y-%m-%d}" if self.last_ok else ", no success recorded"
 
 
 @dataclass
@@ -205,22 +225,30 @@ def report(store: YieldStore, now: datetime, window: timedelta = WINDOW) -> Repo
 
 
 def failures(store: YieldStore, now: datetime) -> tuple[list[Failing], list[Failing]]:
-    """Sources failing now, and those not asked since they failed. Retired sources left out:
-    they aren't fetched any more."""
+    """Sources and cities' checks failing now, and the sources not asked since they failed.
+    Retired sources left out: they aren't fetched any more. So is a check whose city is itself
+    failing, since the city is listed instead, and one with no failure kept within STILL_ASKED:
+    its city was failing since, or isn't asked any more."""
     failing: list[Failing] = []
     unasked: list[Failing] = []
-    for f in store.failing_sources():
-        if f["source_id"] not in SOURCES_BY_ID:
+    rows = store.failing_sources()
+    down = {f["source_id"] for f in rows}
+    for f in rows:
+        check, _, source_id = f["source_id"].rpartition(":")
+        if source_id not in SOURCES_BY_ID:
             continue
         asked = now - f["last_failed"] <= STILL_ASKED
+        if check and (not asked or source_id in down):
+            continue
         (failing if asked else unasked).append(
             Failing(
-                f["source_id"],
+                source_id,
                 f["failing_since"],
                 f["last_ok"],
                 f["last_failed"],
                 f["last_error"],
-                asked and now - f["failing_since"] >= BROKEN_FOR,
+                asked and not check and now - f["failing_since"] >= BROKEN_FOR,
+                check,
             )
         )
     return failing, unasked
@@ -280,12 +308,11 @@ def _unasked(unasked: list[Failing]) -> list[str]:
 def _failing_now(failing: list[Failing]) -> list[str]:
     if not failing:
         return []
-    width = max(len(f.source_id) for f in failing)
+    width = max(len(f.label) for f in failing)
     lines = ["", f"Failing now ({len(failing)}), longest first:"]
     for f in failing:
-        worked = f"last worked {f.last_ok:%Y-%m-%d}" if f.last_ok else "no success recorded"
         mark = " !" if f.broken else ""
-        head = f"  {f.source_id:<{width}}  since {f.since:%Y-%m-%d}, {worked}"
+        head = f"  {f.label:<{width}}  since {f.since:%Y-%m-%d}{f.worked}"
         lines.append(f"{head}: {f.error}{mark}")
     broken = sum(f.broken for f in failing)
     if broken:

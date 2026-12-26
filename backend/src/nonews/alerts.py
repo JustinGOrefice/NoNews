@@ -8,7 +8,9 @@ stays on the server, where `nonews reports` shows it.
 
 Sources that keep failing (#467): /health only notices when no source at all is fetched, so a feed
 that has moved or a key that is refused would show only in `nonews sources`. The worker names each
-source once it has failed for SOURCE_FAILING_FOR, once per failure, in at most one email a day.
+source once it has failed for SOURCE_FAILING_FOR, once per failure, in at most one email a day. It
+names a city's veto or override check that keeps failing too: the city's decisions are still read,
+but one the mayor vetoed could stay up as passed, or one passed over the veto stay out.
 
 Both are off unless deploy/.env has the mail settings. They go through a mail service's SMTP
 server, over TLS only. DigitalOcean blocks outbound ports 25, 465 and 587 on droplets, so a server
@@ -150,16 +152,19 @@ def compose(settings: MailSettings, reports: list[dict[str, Any]], now: datetime
 
 
 def compose_failing(settings: MailSettings, failing: list[Failing], now: datetime) -> EmailMessage:
-    """The email about sources that keep failing, which is at least one. It lists them all, since
-    none is named again: at most the allowlist's hundred or so."""
+    """The email about sources and cities' checks that keep failing, which is at least one. It
+    lists them all, since none is named again: at most the allowlist's hundred or so."""
     one = len(failing) == 1
-    subject = f"{len(failing)} {'source has' if one else 'sources have'} been failing for "
+    checks = any(f.check for f in failing)
+    kinds = ["source"] if any(not f.check for f in failing) else []
+    kinds += ["city check"] if checks else []
+    things = " or ".join(kind if one else f"{kind}s" for kind in kinds)
+    subject = f"{len(failing)} {things} {'has' if one else 'have'} been failing for "
     subject += f"{SOURCE_FAILING_FOR.days} days or more"
     lines = [f"{subject}:", ""]
     for f in failing:
-        worked = f"last worked {f.last_ok:%Y-%m-%d}" if f.last_ok else "no success recorded"
         name = SOURCES_BY_ID[f.source_id].name
-        lines.append(f"{name} ({f.source_id}): since {f.since:%Y-%m-%d}, {worked}")
+        lines.append(f"{name} ({f.label}): since {f.since:%Y-%m-%d}{f.worked}")
         lines.append(f"    {one_line(f.error)}")
     lines += [
         "",
@@ -171,6 +176,15 @@ def compose_failing(settings: MailSettings, failing: list[Failing], now: datetim
             "",
             "One Open States key reads every state legislature. If a state above got a 401 or 403,",
             "the key is refused and no state's laws are being read.",
+        ]
+    if checks:
+        lines += [
+            "",
+            "Once a day, a city's veto check asks which decisions the mayor vetoed after the vote,",
+            "and its override check asks which of those the council then passed anyway. Where only",
+            "a check is named above, the city's decisions are still read. But until the veto check",
+            "works, a vetoed one can stay up as passed, and until the override check works, one",
+            "passed anyway stays out.",
         ]
     lines += [
         "",
@@ -270,8 +284,8 @@ class ReportAlert(_Alert):
 
 
 class SourceAlert(_Alert):
-    """Emails the editor about sources that have failed for SOURCE_FAILING_FOR, once per failure
-    and at most once every SOURCES_EVERY."""
+    """Emails the editor about sources and cities' checks that have failed for
+    SOURCE_FAILING_FOR, once per failure and at most once every SOURCES_EVERY."""
 
     def check(self, now: datetime) -> bool:
         """Send the email if one is due. Returns whether one was sent."""
@@ -279,12 +293,12 @@ class SourceAlert(_Alert):
         due = [
             f
             for f in failures(self.store, now)[0]
-            if now - f.since >= SOURCE_FAILING_FOR and told.get(f.source_id) != f.since
+            if now - f.since >= SOURCE_FAILING_FOR and told.get(f.key) != f.since
         ]
         if not due or (last_sent is not None and now - last_sent < SOURCES_EVERY):
             return False
-        about = f"failing sources: {', '.join(f.source_id for f in due)}"
+        about = f"failing sources: {', '.join(f.label for f in due)}"
         if not self._sent(compose_failing(self.settings, due, now), about):
             return False
-        self.store.mark_sources_alerted({f.source_id: f.since for f in due}, now)
+        self.store.mark_sources_alerted({f.key: f.since for f in due}, now)
         return True
