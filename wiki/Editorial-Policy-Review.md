@@ -140,11 +140,24 @@ readings of its latest 25 items against the policy passed 9 or 10 of them, all D
   law.
 - **Corrections (criterion 3):** judged on the trial, as for the other primary sources.
 
-**Good News, checked again (2026-12-26, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):** more
-than 200 publishers, and none added. Most don't allow a changed text, have no feed NoNews can
-read, or post announcements rather than results. The best of them is New Zealand's
-[Department of Conservation](https://www.doc.govt.nz/footer-links/copyright/) (CC BY 4.0), with
-about 2 or 3 Good News stories a month. The issue has the others.
+**New Zealand's Department of Conservation, on trial (2026-12-26, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):**
+for the same two weeks, for Good News. Its [media releases](https://www.doc.govt.nz/news/media-releases/)
+are under [CC BY 4.0](https://www.doc.govt.nz/footer-links/copyright/), which asks for the credit
+"Source: Department of Conservation (NZ)" and not to use the text in a misleading way. It was the
+best of more than 200 publishers checked for Good News that day: most don't allow a changed text,
+have no feed NoNews can read, or post announcements rather than results. The issue has the others.
+
+- **A small yield:** 3 to 5 of its 37 items over two months passed, such as a native parrot's
+  recovery, so about 2 or 3 stories a month. The rest is mostly track closures, parking and visitor
+  notices.
+- **Shown to everyone,** not only to readers in New Zealand, who still have no national news of
+  their own while RNZ is paused.
+- **It reports its own work.** One headline says a weed was "stamped out", where the release says
+  the visible plants were removed and monitoring continues. The trial watches whether the rewrites
+  overstate a result.
+- **Joint releases:** some are written with a partner, which only the article page says. The feed
+  carries the Department's own title and one sentence, so nothing is left out of it.
+- **Corrections (criterion 3):** no policy was found, so judged on the trial.
 
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
