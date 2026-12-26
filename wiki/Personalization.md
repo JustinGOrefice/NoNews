@@ -59,10 +59,9 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   and also gets what its council passes. The reason line names the closest place ("Because
   you're in Columbus"). Policy v0.6.4 judges their substance for that city. The
   picker shows the cities whose council the server's `/v1/sources`
-  marks as offered, which a city that gets nothing for now isn't: Philadelphia has no token yet
-  ([#81](https://github.com/JustinGOrefice/NoNews/issues/81)), and New York's may need registering
-  again ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]). A reader who
-  picked one of those before keeps it: their city still shows as picked, and the note under Your city says
+  marks as offered, which a city that gets nothing for now isn't: only Philadelphia, which has no
+  token yet ([#81](https://github.com/JustinGOrefice/NoNews/issues/81); see [[Backend Setup]]). A reader who
+  picked it before keeps it: their city still shows as picked, and the note under Your city says
   it gets no new decisions for now in place of "can take a few hours". Until the list is in, or
   if it can't be had, the picker shows only the reader's own city.
 - **Only regions with readers are classified** ([#116](https://github.com/JustinGOrefice/NoNews/issues/116), [#227](https://github.com/JustinGOrefice/NoNews/issues/227), decided 2026-12-09): every
