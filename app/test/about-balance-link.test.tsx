@@ -13,6 +13,7 @@ jest.mock('expo-router', () => ({
 }));
 // Notifications aren't what this test is about.
 jest.mock('@/components/digest-settings', () => ({ DigestSettings: () => null }));
+jest.mock('@/components/checkin-settings', () => ({ CheckinSettings: () => null }));
 
 const LINK = 'See the balance counts';
 

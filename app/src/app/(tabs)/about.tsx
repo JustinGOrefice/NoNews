@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CheckinSettings } from '@/components/checkin-settings';
 import { DigestSettings } from '@/components/digest-settings';
 import { ExternalLink } from '@/components/external-link';
 import { SourceList } from '@/components/source-list';
@@ -113,6 +114,8 @@ export default function AboutScreen() {
 
           <DigestSettings />
 
+          <CheckinSettings />
+
           {PRINCIPLES.map(([title, body]) => (
             <View key={title} style={styles.section}>
               <ThemedText type="smallBold">{title}</ThemedText>
@@ -129,7 +132,8 @@ export default function AboutScreen() {
               a section had the right amount, and reported problems, never time spent in the app.
               Those counts are anonymous and never change which stories you see first. To count
               returning readers, once a week the app sends only whether it was also opened the week
-              before. The only notification is the daily digest, and only if you turn it on.
+              before, unless you turn that off above. The only notification is the daily digest, and
+              only if you turn it on.
             </ThemedText>
           </ThemedView>
 

@@ -250,6 +250,15 @@ export function interestsReady(): boolean {
   return ready;
 }
 
+/**
+ * The reader's region, once the stored interests are read. Throws if they can't be read, so a
+ * caller that depends on the region (the check-in's default, #421) waits rather than guesses.
+ */
+export async function storedRegion(): Promise<string | null> {
+  await load();
+  return current.region;
+}
+
 export function hasInterests(i: Interests): boolean {
   return i.follow.length > 0 || i.less.length > 0 || i.region !== null || i.prefer !== null;
 }
