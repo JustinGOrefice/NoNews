@@ -647,14 +647,15 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
 # when one answers again, and a reader who picked one before keeps it. To offer them again,
 # take the service or the city out of its set below.
 #
-# Services that refuse NoNews: Legistar's Web API answered 403 to every request from about
-# 2026-12-08. Since 2026-12-26 it's asked under NoNews's bare name (fetch.LEGISTAR_USER_AGENT),
-# which got answers from a development machine. Its cities, and Sacramento and San José
-# (City.service), wait here until the server's `nonews sources` shows them answering (#283).
-SERVICES_ON_HOLD: frozenset[str] = frozenset({"legistar"})
-# Cities whose token the server hasn't got, so they're never asked: Philadelphia (#81). The API
-# isn't given the tokens (deploy/compose.yaml), so it can't tell by itself.
-TOKENS_NOT_SET: frozenset[str] = frozenset({"philadelphia"})
+# Services that refuse NoNews, by City.service. None now. "legistar" was here while its Web API
+# answered 403 to every request, from about 2026-12-08 until NoNews asked it under its bare name on
+# 2026-12-26 (fetch.LEGISTAR_USER_AGENT, #283). Holding it holds Sacramento and San José too.
+SERVICES_ON_HOLD: frozenset[str] = frozenset()
+# Cities whose token the server hasn't got, or that may be refused: Philadelphia has none, so it's
+# never asked (#81). New York's may be from before 2026-12-14, when the Council asked everyone to
+# register again (#283): take it out once the server gets an answer with it. The API isn't given
+# the tokens (deploy/compose.yaml), so it can't tell by itself.
+TOKENS_NOT_SET: frozenset[str] = frozenset({"nyc", "philadelphia"})
 
 
 def on_hold(city: City) -> bool:

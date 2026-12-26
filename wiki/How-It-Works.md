@@ -105,9 +105,8 @@
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or what was passed while the worker or the source was down, adds nothing as new
      ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Legistar refused
-     every request from about 8 December 2026, so the app's city picker offers only Chicago,
-     Houston and Mesa until the server gets answers from it again
-     ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
+     every request from about 8 to 26 December 2026, and what councils passed in that time is read
+     once each city answers ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
      the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United
      Kingdom, each a source shown only to readers in that country. Canada's bills that received

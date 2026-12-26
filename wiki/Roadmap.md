@@ -16,8 +16,8 @@ The thinking behind these is in [[Philosophy]] (what a story is for) and [[Monet
    Feedback beyond "see less" is done too ([#58](https://github.com/JustinGOrefice/NoNews/pull/58)).
    Local decisions, first step: laws enacted by state legislatures, shown to readers in that
    state ([#63](https://github.com/JustinGOrefice/NoNews/pull/63)). Second step: city council decisions from 19 cities, through Legistar ([#79](https://github.com/JustinGOrefice/NoNews/pull/79); New York and Philadelphia once their tokens are set). Chicago through the City Clerk's eLMS ([#99](https://github.com/JustinGOrefice/NoNews/pull/99)), Houston through the City Secretary's minutes ([#105](https://github.com/JustinGOrefice/NoNews/pull/105)), Mesa through the City Clerk's minutes ([#120](https://github.com/JustinGOrefice/NoNews/pull/120)), and San José and Sacramento through the minutes attached in their Legistar ([#121](https://github.com/JustinGOrefice/NoNews/pull/121), [#122](https://github.com/JustinGOrefice/NoNews/pull/122)). Los Angeles ([#100](https://github.com/JustinGOrefice/NoNews/issues/100)) waits on the City Clerk.
-   Legistar refused every request from about 8 December 2026, so only Chicago, Houston and Mesa
-   are offered to readers until the server gets answers from it again ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
+   Legistar refused every request from about 8 to 26 December 2026 ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)).
+   Readers are offered every covered city again but New York and Philadelphia (see [[Backend Setup]]).
 3. ~~An eval set of labelled headlines, so policy changes can be measured.~~ **Done**
    ([#13](https://github.com/JustinGOrefice/NoNews/pull/13)): 86 reviewed cases with a Claude judge (112 once the balance pairs were extended; 195 since local, city and sports cases were added).
    It measured policies v0.4, v0.5.1, v0.5.4 and v0.5.8 (with the slant reviewer) before they shipped. See [[Classifier Eval]]. Next steps:
