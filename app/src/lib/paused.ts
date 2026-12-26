@@ -79,10 +79,17 @@ export function usePausedSources(): readonly string[] {
   );
 }
 
-/** The story page's banner for a paused source's story (#422). */
-export function pausedBanner(source: Source): string {
+/**
+ * The story page's banner for a paused source's story (#422). `retracted` is what the server
+ * said; a saved copy opened offline doesn't know, so the banner says nothing either way.
+ */
+export function pausedBanner(source: Source, retracted?: boolean): string {
   const outlet = outletName(source);
-  return `Paused. NoNews has stopped showing ${outlet}’s stories while it asks for ${outlet}’s permission to rewrite them. This story isn’t retracted: the original is linked below.`;
+  const why = `Paused. NoNews has stopped showing ${outlet}’s stories while it asks for ${outlet}’s permission to rewrite them.`;
+  if (retracted === undefined) return `${why} The original is linked below.`;
+  return retracted
+    ? `${why} NoNews had also retracted this story. The original is linked below.`
+    : `${why} This story isn’t retracted: the original is linked below.`;
 }
 
 /** What a saved story from a paused source shows in place of its summary (#422). */

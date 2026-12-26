@@ -79,5 +79,8 @@ describe('paused sources (#422)', () => {
       'BBC is paused while NoNews asks for its permission, so the summary isn’t shown.'
     );
     expect(mod.pausedBanner(source)).toMatch(/^Paused\. NoNews has stopped showing BBC’s stories/);
+    expect(mod.pausedBanner(source, false)).toMatch(/This story isn’t retracted/);
+    expect(mod.pausedBanner(source, true)).toMatch(/NoNews had also retracted this story\./);
+    expect(mod.pausedBanner(source)).not.toMatch(/retracted/);
   });
 });

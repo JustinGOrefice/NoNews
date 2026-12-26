@@ -220,7 +220,7 @@ function NoArticle({
 }) {
   const theme = useTheme();
   const paused = usePausedSources();
-  if (story) return <Paused story={story} copy={copy} />;
+  if (story) return <Paused story={story} retracted={story.retracted} copy={copy} />;
   if (!error) {
     return (
       <ThemedView style={styles.center}>
@@ -240,9 +240,12 @@ function NoArticle({
  */
 function Paused({
   story,
+  retracted,
   copy,
 }: {
   story: Pick<PausedStory, 'source' | 'url' | 'category' | 'published_at' | 'day'>;
+  /** What the server said; unknown for a saved copy opened offline. */
+  retracted?: boolean;
   copy: SavedStory | undefined;
 }) {
   const theme = useTheme();
@@ -256,7 +259,7 @@ function Paused({
           </ThemedText>
         )}
         <ThemedView type="backgroundSelected" style={styles.callout}>
-          <ThemedText type="smallBold">{pausedBanner(story.source)}</ThemedText>
+          <ThemedText type="smallBold">{pausedBanner(story.source, retracted)}</ThemedText>
         </ThemedView>
         {copy && <ThemedText style={styles.headline}>{copy.headline}</ThemedText>}
         <ThemedText type="small" themeColor="textSecondary">

@@ -73,7 +73,9 @@ def test_its_stories_are_in_no_feed_and_their_page_says_why(store, api, source):
     assert body["state"] == "paused"
     assert body["source"]["id"] == source.id
     assert body["url"] == "https://example.org/hidden"
+    assert body["retracted"] is False
     assert set(body) == {"id", "source_id", "url", "published_at", "category", "state"} | {
+        "retracted",
         "source",
         "day",
     }
@@ -89,6 +91,14 @@ def test_a_story_of_its_that_was_never_published_has_no_page(store, api):
     assert store.paused("waiting") is None
     assert api.get("/v1/articles/waiting").status_code == 404
     assert api.get("/v1/articles/nothing").status_code == 404
+
+
+def test_a_retracted_story_of_its_says_it_was_retracted(store, api):
+    add(store, "hidden", PAUSED, HEADLINE)
+    store.retract("hidden", "Wrong country.", NOW)
+    body = api.get("/v1/articles/hidden").json()
+    assert (body["state"], body["retracted"]) == ("paused", True)
+    assert "Wrong country." not in str(body)  # the note is shown again once the source is back
 
 
 def test_an_unpaused_story_is_not_shown_as_paused(store):

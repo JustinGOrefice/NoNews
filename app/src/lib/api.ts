@@ -176,7 +176,11 @@ export type StoryState = 'published' | 'retracted' | 'updating' | 'removed';
  * NoNews's rewrite, so its page can say why it's hidden (#422). A server before then answers 404.
  */
 type PausedFields = 'id' | 'source_id' | 'source' | 'url' | 'published_at' | 'day' | 'category';
-export type PausedStory = Pick<Article, PausedFields> & { state: 'paused' };
+export type PausedStory = Pick<Article, PausedFields> & {
+  state: 'paused';
+  /** Whether the editor had retracted it before its source was paused. */
+  retracted: boolean;
+};
 
 export function isPaused(story: Article | PausedStory): story is PausedStory {
   return story.state === 'paused';

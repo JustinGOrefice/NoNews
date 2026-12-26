@@ -41,14 +41,15 @@ const paused: PausedStory = {
   day: null,
   category: 'decisions',
   state: 'paused',
+  retracted: false,
 };
 const BANNER = /^Paused\. NoNews has stopped showing NPR Politics’s stories/;
 
 /** The server: the story's paused answer, the list of paused sources, or neither (offline). */
-function serve({ offline = false } = {}) {
+function serve({ offline = false, retracted = false } = {}) {
   globalThis.fetch = jest.fn(async (url: string) => {
     if (offline) throw new Error('Network request failed');
-    const json = url.endsWith('/v1/sources/paused') ? [story.source.id] : paused;
+    const json = url.endsWith('/v1/sources/paused') ? [story.source.id] : { ...paused, retracted };
     return { ok: true, status: 200, json: async () => json };
   }) as unknown as typeof fetch;
 }
@@ -64,8 +65,16 @@ it('says the source is paused, links to the original and shows no rewrite', asyn
   expect(screen.queryByText(story.headline)).toBeNull(); // the server sends none of it
   expect(screen.queryByText('Why it matters')).toBeNull();
   expect(screen.queryByText('☆ Save')).toBeNull();
+  expect(screen.getByText(/This story isn’t retracted/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Read the original at NPR Politics'));
   expect(openBrowserAsync).toHaveBeenCalledWith(story.url, expect.anything());
+});
+
+it('never says a story the editor retracted isn’t retracted', async () => {
+  serve({ retracted: true });
+  await render(<ArticleScreen />);
+  expect(await screen.findByText(/NoNews had also retracted this story\./)).toBeTruthy();
+  expect(screen.queryByText(/isn’t retracted/)).toBeNull();
 });
 
 describe('a saved copy', () => {
@@ -104,5 +113,6 @@ describe('a saved copy', () => {
     expect(screen.getByText(story.headline)).toBeTruthy();
     expect(screen.queryByText(story.summary)).toBeNull();
     expect(screen.queryByText(/Showing your saved copy/)).toBeNull();
+    expect(screen.queryByText(/retracted/)).toBeNull(); // unknown offline: it says neither
   });
 });
