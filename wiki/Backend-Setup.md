@@ -71,7 +71,10 @@ cities. New York and Philadelphia require a free token, and ingest skips them wi
 
 Legistar takes the token only in the URL. NoNews never logs or stores that URL: its errors
 leave it out, and the CLI turns off httpx's request log. Each city is asked at most every
-6 hours, about 76 requests a day in all.
+6 hours, about 76 requests a day in all, and once a day for vetoes. In Seattle, Milwaukee, Columbus,
+Nashville and Kansas City that check also takes a request for each story published in the last 60
+days that the mayor could veto, so only a city readers chose adds any
+([#285](https://github.com/JustinGOrefice/NoNews/issues/285)).
 
 **Legistar refused every request from NoNews from about 8 to 26 December 2026**, with or without a
 token ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). It refuses some client

@@ -231,7 +231,10 @@ CITY_GAP_MAX = timedelta(days=90)
 # files that changed in the last 90 days.
 CITY_EVERY = timedelta(hours=6)
 # Vetoes (#278): each Legistar and eLMS city once a day, one request, over the items passed in
-# the last VETO_LOOKBACK_DAYS. The minutes cities have no mayoral veto.
+# the last VETO_LOOKBACK_DAYS. The minutes cities have no mayoral veto. In the five cities whose
+# statuses don't show a veto (City.veto_in_history), also one request for each story published
+# from those days that the mayor could veto (#285): only a city readers chose has any. An item
+# whose status says it was vetoed takes one or two more before it's taken out, once.
 VETO_EVERY = timedelta(days=1)
 VETO_SYSTEMS = frozenset({"legistar", "elms"})
 # Shown to readers on the story's page and the Corrections page.
@@ -310,14 +313,16 @@ def fetch_city_decisions(
 def withdraw_vetoed(
     store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
 ) -> None:
-    """Take out the source's decisions the mayor vetoed after the vote, once a day."""
+    """Take out the source's decisions the mayor vetoed after the vote, once a day. Not one the
+    council has already passed over the veto, whose status can still say it was vetoed."""
     key = f"veto:{source.id}"
     last = store.last_polled(key)
     if last is not None and now - last < VETO_EVERY:
         return
     since = (now - timedelta(days=VETO_LOOKBACK_DAYS)).date()
     try:
-        ids = cities.vetoed(source, since, now.date())
+        stories = store.withdrawable(cities.vetoed(source, since, now.date()))
+        overridden = cities.overridden(source, stories) if stories else []
     except httpx.HTTPError as e:
         failed(store, report, source.id, e, now)
         log.warning("City veto check failed for %s: %s", source.id, e)
@@ -327,8 +332,31 @@ def withdraw_vetoed(
     except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
         unexpected(store, report, source.id, e, now, key=key)
         return
+    store.mark_overridden(overridden, now)
+    ids = [story for story in stories if story not in overridden]
     report.vetoed += store.withdraw_vetoed(ids, VETO_NOTE, now)
     store.mark_polled(key, now)
+    if city_of(source).veto_in_history:
+        withdraw_vetoed_in_history(store, cities, source, report, now)
+
+
+def withdraw_vetoed_in_history(
+    store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
+) -> None:
+    """The same, by the history of each published story. If the city's service fails part-way,
+    the vetoes read before that still count, and the rest are asked about the next day: from the
+    start every run, it would be many requests to a service that is failing."""
+    stories = store.vetoable_stories(source.id, now - timedelta(days=VETO_LOOKBACK_DAYS))
+    if not stories:
+        return
+    try:
+        for story in cities.vetoed_in_history(source, stories):
+            report.vetoed += store.withdraw_vetoed([story], VETO_NOTE, now)
+    except httpx.HTTPError as e:
+        failed(store, report, source.id, e, now)
+        log.warning("City veto check by history failed for %s: %s", source.id, e)
+    except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
+        unexpected(store, report, source.id, e, now, key=f"veto:{source.id}")
 
 
 def restore_overridden(

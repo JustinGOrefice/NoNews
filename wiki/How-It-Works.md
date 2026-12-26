@@ -81,11 +81,18 @@
      passed in the last 60 days have been vetoed since. A vetoed story already published is
      retracted with a public note; one not yet judged is never sent to the classifier
      ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). The check reads each item's
-     status, so a veto recorded only in an item's history, as in Seattle, Milwaukee, Saint Paul,
-     Columbus and Nashville, isn't caught yet
-     ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). Legistar's status names for a
-     veto come from research, and haven't been checked against its records yet
-     ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). A council can override a
+     status, and before it takes a story out it reads the item's history, because the status can
+     go on saying "vetoed" after the council passes the item over the veto, as Denver's does. In
+     Seattle, Milwaukee, Columbus, Nashville and Kansas City only the history shows a veto, so there
+     the check also reads the history of each story NoNews published from those 60 days that the
+     mayor could veto, one request a story. A decision still waiting to be judged isn't asked
+     about, so in those five cities a vetoed one can be published first, and is retracted at the
+     next daily check. An item the mayor returns unsigned isn't vetoed. Nor is one with only some
+     lines struck, when the record names line items or shows the mayor signing the rest, and
+     Milwaukee's budget is never asked about. The names the check looks for come from the cities'
+     own lists of actions, read in December 2026. Real vetoed items were checked too, but none was
+     found in Nashville, Columbus or Kansas City, and New York's and Philadelphia's names come from
+     research ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). A council can override a
      veto, so once a day each of those cities is also asked about the decisions NoNews took
      out for a veto in the last 90 days. An overridden one is restored: the retracted story
      comes back as it was, with a second public note, at the top of the feed, and one never
@@ -95,7 +102,8 @@
      the vote all the same, and its card and page say "Waiting for the mayor" until the
      mayor's time has passed: the mayor's days under the city's rules, plus five for the item
      to reach the mayor, counted from the vote. The words are fixed, and no model writes them.
-     There's no note on a type of item the mayor can't veto (Seattle's resolutions), on an
+     There's no note on a type of item the mayor can't veto (Seattle's resolutions), on
+     Milwaukee's budget (the mayor vetoes lines of it, not the budget), on an
      item whose status says the mayor has signed, or in a city with no veto (Phoenix too, and
      Oakland until its 2026 charter change takes effect)
      ([#273](https://github.com/JustinGOrefice/NoNews/issues/273)). City decisions are shown

@@ -276,6 +276,9 @@ class RawArticle:
     # City decisions the mayor can still veto: the last day the story carries the "waiting for
     # the mayor" note (#273, cities.mayor_until). None for everything else.
     mayor_until: date | None = None
+    # A city decision the council passed over the mayor's veto (#285): final, though its record
+    # can still say it was vetoed, so a veto is never applied to it (store.withdraw_vetoed).
+    overridden: bool = False
     # The writer, as the feed names them, for a source whose licence asks for the name (#404).
     # None for everything else: NoNews keeps no names it doesn't show.
     author: str | None = None
