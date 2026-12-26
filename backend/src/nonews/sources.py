@@ -647,8 +647,10 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
 # when one answers again, and a reader who picked one before keeps it. To offer them again,
 # take the service or the city out of its set below.
 #
-# Services that refuse NoNews: Legistar's Web API has answered 403 to every request since about
-# 2026-12-08 (#283). Its cities wait, and so do Sacramento and San José (City.service).
+# Services that refuse NoNews: Legistar's Web API answered 403 to every request from about
+# 2026-12-08. Since 2026-12-26 it's asked under NoNews's bare name (fetch.LEGISTAR_USER_AGENT),
+# which got answers from a development machine. Its cities, and Sacramento and San José
+# (City.service), wait here until the server's `nonews sources` shows them answering (#283).
 SERVICES_ON_HOLD: frozenset[str] = frozenset({"legistar"})
 # Cities whose token the server hasn't got, so they're never asked: Philadelphia (#81). The API
 # isn't given the tokens (deploy/compose.yaml), so it can't tell by itself.

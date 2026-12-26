@@ -73,11 +73,15 @@ Legistar takes the token only in the URL. NoNews never logs or stores that URL: 
 leave it out, and the CLI turns off httpx's request log. Each city is asked at most every
 6 hours, about 76 requests a day in all.
 
-**Legistar has refused every request since about 8 December 2026**, with or without a token, and
-still did on 22 December ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). Of the 24
-covered cities:
+**Legistar refused every request from NoNews from about 8 December 2026**, with or without a token
+([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). On 26 December it turned out to
+refuse some client names and not others: names like `NoNewsBot/0.1` got a 403, and plain `NoNews`
+got data. NoNews now asks Legistar under its bare name (`LEGISTAR_USER_AGENT` in
+[`fetch.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/fetch.py)). From
+a development machine, all 19 cities that need no token answered. Until the server shows the same,
+the 24 covered cities stand like this:
 
-- **No new decisions (20):** the 17 Legistar cities that need no token (Baltimore, Boston,
+- **Waiting for the server to get answers (20):** the 17 Legistar cities that need no token (Baltimore, Boston,
   Columbus, Denver, Fresno, Kansas City, Louisville, Madison, Milwaukee, Nashville, Newark,
   Oakland, Phoenix, Pittsburgh, Richmond, Saint Paul and Seattle), New York, and Sacramento and
   San José, whose minutes are read through Legistar.
@@ -85,9 +89,10 @@ covered cities:
 - **Never asked (1):** Philadelphia, which has no token yet
   ([#81](https://github.com/JustinGOrefice/NoNews/issues/81)).
 
-NoNews won't get around the block by passing as another client. It keeps asking at the usual
-interval, so the cities come back by themselves if Legistar lets it in again (New York also needs
-its new key, above). `nonews sources` lists them under "Failing now" until then.
+NoNews won't pass as another client: the bare name is its own, and if Legistar refuses that too,
+don't look for another that gets through. It keeps asking at the usual interval, so each city comes
+back by itself within 6 hours of being let in, or a day for Sacramento and San José (New York may
+also need its new key, above). `nonews sources` lists them under "Failing now" until then.
 
 **Readers are offered only the cities that bring decisions**
 ([#283](https://github.com/JustinGOrefice/NoNews/issues/283),
@@ -115,7 +120,7 @@ from before this change still offers every city.
 **What a council passes during an outage is read once its city answers again.** Each poll looks
 back 10 days (Houston, Mesa and San José 45, Sacramento 90), counted from the city's last answer
 and not from the day of the poll. A city that has never answered counts from the first time it
-failed. For the cities Legistar blocks that is 17 December, when the server first started, so
+failed. For the cities Legistar blocked that is 17 December, when the server first started, so
 their first good poll reads back to 7 December (San José to 2 November, Sacramento to
 18 September). Two limits:
 
@@ -455,7 +460,7 @@ things don't count as a source failing:
 
 Every request NoNews makes, feeds and APIs alike, sends the User-Agent
 `NoNewsBot/0.1 (+https://github.com/JustinGOrefice/NoNews; RSS reader)`, so a site owner can see
-who's asking.
+who's asking. Legistar is the exception: it gets plain `NoNews` ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)).
 
 ## Options
 

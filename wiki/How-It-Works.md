@@ -83,7 +83,7 @@
      status, so a veto recorded only in an item's history, as in Seattle, Milwaukee, Saint Paul,
      Columbus and Nashville, isn't caught yet
      ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). Legistar's status names for a
-     veto come from research, and are unchecked until Legistar answers NoNews again
+     veto come from research, and haven't been checked against its records yet
      ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). A council can override a
      veto, so once a day each of those cities is also asked about the decisions NoNews took
      out for a veto in the last 90 days. An overridden one is restored: the retracted story
@@ -103,9 +103,9 @@
      listed in the feed when NoNews got it, so it shows as new, with its card still giving the signing or meeting date. Late means
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or what was passed while the worker or the source was down, adds nothing as new
-     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Since about 8 December 2026 Legistar
-     has refused every request, so only Chicago, Houston and Mesa bring new decisions for now,
-     and the app's city picker offers only those three
+     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Legistar refused
+     every request from about 8 December 2026, so the app's city picker offers only Chicago,
+     Houston and Mesa until the server gets answers from it again
      ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
      the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United

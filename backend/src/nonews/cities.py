@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from .fetch import RawArticle, article_id, clean_text, http_client
+from .fetch import LEGISTAR_USER_AGENT, RawArticle, article_id, clean_text, http_client
 from .houston import HoustonMinutes
 from .mesa import MesaMinutes
 from .sacramento import SacramentoMinutes
@@ -50,7 +50,7 @@ NOT_PASSED = re.compile(
     re.IGNORECASE,
 )
 # A mayor's veto, by status: "Vetoed" (New York, Madison), "Mayoral Veto" (Denver), "Veto
-# Sustained". From the #273 research, not checked against the API: Legistar answered 403 (#283).
+# Sustained". From the #273 research, and not checked against the API yet (#283).
 # A veto the council overrode ("Veto Overridden") means the item passed after all.
 VETO = re.compile(r"veto", re.IGNORECASE)
 OVERRIDDEN = re.compile(r"overrid", re.IGNORECASE)
@@ -69,7 +69,7 @@ VETO_LOOKBACK_DAYS = 60
 # the veto: "Veto Overridden" (Seattle), "COMMON COUNCIL VETO OVERRIDDEN" (Milwaukee),
 # "Overridden by Council" (New York). Madison's "Override Mayoral Veto" names the motion, which
 # can fail, so it counts only when its row says it passed. The names are from the research on
-# #273 and #285, and unchecked against Legistar until it answers again (#283).
+# #273 and #285, and not checked against Legistar yet (#283).
 OVERRIDE_DONE = re.compile(r"overridden", re.IGNORECASE)
 OVERRIDE_FAILED = re.compile(r"fail|sustain|not overrid", re.IGNORECASE)
 # How long after a veto took a story out NoNews keeps asking whether the council overrode it.
@@ -107,7 +107,7 @@ class Legistar:
     def __init__(
         self, tokens: Mapping[str, str] | None = None, http: httpx.Client | None = None
     ) -> None:
-        self.http = http or http_client(HTTP_TIMEOUT_S)
+        self.http = http or http_client(HTTP_TIMEOUT_S, user_agent=LEGISTAR_USER_AGENT)
         # Token per city slug. Legistar takes a token only in the URL, so the URL must never be
         # logged or kept: errors carry no URL, and the CLI quiets httpx's request log.
         self.tokens = dict(tokens or {})
@@ -151,8 +151,8 @@ class Legistar:
         """Of the source's decisions NoNews took out for a veto (`stories`: article id to the
         item's page), the ids of those whose veto the council has overridden since (#285). Two
         requests an item at most: its history, then the item itself for its status. Vetoes
-        are a few a year. Built from Legistar's documentation and unchecked against the
-        service, which refuses every request (#283). An item the service no longer has is
+        are a few a year. Built from Legistar's documentation while it refused every request
+        (#283), and still unchecked against the service. An item the service no longer has is
         passed over. Raises httpx.HTTPError when the service fails."""
         city = city_of(source)
         found = []
