@@ -45,6 +45,7 @@ def test_paused_outlets_are_not_listed_as_sources(api):
         "CBC News: Politics",
         "ABC News (Australia): Politics",
         "Knowable Magazine",
+        "Reasons to be Cheerful",
     }
     assert not {s.outlet or s.name for s in SOURCES} & paused  # every feed of theirs
     listed = {s["id"] for s in api.get("/v1/sources").json()}

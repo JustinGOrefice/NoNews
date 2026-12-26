@@ -102,6 +102,18 @@ are hidden the same way until they give it.
 With these, every country's public broadcaster is paused. Canada and Australia keep their newly
 enacted Acts and regulations, and Deep Dives loses one science outlet.
 
+**Reasons to be Cheerful, paused (2026-12-26, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):**
+its [About page](https://reasonstobecheerful.world/about) says most of its content is "creative
+commons", and doesn't say which licence. Its
+[AI policy](https://reasonstobecheerful.world/editorial-and-ethics-policy/) of April 2026 says it
+won't "Allow AI to scrape or datamine the content". NoNews doesn't open its pages, but it does send
+its feed's text to an AI model, so the owner chose to pause it before asking. Those words were read
+once through a page-reading tool, and a second check didn't find them, so this pause rests on that
+one reading until someone opens the page. Its stories are hidden the same way until it agrees.
+
+It was the last solutions-journalism outlet NoNews read. Good News now comes only from sources
+that also report other things, and from the Department of Conservation (below).
+
 **Seven sources on trial (2026-12-23, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):** for
 two weeks from the day they go live. The same review looked for sources whose terms allow what
 NoNews does. Each one's terms and feed were read that day.

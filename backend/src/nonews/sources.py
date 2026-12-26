@@ -135,15 +135,6 @@ SOURCES: tuple[Source, ...] = (
         kind="public_broadcaster",
         leaning_category="decisions",
     ),
-    # --- Solutions journalism: people and places making progress ---
-    Source(
-        id="reasons-to-be-cheerful",
-        name="Reasons to be Cheerful",
-        feed_url="https://reasonstobecheerful.world/feed/",
-        homepage="https://reasonstobecheerful.world",
-        kind="solutions_journalism",
-        leaning_category="good_news",
-    ),
     # --- Science and long-form explainers ---
     Source(
         id="the-conversation",
@@ -399,6 +390,17 @@ PAUSED_SOURCES: tuple[Source, ...] = (
         homepage="https://knowablemagazine.org",
         kind="science",
         leaning_category="deep_dives",
+    ),
+    # Paused 2026-12-26 (#404), before asking it for permission: its AI policy of April 2026 says it
+    # won't let AI "scrape or datamine" its content, and NoNews sends the feed's text to Claude.
+    # The words come from a page-reading tool, and a second check didn't find them.
+    Source(
+        id="reasons-to-be-cheerful",
+        name="Reasons to be Cheerful",
+        feed_url="https://reasonstobecheerful.world/feed/",
+        homepage="https://reasonstobecheerful.world",
+        kind="solutions_journalism",
+        leaning_category="good_news",
     ),
 )
 

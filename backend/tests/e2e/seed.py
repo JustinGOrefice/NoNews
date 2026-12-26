@@ -91,7 +91,7 @@ STORIES = (
     ),
     Story(
         "reef-recovery",
-        "reasons-to-be-cheerful",
+        "un-news",  # Good News's two outlets are paused
         "Coral reef recovers after fishing pause",
         4,
         category="good_news",

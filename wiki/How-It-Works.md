@@ -50,7 +50,8 @@
      at the next ingest (`source_removed`), and stay rejected. The BBC's three feeds, NPR's three, RNZ, RTÉ,
      Quanta, Science News and Good News Network have been paused since 2026-12-23, and CBC, the
      ABC (Australia) and Knowable since 2026-12-24, because their terms don't allow this use
-     without permission. That leaves Sports with final scores only: a followed team's regular
+     without permission. Reasons to be Cheerful has been paused since 2026-12-26, because its AI
+     policy seems to rule this use out. That leaves Sports with final scores only: a followed team's regular
      season, and the playoffs for everyone
      ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
      [#404](https://github.com/JustinGOrefice/NoNews/issues/404), [[Editorial Policy Review]]).
