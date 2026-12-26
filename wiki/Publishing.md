@@ -183,7 +183,9 @@ What decides the answers:
 
 - **Stored on the server, with nothing tying it to a reader:** story and section feedback
   (answer, reason, the see-less interest, time), problem reports (reason, optional note, time),
-  and the weekly check-in (week, yes or no).
+  and the weekly check-in (week, yes or no). Each row is deleted after 12 months, leaving only
+  weekly counts (#421). The check-in can be turned off on the About screen, and starts off for a
+  region in the UK or the EU.
 - **Sent and used, never tied to a reader:** the region in feed requests. For a region with
   local sources, the server stores that the region was asked for that day (scope and date only,
   for 30 days).
@@ -244,12 +246,13 @@ source sites and Ko-fi are opened by the reader.
 - **Is all of the user data collected by your app encrypted in transit?** Yes (HTTPS only).
 - **Account creation:** the app has no accounts.
 - **Do you provide a way for users to request that their data is deleted?** Yes: a problem
-  report is deleted whole on request to the editor ([[Privacy]], "Your choices"). The rest
-  can't be found per reader, because nothing ties it to one.
+  report is deleted whole on request to the editor ([[Privacy]], "Your choices and your
+  rights"). The rest can't be found per reader, because nothing ties it to one, and all of it is
+  deleted after 12 months anyway.
 
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes |
 | --- | --- | --- | --- | --- | --- |
-| App activity: **App interactions** | Yes | No | No | Required (the weekly check-in can't be turned off) | Analytics |
+| App activity: **App interactions** | Yes | No | No | Optional (feedback is sent only when the reader taps it, and the weekly check-in can be turned off on the About screen) | Analytics |
 | App activity: **Other user-generated content** | Yes | No | No | Optional | App functionality |
 | Location: **Approximate location** | Yes | No | No | Optional (only with a region set) | App functionality |
 

@@ -215,12 +215,20 @@ class Worker:
             self.sleep(wait)
 
     def _nightly(self, now: datetime) -> None:
-        """Delete old region notes, then back up. The notes go here too, so they go on a day no
-        reader asks for a region, and before the backup copies them."""
+        """Delete old region notes and year-old answers, then back up. The notes go here too,
+        so they go on a day no reader asks for a region, and both go before the backup copies
+        them."""
         try:
             self.store.forget_wanted(now)
         except Exception:
             log.exception("couldn't delete old region notes")
+        try:
+            deleted = self.store.forget_old_answers(now)
+        except Exception:
+            log.exception("couldn't delete year-old feedback, reports and check-ins")
+        else:
+            if any(deleted.values()):
+                log.info("deleted year-old answers, keeping weekly totals: %s", deleted)
         try:
             path = backup(self.store, self.backup_dir, self.keep_days, now)
         except Exception:

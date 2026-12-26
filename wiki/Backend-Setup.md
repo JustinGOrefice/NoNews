@@ -353,7 +353,7 @@ feed lists an issue of that year or that lists no edition, issues that don't rea
 whole window) and doesn't count a part as the whole. It reads the newest 60 editions at most, so
 a long `--days` is cut there.
 
-Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). Costs
+Feedback, check-ins and the regions readers ask for (`wanted_scopes`, only a region and a day) are anonymous (see [[Personalization]] and [[Roadmap]] item 10). The worker deletes feedback, reports and check-ins over 12 months old each night and keeps their weekly counts (`weekly_totals`), so `nonews metrics` and `nonews feedback` still count those weeks, by whole weeks ([#421](https://github.com/JustinGOrefice/NoNews/issues/421)). Costs
 are recorded during `ingest` from each Claude response's token counts, at the list prices in
 `backend/src/nonews/costs.py` (`PRICES`). Update those when Anthropic's prices change. Cost
 figures are private and never published or served by the API ([[Monetization]]). The Anthropic
