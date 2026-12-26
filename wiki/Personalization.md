@@ -57,10 +57,10 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   ([#289](https://github.com/JustinGOrefice/NoNews/issues/289)). No one else sees them in a feed.
 - **City decisions** ([#79](https://github.com/JustinGOrefice/NoNews/pull/79)): a reader in one of 24 covered cities can choose it under their state,
   and also gets what its council passes. The reason line names the closest place ("Because
-  you're in Columbus"). Policy v0.6.4 judges their substance for that city. Since about 8 December
-  2026 only Chicago, Houston and Mesa bring new decisions, because Legistar refuses every request
-  ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]), so the
-  picker offers only those three. It shows the cities whose council the server's `/v1/sources`
+  you're in Columbus"). Policy v0.6.4 judges their substance for that city. The
+  picker offers only Chicago, Houston and Mesa for now: Legistar, which the others are read
+  through, refused every request from about 8 December 2026
+  ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]). It shows the cities whose council the server's `/v1/sources`
   marks as offered, which a city that gets nothing for now isn't (Philadelphia has no token yet,
   [#81](https://github.com/JustinGOrefice/NoNews/issues/81)). A reader who picked one of the
   others before keeps it: their city still shows as picked, and the note under Your city says

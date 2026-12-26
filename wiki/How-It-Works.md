@@ -83,7 +83,7 @@
      status, so a veto recorded only in an item's history, as in Seattle, Milwaukee, Saint Paul,
      Columbus and Nashville, isn't caught yet
      ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). Legistar's status names for a
-     veto come from research, and are unchecked until Legistar answers NoNews again
+     veto come from research, and haven't been checked against its records yet
      ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). A council can override a
      veto, so once a day each of those cities is also asked about the decisions NoNews took
      out for a veto in the last 90 days. An overridden one is restored: the retracted story

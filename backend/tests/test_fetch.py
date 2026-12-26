@@ -98,10 +98,9 @@ def test_every_api_client_names_nonews():
         sanjose,
         states,
     )
-    from nonews.fetch import USER_AGENT
+    from nonews.fetch import LEGISTAR_USER_AGENT, USER_AGENT
 
     clients = [
-        cities.Legistar(),
         cities.Elms(),
         college_football.CollegeFootball("k"),
         documents.FederalRegister(),
@@ -111,11 +110,12 @@ def test_every_api_client_names_nonews():
         houston.HoustonMinutes(),
         mesa.MesaMinutes(),
         results.BallDontLie("k"),
-        sacramento.SacramentoMinutes(),
-        sanjose.SanJoseMinutes(),
         states.OpenStates("k"),
     ]
     assert {c.http.headers["user-agent"] for c in clients} == {USER_AGENT}
+    # Legistar refuses names like that one, so its readers give NoNews's bare name (#283).
+    legistar = [cities.Legistar(), sacramento.SacramentoMinutes(), sanjose.SanJoseMinutes()]
+    assert {c.http.headers["user-agent"] for c in legistar} == {LEGISTAR_USER_AGENT} == {"NoNews"}
 
 
 def test_an_entry_without_a_date_is_marked_undated():

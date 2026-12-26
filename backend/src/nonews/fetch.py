@@ -29,8 +29,13 @@ from .sources import Source
 
 log = logging.getLogger(__name__)
 
-# Sent with every request NoNews makes, so a site owner reading their logs can see who's asking.
+# Sent with every request NoNews makes but Legistar's, so a site owner reading their logs can see
+# who's asking.
 USER_AGENT = "NoNewsBot/0.1 (+https://github.com/JustinGOrefice/NoNews; RSS reader)"
+# Legistar's Web API answers 403 to names like the one above ("ExampleBot/0.1", "curl/8.5.0") and
+# lets a plain one through, so it gets NoNews's bare name (#283, the owner's decision of
+# 2026-12-26). If it refuses this one too, don't look for another that passes.
+LEGISTAR_USER_AGENT = "NoNews"
 FETCH_TIMEOUT_S = 20
 _TRACKING_PARAMS = re.compile(r"^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|cmpid$)")
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -151,14 +156,15 @@ def http_client(
     *,
     follow_redirects: bool = False,
     transport: httpx.BaseTransport | None = None,
+    user_agent: str = USER_AGENT,
 ) -> httpx.Client:
-    """A client for the APIs and clerk sites, naming NoNews like the feed reader does. It reads
-    at most MAX_BODY_BYTES of an answer, and one that follows redirects fetches only public
-    HTTPS addresses, each hop checked (#425)."""
+    """A client for the APIs and clerk sites, naming NoNews like the feed reader does (Legistar's
+    readers pass LEGISTAR_USER_AGENT). It reads at most MAX_BODY_BYTES of an answer, and one that
+    follows redirects fetches only public HTTPS addresses, each hop checked (#425)."""
     return _Client(
         timeout=timeout,
         follow_redirects=follow_redirects,
-        headers={"User-Agent": USER_AGENT},
+        headers={"User-Agent": user_agent},
         event_hooks={
             "request": [_check_request] if follow_redirects else [],
             "response": [_cap_redirect],

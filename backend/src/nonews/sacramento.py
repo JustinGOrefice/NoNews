@@ -23,7 +23,14 @@ from typing import Any
 import httpx
 from pypdf.errors import PdfReadError
 
-from .fetch import RawArticle, article_id, clean_text, http_client, pdf_pages
+from .fetch import (
+    LEGISTAR_USER_AGENT,
+    RawArticle,
+    article_id,
+    clean_text,
+    http_client,
+    pdf_pages,
+)
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
@@ -111,7 +118,9 @@ class Decision:
 
 class SacramentoMinutes:
     def __init__(self, http: httpx.Client | None = None) -> None:
-        self.http = http or http_client(HTTP_TIMEOUT_S, follow_redirects=True)
+        self.http = http or http_client(
+            HTTP_TIMEOUT_S, follow_redirects=True, user_agent=LEGISTAR_USER_AGENT
+        )
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions from meetings between `since` and today. Raises httpx.HTTPError when
