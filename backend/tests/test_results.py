@@ -10,10 +10,18 @@ from fastapi.testclient import TestClient
 
 from nonews import backends, pipeline
 from nonews.api import create_app
+from nonews.college_football import CollegeFootball
 from nonews.fetch import RawArticle
 from nonews.football_data import COMPETITIONS, FootballData
 from nonews.merge import group_stories
-from nonews.results import LEAGUES, WHY_PLAYOFFS, BallDontLie, is_final, write_up
+from nonews.results import (
+    LEAGUES,
+    RESULTS_EVERY,
+    WHY_PLAYOFFS,
+    BallDontLie,
+    is_final,
+    write_up,
+)
 from nonews.sources import POSTSEASON_SOURCES, RESULTS_SOURCES, SOURCES_BY_ID
 from tests.conftest import NOW
 from tests.test_merge import add
@@ -232,6 +240,8 @@ def test_requests_are_spaced_out():
 class FakeResults:
     name = "balldontlie"
     leagues = frozenset(LEAGUES)
+    every = RESULTS_EVERY
+    failures_wait = False
 
     def __init__(self, fail_on=(), status=500):
         self.fail_on, self.status, self.calls = set(fail_on), status, []
@@ -265,12 +275,12 @@ def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     assert [c[0] for c in results.calls] == ["results-nfl"]  # only the failed league is due
 
     limited = FakeResults(fail_on={"results-nba"}, status=429)
-    later = NOW + pipeline.RESULTS_EVERY
+    later = NOW + RESULTS_EVERY
     again = pipeline.IngestReport()
     pipeline.fetch_results(store, [limited], again, later)
     assert [c[0] for c in limited.calls] == ["results-nba"]  # the limit stops the rest
     assert "results-nba" not in {f["source_id"] for f in store.failing_sources()}
-    pipeline.fetch_results(store, [results], again, later + pipeline.RESULTS_EVERY)
+    pipeline.fetch_results(store, [results], again, later + RESULTS_EVERY)
     assert again.results == 0  # a game already stored is not stored twice
 
 
@@ -395,7 +405,7 @@ def test_results_never_join_a_story(store):
 def test_results_sources_are_the_free_leagues():
     assert [s.league for s in RESULTS_SOURCES] == ["nba", "nfl", "mlb", "wnba", "premier-league"]
     read = {s.league for s in (*RESULTS_SOURCES, *POSTSEASON_SOURCES)}
-    assert set(LEAGUES) | set(COMPETITIONS) == read
+    assert set(LEAGUES) | set(COMPETITIONS) | CollegeFootball.leagues == read
     assert all(s.scope is None and s.kind == "results" for s in RESULTS_SOURCES)
     assert SOURCES_BY_ID["results-nba"].homepage == "https://www.balldontlie.io/"
     assert SOURCES_BY_ID["results-premier-league"].homepage == "https://www.football-data.org/"
@@ -409,6 +419,8 @@ def test_backends_build_each_results_fetcher_only_with_its_key(monkeypatch):
     assert [type(r) for r in backends.make_results_fetchers()] == [BallDontLie, FootballData]
     monkeypatch.delenv("BALLDONTLIE_API_KEY")
     assert [type(r) for r in backends.make_results_fetchers()] == [FootballData]
+    monkeypatch.setenv("CFBD_API_KEY", "c")
+    assert [type(r) for r in backends.make_results_fetchers()] == [FootballData, CollegeFootball]
 
 
 def test_an_unexpected_answer_fails_that_league_only(store):
@@ -434,17 +446,22 @@ def test_an_unexpected_answer_fails_that_league_only(store):
 # Playoff scores, for everyone (#404)
 
 
-def test_postseason_sources_are_each_leagues_playoffs_and_the_champions_league():
+def test_postseason_sources_are_the_playoffs_and_the_champions_league():
     assert [s.id for s in POSTSEASON_SOURCES] == [
         "playoffs-nba",
         "playoffs-nfl",
         "playoffs-mlb",
         "playoffs-wnba",
         "playoffs-champions-league",  # football-data.org's
+        "playoffs-college-football",  # College Football Data's
     ]
     assert all(s.postseason and s.kind == "results" and s.scope is None for s in POSTSEASON_SOURCES)
     assert not any(s.postseason for s in RESULTS_SOURCES)
-    assert {s.league for s in POSTSEASON_SOURCES} == {*LEAGUES, "champions-league"}
+    assert {s.league for s in POSTSEASON_SOURCES} == {
+        *LEAGUES,
+        "champions-league",
+        "college-football",
+    }
 
 
 def test_a_playoff_game_is_written_up_for_everyone():

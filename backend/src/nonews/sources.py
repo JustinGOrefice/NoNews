@@ -769,6 +769,7 @@ RESULTS_LEAGUES = {
 RESULTS_HOMEPAGES = {
     "premier-league": "https://www.football-data.org/",
     "champions-league": "https://www.football-data.org/",
+    "college-football": "https://collegefootballdata.com/",
 }
 
 RESULTS_SOURCES: tuple[Source, ...] = tuple(
@@ -785,14 +786,16 @@ RESULTS_SOURCES: tuple[Source, ...] = tuple(
 )
 # Playoff games, for everyone: the editorial policy counts a postseason game as significant, and
 # with BBC Sport and NPR Sports paused (#389) no feed carries them (#404). BALLDONTLIE's leagues,
-# and from football-data.org the Champions League's knockout rounds: the policy counts
-# international competitions too. The Premier League has no playoffs.
+# from football-data.org the Champions League's knockout rounds (the policy counts international
+# competitions too), and from College Football Data the College Football Playoff
+# (college_football.py, #461). The Premier League has no playoffs.
 POSTSEASON_LEAGUES = {
     "nba": "NBA playoffs",
     "nfl": "NFL playoffs",
     "mlb": "MLB playoffs",
     "wnba": "WNBA playoffs",
     "champions-league": "Champions League knockout rounds",
+    "college-football": "College Football Playoff",
 }
 POSTSEASON_SOURCES: tuple[Source, ...] = tuple(
     Source(

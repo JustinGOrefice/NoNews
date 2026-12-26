@@ -13,7 +13,8 @@ asked for only in the months a league's postseason can have games (`playoff_mont
 
 The free tier covers these four leagues, at 5 requests a minute. Docs: https://docs.balldontlie.io/
 The Premier League's and the Champions League's come from football-data.org instead
-(football_data.py, #74, #404).
+(football_data.py, #74, #404), and the College Football Playoff's from College Football Data
+(college_football.py, #461).
 """
 
 from __future__ import annotations
@@ -49,11 +50,20 @@ WHY_PLAYOFFS = "A playoff result, shown to every reader."
 SCHEDULE_OFFSET = timedelta(hours=5)
 
 
+# How often each source is asked, unless its service's allowance is too small for that.
+RESULTS_EVERY = timedelta(hours=1)
+
+
 class ResultsReader(Protocol):
-    """A service's final scores: BALLDONTLIE's leagues, or football-data.org's."""
+    """A service's final scores: BALLDONTLIE's leagues, football-data.org's, or College
+    Football Data's."""
 
     name: str  # the service: its polls' key, and each score's classified_by
     leagues: frozenset[str]  # the leagues it has, as sources name them (Source.league)
+    every: timedelta  # each source is asked at most this often
+    # Whether a failed request waits that long too, not only until the next run: for a service
+    # with a monthly allowance, which a long failure could otherwise use up.
+    failures_wait: bool
 
     def finals(self, source: Source, days: list[date]) -> list[tuple[RawArticle, Verdict]]:
         """The league's games that finished on these days (UTC), written up. Raises
@@ -130,6 +140,8 @@ LEAGUES: dict[str, LeagueApi] = {
 class BallDontLie:
     name = "balldontlie"
     leagues = frozenset(LEAGUES)
+    every = RESULTS_EVERY
+    failures_wait = False
 
     def __init__(
         self,

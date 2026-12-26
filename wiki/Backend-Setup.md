@@ -168,7 +168,8 @@ league in those months. They're written up like the other scores, with no AI cal
 the main Sports feed. The NBA's play-in and NBA Cup final aren't included. All four filters were
 checked with real answers on 2026-12-26, and the NBA's left out the play-in's days
 ([#423](https://github.com/JustinGOrefice/NoNews/issues/423)). The Champions League's knockout
-rounds are a postseason source too, from football-data.org (below).
+rounds are a postseason source too, from football-data.org, and so is the College Football
+Playoff, from College Football Data (both below).
 
 The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
 requests 13 seconds apart and asks each source at most once an hour, for yesterday and today
@@ -227,6 +228,31 @@ Its terms (on the registration page) ask that:
 If the account is ever cancelled, its scores may no longer be shown. The key has been on the
 server since 2026-12-22, and the first five scores came in with the right club names. To check
 the league later, run `uv run nonews sources --verdicts results-premier-league`.
+
+### College Football Playoff (College Football Data)
+
+Every reader gets the College Football Playoff's final scores, from the first round in December to
+the final in January ([#461](https://github.com/JustinGOrefice/NoNews/issues/461)).
+They come from [College Football Data](https://collegefootballdata.com/)'s free tier: ask for a key at
+collegefootballdata.com/key (it takes an email address), then set it as `CFBD_API_KEY`. Without
+it, ingest skips the playoff.
+
+The free tier allows 1,000 calls a month for each person, and its terms forbid a second account to
+get more. So if another project of yours has a key, use the same one here. NoNews shares its owner's
+with SportsTools, whose script stops while 450 calls are left. NoNews asks every two hours, in
+December and January only, and a failed request waits as long, so it never makes more than 372 in a
+month.
+
+The source is `playoffs-college-football`. Each answer is the season's whole playoff. The service
+doesn't say how soon a finished game gets its score, so ingest takes games from the last week. The
+regular season and the other bowls aren't included. The reader wrote up all 11 games of the 2025
+season's playoff correctly on 2026-12-26. To see this season's, run
+`uv run nonews sources --verdicts playoffs-college-football`.
+
+Its [terms](https://collegefootballdata.com/terms) (read 2026-12-26) allow an app to show its data,
+commercial use included. They ask that the key is never published, and that the data isn't resold
+or passed on as a dataset. A credit isn't required, but NoNews gives the one they suggest, "Data
+provided by CollegeFootballData.com", in the same places as football-data.org's.
 
 ## Corrections (the NoNews editor)
 

@@ -24,8 +24,8 @@ Stories come from a short allowlist of trusted RSS feeds, plus laws signed in ea
 Open States), city council decisions, and final scores. State and city stories are shown only
 to readers there. Final scores are written straight from the score, with no classifier call: a
 regular-season game goes only to readers who follow one of the teams, and a playoff game (NBA,
-NFL, MLB, WNBA) or Champions League knockout match to every reader. Everything else is
-deduplicated and passed through a keyword prefilter. Claude then classifies each story against
+NFL, MLB, WNBA, College Football Playoff) or Champions League knockout match to every reader.
+Everything else is deduplicated and passed through a keyword prefilter. Claude then classifies each story against
 the [editorial policy](backend/src/nonews/editorial_policy.md), rewrites the headline and summary
 neutrally, and scores it. The API serves only stories that pass, and also takes readers' problem
 reports, feedback, and anonymous weekly check-ins. Details are in

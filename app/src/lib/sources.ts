@@ -2,7 +2,13 @@
  * The About tab's source list, grouped by who sees each source's stories (#381). The server's
  * list is flat, with a source for every state and city, so those share one entry each.
  */
-import { CHAMPIONS_LEAGUE, RESULTS_LEAGUES, scoreCredit, type Source } from '@/lib/api';
+import {
+  CHAMPIONS_LEAGUE,
+  COLLEGE_FOOTBALL,
+  RESULTS_LEAGUES,
+  scoreCredit,
+  type Source,
+} from '@/lib/api';
 import {
   COUNTRIES,
   interestLabel,
@@ -27,7 +33,12 @@ export type SourceGroups = {
   other: Source[];
 };
 
-const SCORE_LEAGUES: readonly string[] = [...RESULTS_LEAGUES, CHAMPIONS_LEAGUE];
+/** Leagues with scores for every reader only: no regular season to follow, so named for the event. */
+const EVENTS: Record<string, string> = {
+  [CHAMPIONS_LEAGUE]: 'Champions League',
+  [COLLEGE_FOOTBALL]: 'College Football Playoff',
+};
+const SCORE_LEAGUES: readonly string[] = [...RESULTS_LEAGUES, ...Object.keys(EVENTS)];
 
 /** The group a source is in: a country's code, or a key of SourceGroups. */
 function groupOf({ id, scope, league }: Source): string {
@@ -87,9 +98,9 @@ export function citiesCovered(councils: Source[]): string {
   return `${listNames(names.sort((a, b) => a.localeCompare(b)))}.`;
 }
 
-/** A scores source's league. The Champions League isn't one of the leagues a reader follows. */
+/** A scores source's league, or the event when that's all the source has. */
 function scoreLeague({ league }: Source): string {
-  return league === CHAMPIONS_LEAGUE ? 'Champions League' : interestLabel(`league:${league}`);
+  return EVENTS[league ?? ''] ?? interestLabel(`league:${league}`);
 }
 
 /** Each scores service, credited in its own words, and the leagues whose scores it sends. */

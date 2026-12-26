@@ -437,14 +437,12 @@ def with_summaries(
     return out
 
 
-# Final scores: each source at most this often, for yesterday and today (UTC), which covers
-# evening games in the Americas that end after midnight UTC. One request a source, up to
-# results.MAX_PAGES, though two days of a league's games fit in one: to BALLDONTLIE, 4 an hour,
+# Final scores: each source at most hourly (results.RESULTS_EVERY), for yesterday and today (UTC),
+# which covers evening games in the Americas that end after midnight UTC. One request a source, up
+# to results.MAX_PAGES, though two days of a league's games fit in one: to BALLDONTLIE, 4 an hour,
 # 5 in a month with one league's playoffs and 6 in September and October (the WNBA's and MLB's),
 # and 1 to football-data.org, 2 from February to June (the Champions League's knockout rounds).
-RESULTS_EVERY = timedelta(hours=1)
-
-
+# College Football Data's allowance is by the month, so it's asked less often (college_football.py).
 def fetch_results(
     store: Store,
     results: Sequence[ResultsReader],
@@ -452,7 +450,7 @@ def fetch_results(
     now: datetime | None = None,
 ) -> None:
     """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74), and the
-    playoffs and knockout rounds everyone sees (#404)."""
+    playoffs and knockout rounds everyone sees (#404, #461)."""
     now = now or datetime.now(UTC)
     days = [(now - timedelta(days=1)).date(), now.date()]
     for reader in results:
@@ -461,13 +459,15 @@ def fetch_results(
                 continue
             key = f"{reader.name}:{source.id}"
             last = store.last_polled(key)
-            if last is not None and now - last < RESULTS_EVERY:
+            if last is not None and now - last < reader.every:
                 continue
             try:
                 games = reader.finals(source, days)
             except httpx.HTTPError as e:
                 failed(store, report, source.id, e, now)
                 log.warning("%s failed for %s: %s", reader.name, source.id, e)
+                if reader.failures_wait:
+                    store.mark_polled(key, now)
                 if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
                     break  # over its rate limit: its other leagues wait for the next run
                 continue

@@ -44,6 +44,18 @@ const knockout = article('a1', {
   },
 });
 
+const collegePlayoff = article('a1', {
+  category: 'sports',
+  headline: 'Ohio State beat Oregon 41-21 in a College Football Playoff quarterfinal',
+  source: {
+    id: 'playoffs-college-football',
+    name: 'College Football Playoff',
+    kind: 'results',
+    league: 'college-football',
+    postseason: true,
+  },
+});
+
 async function open(story: Article) {
   globalThis.fetch = jest.fn(async () => ({
     ok: true,
@@ -78,6 +90,13 @@ it('says a Champions League knockout score is for every reader, with its service
   expect(
     screen.getAllByText(/Football data provided by the Football-Data\.org API/).length
   ).toBeGreaterThan(0);
+});
+
+it('says a College Football Playoff score is for every reader, with its service’s credit (#461)', async () => {
+  await open(collegePlayoff);
+  expect(
+    screen.getByText(/^A playoff final score, shown to every reader\..*CollegeFootballData\.com\.$/)
+  ).toBeTruthy();
 });
 
 it('“Why is this here?” gives the policy’s reason for a knockout score', async () => {

@@ -19,7 +19,9 @@ item 1).
   Follow-up (2026-12-22): the Premier League's scores are in too, from football-data.org's free
   tier ([#376](https://github.com/JustinGOrefice/NoNews/pull/376)), as the owner decided on 2026-12-21.
   The Champions League's knockout scores go to everyone, as an international competition's
-  ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).
+  ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). So do the College Football
+  Playoff's, as postseason games, but not the other bowls'
+  ([#461](https://github.com/JustinGOrefice/NoNews/issues/461)).
 - **Completed trades, transfers and signings** belong in Sports, stated as fact. Rumors and talks
   stay out.
 - **Sources: primary sources first.** Prefer official records (laws, rulings, rules, results) to
