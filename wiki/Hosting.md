@@ -9,7 +9,7 @@ folder ([#62](https://github.com/JustinGOrefice/NoNews/pull/62)).
 | `caddy` | HTTPS for the API's hostname, and the web version's, and SportsTools's once configured ([below](#sportstools)). Gets and renews certificates itself. Refuses request bodies over 16 KB. |
 | `api` | `nonews serve`, reachable only through Caddy. Gets the settings it reads from `.env`, and none of the keys. |
 | `web` | The web version of the app: static files, reachable only through Caddy. Off until configured ([below](#the-web-version)). |
-| `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. Just before the backup, deletes feedback, problem reports and check-ins over 12 months old, keeping weekly counts ([[Privacy]]). Emails the editor about new problem reports once configured ([below](#email-about-new-problem-reports)). Limited to 1 GB of memory, so a runaway ingest stops alone and restarts. |
+| `worker` | `ingest` every 30 minutes (never two classifying at once; fetch-only while one waits for a batch) and a backup at 03:00 UTC, 7 days kept. Just before the backup, deletes feedback, problem reports and check-ins over 12 months old, keeping weekly counts ([[Privacy]]). Emails the editor about new problem reports and failing sources once configured ([below](#emails-to-the-editor)). Limited to 1 GB of memory, so a runaway ingest stops alone and restarts. |
 | `backup-offsite` | Copies the backups to S3-compatible storage every hour. Off until configured. |
 
 The database (`/data/nonews.db`) and its backups (`/data/backups/`) live in the `data` Docker
@@ -184,18 +184,38 @@ The nightly backups on the server don't survive losing the server. To copy them 
 The copier gets only these settings, not the Claude key, and reads the backups without being
 able to change them. Copies never overwrite: every backup has its own name.
 
-## Email about new problem reports
+## Emails to the editor
 
-The privacy policy says the editor reads every problem report ([[Privacy]]), so the worker
-emails the editor when new ones come in
-([#427](https://github.com/JustinGOrefice/NoNews/issues/427)). It looks every round (30
-minutes) and sends at most one email an hour, listing every open report since the last one, so
-a burst of reports is one email. It names up to 20 reports (each one's number, time, reason
-and story, and whether it has a note) and counts the rest. The note stays on the server: it is
-the reader's own words, and the mail service would otherwise hold a copy. Read the reports with
+The worker sends the editor two kinds of email. It looks every round (30 minutes) for either.
+
+**New problem reports** ([#427](https://github.com/JustinGOrefice/NoNews/issues/427)). The privacy
+policy says the editor reads every problem report ([[Privacy]]), so the worker emails the editor
+when new ones come in. It sends at most one email an hour, listing every open report since the
+last one, so a burst of reports is one email. It names up to 20 reports (each one's number, time,
+reason and story, and whether it has a note) and counts the rest. The note stays on the server: it
+is the reader's own words, and the mail service would otherwise hold a copy. Read the reports with
 `nonews reports` (below). A report resolved or deleted before the email goes isn't in it.
 
-It's off until the mail settings are in `deploy/.env`. It sends through a mail service's SMTP
+**Sources that keep failing** ([#467](https://github.com/JustinGOrefice/NoNews/issues/467)).
+`/health` notices only when no source at all is fetched ([below](#day-to-day)), so without this a
+feed that moved, a service that refuses NoNews or a key that stopped working shows only in
+`nonews sources`. Once a source has been failing for 3 days, the worker emails its name, since when
+it has failed, when it last worked and the latest error. Each failure is emailed once: a source
+that works again and then fails for another 3 days is a new email. At most one email goes a day, so
+a service that takes many sources down is one or two emails. One Open States key reads every state
+legislature, and NoNews stops at the first state that refuses it, so that email names one state and
+says that none is being read.
+
+It covers the sources under "Failing now" ([[Backend Setup]]), so not an API's rate limit, a paused
+source, or one NoNews hasn't asked for 2 days, for example because its key was removed. One case is
+listed there but not emailed: a city whose decisions are read but whose veto or override check keeps
+failing, because each good read of its decisions starts the 3 days again.
+
+If a city's key is replaced within about a month of failing, no decision is lost: the city's next
+good poll reads back over the gap ([[Backend Setup]]). Decisions more than 3 days old by then keep
+their own dates, so readers find them only under "Show earlier stories".
+
+Both are off until the mail settings are in `deploy/.env`. They go through a mail service's SMTP
 server, with TLS only:
 
 1. **Pick a mail service** with SMTP and a free tier for a few emails a day, for example Brevo
@@ -210,7 +230,7 @@ server, with TLS only:
 4. **Restart the worker:** `docker compose up -d worker`. With `NONEWS_SMTP_HOST` set and
    another setting missing or a port mistyped, the worker stops at start and says which:
    `docker compose logs worker`.
-5. **Send a test email** to check the settings without waiting for a report
+5. **Send a test email** to check the settings without waiting for a real one
    ([#456](https://github.com/JustinGOrefice/NoNews/issues/456)):
    ```bash
    docker compose exec worker nonews alert-test
@@ -220,12 +240,12 @@ server, with TLS only:
    after changing `deploy/.env`, restart the worker (step 4) first. It says whether the mail
    service took the email, or why it didn't (a wrong login, a port the mail service or the
    droplet refuses, or a setting it names as missing), and never prints the password. It
-   doesn't open the database, so no report is marked as emailed. If it says the email was sent
+   doesn't open the database, so nothing is marked as emailed. If it says the email was sent
    but nothing arrives, look in spam and in the mail service's log: the service can still drop
    mail from a sender address it hasn't verified.
 
 A failed send is logged (`docker compose logs worker`) and tried again the next round; no
-report is marked as emailed until the mail service has taken the email. The worker sends with
+report or source is marked as emailed until the mail service has taken the email. The worker sends with
 Python's own mail library, so it needs no more memory.
 
 ## Day to day
@@ -382,6 +402,9 @@ Python's own mail library, so it needs no more memory.
     ([#389](https://github.com/JustinGOrefice/NoNews/issues/389)), which leaves quiet weekends;
   - no finished backup on the server for 48 hours (`last_backup`): the nightly backup failed,
     and so did the tries after each ingest since (a full disk, a folder it can't write to).
+
+  One source failing while the others work isn't in `/health`: the worker emails the editor about
+  that after 3 days ([above](#emails-to-the-editor)).
 
   The answer gives each check's time, age and limit. The limits allow for quiet days and for a
   day that reaches `NONEWS_DAILY_BUDGET` early, which isn't a fault and isn't checked (`nonews

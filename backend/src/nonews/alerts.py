@@ -1,13 +1,17 @@
-"""The editor's email about new problem reports (#427, wiki: Hosting).
+"""The worker's emails to the editor (wiki: Hosting). It looks once a round, every 30 minutes.
 
-The privacy policy says the editor reads every report, so the worker tells the editor when new
-ones come in. It looks once a round (every 30 minutes) and sends at most one email an hour,
-listing every open report since the last email, so a burst of reports is one email. The email
-names each report's story, reason and time, and whether it has a note, but not the note: the
-note is the reader's own words, and it stays on the server, where `nonews reports` shows it.
+New problem reports (#427): the privacy policy says the editor reads every report, so the worker
+tells the editor when new ones come in. At most one email an hour, listing every open report since
+the last email, so a burst of reports is one email. The email names each report's story, reason
+and time, and whether it has a note, but not the note: the note is the reader's own words, and it
+stays on the server, where `nonews reports` shows it.
 
-Off unless deploy/.env has the mail settings. It sends through a mail service's SMTP server,
-over TLS only. DigitalOcean blocks outbound ports 25, 465 and 587 on droplets, so a server
+Sources that keep failing (#467): /health only notices when no source at all is fetched, so a feed
+that has moved or a key that is refused would show only in `nonews sources`. The worker names each
+source once it has failed for SOURCE_FAILING_FOR, once per failure, in at most one email a day.
+
+Both are off unless deploy/.env has the mail settings. They go through a mail service's SMTP
+server, over TLS only. DigitalOcean blocks outbound ports 25, 465 and 587 on droplets, so a server
 there needs a service that also listens on another port, such as 2525.
 """
 
@@ -25,13 +29,22 @@ from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from typing import Any
 
+from .sources import SOURCES_BY_ID, STATE_SOURCES
 from .store import Store
+from .yields import Failing, failures
 
 log = logging.getLogger(__name__)
 
-EVERY = timedelta(hours=1)  # the most often the editor is emailed
+EVERY = timedelta(hours=1)  # the most often the editor is emailed about reports
 LISTED = 20  # reports named in one email; the rest are counted
+# A feed that is down for a weekend mends itself. A city's decisions can still be made up in full
+# for weeks after this (store.BACKLOG), so three days leaves time to get a new key.
+SOURCE_FAILING_FOR = timedelta(days=3)
+# The most often the editor is emailed about sources. A service that refuses NoNews takes its
+# sources down hours apart, because each is asked on its own schedule: they share an email.
+SOURCES_EVERY = timedelta(days=1)
 TIMEOUT_S = 30.0
+STATE_IDS = frozenset(s.id for s in STATE_SOURCES)
 IMPLICIT_TLS_PORT = 465  # TLS from the start; any other port must offer STARTTLS
 DEFAULT_PORT = 587
 REASONS = {
@@ -136,16 +149,49 @@ def compose(settings: MailSettings, reports: list[dict[str, Any]], now: datetime
     return _message(settings, subject, lines, now)
 
 
+def compose_failing(settings: MailSettings, failing: list[Failing], now: datetime) -> EmailMessage:
+    """The email about sources that keep failing, which is at least one. It lists them all, since
+    none is named again: at most the allowlist's hundred or so."""
+    one = len(failing) == 1
+    subject = f"{len(failing)} {'source has' if one else 'sources have'} been failing for "
+    subject += f"{SOURCE_FAILING_FOR.days} days or more"
+    lines = [f"{subject}:", ""]
+    for f in failing:
+        worked = f"last worked {f.last_ok:%Y-%m-%d}" if f.last_ok else "no success recorded"
+        name = SOURCES_BY_ID[f.source_id].name
+        lines.append(f"{name} ({f.source_id}): since {f.since:%Y-%m-%d}, {worked}")
+        lines.append(f"    {one_line(f.error)}")
+    lines += [
+        "",
+        f"You won't be emailed about this again unless {'it' if one else 'one'} works and then "
+        "fails for as long.",
+    ]
+    if any(f.source_id in STATE_IDS for f in failing):  # pipeline.fetch_state_laws stops there
+        lines += [
+            "",
+            "One Open States key reads every state legislature. If a state above got a 401 or 403,",
+            "the key is refused and no state's laws are being read.",
+        ]
+    lines += [
+        "",
+        "A 401 or 403 means the source refuses NoNews, or its key if it needs one (wiki: Backend",
+        "Setup). To see every source failing now, on the server in ~/NoNews/deploy run:",
+        "    docker compose exec api nonews sources",
+    ]
+    return _message(settings, f"NoNews: {subject}", lines, now)
+
+
 def compose_test(settings: MailSettings, now: datetime) -> EmailMessage:
-    """The email `nonews alert-test` sends, to check the mail settings. It names no report."""
+    """The email `nonews alert-test` sends, to check the mail settings. It names no report and
+    no source."""
     lines = [
-        "This is a test of the NoNews problem-report email, sent by `nonews alert-test`.",
+        "This is a test of NoNews's emails to the editor, sent by `nonews alert-test`.",
         "",
         "It came through the same mail service and settings as the worker's emails about new",
-        "problem reports, so those will reach this address too. No report was sent or marked",
-        "as emailed.",
+        "problem reports and failing sources, so those will reach this address too. Nothing was",
+        "marked as emailed.",
     ]
-    return _message(settings, "NoNews: test email about problem reports", lines, now)
+    return _message(settings, "NoNews: test email", lines, now)
 
 
 def _message(settings: MailSettings, subject: str, lines: list[str], now: datetime) -> EmailMessage:
@@ -171,7 +217,7 @@ def send_test(
         return False, f"The test email wasn't sent: {e} (wiki: Hosting)."
     if settings is None:
         return False, (
-            "The problem-report email is off: NONEWS_SMTP_HOST isn't set. Add the mail "
+            "The emails to the editor are off: NONEWS_SMTP_HOST isn't set. Add the mail "
             "settings to deploy/.env and restart the worker (wiki: Hosting)."
         )
     where = f"{settings.host}:{settings.port}"
@@ -186,10 +232,9 @@ def send_test(
     )
 
 
-class ReportAlert:
-    """Emails the editor about open reports not yet emailed, at most once every EVERY. A failed
-    send is logged and tried again the next round; nothing is marked sent until the mail
-    service has taken the email."""
+class _Alert:
+    """An email to the editor that the worker sends when it's due. A failed send is logged and
+    tried again the next round; nothing is marked sent until the mail service has taken it."""
 
     def __init__(
         self,
@@ -199,16 +244,47 @@ class ReportAlert:
     ) -> None:
         self.store, self.settings, self.send = store, settings, send
 
+    def _sent(self, message: EmailMessage, about: str) -> bool:
+        """Send it. Returns whether the mail service took it."""
+        try:
+            self.send(self.settings, message)
+        except OSError as e:  # smtplib's and ssl's errors are OSErrors too
+            log.warning("couldn't email the editor about %s: %s", about, e)
+            return False
+        log.info("emailed the editor about %s", about)
+        return True
+
+
+class ReportAlert(_Alert):
+    """Emails the editor about open reports not yet emailed, at most once every EVERY."""
+
     def check(self, now: datetime) -> bool:
         """Send the email if one is due. Returns whether one was sent."""
         reports, last_sent = self.store.reports_to_alert()
         if not reports or (last_sent is not None and now - last_sent < EVERY):
             return False
-        try:
-            self.send(self.settings, compose(self.settings, reports, now))
-        except OSError as e:  # smtplib's and ssl's errors are OSErrors too
-            log.warning("couldn't email the editor about %d new reports: %s", len(reports), e)
+        if not self._sent(compose(self.settings, reports, now), f"{len(reports)} new reports"):
             return False
         self.store.mark_reports_alerted(max(r["id"] for r in reports), now)
-        log.info("emailed the editor about %d new reports", len(reports))
+        return True
+
+
+class SourceAlert(_Alert):
+    """Emails the editor about sources that have failed for SOURCE_FAILING_FOR, once per failure
+    and at most once every SOURCES_EVERY."""
+
+    def check(self, now: datetime) -> bool:
+        """Send the email if one is due. Returns whether one was sent."""
+        told, last_sent = self.store.sources_alerted()
+        due = [
+            f
+            for f in failures(self.store, now)[0]
+            if now - f.since >= SOURCE_FAILING_FOR and told.get(f.source_id) != f.since
+        ]
+        if not due or (last_sent is not None and now - last_sent < SOURCES_EVERY):
+            return False
+        about = f"failing sources: {', '.join(f.source_id for f in due)}"
+        if not self._sent(compose_failing(self.settings, due, now), about):
+            return False
+        self.store.mark_sources_alerted({f.source_id: f.since for f in due}, now)
         return True

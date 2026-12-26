@@ -1,5 +1,6 @@
 """Running NoNews on a server: one ingest at a time, nightly backups, and the worker loop that
-schedules both and emails the editor about new problem reports (wiki: Hosting)."""
+schedules both and emails the editor about new problem reports and failing sources (wiki:
+Hosting)."""
 
 from __future__ import annotations
 
@@ -10,16 +11,13 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import Literal, Protocol
 
 from .store import Store
-
-if TYPE_CHECKING:
-    from .alerts import ReportAlert
 
 log = logging.getLogger(__name__)
 
@@ -150,6 +148,13 @@ def start_ingest_process(db: str, extra: list[str]) -> Running:
 POLL_S = 5.0  # how often the worker looks whether the running ingest has ended
 
 
+class Alert(Protocol):
+    """An email to the editor, sent when it's due (alerts.py)."""
+
+    def check(self, now: datetime) -> bool:
+        """Send the email if it's due. Returns whether it was sent."""
+
+
 class Worker:
     """Starts an ingest every `every` minutes and backs up once a day after `backup_hour` (UTC).
 
@@ -173,12 +178,12 @@ class Worker:
         sleep: Callable[[float], None] = time.sleep,
         start: Callable[[str, list[str]], Running] = start_ingest_process,
         ingest: Callable[[str, list[str]], int] = run_ingest_process,
-        alert: ReportAlert | None = None,
+        alerts: Sequence[Alert] = (),
     ) -> None:
         self.store, self.every, self.backup_hour = store, every, backup_hour
         self.backup_dir, self.keep_days, self.ingest_args = backup_dir, keep_days, ingest_args
         self.clock, self.sleep, self.start, self.ingest = clock, sleep, start, ingest
-        self.alert = alert  # the editor's email about new reports, when the mail settings are set
+        self.alerts = alerts  # the emails to the editor, when the mail settings are set
         self.running: Running | None = None  # the full ingest, while it runs
         # The newest one on disk, so a restart doesn't back up again. One taken before
         # backup_hour, by hand say, isn't that night's: the nightly one still runs at the hour.
@@ -207,7 +212,7 @@ class Worker:
         now = self.clock()
         if self.backup_due(now):
             self._nightly(now)
-        self._alert()
+        self._check_alerts()
         if overdue and ended:
             return  # a long ingest just ended: the next one is already due
         wait = (started + self.every - self.clock()).total_seconds()
@@ -237,15 +242,14 @@ class Worker:
             self.last_backup = now.date()
             log.info("backup written: %s", path)
 
-    def _alert(self) -> None:
-        """Email the editor about new problem reports, if that's due. A failure is only logged:
-        the next round tries again."""
-        if self.alert is None:
-            return
-        try:
-            self.alert.check(self.clock())
-        except Exception:
-            log.exception("couldn't check for new problem reports")
+    def _check_alerts(self) -> None:
+        """Send the emails to the editor that are due. A failure is only logged, and doesn't stop
+        the other one: the next round tries again."""
+        for alert in self.alerts:
+            try:
+                alert.check(self.clock())
+            except Exception:
+                log.exception("couldn't check whether to email the editor")
 
     def _wait_for_ingest(self, until: datetime) -> bool:
         """Wait for the full ingest to end, at most until `until`. Returns whether it has."""

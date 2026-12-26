@@ -1,0 +1,213 @@
+"""The editor's email about sources that keep failing (#467): when it goes and what it says. Mail is
+never sent: a fake takes each email."""
+
+import logging
+from datetime import UTC, datetime, timedelta
+from email.message import Message
+from urllib.error import HTTPError
+
+import httpcore
+import httpx
+import pytest
+
+from nonews import pipeline
+from nonews.alerts import SOURCE_FAILING_FOR, SourceAlert
+from nonews.pipeline import IngestReport
+from nonews.sources import SOURCES_BY_ID
+from nonews.states import OpenStates
+from tests.test_ops import Clock, make_worker
+from tests.test_report_alerts import SETTINGS, Outbox, body
+
+START = datetime(2026, 12, 20, 6, 0, tzinfo=UTC)
+HOUR, DAY = timedelta(hours=1), timedelta(days=1)
+REFUSED = "LegistarError: Legistar nyc answered 403"
+
+
+def fail(store, source_id, since, until, error=REFUSED):
+    """Every poll of a source fails, 6 hours apart, from `since` to `until`."""
+    at = since
+    while at <= until:
+        store.fetch_failed(source_id, error, at)
+        at += 6 * HOUR
+
+
+@pytest.fixture
+def outbox():
+    return Outbox()
+
+
+@pytest.fixture
+def alert(store, outbox):
+    return SourceAlert(store, SETTINGS, outbox)
+
+
+def test_a_source_failing_for_three_days_is_one_email(store, alert, outbox):
+    store.fetch_ok("nyc-council", START - 6 * HOUR)
+    fail(store, "nyc-council", START, START + 3 * DAY)
+    assert not alert.check(START + 3 * DAY - HOUR)
+    assert outbox.sent == []
+    assert alert.check(START + 3 * DAY)
+    (message,) = outbox.sent
+    assert message["To"] == "editor@example.com"
+    assert message["Subject"] == "NoNews: 1 source has been failing for 3 days or more"
+    assert body(message).startswith(
+        "1 source has been failing for 3 days or more:\n"
+        "\n"
+        "New York City Council (nyc-council): since 2026-12-20, last worked 2026-12-20\n"
+        "    LegistarError: Legistar nyc answered 403\n"
+        "\n"
+        "You won't be emailed about this again unless it works and then fails for as long.\n"
+        "\n"
+        "A 401 or 403 means"
+    )
+    assert "docker compose exec api nonews sources" in body(message)
+
+
+def test_the_same_failure_is_emailed_once(store, alert, outbox):
+    fail(store, "nyc-council", START, START + 20 * DAY)
+    assert alert.check(START + 20 * DAY)
+    assert not alert.check(START + 20 * DAY + HOUR)
+    fail(store, "nyc-council", START + 21 * DAY, START + 40 * DAY)
+    assert not alert.check(START + 40 * DAY)
+    assert len(outbox.sent) == 1
+
+
+def test_a_source_that_works_again_and_fails_again_is_a_new_email(store, alert, outbox):
+    fail(store, "nyc-council", START, START + 3 * DAY)
+    assert alert.check(START + 3 * DAY)
+    store.fetch_ok("nyc-council", START + 4 * DAY)
+    assert not alert.check(START + 4 * DAY)
+    again = START + 5 * DAY
+    fail(store, "nyc-council", again, again + 4 * DAY)
+    fail(store, "boston-council", again + HOUR, again + 4 * DAY)
+    assert not alert.check(again + 2 * DAY)
+    assert alert.check(again + 3 * DAY)
+    assert "since 2026-12-25, last worked 2026-12-24" in body(outbox.sent[1])
+    # The second email counts towards the one a day, and its failure isn't emailed again either.
+    assert not alert.check(again + 3 * DAY + HOUR)
+    assert alert.check(again + 4 * DAY)
+    assert "boston-council" in body(outbox.sent[2])
+    assert "nyc-council" not in body(outbox.sent[2])
+
+
+def test_a_source_that_recovers_in_time_is_never_emailed(store, alert, outbox):
+    for start in (START, START + 3 * DAY, START + 6 * DAY):
+        fail(store, "nyc-council", start, start + 2 * DAY)
+        assert not alert.check(start + 2 * DAY)
+        store.fetch_ok("nyc-council", start + 2 * DAY + HOUR)
+        assert not alert.check(start + 2 * DAY + HOUR)
+    assert outbox.sent == []
+
+
+def test_a_service_that_goes_down_is_at_most_an_email_a_day(store, alert, outbox):
+    """Its cities reach three days hours apart: the late ones share the next day's email."""
+    late = {"denver-council": 1, "boston-council": 5, "sanjose-council": 20}
+    end = START + 5 * DAY
+    fail(store, "seattle-council", START, end)
+    for source_id, hours in late.items():
+        fail(store, source_id, START + hours * HOUR, end)
+    fail(store, "nih", START + 26 * HOUR, end)  # due 2 hours after the second email: the day after
+    at, sent = START + 3 * DAY, []
+    while at <= end:
+        if alert.check(at):
+            sent.append(at)
+        at += HOUR / 2
+    assert sent == [START + 3 * DAY, START + 4 * DAY, START + 5 * DAY]
+    first, second, third = (body(m) for m in outbox.sent)
+    assert "seattle-council" in first
+    assert not any(source_id in first for source_id in late)
+    assert outbox.sent[1]["Subject"] == "NoNews: 3 sources have been failing for 3 days or more"
+    assert all(source_id in second for source_id in late)
+    assert "seattle-council" not in second
+    assert "unless one works and then" in second
+    assert "(nih)" in third
+
+
+def test_a_failed_send_is_tried_again_and_nothing_is_marked_sent(store, alert, outbox, caplog):
+    fail(store, "nyc-council", START, START + 3 * DAY)
+    outbox.fail = True
+    assert not alert.check(START + 3 * DAY)
+    assert "couldn't email the editor about failing sources: nyc-council: " in caplog.text
+    assert store.sources_alerted() == ({}, None)
+    outbox.fail = False
+    with caplog.at_level(logging.INFO):
+        assert alert.check(START + 3 * DAY + HOUR / 2)
+    assert "emailed the editor about failing sources: nyc-council" in caplog.text
+
+
+def test_paused_and_unasked_sources_arent_emailed(store, alert, outbox):
+    fail(store, "bbc-world", START, START + 9 * DAY)  # paused since (#389)
+    fail(store, "espn", START, START + 9 * DAY)  # retired
+    fail(store, "nyc-council", START, START + 6 * DAY)  # its token was then removed
+    assert not alert.check(START + 9 * DAY)
+    assert outbox.sent == []
+
+
+def test_an_apis_rate_limit_isnt_a_failing_source(store, alert):
+    """NoNews used up its own quota: the source isn't broken (pipeline.failed)."""
+    request = httpx.Request("GET", "https://example.org")
+    for hours in range(0, 96, 6):
+        limited = httpx.HTTPStatusError(
+            "429", request=request, response=httpx.Response(429, request=request)
+        )
+        now = START + hours * HOUR
+        pipeline.failed(store, IngestReport(), "ny-legislature", limited, now)
+    assert not alert.check(START + 4 * DAY)
+
+
+def test_a_feed_that_answers_429_is_a_failing_source(store, alert, outbox):
+    """NoNews has no quota at a feed, so the site is turning it away."""
+    for hours in range(0, 78, 6):
+        limited = HTTPError("https://example.org/feed", 429, "Too Many Requests", Message(), None)
+        pipeline.failed(store, IngestReport(), "nih", limited, START + hours * HOUR)
+    assert alert.check(START + 3 * DAY)
+    assert "HTTP Error 429: Too Many Requests" in body(outbox.sent[0])
+
+
+def test_a_refused_open_states_key_says_no_state_is_read(store, alert, outbox):
+    """The run stops at the first refusal, so only that state is known to fail (#182)."""
+
+    def refuse(request):
+        return httpx.Response(401, json={"detail": "Invalid API key"})
+
+    states = OpenStates("key", httpx.Client(transport=httpx.MockTransport(refuse)), gap_s=0)
+    for hours in range(0, 78, 6):
+        pipeline.fetch_state_laws(store, states, IngestReport(), START + hours * HOUR)
+    assert alert.check(START + 3 * DAY)
+    text = body(outbox.sent[0])
+    assert outbox.sent[0]["Subject"] == "NoNews: 1 source has been failing for 3 days or more"
+    assert "no state's laws are being read" in text
+
+
+def test_a_key_with_a_stray_space_isnt_emailed(store, alert, outbox):
+    """httpx's error quotes the header it won't send, key and all."""
+    transport = httpx.HTTPTransport()  # the real one, over a connection that goes nowhere
+    transport._pool = httpcore.ConnectionPool(network_backend=httpcore.MockBackend([]))
+    states = OpenStates("SECRET ", httpx.Client(transport=transport), gap_s=0)
+    with pytest.raises(httpx.LocalProtocolError, match="SECRET"):
+        states.enacted(SOURCES_BY_ID["al-legislature"], START)
+    report = IngestReport()
+    for hours in range(0, 78, 6):
+        pipeline.fetch_state_laws(store, states, report, START + hours * HOUR)
+    assert alert.check(START + 3 * DAY)
+    assert "SECRET" not in body(outbox.sent[0])
+    assert "check its API key in .env" in body(outbox.sent[0])
+    assert "SECRET" not in str(report.source_errors)
+
+
+def test_a_source_that_never_worked_and_an_error_over_several_lines(store, alert, outbox):
+    fail(store, "nih", START, START + 3 * DAY, "HTTPError: 403\nBcc: x@example.net\r\n\u202eevil")
+    assert alert.check(START + 3 * DAY)
+    text = body(outbox.sent[0])
+    assert "(nih): since 2026-12-20, no success recorded\n    HTTPError: 403 Bcc: x@exam" in text
+    assert "\u202e" not in text
+    assert outbox.sent[0]["Bcc"] is None
+
+
+def test_the_worker_emails_about_a_failing_source(store, outbox, tmp_path):
+    clock = Clock(START + SOURCE_FAILING_FOR)
+    fail(store, "nyc-council", START, clock())
+    worker, _ = make_worker(store, tmp_path, clock)
+    worker.alerts = [SourceAlert(store, SETTINGS, outbox)]
+    worker.run(rounds=3)
+    assert len(outbox.sent) == 1

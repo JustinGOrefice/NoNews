@@ -10,7 +10,7 @@ from typing import ClassVar
 import pytest
 
 from nonews import alerts, cli
-from nonews.alerts import MailSettings, ReportAlert, compose
+from nonews.alerts import MailSettings, ReportAlert, SourceAlert, compose
 from nonews.ops import Worker
 from tests.test_merge import add
 from tests.test_ops import Clock, make_worker
@@ -281,7 +281,7 @@ def test_the_worker_emails_about_new_reports_each_round(reported, tmp_path):
     clock = Clock(datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
     worker, _ = make_worker(reported, tmp_path, clock)
     outbox = Outbox()
-    worker.alert = ReportAlert(reported, SETTINGS, outbox)
+    worker.alerts = [ReportAlert(reported, SETTINGS, outbox)]
     worker.run(rounds=1)
     assert outbox.sent == []
     reported.add_report("a1", "slanted", "", clock())
@@ -297,22 +297,32 @@ def test_a_failed_check_doesnt_stop_the_worker(reported, tmp_path, caplog):
         def check(self, now):
             raise RuntimeError("database is locked")
 
-    worker.alert = Broken()
-    worker.run(rounds=2)
+    reported.add_report("a1", "slanted", "", clock())
+    for at in (clock() - timedelta(days=3), clock()):
+        reported.fetch_failed("nyc-council", "403", at)
+    outbox = Outbox()
+    worker.alerts = [
+        Broken(),
+        ReportAlert(reported, SETTINGS, outbox),
+        SourceAlert(reported, SETTINGS, outbox),
+    ]
+    worker.run(rounds=1)
+    assert "couldn't check whether to email the editor" in caplog.text
+    assert len(outbox.sent) == 2  # nor does it stop the other emails, in the same round
+    worker.run(rounds=1)
     assert len(calls) == 2
-    assert "couldn't check for new problem reports" in caplog.text
 
 
 def test_worker_command_turns_the_email_on_with_the_settings(reported, mail_env):
     seen = {}
 
     def run(self, rounds=None):
-        seen["alert"] = self.alert
+        seen["alerts"] = self.alerts
 
     mail_env.setattr(Worker, "run", run)
     mail_env.setattr(sys, "argv", ["nonews", "--db", reported.path, "worker"])
     cli.main()
-    assert seen["alert"] is None
+    assert seen["alerts"] == []
     for name, value in {
         "NONEWS_SMTP_HOST": "smtp.example.com",
         "NONEWS_SMTP_USER": "apikey",
@@ -322,8 +332,8 @@ def test_worker_command_turns_the_email_on_with_the_settings(reported, mail_env)
     }.items():
         mail_env.setenv(name, value)
     cli.main()
-    assert isinstance(seen["alert"], ReportAlert)
-    assert seen["alert"].settings.host == "smtp.example.com"
+    assert [type(a) for a in seen["alerts"]] == [ReportAlert, SourceAlert]
+    assert {a.settings.host for a in seen["alerts"]} == {"smtp.example.com"}
 
 
 # --- the test email (nonews alert-test, #456) ----------------------------------------------
@@ -357,8 +367,9 @@ def test_the_test_email_goes_with_the_workers_settings(mail_env):
     (message,) = outbox.sent
     assert message["To"] == "editor@example.com"
     assert message["From"] == "alerts@example.com"
-    assert message["Subject"] == "NoNews: test email about problem reports"
-    assert "No report was sent or marked" in message.get_content()
+    assert message["Subject"] == "NoNews: test email"
+    assert "problem reports and failing sources" in message.get_content()
+    assert "marked as emailed" in message.get_content()
 
 
 def test_the_test_email_prefers_the_alert_address(mail_env):

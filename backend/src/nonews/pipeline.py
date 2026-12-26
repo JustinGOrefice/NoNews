@@ -101,6 +101,10 @@ def failed(store: Store, report: IngestReport, source_id: str, e: Exception, now
     """A source's fetch failed: in this run's report, and kept until it next works. A rate
     limit is in the report only: NoNews used up its own quota, and the source isn't broken."""
     error = f"{type(e).__name__}: {e}"
+    if isinstance(e, httpx.LocalProtocolError):
+        # Its text quotes the header it wouldn't send, so a key with a stray space would be kept
+        # whole, and emailed to the editor through a mail service (alerts.py).
+        error = "LocalProtocolError: the request couldn't be sent: check its API key in .env"
     report.source_errors[source_id] = error
     if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
         return

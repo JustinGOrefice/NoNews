@@ -119,7 +119,8 @@ def build_parser() -> argparse.ArgumentParser:
     backup.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
     worker = sub.add_parser(
         "worker",
-        help="run ingest on a schedule, back up nightly, and email the editor about new reports",
+        help="run ingest on a schedule, back up nightly, and email the editor about new reports "
+        "and failing sources",
     )
     worker.add_argument("--every", type=int, default=30, help="minutes between ingest starts")
     worker.add_argument("--backup-hour", type=int, default=3, help="UTC hour for the backup")
@@ -127,7 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
     sub.add_parser(
         "alert-test",
-        help="send one test email with the problem-report mail settings, to check them",
+        help="send one test email with the settings of the emails to the editor, to check them",
     )
     return parser
 
@@ -260,7 +261,7 @@ def _regulation_titles(args: argparse.Namespace) -> str:
 
 
 def _server(store: Store, args: argparse.Namespace) -> None:
-    from .alerts import MailSettings, ReportAlert
+    from .alerts import MailSettings, ReportAlert, SourceAlert
     from .ops import Worker, backup, backup_folder
 
     if args.command == "backup":
@@ -275,7 +276,7 @@ def _server(store: Store, args: argparse.Namespace) -> None:
         backup_dir=args.backup_dir or backup_folder(store.path),
         keep_days=args.keep,
         ingest_args=[],
-        alert=ReportAlert(store, mail) if mail else None,
+        alerts=[ReportAlert(store, mail), SourceAlert(store, mail)] if mail else [],
     ).run()
 
 

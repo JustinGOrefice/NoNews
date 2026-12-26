@@ -200,11 +200,11 @@ def report(store: YieldStore, now: datetime, window: timedelta = WINDOW) -> Repo
         if sid not in sources and not src.league:
             idle.setdefault(group(sid), []).append(sid)
     ranked = sorted(sources.values(), key=_worst_first)
-    failing, unasked = _failures(store, now)
+    failing, unasked = failures(store, now)
     return Report(since, window.days, ranked, classify_each, review_each, idle, failing, unasked)
 
 
-def _failures(store: YieldStore, now: datetime) -> tuple[list[Failing], list[Failing]]:
+def failures(store: YieldStore, now: datetime) -> tuple[list[Failing], list[Failing]]:
     """Sources failing now, and those not asked since they failed. Retired sources left out:
     they aren't fetched any more."""
     failing: list[Failing] = []

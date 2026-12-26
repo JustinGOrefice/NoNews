@@ -7,7 +7,7 @@ import re
 import shutil
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -185,6 +185,15 @@ CREATE TABLE IF NOT EXISTS report_alerts (
     id              INTEGER PRIMARY KEY CHECK (id = 1),
     last_report_id  INTEGER NOT NULL,
     sent_at         TEXT NOT NULL
+);
+
+-- The editor's email about sources that keep failing (alerts.py, #467): the failure it last named
+-- for each source, by the day it started (source_health.failing_since), and when that email went.
+-- A source that works again and then fails has a new start, so it is named again.
+CREATE TABLE IF NOT EXISTS source_alerts (
+    source_id      TEXT PRIMARY KEY,
+    failing_since  TEXT NOT NULL,
+    sent_at        TEXT NOT NULL
 );
 """
 
@@ -1630,6 +1639,27 @@ class Store:
             }
             for r in rows
         ]
+
+    def sources_alerted(self) -> tuple[dict[str, datetime], datetime | None]:
+        """The failure the editor was last emailed about for each source, by when it started,
+        and when the last such email went (None before the first)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT source_id, failing_since, sent_at FROM source_alerts"
+            ).fetchall()
+        told = {r["source_id"]: datetime.fromisoformat(r["failing_since"]) for r in rows}
+        return told, max((datetime.fromisoformat(r["sent_at"]) for r in rows), default=None)
+
+    def mark_sources_alerted(self, failing: Mapping[str, datetime], now: datetime) -> None:
+        """Record that the editor was emailed about these sources' failures, by when each
+        started."""
+        with self._conn() as conn:
+            conn.executemany(
+                "INSERT INTO source_alerts (source_id, failing_since, sent_at) VALUES (?, ?, ?) "
+                "ON CONFLICT (source_id) DO UPDATE SET failing_since = excluded.failing_since, "
+                "sent_at = excluded.sent_at",
+                [(sid, since.isoformat(), now.isoformat()) for sid, since in failing.items()],
+            )
 
     # --- batches waiting for results (classify.py) ---------------------------------------------
 
