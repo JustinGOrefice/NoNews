@@ -95,10 +95,13 @@ NoNews promises: no spin, no outrage, no filter bubble. Starting notes for a des
   ([#171](https://github.com/JustinGOrefice/NoNews/issues/171)).
   A reader who follows a Premier League club gets its league results the same way, from
   football-data.org's free tier ([#74](https://github.com/JustinGOrefice/NoNews/issues/74), decided 2026-12-21): "Manchester United beat Bournemouth
-  2-1". Clubs are written one way in the scores and in stories' team tags (`teams.CLUBS`):
-  "Man Utd", "Manchester United FC" and "Manchester United" are one club, on Premier League and
-  other club soccer stories. Each score credits football-data.org, as its terms require. The
-  NHL (its terms forbid automated compiling) and MLS (no free source) stay out.
+  2-1". Clubs are written one way in the scores and in stories' team tags (`teams.CLUBS`, and
+  `EUROPEAN_CLUBS` for other countries' clubs): "Man Utd", "Manchester United FC" and "Manchester
+  United" are one club, on Premier League and other club soccer stories. Each score credits
+  football-data.org, as its terms require. The Champions League's knockout scores come from there
+  too, for every reader, in the main feed
+  ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)): "Arsenal beat Bayern Munich 4-2
+  on aggregate". The NHL (its terms forbid automated compiling) and MLS (no free source) stay out.
 - **Format** ([#92](https://github.com/JustinGOrefice/NoNews/pull/92), decided 2026-12-05): a reader can prefer quick updates or long reads. A
   separate Haiku call judges each published story's format from the source's headline and summary
   (`format_policy.md`; many feeds carry only a summary, so there is no word count). Within

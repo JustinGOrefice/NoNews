@@ -77,8 +77,8 @@ privacy forms below. The character limits are the stores' own, and each field is
 > proposals or predictions.
 > • Good News: people and communities doing constructive things with real results.
 > • Deep Dives: science, technology and ideas worth understanding.
-> • Sports: final scores, of the playoffs for everyone and of the regular season for the teams
-> you follow.
+> • Sports: final scores, of the playoffs and the Champions League's knockout rounds for
+> everyone, and of the regular season for the teams you follow.
 >
 > What stays out: celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors,
 > betting and clickbait.

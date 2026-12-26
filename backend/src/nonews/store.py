@@ -712,8 +712,8 @@ class Store:
     ) -> bool:
         """Whether this game is stored already. If its score changed since (a stat correction,
         or a game reported final before its last score), the published write-up is replaced
-        and the old one kept as a public correction. The numbers in the title (the date and
-        the scores) are compared, so new wording in results.py alone corrects nothing."""
+        and the old one kept as a public correction. The numbers in the title (the date, the
+        scores and so on) are compared, so new wording in results.py alone corrects nothing."""
         row = conn.execute("SELECT * FROM articles WHERE id = ?", (a.id,)).fetchone()
         if row is None:
             return False
@@ -726,7 +726,8 @@ class Store:
             row,
             now,
             "source_correction",
-            "The score service corrected this game's final score. NoNews updated it.",
+            # A second leg's aggregate changes when its first leg's score does (football_data.py).
+            "The score service corrected a score in this story. NoNews updated it.",
         )
         conn.execute(
             "UPDATE articles SET original_title = ?, description = ?, headline = ?, "

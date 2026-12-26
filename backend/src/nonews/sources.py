@@ -766,7 +766,10 @@ RESULTS_LEAGUES = {
     "wnba": "WNBA",
     "premier-league": "Premier League",
 }
-RESULTS_HOMEPAGES = {"premier-league": "https://www.football-data.org/"}
+RESULTS_HOMEPAGES = {
+    "premier-league": "https://www.football-data.org/",
+    "champions-league": "https://www.football-data.org/",
+}
 
 RESULTS_SOURCES: tuple[Source, ...] = tuple(
     Source(
@@ -780,21 +783,29 @@ RESULTS_SOURCES: tuple[Source, ...] = tuple(
     )
     for league, label in RESULTS_LEAGUES.items()
 )
-# The same leagues' playoff games, for everyone: the editorial policy counts a postseason game
-# as significant, and with BBC Sport and NPR Sports paused (#389) no feed carries them (#404).
-# BALLDONTLIE's leagues only: the Premier League has no playoffs.
+# Playoff games, for everyone: the editorial policy counts a postseason game as significant, and
+# with BBC Sport and NPR Sports paused (#389) no feed carries them (#404). BALLDONTLIE's leagues,
+# and from football-data.org the Champions League's knockout rounds: the policy counts
+# international competitions too. The Premier League has no playoffs.
+POSTSEASON_LEAGUES = {
+    "nba": "NBA playoffs",
+    "nfl": "NFL playoffs",
+    "mlb": "MLB playoffs",
+    "wnba": "WNBA playoffs",
+    "champions-league": "Champions League knockout rounds",
+}
 POSTSEASON_SOURCES: tuple[Source, ...] = tuple(
     Source(
         id=f"playoffs-{league}",
-        name=f"{RESULTS_LEAGUES[league]} playoffs",
+        name=name,
         feed_url="",  # fetched through a scores API, not a feed
-        homepage="https://www.balldontlie.io/",
+        homepage=RESULTS_HOMEPAGES.get(league, "https://www.balldontlie.io/"),
         kind="results",
         leaning_category="sports",
         league=league,
         postseason=True,
     )
-    for league in ("nba", "nfl", "mlb", "wnba")
+    for league, name in POSTSEASON_LEAGUES.items()
 )
 
 

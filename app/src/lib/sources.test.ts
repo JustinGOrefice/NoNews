@@ -103,3 +103,16 @@ it('names a league once when its playoffs are a source of their own (#404)', () 
   const both = [source('results-nba', nba), source('playoffs-nba', { ...nba, postseason: true })];
   expect(scoreServices(both).map((service) => service.leagues)).toEqual(['NBA']);
 });
+
+it('lists the Champions League’s knockout scores beside the Premier League’s (#404)', () => {
+  const knockout = source('playoffs-champions-league', {
+    kind: 'results',
+    league: 'champions-league',
+    postseason: true,
+  });
+  const premier = source('results-premier-league', { kind: 'results', league: 'premier-league' });
+  expect(groupSources([premier, knockout]).scores).toEqual([premier, knockout]);
+  expect(scoreServices([premier, knockout]).map((service) => service.leagues)).toEqual([
+    'Premier League and Champions League',
+  ]);
+});

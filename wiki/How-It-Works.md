@@ -52,7 +52,8 @@
      ABC (Australia) and Knowable since 2026-12-24, because their terms don't allow this use
      without permission. Reasons to be Cheerful has been paused since 2026-12-26, because its AI
      policy seems to rule this use out. Without the BBC's and NPR's sports feeds, Sports has final
-     scores only: a followed team's regular season, and the playoffs for everyone
+     scores only: a followed team's regular season, and for everyone the playoffs and the
+     Champions League's knockout rounds
      ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
      [#404](https://github.com/JustinGOrefice/NoNews/issues/404), [[Editorial Policy Review]]).
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):

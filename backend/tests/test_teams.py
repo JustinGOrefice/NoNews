@@ -4,7 +4,7 @@ import pytest
 
 from nonews.classify import Verdict, _normalize
 from nonews.results import LEAGUES
-from nonews.teams import TEAMS, official_club, official_teams
+from nonews.teams import CLUBS, EUROPEAN_CLUBS, TEAMS, _key, official_club, official_teams
 
 
 def test_a_team_is_written_as_the_scores_write_it():
@@ -82,7 +82,11 @@ def test_the_classifier_s_teams_come_out_official():
         ("Nott'm Forest", "Nottingham Forest"),
         ("Wolves", "Wolverhampton Wanderers"),
         ("Celtic FC", "Celtic"),  # not one of CLUBS: its name, less "FC"
-        ("Paris Saint-Germain", "Paris Saint-Germain"),
+        ("Paris Saint-Germain FC", "Paris Saint-Germain"),
+        ("FC Bayern München", "Bayern Munich"),
+        ("FC Internazionale Milano", "Inter Milan"),
+        ("Club Atlético de Madrid", "Atlético Madrid"),
+        ("Sporting Clube de Portugal", "Sporting CP"),
     ],
 )
 def test_official_club(name, club):
@@ -96,3 +100,25 @@ def test_clubs_are_matched_only_on_club_soccer_stories():
     ]
     assert official_teams(["Spurs"], ["nba"]) == ["San Antonio Spurs"]
     assert official_teams(["Leeds"], ["rugby"]) == ["Leeds"]
+
+
+def test_a_european_club_is_named_on_stories_as_the_scores_name_it():
+    assert official_teams(["PSG", "Bayern", "FC Barcelona"], ["club-soccer"]) == [
+        "Paris Saint-Germain",
+        "Bayern Munich",
+        "Barcelona",
+    ]
+    assert official_teams(["Paris St-Germain", "Barca"], ["club-soccer"]) == [
+        "Paris Saint-Germain",
+        "Barcelona",
+    ]
+
+
+def test_no_name_is_two_clubs():
+    names = [
+        name
+        for clubs in (CLUBS, EUROPEAN_CLUBS)
+        for club, others in clubs.items()
+        for name in {_key(n) for n in (club, *others)}
+    ]
+    assert len(names) == len(set(names))

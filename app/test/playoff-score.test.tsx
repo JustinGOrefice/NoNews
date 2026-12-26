@@ -32,6 +32,18 @@ const score = (postseason: boolean) =>
     },
   });
 
+const knockout = article('a1', {
+  category: 'sports',
+  headline: 'Arsenal beat Bayern Munich 4-2 on aggregate',
+  source: {
+    id: 'playoffs-champions-league',
+    name: 'Champions League knockout rounds',
+    kind: 'results',
+    league: 'champions-league',
+    postseason: true,
+  },
+});
+
 async function open(story: Article) {
   globalThis.fetch = jest.fn(async () => ({
     ok: true,
@@ -58,4 +70,18 @@ it('“Why is this here?” says a playoff score is for every reader', async () 
   await fireEvent.press(screen.getByRole('button', { name: /Why is this here/ }));
   expect(screen.getByText(/^A playoff final score\. NoNews shows these to every/)).toBeTruthy();
   expect(screen.queryByText(/only to readers who follow one of the teams/)).toBeNull();
+});
+
+it('says a Champions League knockout score is for every reader, with its service’s credit', async () => {
+  await open(knockout);
+  expect(screen.getByText(/^A knockout final score, shown to every reader\./)).toBeTruthy();
+  expect(
+    screen.getAllByText(/Football data provided by the Football-Data\.org API/).length
+  ).toBeGreaterThan(0);
+});
+
+it('“Why is this here?” gives the policy’s reason for a knockout score', async () => {
+  await render(<WhyHere article={knockout} />);
+  await fireEvent.press(screen.getByRole('button', { name: /Why is this here/ }));
+  expect(screen.getByText(/counts international competitions as significant/)).toBeTruthy();
 });

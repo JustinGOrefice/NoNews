@@ -105,8 +105,8 @@ def make_regulation_fetcher() -> Regulations:
 
 
 def make_results_fetchers() -> list[ResultsReader]:
-    """Final scores for followers of the teams: BALLDONTLIE's leagues when BALLDONTLIE_API_KEY
-    is set, and the Premier League when FOOTBALL_DATA_API_KEY is (#74)."""
+    """Final scores: BALLDONTLIE's leagues when BALLDONTLIE_API_KEY is set, and the Premier
+    League (#74) and the Champions League's knockout rounds (#404) when FOOTBALL_DATA_API_KEY is."""
     readers: list[ResultsReader] = []
     if key := os.environ.get("BALLDONTLIE_API_KEY"):
         readers.append(BallDontLie(key))
