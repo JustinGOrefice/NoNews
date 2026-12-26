@@ -109,6 +109,22 @@ CREATE TABLE IF NOT EXISTS checkins (
 );
 CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
 
+-- What's left of feedback, problem reports and check-ins once their rows are deleted, a year on
+-- (#421, ANSWERS_KEPT): one count per week and per story, section, answer and reason, so the
+-- editor can still compare this year with last. Report notes and resolutions aren't kept.
+-- `what` is feedback, report or checkin. For a check-in, `kind` is returning or new.
+CREATE TABLE IF NOT EXISTS weekly_totals (
+    week        TEXT NOT NULL,             -- the Monday (UTC) that starts the week
+    what        TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT '',  -- feedback: useful, not_for_me or section
+    category    TEXT NOT NULL DEFAULT '',  -- the section ('' if the story is gone)
+    article_id  TEXT NOT NULL DEFAULT '',
+    reason      TEXT NOT NULL DEFAULT '',
+    tag         TEXT NOT NULL DEFAULT '',
+    n           INTEGER NOT NULL,
+    PRIMARY KEY (week, what, kind, category, article_id, reason, tag)
+);
+
 -- Local scopes readers asked for, by UTC day (#116, #227): a state's laws, a city's decisions or
 -- a country's own sources are classified only while someone reads them. Only the scope and the
 -- day are kept: no count, reader id, device, address or time of day. Kept for WANTED_FOR.
@@ -173,6 +189,11 @@ CREATE TABLE IF NOT EXISTS report_alerts (
 MAX_ATTEMPTS = 3
 # A local scope stays wanted this long after a reader last asked for it (#116).
 WANTED_FOR = timedelta(days=30)
+# Feedback, problem reports and check-ins are folded into weekly_totals (#421) once their week
+# started more than this long before the current one. Whole weeks go at once, so no week is
+# ever part rows, part totals, and a row goes 365 to 371 days after it was sent: after 12 months
+# and within the week after, as the wiki's Privacy page says.
+ANSWERS_KEPT = timedelta(weeks=52)
 # When a scope becomes wanted, its local items listed within this long are classified; older
 # ones stay pending, unclassified.
 BACKLOG = timedelta(days=30)
@@ -1404,6 +1425,57 @@ class Store:
                 "INSERT INTO checkins (week, came_back) VALUES (?, ?)",
                 (week_start(now).isoformat(), int(returning)),
             )
+
+    def forget_old_answers(self, now: datetime) -> dict[str, int]:
+        """Delete feedback, problem reports and check-ins from weeks that started more than
+        ANSWERS_KEPT before this one, keeping only their counts in weekly_totals (#421). Run by
+        the worker each night, before the backup. A report's note and resolution go with it.
+        Returns how many rows of each were deleted."""
+        cutoff = (week_start(now) - ANSWERS_KEPT).isoformat()
+        totals: dict[tuple[str, ...], int] = {}
+
+        def count(when: str, *key: str) -> None:
+            k = (week_start(datetime.fromisoformat(when)).isoformat(), *key)
+            totals[k] = totals.get(k, 0) + 1
+
+        with self._conn() as conn:
+            conn.execute("PRAGMA secure_delete = ON")  # this connection only
+            # `at` is a full time and `cutoff` a date, so "at < cutoff" is "before that Monday".
+            feedback = conn.execute(
+                "SELECT at, kind, category, coalesce(article_id, '') AS article_id, reason, tag "
+                "FROM feedback WHERE at < ?",
+                (cutoff,),
+            ).fetchall()
+            for r in feedback:
+                count(r["at"], "feedback", r["kind"], r["category"], r["article_id"], r["reason"],
+                      r["tag"])  # fmt: skip
+            reports = conn.execute(
+                "SELECT r.at, coalesce(a.category, '') AS category, r.article_id, r.reason "
+                "FROM reports r LEFT JOIN articles a ON a.id = r.article_id WHERE r.at < ?",
+                (cutoff,),
+            ).fetchall()
+            for r in reports:
+                count(r["at"], "report", "", r["category"], r["article_id"], r["reason"], "")
+            checkins = conn.execute(
+                "SELECT week, came_back, count(*) AS n FROM checkins WHERE week < ? "
+                "GROUP BY week, came_back",
+                (cutoff,),
+            ).fetchall()
+            for r in checkins:
+                k = (r["week"], "checkin", "returning" if r["came_back"] else "new", "", "", "", "")
+                totals[k] = totals.get(k, 0) + int(r["n"])
+            conn.executemany(
+                "INSERT INTO weekly_totals (week, what, kind, category, article_id, reason, tag, n) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT "
+                "(week, what, kind, category, article_id, reason, tag) DO UPDATE SET n = n + excluded.n",
+                [(*k, n) for k, n in sorted(totals.items())],
+            )
+            deleted = {
+                "feedback": conn.execute("DELETE FROM feedback WHERE at < ?", (cutoff,)).rowcount,
+                "reports": conn.execute("DELETE FROM reports WHERE at < ?", (cutoff,)).rowcount,
+                "checkins": conn.execute("DELETE FROM checkins WHERE week < ?", (cutoff,)).rowcount,
+            }
+        return deleted
 
     def weekly_metrics(self, now: datetime, weeks: int = 8) -> list[dict[str, Any]]:
         """Each week's readers, returning readers, feedback, reports and stories, oldest first.
