@@ -10,7 +10,7 @@ What to know about the service:
 
 - It's the sister site of College Football Data (college_football.py), with the same key and terms,
   and one allowance for both: 1,000 calls a month, which NoNews also shares with SportsTools. One
-  request every two hours (EVERY), failed ones included, between OPENS and CLOSES only, is at most
+  request every two hours (EVERY), failed ones included, from March 20 to April 16 only, is at most
   192 a month, and none in the football playoff's months. Each answer is the whole tournament.
 - A game's round is only in a line of text (`gameNotes`), such as "NCAA Men's Basketball
   Championship - East Region - Sweet 16". Its start has changed ("Men's Basketball Championship" up
@@ -51,8 +51,9 @@ LEAGUE = "college-basketball"
 WHY = "A result from the last rounds of the men's NCAA tournament, shown to every reader."
 TOURNAMENT = "NCAA"  # not "NIT" or another
 CHAMPIONSHIP = "Men's Basketball Championship"  # in every one of the tournament's game notes
-# The days (UTC, month and day) to ask on. The Sweet 16 starts between March 22 and 28 and the
-# final is played by April 8, so this leaves a late score its week (LOOK_BACK).
+# The days (UTC, month and day) to ask about. Each run asks about yesterday too, so the last
+# requests are on April 16. The Sweet 16 starts between March 22 and 28 and the final is played by
+# April 8, so this leaves a late score its week (LOOK_BACK).
 OPENS, CLOSES = (3, 20), (4, 15)
 # The rounds shown, as the API names them: how the headline ends, and the summary's words.
 ROUNDS = {

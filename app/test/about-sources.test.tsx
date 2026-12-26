@@ -110,7 +110,7 @@ it('says playoff scores are for every reader, once they are a source (#404)', as
     'For every reader, and readers who follow a team',
     'Final scores',
     'Final score',
-    'Playoff and knockout scores are shown to every reader. Other scores are shown only to ' +
+    'Playoff, knockout and NCAA tournament scores are shown to every reader. Other scores are shown only to ' +
       'readers who follow one of the teams.',
     'NBA, NFL, MLB and WNBA',
     'BALLDONTLIE game data',

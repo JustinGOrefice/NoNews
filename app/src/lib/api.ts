@@ -32,7 +32,8 @@ export type Source = {
   /** Results sources only: the league of their final scores. */
   league?: string | null;
   /**
-   * Results sources only: true for playoff and knockout scores, which everyone sees (#404).
+   * Results sources only: true for playoff, knockout and NCAA tournament scores, which
+   * everyone sees (#404, #464).
    * Missing from an API before then.
    */
   postseason?: boolean;
@@ -338,7 +339,7 @@ export const CATEGORY_INFO: Record<Category, SectionInfo> = {
   sports: {
     title: 'Sports',
     blurb:
-      'Final scores, from the playoffs, the Champions League’s knockout rounds and the teams you follow. No rumors or hot takes.',
+      'Final scores, from the playoffs, the Champions League’s knockout rounds, the last rounds of the men’s NCAA basketball tournament and the teams you follow. No rumors or hot takes.',
   },
 };
 

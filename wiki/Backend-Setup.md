@@ -268,7 +268,7 @@ rounds are left out: 32 games in two days would crowd out the rest of Sports.
 
 They come from [College Basketball Data](https://collegebasketballdata.com/), College Football Data's
 sister site. The key is the same `CFBD_API_KEY`, and so is the allowance: 1,000 calls a month for both
-sites together. NoNews asks every two hours from 20 March to 15 April only, at most 192 times in a
+sites together. NoNews asks every two hours from 20 March to 16 April only, at most 192 times in a
 month, and never in the football playoff's months.
 
 The source is `playoffs-college-basketball`. A game's round is only in a line of text, such as "NCAA

@@ -442,7 +442,8 @@ def with_summaries(
 # to results.MAX_PAGES, though two days of a league's games fit in one: to BALLDONTLIE, 4 an hour,
 # 5 in a month with one league's playoffs and 6 in September and October (the WNBA's and MLB's),
 # and 1 to football-data.org, 2 from February to June (the Champions League's knockout rounds).
-# College Football Data's allowance is by the month, so it's asked less often (college_football.py).
+# College Football Data and College Basketball Data share an allowance by the month, so they're
+# asked less often (college_football.py, college_basketball.py).
 def fetch_results(
     store: Store,
     results: Sequence[ResultsReader],
@@ -450,7 +451,7 @@ def fetch_results(
     now: datetime | None = None,
 ) -> None:
     """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74), and the
-    playoffs and knockout rounds everyone sees (#404, #461)."""
+    playoffs and knockout rounds everyone sees (#404, #461, #464)."""
     now = now or datetime.now(UTC)
     days = [(now - timedelta(days=1)).date(), now.date()]
     for reader in results:

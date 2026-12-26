@@ -8,8 +8,9 @@ trusted sources and keeps only four kinds of stories:
 - **Decisions**: laws, court rulings, regulations, and treaties that were actually decided.
 - **Good News**: people and communities doing constructive things with real results.
 - **Deep Dives**: science, technology, and ideas worth understanding.
-- **Sports**: final scores, of the playoffs and the Champions League's knockout rounds for
-  everyone, and of the regular season for the teams you follow.
+- **Sports**: final scores, of the playoffs, the Champions League's knockout rounds and the men's
+  NCAA basketball tournament from the Sweet 16 on for everyone, and of the regular season for the
+  teams you follow.
 
 It leaves out celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors, and
 clickbait. It aims to be apolitical: headlines and summaries are rewritten in neutral language

@@ -64,7 +64,7 @@ export function SourceList({ sources }: { sources: Source[] }) {
           <Entry name="Final scores" kind={scores[0].kind}>
             <ThemedText type="small">
               {playoffs
-                ? 'Playoff and knockout scores are shown to every reader. Other scores are shown ' +
+                ? 'Playoff, knockout and NCAA tournament scores are shown to every reader. Other scores are shown ' +
                   'only to readers who follow one of the teams.'
                 : 'Each score is shown only to readers who follow one of the teams.'}
             </ThemedText>
