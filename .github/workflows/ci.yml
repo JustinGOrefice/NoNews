@@ -148,11 +148,18 @@ jobs:
       # The services as compose runs them on the server, with no capabilities and no way to gain
       # one (#427), from the images built above. The worker only makes a backup: started, it
       # would fetch the sources.
+      # Caddy's ports are published on 127.0.0.1 here, not on every address as on the server.
+      # Some of GitHub's machines run a proxy of their own on 127.0.0.2:443, and Docker can't
+      # publish port 443 on every address while something has it on one.
       - name: The services run with compose's restrictions
         working-directory: deploy
         run: |
           cp .env.example .env
           export NONEWS_HOSTNAME=localhost NONEWS_WEB_HOSTNAME=web.localhost COMPOSE_PROFILES=web
+          docker compose config --format json > "$RUNNER_TEMP/server.json"
+          jq '.services.caddy.ports[].host_ip = "127.0.0.1"' "$RUNNER_TEMP/server.json" \
+            > "$RUNNER_TEMP/local.json"
+          export COMPOSE_FILE="$RUNNER_TEMP/local.json"
           docker compose up -d --no-build --wait --wait-timeout 120 caddy api web backup-offsite
           echo "No service has a capability but Caddy's NET_BIND_SERVICE, and none can gain one"
           for service in caddy api web backup-offsite; do
