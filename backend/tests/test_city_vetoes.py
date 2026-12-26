@@ -53,6 +53,7 @@ def test_veto_statuses(status, veto):
         ("vetoed", True),  # Seattle, Nashville
         ("VETOED", True),  # Milwaukee
         ("Vetoed", True),  # Columbus
+        ("Vetoed ", True),  # names can end in a space
         ("Mayor veto", True),  # Kansas City
         ("veto", True),  # Denver
         ("Vetoed by the Mayor", True),  # Pittsburgh
@@ -141,9 +142,9 @@ def test_chicago_names_the_items_vetoed_since_the_vote():
 
 def rows(*actions):
     """An item's history as Legistar gives it: who acted, the action, and how a motion went. Each
-    action is "Mayor: vetoed", or that and the motion's flag."""
+    action is "Mayor: vetoed", or that and the motion's flag, one day after another."""
     found = []
-    for a in actions:
+    for day, a in enumerate(actions, start=1):
         text, flag = a if isinstance(a, tuple) else (a, None)
         body, _, name = text.rpartition(": ")
         found.append(
@@ -151,9 +152,14 @@ def rows(*actions):
                 "MatterHistoryActionBodyName": body or None,
                 "MatterHistoryActionName": name,
                 "MatterHistoryPassedFlag": flag,
+                "MatterHistoryActionDate": f"2026-12-{day:02}T00:00:00",
             }
         )
     return found
+
+
+def undated(history):
+    return [{**row, "MatterHistoryActionDate": None} for row in history]
 
 
 COLUMBUS_PASSED = rows(
@@ -214,8 +220,21 @@ def histories(answers):
         (rows("Mayor veto", ("Council: Move to Consider Override of Veto", 1)), True),
         (rows("Mayor: vetoed", ("override of indefinite deferral", 1)), True),  # Nashville
         (rows("Mayor: vetoed", "Mayor: approved"), False),  # only lines of it, or passed again
-        (rows("Mayor: vetoed", ("Metropolitan Council: approved", 1)), True),
+        # The council's usual vote after the veto passes it over the veto; before it, or in a
+        # committee, or lost, it doesn't.
+        (rows("Mayor: vetoed", ("Metropolitan Council: approved", 1)), False),
+        (rows("Mayor veto", ("City Council: Passed as amended", 1)), False),
+        (rows(("Metropolitan Council: approved", 1), "Mayor: vetoed"), True),
+        (rows("Mayor: vetoed", ("Metropolitan Council: approved", 0)), True),
+        (rows("Mayor: vetoed", ("Council Budget Committee: approved", 1)), True),
+        (undated(rows("Mayor: vetoed", ("Metropolitan Council: approved", 1))), True),
+        # Nashville's council president is the Vice Mayor.
+        (rows("Mayor: vetoed", "Vice Mayor: signed", "Mayor Pro Tem: signed"), True),
+        # A mayor's office can approve a draft before the council votes.
+        (rows("Mayor's Office: Approved", ("Council: Passed", 1), "Mayor: vetoed"), True),
+        (undated(rows("Mayor: vetoed", "Mayor: signed")), False),
         (rows("MAYOR: VETOED", "MAYOR: RETURNED NOT SIGNED"), True),
+        (rows("Mayor: vetoed", "Mayor: returned unsigned"), True),
         (rows("MAYOR VETOED", "MAYOR SIGNED"), False),
         ([], False),
         ([None, "vetoed"], False),
@@ -223,30 +242,45 @@ def histories(answers):
 )
 def test_a_veto_is_read_from_the_items_history(history, vetoed):
     client, asked = histories({"7": history})
-    assert client.vetoed_in_history(SEATTLE, {"a": page(7)}) == (["a"] if vetoed else [])
+    assert list(client.vetoed_in_history(SEATTLE, {"a": page(7)})) == (["a"] if vetoed else [])
     assert asked == ["7"]
 
 
 def test_a_history_that_cant_be_read_is_that_items_alone():
     """An item the clerk deleted, or one whose history the service can't give today."""
     veto = rows("vetoed")
-    client, asked = histories({"1": 404, "2": 500, "3": "<html>", "4": veto, "5": 410, "6": veto})
-    stories = {f"s{n}": page(n) for n in range(1, 7)} | {"none": "https://example.org/a"}
-    assert client.vetoed_in_history(SEATTLE, stories) == ["s4", "s6"]
-    assert asked == ["1", "2", "3", "4", "5", "6"]
+    answers = {"1": 404, "2": 500, "3": "<html>", "4": veto, "5": 500, "6": 500, "7": veto}
+    client, asked = histories(answers)
+    stories = {f"s{n}": page(n) for n in range(1, 8)} | {"none": "https://example.org/a"}
+    # Four failures, but never three in a row.
+    assert list(client.vetoed_in_history(SEATTLE, stories)) == ["s4", "s7"]
+    assert asked == ["1", "2", "3", "4", "5", "6", "7"]
 
 
 def test_a_failing_service_is_asked_three_times_and_one_that_says_no_once():
     stories = {f"s{n}": page(n) for n in range(1, 6)}
     down, asked = histories(dict.fromkeys("12345", 503))
     with pytest.raises(httpx.HTTPStatusError):
-        down.vetoed_in_history(SEATTLE, stories)
+        list(down.vetoed_in_history(SEATTLE, stories))
     assert asked == ["1", "2", "3"]
     for status in (401, 403, 429):
         refusing, asked = histories(dict.fromkeys("12345", status))
         with pytest.raises(httpx.HTTPStatusError):
-            refusing.vetoed_in_history(SEATTLE, stories)
+            list(refusing.vetoed_in_history(SEATTLE, stories))
         assert asked == ["1"]
+
+
+def test_a_service_that_times_out_is_asked_three_times():
+    asked = []
+
+    def slow(request):
+        asked.append(request)
+        raise httpx.ConnectTimeout("slow")
+
+    client = Legistar(None, httpx.Client(transport=httpx.MockTransport(slow)))
+    with pytest.raises(httpx.TransportError):
+        list(client.vetoed_in_history(SEATTLE, {f"s{n}": page(n) for n in range(1, 6)}))
+    assert len(asked) == 3
 
 
 def test_only_the_cities_whose_statuses_dont_show_a_veto_are_asked_for_histories():
@@ -255,9 +289,9 @@ def test_only_the_cities_whose_statuses_dont_show_a_veto_are_asked_for_histories
     assert all(c.system == "legistar" and c.veto_days for c in CITIES if c.veto_in_history)
     client, asked = histories({"7": rows("vetoed")})
     councils = Councils(client, elms([])[0], {})
-    assert councils.vetoed_in_history(SEATTLE, {"a": page(7)}) == ["a"]
+    assert list(councils.vetoed_in_history(SEATTLE, {"a": page(7)})) == ["a"]
     for other in (DENVER, "houston-council", CHICAGO.id):
-        assert councils.vetoed_in_history(pipeline.SOURCES_BY_ID[other], {"a": page(7)}) == []
+        assert not list(councils.vetoed_in_history(pipeline.SOURCES_BY_ID[other], {"a": page(7)}))
     assert asked == ["7"]
 
 
@@ -272,6 +306,8 @@ def test_milwaukees_budget_is_never_taken_for_vetoed(store):
     for article in (budget, resolution):
         publish(store, article.id, article.published_at, milwaukee, article.mayor_until is not None)
     assert list(store.vetoable_stories(milwaukee.id, NOW - 60 * DAY)) == [resolution.id]
+    [city] = [c for c in CITIES if c.slug == "milwaukee"]
+    assert city.veto_types == city.types - {"Budget"}  # the mayor can veto everything else
 
 
 def test_minutes_cities_are_never_asked_about_vetoes():
@@ -315,9 +351,9 @@ class Vetoes:
 
     def vetoed_in_history(self, source, stories):
         self.histories.append(dict(stories))
+        yield from self.in_history
         if self.history_error:
             raise self.history_error
-        return self.in_history
 
     def overridden(self, source, stories):
         return []  # overrides have their own tests (test_veto_overrides.py)
@@ -350,6 +386,15 @@ def test_a_veto_retracts_the_published_story_and_stops_the_rest(store):
     assert correction["kind"] == "retraction"
     assert correction["note"] == pipeline.VETO_NOTE
     assert "never-stored" not in found
+
+
+def answered(status):
+    request = httpx.Request("GET", "https://webapi.legistar.com/v1/seattle/matters")
+    return httpx.HTTPStatusError(
+        f"Legistar seattle answered {status}",
+        request=request,
+        response=httpx.Response(status, request=request),
+    )
 
 
 def publish(store, aid, passed=NOW, source=SEATTLE, waits=True):
@@ -419,16 +464,35 @@ def test_a_city_whose_status_shows_a_veto_isnt_asked_for_histories(store):
     assert cities.histories == []
 
 
-def test_a_failed_history_check_is_reported_and_tried_next_run(store):
-    publish(store, "a")
-    error = answered(500)
+@pytest.mark.parametrize("error", [answered(500), answered(403), KeyError("x")])
+def test_a_history_check_that_fails_part_way_keeps_what_it_read_and_waits_a_day(store, error):
+    publish(store, "read")
+    publish(store, "unread")
     report = pipeline.IngestReport()
-    pipeline.fetch_city_decisions(store, Vetoes(history_error=error), report, NOW)
-    assert report.source_errors == {SEATTLE.id: f"HTTPStatusError: {error}"}
-    assert store.get("a")["state"] == "published"
-    again = Vetoes(in_history=["a"])
-    pipeline.fetch_city_decisions(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
-    assert store.get("a")["state"] == "retracted"
+    cities = Vetoes(in_history=["read"], history_error=error)
+    pipeline.fetch_city_decisions(store, cities, report, NOW)
+    assert list(report.source_errors) == [SEATTLE.id]
+    assert report.vetoed == 1
+    assert store.get("read")["state"] == "retracted"
+    assert store.get("unread")["state"] == "published"
+    same_day = Vetoes()
+    later = NOW + timedelta(hours=1)
+    pipeline.fetch_city_decisions(store, same_day, pipeline.IngestReport(), later)
+    assert same_day.histories == []
+    next_day = Vetoes(in_history=["unread"])
+    pipeline.fetch_city_decisions(store, next_day, pipeline.IngestReport(), NOW + DAY)
+    assert store.get("unread")["state"] == "retracted"
+
+
+def test_vetoes_by_status_and_by_history_are_both_taken_out(store):
+    publish(store, "published")
+    store.add_raw([RawArticle("w", SEATTLE.id, "https://example.org/w", "w", "", NOW)], NOW)
+    report = pipeline.IngestReport()
+    cities = Vetoes(vetoed=["w"], in_history=["published"])
+    pipeline.fetch_city_decisions(store, cities, report, NOW)
+    assert report.vetoed == 2
+    assert statuses(store)["w"][:2] == ("rejected", VETOED)
+    assert store.get("published")["state"] == "retracted"
 
 
 def test_vetoes_are_checked_once_a_day(store):
@@ -439,15 +503,6 @@ def test_vetoes_are_checked_once_a_day(store):
     next_day = Vetoes()
     pipeline.fetch_city_decisions(store, next_day, pipeline.IngestReport(), NOW + timedelta(days=1))
     assert len(next_day.asked) == 1
-
-
-def answered(status):
-    request = httpx.Request("GET", "https://webapi.legistar.com/v1/seattle/matters")
-    return httpx.HTTPStatusError(
-        f"Legistar seattle answered {status}",
-        request=request,
-        response=httpx.Response(status, request=request),
-    )
 
 
 def test_a_failed_veto_check_is_reported_and_tried_next_run(store):

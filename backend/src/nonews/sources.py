@@ -495,8 +495,10 @@ class City:
     veto_days: int | None = None
     veto_types: frozenset[str] | None = None
     veto_title: str | None = None
-    # A veto is recorded only in the item's history: its status goes on saying "Passed" (#285).
-    # So the history of each story NoNews published there is read too (pipeline.withdraw_vetoed).
+    # The item's status doesn't show a veto, only its history does (#285), so the history of each
+    # story NoNews published there is read too (pipeline.withdraw_vetoed). Seen in Seattle, whose
+    # status stays "Passed" or becomes "Did Not Pass". Columbus and Kansas City have no status for
+    # a veto. Milwaukee last used its "Vetoed" in 1998, and no Nashville item has it.
     veto_in_history: bool = False
     # The open licence the city's records are reused under, for a city that gives one (#439).
     licence: Licence | None = None

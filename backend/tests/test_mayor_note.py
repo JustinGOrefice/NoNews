@@ -78,7 +78,10 @@ def test_only_the_types_a_mayor_can_veto_wait(slug, kind, waits):
         ("Enacted", False),  # signed, or law without a signature
         ("Signed", False),  # Chicago
         ("Signed by the Mayor", False),
-        ("Returned Unsigned by Mayor", True),  # says nothing certain: the days still run
+        # The mayor has sent it back. Not a veto: cities with this have "vetoed" too (#285).
+        ("Returned Unsigned by Mayor", False),
+        ("Passed Unsigned by Mayor", False),  # Saint Paul
+        ("Passed Over the Mayor's Veto", False),
         ("Veto Overridden", False),  # the mayor has acted, and the council has answered
         ("Passed with Line Item(s) Veto", False),  # Saint Paul: signed, less the struck lines
     ],

@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
@@ -74,14 +74,14 @@ VETO_ACTION = re.compile(
 # The mayor accepting an item, in a row of its history: "Signed" (Seattle, Columbus), "approved"
 # (Nashville), "Signed with Line Item(s) Veto" (Saint Paul). Not "returned unsigned". The row has to
 # be the mayor's: in Columbus and Denver the council's president signs an item before the mayor
-# gets it.
+# gets it, and Nashville's council president is the Vice Mayor.
 ACCEPTED = re.compile(r"(?<!not )\b(?:signed|approved)\b", re.IGNORECASE)
-MAYOR = re.compile(r"\bmayor", re.IGNORECASE)
+MAYOR = re.compile(r"(?<!vice )\bmayor(?! pro\b)", re.IGNORECASE)
 # Statuses that say the mayor has already acted, or no longer can: "Enacted" (New York,
 # Baltimore, Philadelphia; New York's "Enacted (Mayor's Desk for Signature)" is still waiting),
-# "Signed" (Chicago), "Passed with Line Item(s) Veto" (Saint Paul) and "Veto was Overridden"
-# (Pittsburgh). "Unsigned" says nothing certain, so the mayor's days still run.
-MAYOR_DONE = re.compile(r"^enacted$|\bsigned\b|\bline.?items?\b|overrid", re.IGNORECASE)
+# and also "Signed" (Chicago), "Returned Unsigned By Mayor" (Columbus), "Veto was Overridden"
+# (Pittsburgh) and "Passed with Line Item(s) Veto" (Saint Paul).
+MAYOR_DONE = re.compile(r"^enacted$|\b(?:un)?signed\b|\bline.?items?\b|overrid", re.IGNORECASE)
 # A council takes a few days to send the mayor what it passed, and the mayor's days run from
 # then (Seattle: within 5 days; Denver: 48 hours). The note stays this much longer.
 PRESENTED_WITHIN_DAYS = 5
@@ -98,14 +98,17 @@ VETO_LOOKBACK_DAYS = 60
 # Nashville, "Override the Ruling of the Chair" in Madison).
 OVERRIDE = re.compile(
     r"^overrid+en\b|overrid.*\b(?:veto|mayor)|veto.*overrid|"
-    r"\bover the (?:mayor|veto)|not ?withstanding.*\b(?:veto|mayor)",
+    r"\bover (?:the )?(?:mayor|veto)|not ?withstanding.*\b(?:veto|mayor)",
     re.IGNORECASE,
 )
 # The names that say the council did it. The rest ("Override of Mayor's Veto") name the motion,
 # which can fail, so they count only when their row says it passed.
 OVERRIDE_DONE = re.compile(r"overrid+en|^(?:enacted|passed)\b", re.IGNORECASE)
 # "Move to Consider Override of Veto" (Kansas City) passes when the council agrees to vote on it.
-OVERRIDE_FAILED = re.compile(r"fail|sustain|upheld|not overrid|consider", re.IGNORECASE)
+OVERRIDE_FAILED = re.compile(r"fail|sustain|upheld|not overrid|\bconsider", re.IGNORECASE)
+# The council's plain vote for an item. After a veto it passes the item over it: Kansas City and
+# Nashville name no override of a veto in their lists, only "Move to Consider Override of Veto".
+PASSED_VOTE = re.compile(r"(?:passed|adopted|approved|enacted)(?: as amended)?", re.IGNORECASE)
 # The status given to an item that passed over a veto but whose own status still says it was
 # vetoed (Denver's stays "Mayoral Veto").
 OVERRIDDEN_STATUS = "Veto Overridden"
@@ -118,8 +121,8 @@ OVERRIDE_LOOKBACK_DAYS = 90
 GONE = frozenset({404, 410})
 # Answers that mean the service is turning NoNews away: nothing more is asked.
 TURNED_AWAY = frozenset({401, 403, 429})
-# Reading one published story's history after another, this many failures mean the service is
-# failing. Fewer are those items', which are asked about again the next day.
+# Reading one published story's history after another, this many failures in a row mean the service
+# is failing. Fewer are those items', which are asked about again the next day.
 MAX_HISTORY_FAILURES = 3
 # A Legistar item title can run to pages; the description keeps the start.
 DESCRIPTION_CHARS = 1200
@@ -197,9 +200,8 @@ class Legistar:
     def vetoed(self, source: Source, since: date, today: date | None = None) -> list[str]:
         """Article ids of the source's decisions passed between `since` and today whose status
         says the mayor has vetoed them since. A vetoed item keeps its passed date. One the
-        council has passed over the veto can be among them (Denver's): the store knows those
-        NoNews has seen overridden (store.withdraw_vetoed). Raises httpx.HTTPError when the
-        service fails."""
+        council has passed over the veto can be among them (Denver's), so ask `overridden`
+        before a story is taken out. Raises httpx.HTTPError when the service fails."""
         today = today or datetime.now(UTC).date()
         city = city_of(source)
         return [
@@ -211,36 +213,37 @@ class Legistar:
             and m.get("MatterGuid")
         ]
 
-    def vetoed_in_history(self, source: Source, stories: Mapping[str, str]) -> list[str]:
+    def vetoed_in_history(self, source: Source, stories: Mapping[str, str]) -> Iterator[str]:
         """Of the source's published decisions (`stories`: article id to the item's page), the
         ids of those the mayor has vetoed, by their history, in a city whose statuses don't say
-        so (City.veto_in_history). One request an item. An item the service no longer has, or
-        whose history can't be read this time, is passed over. Raises httpx.HTTPError when the
-        service turns NoNews away or keeps failing."""
+        so (City.veto_in_history). One request an item, and each id as soon as it's known, so a
+        later failure doesn't lose it. An item the service no longer has, or whose history can't
+        be read this time, is passed over. Raises httpx.HTTPError when the service turns NoNews
+        away or keeps failing."""
         city = city_of(source)
-        found = []
         failures = 0
         for story, page in stories.items():
             matter_id = _query(page, "ID")
             if not matter_id.isdigit():
                 continue
             try:
-                if _vetoed(self._history(city, matter_id)):
-                    found.append(story)
+                history = self._history(city, matter_id)
             except httpx.HTTPError as e:
                 status = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
-                if status not in GONE:
-                    failures += 1
+                failures = 0 if status in GONE else failures + 1
                 if status in TURNED_AWAY or failures == MAX_HISTORY_FAILURES:
                     raise
                 log.warning("%s: item %s's history can't be read: %s", city.slug, matter_id, e)
-        return found
+                continue
+            failures = 0
+            if _vetoed(history):
+                yield story
 
     def overridden(self, source: Source, stories: Mapping[str, str]) -> list[str]:
-        """Of the source's decisions NoNews took out for a veto (`stories`: article id to the
-        item's page), the ids of those whose veto the council has overridden since (#285). Two
-        requests an item at most: its history, then the item itself for its status. Vetoes
-        are a few a year. An item the service no longer has is passed over. Raises
+        """Of the source's decisions NoNews took out for a veto, or is about to (`stories`:
+        article id to the item's page), the ids of those whose veto the council has overridden
+        since (#285). Two requests an item at most: its history, then the item itself for its
+        status. Vetoes are a few a year. An item the service no longer has is passed over. Raises
         httpx.HTTPError when the service fails."""
         city = city_of(source)
         found = []
@@ -344,35 +347,58 @@ def is_override(action: str, passed: object = None, result: str = "") -> bool:
 
 
 def _overridden(history: list[dict[str, Any]]) -> bool:
-    """Whether an item's history says the council passed it over the mayor's veto."""
+    """Whether an item's history says the council passed it over the mayor's veto: in a row
+    named for that, or by its usual vote on a day after the veto."""
+    vetoed = _vetoed_on(history)
     return any(
         is_override(
             _action(row),
             row.get("MatterHistoryPassedFlag"),
             str(row.get("MatterHistoryPassedFlagName") or ""),
         )
+        or (vetoed and _day(row) > vetoed and _passed_by_council(row))
         for row in history
     )
 
 
 def _vetoed(history: list[dict[str, Any]]) -> bool:
     """Whether an item's history says the mayor vetoed it, and the veto stands. Not when the
-    mayor also signed it: only part was vetoed, or the council passed it again."""
-    return (
-        any(is_veto_action(_action(row)) for row in history)
-        and not any(_accepted(row) for row in history)
-        and not _overridden(history)
-    )
+    mayor also signed it, that day or later: only part of it was vetoed."""
+    vetoed = _vetoed_on(history)
+    if vetoed is None or _overridden(history):
+        return False
+    return not any(_accepted(row) and (_day(row) or vetoed) >= vetoed for row in history)
+
+
+def _vetoed_on(history: list[dict[str, Any]]) -> str | None:
+    """The day of the mayor's last veto, "" when the row gives none, or None without a veto."""
+    return max((_day(row) for row in history if is_veto_action(_action(row))), default=None)
 
 
 def _accepted(row: dict[str, Any]) -> bool:
     """Whether a row of an item's history is the mayor signing or approving it."""
-    who = f"{row.get('MatterHistoryActionBodyName') or ''} {_action(row)}"
-    return bool(MAYOR.search(who) and ACCEPTED.search(_action(row)))
+    return bool(MAYOR.search(f"{_body_name(row)} {_action(row)}") and ACCEPTED.search(_action(row)))
+
+
+def _passed_by_council(row: dict[str, Any]) -> bool:
+    """Whether a row of an item's history is the full council's vote for it."""
+    who = _body_name(row).lower()
+    if "council" not in who or "committee" in who:
+        return False
+    return row.get("MatterHistoryPassedFlag") == 1 and bool(PASSED_VOTE.fullmatch(_action(row)))
+
+
+def _body_name(row: dict[str, Any]) -> str:
+    return str(row.get("MatterHistoryActionBodyName") or "")
+
+
+def _day(row: dict[str, Any]) -> str:
+    """The day of a row, as "2026-12-01", which sorts by date; "" when it gives none."""
+    return str(row.get("MatterHistoryActionDate") or "")[:10]
 
 
 def _action(row: dict[str, Any]) -> str:
-    return str(row.get("MatterHistoryActionName") or "")
+    return str(row.get("MatterHistoryActionName") or "").strip()
 
 
 def _query(page: str, name: str) -> str:
@@ -385,7 +411,7 @@ def mayor_until(city: City, kind: str, status: str, title: str, passed: date) ->
     (#273): the mayor's days to sign or veto it, plus the days it takes to reach the mayor.
     None when the mayor can't veto it (the city has no veto, or not for this type of item),
     or the status says the mayor has acted."""
-    if city.veto_days is None or MAYOR_DONE.search(status):
+    if city.veto_days is None or MAYOR_DONE.search(status) or is_override(status):
         return None
     if city.veto_types is not None and kind not in city.veto_types:
         return None
@@ -646,13 +672,12 @@ class Councils:
             return self.legistar.vetoed(source, since, today)
         return []
 
-    def vetoed_in_history(self, source: Source, stories: Mapping[str, str]) -> list[str]:
+    def vetoed_in_history(self, source: Source, stories: Mapping[str, str]) -> Iterator[str]:
         """Of the source's published decisions (article id to the item's page), the ids of
         those the mayor has vetoed, in a city that records it only in the item's history
         (#285). None in any other city: `vetoed` finds those."""
-        if not city_of(source).veto_in_history:
-            return []
-        return self.legistar.vetoed_in_history(source, stories)
+        if city_of(source).veto_in_history:
+            yield from self.legistar.vetoed_in_history(source, stories)
 
     def overridden(self, source: Source, stories: Mapping[str, str]) -> list[str]:
         """Of the source's decisions NoNews took out for a veto (article id to the item's

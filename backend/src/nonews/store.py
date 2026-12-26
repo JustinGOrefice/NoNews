@@ -299,7 +299,7 @@ ADDED_COLUMNS = {
     # out for a veto (withdraw_vetoed): the stories the override check asks about. Cleared,
     # and `overridden_at` set, when the council overrode the veto and the story came back
     # (restore_overridden); a veto is never applied to that story again. `overridden_at` is also
-    # set on a decision whose veto was already overridden when NoNews first read it.
+    # set on a decision whose veto was already overridden when NoNews first saw it.
     "vetoed_at": "TEXT",
     "overridden_at": "TEXT",
     # The writer, for a source whose licence asks to name them (#404). NULL for the rest.
@@ -1155,6 +1155,30 @@ class Store:
                     continue  # rejected already
                 changed += 1
         return changed
+
+    def withdrawable(self, article_ids: list[str]) -> dict[str, str]:
+        """Those `withdraw_vetoed` would take out: article id to the item's page."""
+        found = {}
+        with self._conn() as conn:
+            for article_id in article_ids:
+                row = conn.execute(
+                    "SELECT url FROM articles WHERE id = ? AND retracted_at IS NULL "
+                    "AND overridden_at IS NULL AND status IN ('included', 'pending', 'failed')",
+                    (article_id,),
+                ).fetchone()
+                if row:
+                    found[article_id] = row["url"]
+        return found
+
+    def mark_overridden(self, article_ids: list[str], now: datetime) -> None:
+        """City decisions whose veto the council had overridden before NoNews took the story
+        out (#285): it stays, no veto is applied to it, and nothing is left to wait for."""
+        with self._conn() as conn:
+            conn.executemany(
+                "UPDATE articles SET overridden_at = ?, mayor_until = NULL "
+                "WHERE id = ? AND vetoed_at IS NULL",
+                [(now.isoformat(), article_id) for article_id in article_ids],
+            )
 
     def vetoable_stories(self, source_id: str, since: datetime) -> dict[str, str]:
         """The source's published decisions the council passed since `since` and the mayor could

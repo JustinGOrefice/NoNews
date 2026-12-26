@@ -81,15 +81,18 @@
      passed in the last 60 days have been vetoed since. A vetoed story already published is
      retracted with a public note; one not yet judged is never sent to the classifier
      ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). The check reads each item's
-     status. In Seattle, Milwaukee, Columbus, Nashville and Kansas City the status goes on saying
-     "Passed" after a veto, and only the item's history shows it, so there the check also reads the
-     history of each story NoNews published from those 60 days that the mayor could veto, one
-     request a story. A decision still waiting to be judged isn't asked about, so in those five
-     cities a vetoed one can be published first, and is retracted at the next daily check. A line
-     struck from a budget isn't a veto of the whole item, and nor is an item the mayor returns
-     unsigned. The names the check looks for were read from the cities' own lists and from real
-     vetoed items in December 2026, except New York's and Philadelphia's, which come from research
-     ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). A council can override a
+     status, and before it takes a story out it reads the item's history, because the status can
+     go on saying "vetoed" after the council passes the item over the veto, as Denver's does. In
+     Seattle, Milwaukee, Columbus, Nashville and Kansas City only the history shows a veto, so there
+     the check also reads the history of each story NoNews published from those 60 days that the
+     mayor could veto, one request a story. A decision still waiting to be judged isn't asked
+     about, so in those five cities a vetoed one can be published first, and is retracted at the
+     next daily check. An item the mayor returns unsigned isn't vetoed. Nor is one with only some
+     lines struck, when the record names line items or shows the mayor signing the rest, and
+     Milwaukee's budget is never asked about. The names the check looks for come from the cities'
+     own lists of actions, read in December 2026. Real vetoed items were checked too, but none was
+     found in Nashville, Columbus or Kansas City, and New York's and Philadelphia's names come from
+     research ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). A council can override a
      veto, so once a day each of those cities is also asked about the decisions NoNews took
      out for a veto in the last 90 days. An overridden one is restored: the retracted story
      comes back as it was, with a second public note, at the top of the feed, and one never

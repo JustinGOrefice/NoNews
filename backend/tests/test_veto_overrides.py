@@ -15,7 +15,7 @@ from nonews import pipeline
 from nonews.api import create_app
 from nonews.cities import OVERRIDE_LOOKBACK_DAYS, Councils, Elms, Legistar, is_override
 from nonews.classify import Verdict
-from nonews.fetch import RawArticle
+from nonews.fetch import RawArticle, article_id
 from nonews.sources import SOURCES_BY_ID
 from nonews.store import VETOED
 from tests.conftest import NOW
@@ -50,6 +50,8 @@ DAY = timedelta(days=1)
         ("Override of Mayor's Veto", 1, "Pass", True),  # Saint Paul
         ("Override of Mayor's Veto", None, "", False),
         ("Override of Mayor's Line Items Veto", 1, "Pass", False),  # the item had passed
+        ("Passed Over Mayor's Veto", 1, "Pass", True),
+        ("Veto Overridden on Reconsideration", 1, "Pass", True),
         ("Overridden by Council", None, "", True),  # New York
         ("Overridden by Council", 1, "Pass", True),
         ("Override Mayoral Veto", 1, "Pass", True),  # Madison names the motion
@@ -474,6 +476,41 @@ def test_a_veto_then_an_override_end_to_end(store):
     after = Overrides(vetoed=["a"], overridden=["a"])
     assert run(store, after, NOW + 4 * DAY).restored == 0
     assert after.asked == []  # nothing left out for a veto
+
+
+def test_a_veto_overridden_before_nonews_saw_it_never_takes_the_story_out(store):
+    """Both can happen between two checks, and Denver's status still says "Mayoral Veto"."""
+    client, _ = denver_bill(1, "Pass")
+    councils = Councils(client, Elms(httpx.Client(transport=httpx.MockTransport(lambda r: None))))
+    page = "https://denver.legistar.com/LegislationDetail.aspx?ID=42&GUID=GUID-42"
+    bill = RawArticle(
+        article_id(page), DENVER.id, page, "Denver CB 42", "", NOW, mayor_until=(NOW + DAY).date()
+    )
+    publish(store, bill)
+    report = pipeline.IngestReport()
+    pipeline.withdraw_vetoed(store, councils, DENVER, report, NOW)
+    assert (report.vetoed, store.corrections()) == (0, [])
+    assert store.get(bill.id)["state"] == "published"
+    assert store.get(bill.id)["mayor_until"] is None
+    assert store.withdrawable([bill.id]) == {}  # settled: its history isn't asked for again
+
+    # One whose veto stands is taken out.
+    sustained, _ = denver_bill(0, "Fail")
+    councils.legistar = sustained
+    other = RawArticle("other", DENVER.id, page, "Denver CB 42", "", NOW)
+    publish(store, other)
+    sustained.vetoed = lambda *_: ["other"]
+    pipeline.withdraw_vetoed(store, councils, DENVER, report, NOW + DAY)
+    assert store.get("other")["state"] == "retracted"
+
+
+@pytest.mark.parametrize("status", [403, 500])
+def test_a_story_isnt_taken_out_while_its_override_cant_be_checked(store, status):
+    publish(store, decision("a"))
+    report = run(store, Overrides(vetoed=["a"], error=answered(status)), NOW)
+    assert list(report.source_errors) == [SEATTLE.id]
+    assert store.get("a")["state"] == "published"
+    assert run(store, Overrides(vetoed=["a"]), NOW + DAY).vetoed == 1
 
 
 def test_no_city_is_asked_when_nothing_was_taken_out_for_a_veto(store):
