@@ -1,0 +1,1 @@
+Policy v0.6.10 (#312, #349), policy 3c0958d08a0f: all 279 cases, no reviewer or judge, compared with v166-short (v0.6.9) on selection: 97.5% -> 98.2% overall, no section lower, passes with no reruns. s099 (passed, not signed) is rejected as trivial and s100 (signed) is a decision, as on v0.6.9. $1.97.
