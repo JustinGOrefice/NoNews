@@ -210,6 +210,19 @@ server, with TLS only:
 4. **Restart the worker:** `docker compose up -d worker`. With `NONEWS_SMTP_HOST` set and
    another setting missing or a port mistyped, the worker stops at start and says which:
    `docker compose logs worker`.
+5. **Send a test email** to check the settings without waiting for a report
+   ([#456](https://github.com/JustinGOrefice/NoNews/issues/456)):
+   ```bash
+   docker compose exec worker nonews alert-test
+   ```
+   Run it in the `worker` container: it's the one that gets `deploy/.env`, so it has the mail
+   settings, and the `api` container has none. It uses the settings the worker started with, so
+   after changing `deploy/.env`, restart the worker (step 4) first. It says whether the mail
+   service took the email, or why it didn't (a wrong login, a port the mail service or the
+   droplet refuses, or a setting it names as missing), and never prints the password. It
+   doesn't open the database, so no report is marked as emailed. If it says the email was sent
+   but nothing arrives, look in spam and in the mail service's log: the service can still drop
+   mail from a sender address it hasn't verified.
 
 A failed send is logged (`docker compose logs worker`) and tried again the next round; no
 report is marked as emailed until the mail service has taken the email. The worker sends with
