@@ -29,7 +29,7 @@ from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from typing import Any
 
-from .sources import SOURCES_BY_ID
+from .sources import SOURCES_BY_ID, STATE_SOURCES
 from .store import Store
 from .yields import Failing, failures
 
@@ -44,6 +44,7 @@ SOURCE_FAILING_FOR = timedelta(days=3)
 # sources down hours apart, because each is asked on its own schedule: they share an email.
 SOURCES_EVERY = timedelta(days=1)
 TIMEOUT_S = 30.0
+STATE_IDS = frozenset(s.id for s in STATE_SOURCES)
 IMPLICIT_TLS_PORT = 465  # TLS from the start; any other port must offer STARTTLS
 DEFAULT_PORT = 587
 REASONS = {
@@ -162,9 +163,16 @@ def compose_failing(settings: MailSettings, failing: list[Failing], now: datetim
         lines.append(f"    {one_line(f.error)}")
     lines += [
         "",
-        f"NoNews still asks {'it' if one else 'them'} on the usual schedule. You won't be emailed "
-        "about this again",
-        f"unless {'it' if one else 'one'} works and then fails for as long.",
+        f"You won't be emailed about this again unless {'it' if one else 'one'} works and then "
+        "fails for as long.",
+    ]
+    if any(f.source_id in STATE_IDS for f in failing):  # pipeline.fetch_state_laws stops there
+        lines += [
+            "",
+            "One Open States key reads every state legislature. If a state above got a 401 or 403,",
+            "the key is refused and no state's laws are being read.",
+        ]
+    lines += [
         "",
         "A 401 or 403 means the source refuses NoNews, or its key if it needs one (wiki: Backend",
         "Setup). To see every source failing now, on the server in ~/NoNews/deploy run:",

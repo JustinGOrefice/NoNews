@@ -479,8 +479,8 @@ more is marked `!`: the source criteria drop a feed broken that long with no fix
 server with the mail settings, the worker also emails the editor about a source once it has failed
 for 3 days ([#467](https://github.com/JustinGOrefice/NoNews/issues/467), [[Hosting]]). Two things
 don't count as a source failing:
-- **A rate limit (429).** NoNews used up its own quota, so the error is in that run's report
-  only.
+- **An API's rate limit (429).** NoNews used up its own quota, so the error is in that run's report
+  only. A feed that answers 429 does count: NoNews has no quota there, so it's being turned away.
 - **A source NoNews stopped asking**, for example after its city token or API key was removed.
   When its latest failure is more than two days old, it's listed apart, under "Not asked since
   failing", and never marked.

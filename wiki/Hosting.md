@@ -202,12 +202,18 @@ feed that moved, a service that refuses NoNews or a key that stopped working sho
 `nonews sources`. Once a source has been failing for 3 days, the worker emails its name, since when
 it has failed, when it last worked and the latest error. Each failure is emailed once: a source
 that works again and then fails for another 3 days is a new email. At most one email goes a day, so
-a service that takes many sources down is one or two emails. It covers the sources under "Failing
-now" ([[Backend Setup]]), so not a rate limit, a paused source, or one NoNews no longer asks because
-its key was removed.
+a service that takes many sources down is one or two emails. One Open States key reads every state
+legislature, and NoNews stops at the first state that refuses it, so that email names one state and
+says that none is being read.
 
-A city's key that is replaced within about a month of failing costs readers nothing: the city's
-next good poll reads back over the gap ([[Backend Setup]]).
+It covers the sources under "Failing now" ([[Backend Setup]]), so not an API's rate limit, a paused
+source, or one NoNews hasn't asked for 2 days, for example because its key was removed. One case is
+listed there but not emailed: a city whose decisions are read but whose veto or override check keeps
+failing, because each good read of its decisions starts the 3 days again.
+
+If a city's key is replaced within about a month of failing, no decision is lost: the city's next
+good poll reads back over the gap ([[Backend Setup]]). Decisions more than 3 days old by then keep
+their own dates, so readers find them only under "Show earlier stories".
 
 Both are off until the mail settings are in `deploy/.env`. They go through a mail service's SMTP
 server, with TLS only:

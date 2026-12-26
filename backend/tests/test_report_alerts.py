@@ -298,12 +298,19 @@ def test_a_failed_check_doesnt_stop_the_worker(reported, tmp_path, caplog):
             raise RuntimeError("database is locked")
 
     reported.add_report("a1", "slanted", "", clock())
+    for at in (clock() - timedelta(days=3), clock()):
+        reported.fetch_failed("nyc-council", "403", at)
     outbox = Outbox()
-    worker.alerts = [Broken(), ReportAlert(reported, SETTINGS, outbox)]
-    worker.run(rounds=2)
-    assert len(calls) == 2
+    worker.alerts = [
+        Broken(),
+        ReportAlert(reported, SETTINGS, outbox),
+        SourceAlert(reported, SETTINGS, outbox),
+    ]
+    worker.run(rounds=1)
     assert "couldn't check whether to email the editor" in caplog.text
-    assert len(outbox.sent) == 1  # nor does it stop the other email
+    assert len(outbox.sent) == 2  # nor does it stop the other emails, in the same round
+    worker.run(rounds=1)
+    assert len(calls) == 2
 
 
 def test_worker_command_turns_the_email_on_with_the_settings(reported, mail_env):
