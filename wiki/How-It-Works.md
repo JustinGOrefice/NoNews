@@ -103,9 +103,9 @@
      listed in the feed when NoNews got it, so it shows as new, with its card still giving the signing or meeting date. Late means
      more than a day old and dated before NoNews last checked that source, so a new source's
      first look back, or what was passed while the worker or the source was down, adds nothing as new
-     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Since about 8 December 2026 Legistar
-     has refused every request, so only Chicago, Houston and Mesa bring new decisions for now,
-     and the app's city picker offers only those three
+     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Legistar refused
+     every request from about 8 December 2026, so the app's city picker offers only Chicago,
+     Houston and Mesa until the server gets answers from it again
      ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
      the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United

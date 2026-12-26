@@ -120,7 +120,7 @@ from before this change still offers every city.
 **What a council passes during an outage is read once its city answers again.** Each poll looks
 back 10 days (Houston, Mesa and San José 45, Sacramento 90), counted from the city's last answer
 and not from the day of the poll. A city that has never answered counts from the first time it
-failed. For the cities Legistar blocks that is 17 December, when the server first started, so
+failed. For the cities Legistar blocked that is 17 December, when the server first started, so
 their first good poll reads back to 7 December (San José to 2 November, Sacramento to
 18 September). Two limits:
 
