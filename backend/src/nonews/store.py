@@ -159,7 +159,8 @@ CREATE TABLE IF NOT EXISTS polls (
 
 -- How each source's last fetch went, so a broken one shows in `nonews sources`: the source
 -- criteria drop a feed broken for two weeks (wiki: Editorial Policy Review). Only the
--- latest error is kept.
+-- latest error is kept. A city's veto or override check that fails has its own row, by its key
+-- in polls (veto:denver-council), and only while it fails: Store.check_ok.
 CREATE TABLE IF NOT EXISTS source_health (
     source_id      TEXT PRIMARY KEY,
     last_ok        TEXT,  -- when it last answered, with or without anything new
@@ -188,7 +189,8 @@ CREATE TABLE IF NOT EXISTS report_alerts (
 );
 
 -- The editor's email about sources that keep failing (alerts.py, #467): the failure it last named
--- for each source, by the day it started (source_health.failing_since), and when that email went.
+-- for each source or check, by the day it started (source_health.failing_since), and when that
+-- email went.
 -- A source that works again and then fails has a new start, so it is named again.
 CREATE TABLE IF NOT EXISTS source_alerts (
     source_id      TEXT PRIMARY KEY,
@@ -1632,6 +1634,12 @@ class Store:
                 (source_id, now.isoformat()),
             )
 
+    def check_ok(self, key: str) -> None:
+        """A city's veto or override check worked: its failure, if any, is over. Nothing is
+        kept while it works, since /health reads the newest last_ok as a fetch of a source."""
+        with self._conn() as conn:
+            conn.execute("DELETE FROM source_health WHERE source_id = ?", (key,))
+
     def last_ok(self, source_id: str) -> datetime | None:
         """When the source last answered a poll, or None if it never has."""
         with self._conn() as conn:
@@ -1649,6 +1657,15 @@ class Store:
         since = row["failing_since"] if row else None
         return datetime.fromisoformat(since) if since else None
 
+    def last_failed(self, source_id: str) -> datetime | None:
+        """The latest failure kept for a source, or a check by its key; None while it works."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT last_failed FROM source_health WHERE source_id = ?", (source_id,)
+            ).fetchone()
+        at = row["last_failed"] if row else None
+        return datetime.fromisoformat(at) if at else None
+
     def fetch_failed(self, source_id: str, error: str, now: datetime) -> None:
         """Keeps the date it started failing; the date and error are the latest ones."""
         with self._conn() as conn:
@@ -1661,7 +1678,8 @@ class Store:
             )
 
     def failing_sources(self) -> list[dict[str, Any]]:
-        """Sources whose latest fetch failed, longest failing first."""
+        """Sources whose latest fetch failed, and cities' veto and override checks that did
+        (source_id is then the check's key), longest failing first."""
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT source_id, last_ok, failing_since, last_failed, last_error "
@@ -1680,8 +1698,8 @@ class Store:
         ]
 
     def sources_alerted(self) -> tuple[dict[str, datetime], datetime | None]:
-        """The failure the editor was last emailed about for each source, by when it started,
-        and when the last such email went (None before the first)."""
+        """The failure the editor was last emailed about for each source or check, by when it
+        started, and when the last such email went (None before the first)."""
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT source_id, failing_since, sent_at FROM source_alerts"

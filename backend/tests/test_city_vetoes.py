@@ -270,6 +270,21 @@ def test_a_failing_service_is_asked_three_times_and_one_that_says_no_once():
         assert asked == ["1"]
 
 
+def test_a_city_none_of_whose_histories_can_be_read_is_failing():
+    """With one or two published stories there are never three failures in a row."""
+    for stories in ({"s1": page(1)}, {"s1": page(1), "s2": page(2)}):
+        down, asked = histories(dict.fromkeys("12", 500))
+        with pytest.raises(httpx.HTTPStatusError):
+            list(down.vetoed_in_history(SEATTLE, stories))
+        assert len(asked) == len(stories)
+    # One answer is enough to say the service works, even that an item is gone.
+    for answer in (404, SEATTLE_PASSED):
+        client, _ = histories({"1": 500, "2": answer})
+        assert list(client.vetoed_in_history(SEATTLE, {"s1": page(1), "s2": page(2)})) == []
+    client, _ = histories({"1": 404})
+    assert list(client.vetoed_in_history(SEATTLE, {"s1": page(1)})) == []
+
+
 def test_a_service_that_times_out_is_asked_three_times():
     asked = []
 
@@ -472,6 +487,7 @@ def test_a_history_check_that_fails_part_way_keeps_what_it_read_and_waits_a_day(
     cities = Vetoes(in_history=["read"], history_error=error)
     pipeline.fetch_city_decisions(store, cities, report, NOW)
     assert list(report.source_errors) == [SEATTLE.id]
+    assert [f["source_id"] for f in store.failing_sources()] == [f"veto:{SEATTLE.id}"]
     assert report.vetoed == 1
     assert store.get("read")["state"] == "retracted"
     assert store.get("unread")["state"] == "published"
@@ -524,7 +540,7 @@ def test_a_refused_veto_check_waits_a_day(store, status):
     pipeline.fetch_city_decisions(store, Vetoes(stored=["a"], error=error), report, NOW)
     assert report.new == 1
     assert report.source_errors == {SEATTLE.id: f"HTTPStatusError: {error}"}
-    assert [f["source_id"] for f in store.failing_sources()] == [SEATTLE.id]
+    assert [f["source_id"] for f in store.failing_sources()] == [f"veto:{SEATTLE.id}"]
     again = Vetoes()
     pipeline.fetch_city_decisions(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
     assert again.asked == []  # marked as checked
