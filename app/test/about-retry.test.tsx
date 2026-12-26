@@ -18,6 +18,7 @@ jest.mock('expo-router', () => ({
     }, [load]),
 }));
 jest.mock('@/components/digest-settings', () => ({ DigestSettings: () => null }));
+jest.mock('@/components/checkin-settings', () => ({ CheckinSettings: () => null }));
 
 const SOURCE = { id: 'npr', name: 'NPR', homepage: '', kind: 'public_broadcaster' };
 let online = false;

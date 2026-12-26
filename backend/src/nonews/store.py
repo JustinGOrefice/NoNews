@@ -109,6 +109,24 @@ CREATE TABLE IF NOT EXISTS checkins (
 );
 CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
 
+-- What's left of feedback, problem reports and check-ins once their rows are deleted, a year on
+-- (#421, ANSWERS_KEPT): one count per week and per story, section, answer and reason, so the
+-- editor can still compare this year with last. A week can have both rows and totals while its
+-- rows are going, one night at a time; the editor's counts add the two. Report notes and
+-- resolutions aren't kept. `what` is feedback, report or checkin; for a check-in, `kind` is
+-- returning or new.
+CREATE TABLE IF NOT EXISTS weekly_totals (
+    week        TEXT NOT NULL,             -- the Monday (UTC) that starts the week
+    what        TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT '',  -- feedback: useful, not_for_me or section
+    category    TEXT NOT NULL DEFAULT '',  -- the section ('' if the story is gone)
+    article_id  TEXT NOT NULL DEFAULT '',
+    reason      TEXT NOT NULL DEFAULT '',
+    tag         TEXT NOT NULL DEFAULT '',
+    n           INTEGER NOT NULL,
+    PRIMARY KEY (week, what, kind, category, article_id, reason, tag)
+);
+
 -- Local scopes readers asked for, by UTC day (#116, #227): a state's laws, a city's decisions or
 -- a country's own sources are classified only while someone reads them. Only the scope and the
 -- day are kept: no count, reader id, device, address or time of day. Kept for WANTED_FOR.
@@ -173,6 +191,10 @@ CREATE TABLE IF NOT EXISTS report_alerts (
 MAX_ATTEMPTS = 3
 # A local scope stays wanted this long after a reader last asked for it (#116).
 WANTED_FOR = timedelta(days=30)
+# Feedback, problem reports and check-ins are kept this long, then folded into weekly_totals
+# (#421). The worker does it each night, so a row goes within a day after its year. A check-in
+# keeps only its week, so it goes once its whole week is a year old: up to a week later.
+ANSWERS_KEPT = timedelta(days=365)
 # When a scope becomes wanted, its local items listed within this long are classified; older
 # ones stay pending, unclassified.
 BACKLOG = timedelta(days=30)
@@ -1323,9 +1345,16 @@ class Store:
     def report_rate(self, since: datetime) -> tuple[int, int]:
         """(reports, stories published) since a date: the report-a-problem rate."""
         with self._conn() as conn:
-            reports = conn.execute(
-                "SELECT count(*) FROM reports WHERE at >= ?", (since.isoformat(),)
-            ).fetchone()[0]
+            reports = (
+                conn.execute(
+                    "SELECT count(*) FROM reports WHERE at >= ?", (since.isoformat(),)
+                ).fetchone()[0]
+                + conn.execute(  # and deleted ones' weekly totals (#421)
+                    "SELECT coalesce(sum(n), 0) FROM weekly_totals "
+                    "WHERE what = 'report' AND week >= ?",
+                    (week_start(since).isoformat(),),
+                ).fetchone()[0]
+            )
             stories = conn.execute(
                 f"SELECT {SHOWN} AND published_at >= ?",
                 (since.isoformat(),),
@@ -1354,17 +1383,25 @@ class Store:
     def feedback_summary(self, since: datetime, top: int = 5) -> dict[str, Any]:
         """Feedback since a date, counted for the editor: by section, reason and story."""
         start = since.isoformat()
+        # Rows still kept, and the weekly totals of deleted ones (#421) from the week `since`
+        # falls in on: older weeks are counted whole.
+        answers = (
+            "WITH fb AS (SELECT kind, category, article_id, reason, tag, 1 AS n FROM feedback "
+            "WHERE at >= ? UNION ALL SELECT kind, category, nullif(article_id, ''), reason, tag, n "
+            "FROM weekly_totals WHERE what = 'feedback' AND week >= ?) "
+        )
+        params = (start, week_start(since).isoformat())
         with self._conn() as conn:
             counts = conn.execute(
-                "SELECT kind, category, reason, tag, count(*) AS n FROM feedback WHERE at >= ? "
+                answers + "SELECT kind, category, reason, tag, sum(n) AS n FROM fb "  # noqa: S608
                 "GROUP BY kind, category, reason, tag",
-                (start,),
+                params,
             ).fetchall()
             stories = conn.execute(
-                "SELECT f.kind, f.article_id, a.headline, a.source_id, count(*) AS n "
-                "FROM feedback f JOIN articles a ON a.id = f.article_id WHERE f.at >= ? "
+                answers + "SELECT f.kind, f.article_id, a.headline, a.source_id, sum(f.n) AS n "
+                "FROM fb f JOIN articles a ON a.id = f.article_id "
                 "GROUP BY f.kind, f.article_id ORDER BY n DESC, f.article_id",
-                (start,),
+                params,
             ).fetchall()
             published = conn.execute(
                 f"SELECT category, {SHOWN} AND published_at >= ? GROUP BY category",
@@ -1405,6 +1442,61 @@ class Store:
                 (week_start(now).isoformat(), int(returning)),
             )
 
+    def forget_old_answers(self, now: datetime) -> dict[str, int]:
+        """Delete feedback, problem reports and check-ins older than ANSWERS_KEPT, keeping only
+        their counts in weekly_totals (#421). Run by the worker each night, before the backup. A
+        report's note and resolution go with it. Returns how many rows of each were deleted."""
+        cutoff = (now.astimezone(UTC) - ANSWERS_KEPT).isoformat()
+        # A check-in's week goes once all of it is older than ANSWERS_KEPT.
+        last_week = (week_start(now - ANSWERS_KEPT) - timedelta(weeks=1)).isoformat()
+        totals: dict[tuple[str, ...], int] = {}
+
+        def count(when: str, *key: str) -> None:
+            k = (week_start(datetime.fromisoformat(when)).isoformat(), *key)
+            totals[k] = totals.get(k, 0) + 1
+
+        with self._conn() as conn:
+            conn.execute("PRAGMA secure_delete = ON")  # this connection only
+            conn.execute("BEGIN IMMEDIATE")  # count and delete the same rows
+            feedback = conn.execute(
+                "SELECT at, kind, category, coalesce(article_id, '') AS article_id, reason, tag "
+                "FROM feedback WHERE at < ?",
+                (cutoff,),
+            ).fetchall()
+            for r in feedback:
+                count(r["at"], "feedback", r["kind"], r["category"], r["article_id"], r["reason"],
+                      r["tag"])  # fmt: skip
+            reports = conn.execute(
+                "SELECT r.at, coalesce(a.category, '') AS category, r.article_id, r.reason "
+                "FROM reports r LEFT JOIN articles a ON a.id = r.article_id WHERE r.at < ?",
+                (cutoff,),
+            ).fetchall()
+            for r in reports:
+                count(r["at"], "report", "", r["category"], r["article_id"], r["reason"], "")
+            checkins = conn.execute(
+                "SELECT week, came_back, count(*) AS n FROM checkins WHERE week <= ? "
+                "GROUP BY week, came_back",
+                (last_week,),
+            ).fetchall()
+            for r in checkins:
+                k = (r["week"], "checkin", "returning" if r["came_back"] else "new", "", "", "", "")
+                totals[k] = totals.get(k, 0) + int(r["n"])
+            conn.executemany(
+                "INSERT INTO weekly_totals "
+                "(week, what, kind, category, article_id, reason, tag, n) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (week, what, kind, category, article_id, reason, tag) "
+                "DO UPDATE SET n = n + excluded.n",
+                [(*k, n) for k, n in sorted(totals.items())],
+            )
+            return {
+                "feedback": conn.execute("DELETE FROM feedback WHERE at < ?", (cutoff,)).rowcount,
+                "reports": conn.execute("DELETE FROM reports WHERE at < ?", (cutoff,)).rowcount,
+                "checkins": conn.execute(
+                    "DELETE FROM checkins WHERE week <= ?", (last_week,)
+                ).rowcount,
+            }
+
     def weekly_metrics(self, now: datetime, weeks: int = 8) -> list[dict[str, Any]]:
         """Each week's readers, returning readers, feedback, reports and stories, oldest first.
         None of it measures time spent in the app."""
@@ -1428,6 +1520,19 @@ class Store:
                 reports = conn.execute(
                     "SELECT count(*) FROM reports WHERE at >= ? AND at < ?", (lo, hi)
                 ).fetchone()[0]
+                # A week over a year old has only its totals left (#421).
+                for what, kind, n in conn.execute(
+                    "SELECT what, kind, sum(n) FROM weekly_totals WHERE week = ? "
+                    "GROUP BY what, kind",
+                    (lo,),
+                ):
+                    if what == "checkin":
+                        readers += n
+                        returning += n if kind == "returning" else 0
+                    elif what == "feedback":
+                        kinds[kind] = kinds.get(kind, 0) + n
+                    else:
+                        reports += n
                 published = conn.execute(
                     f"SELECT {SHOWN} AND published_at >= ? AND published_at < ?",
                     (lo, hi),

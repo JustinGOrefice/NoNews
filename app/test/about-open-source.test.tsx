@@ -16,6 +16,7 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (load: () => () => void) => jest.requireActual('react').useEffect(load, [load]),
 }));
 jest.mock('@/components/digest-settings', () => ({ DigestSettings: () => null }));
+jest.mock('@/components/checkin-settings', () => ({ CheckinSettings: () => null }));
 
 it('links to the source code, and to the licences screen on iOS and Android', async () => {
   globalThis.fetch = jest.fn(async () => ({
