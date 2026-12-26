@@ -25,9 +25,9 @@
      the national feed its copy: the country feed's copy is skipped when the national one is
      already stored, and the national copy is always stored.
    - **Licence credits** (`licence` in `sources.py`): the UK's, Australia's and Ireland's official
-     records, Mesa's council minutes, and five of the sources on trial (Global Voices, SciDev.Net,
-     the European Commission, the EU's Court of Justice and ECDC), are under terms that ask for a
-     credit, a link to the licence or a note that the text was changed. Each of their stories shows
+     records, Mesa's council minutes, and six of the sources on trial (Global Voices, SciDev.Net,
+     the European Commission, the EU's Court of Justice, ECDC and New Zealand's Department of
+     Conservation), are under terms that ask for a credit, a link to the licence or a note that the text was changed. Each of their stories shows
      all three under "Read the original", kept in saved copies too, and About names the licence
      beside the source, or in the City councils entry for Mesa. Mesa's site puts its content under
      CC BY-NC-SA 3.0 United States and gives no words for a credit, so its credit is worded from
@@ -325,7 +325,8 @@
      the app shows a story's time as a date in the reader's time zone, which is wrong for a
      source that gives a date and no time. So each story carries a `day` when its source dates
      it that way: laws and council votes, Federal Register rules (sent as midnight in
-     Washington) and some Knowable stories (Knowable is paused). A final score's `day` is the
+     Washington), most of the New Zealand Department of Conservation's releases (midnight
+     there, the day before in UTC) and some Knowable stories (Knowable is paused). A final score's `day` is the
      one its league lists the game on, which its summary names. Otherwise `day` is null
      ([#380](https://github.com/JustinGOrefice/NoNews/issues/380)). Which sources date this way
      is listed source by source (`DATE_ONLY_SOURCE_IDS`): state laws, council decisions,

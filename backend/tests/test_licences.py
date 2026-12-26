@@ -28,6 +28,7 @@ CREDITS = {
     "eu-commission": "Source: European Commission, © European Union.",
     "eu-court": "Source: Court of Justice of the European Union.",
     "ecdc": "Source: European Centre for Disease Prevention and Control, © ECDC.",
+    "doc-nz": "Source: Department of Conservation (NZ).",
     "mesa-council": "Based on the Mesa City Council's minutes, by the City of Mesa.",
 }
 WRITER = "Lina Ma"
