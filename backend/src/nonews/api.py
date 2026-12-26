@@ -20,7 +20,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import balance
 from .env import flag, hours
 from .ops import backup_folder, newest_backup
-from .sources import ALL_SOURCES_BY_ID, HELD_SOURCE_IDS, RESULTS_LEAGUES, SOURCES_BY_ID, Source
+from .sources import (
+    ALL_SOURCES_BY_ID,
+    HELD_SOURCE_IDS,
+    PAUSED_SOURCES,
+    RESULTS_LEAGUES,
+    SOURCES_BY_ID,
+    Source,
+)
 from .store import CURSOR_SEP, Store, cursor_after, local_scopes, results_cursor
 from .story_day import story_day
 
@@ -527,7 +534,9 @@ def create_app(
 
     @app.get("/v1/articles/{article_id}", dependencies=[cache_for(FRESH_FOR_S)])
     def article(article_id: str) -> dict[str, Any]:
-        found = store.get(article_id)
+        """One story. A paused source's story answers with state "paused", its source, link and
+        date, and nothing NoNews wrote, so its page says why it's hidden (#422)."""
+        found = store.get(article_id) or store.paused(article_id)
         if not found:
             raise HTTPException(404, "article not found")
         return with_source(found)
@@ -562,5 +571,12 @@ def create_app(
             {**source_details(s), "offered": s.id not in HELD_SOURCE_IDS}
             for s in SOURCES_BY_ID.values()
         ]
+
+    @app.get("/v1/sources/paused", dependencies=[cache_for(SOURCES_FRESH_FOR_S)])
+    def paused_sources() -> list[str]:
+        """The ids of the sources paused for now (sources.PAUSED_SOURCES). The app shows only the
+        headline and link of a story a reader saved from one (#422). Not in /v1/sources, which
+        apps list in About as sources NoNews reads."""
+        return [s.id for s in PAUSED_SOURCES]
 
     return app

@@ -165,9 +165,26 @@ export type BalanceReport = {
 
 /**
  * published: in the feed. retracted: withdrawn by the editor. updating: the source revised it
- * and it's being reclassified. removed: after a revision it no longer meets the policy.
+ * and it's being reclassified. removed: after a revision it no longer meets the policy. A paused
+ * source's story is a PausedStory, not an Article.
  */
 export type StoryState = 'published' | 'retracted' | 'updating' | 'removed';
+
+/**
+ * A story from a source paused while NoNews asks for its permission (#389, #404): hidden, not
+ * retracted. The server sends where it was published, when and in which section, and none of
+ * NoNews's rewrite, so its page can say why it's hidden (#422). A server before then answers 404.
+ */
+type PausedFields = 'id' | 'source_id' | 'source' | 'url' | 'published_at' | 'day' | 'category';
+export type PausedStory = Pick<Article, PausedFields> & {
+  state: 'paused';
+  /** Whether the editor had retracted it before its source was paused. */
+  retracted: boolean;
+};
+
+export function isPaused(story: Article | PausedStory): story is PausedStory {
+  return story.state === 'paused';
+}
 
 export type Format = 'quick' | 'long';
 
@@ -505,8 +522,8 @@ export function scoreCredit(article: Pick<Article, 'source'>): string {
     : 'BALLDONTLIE game data';
 }
 
-export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {
-  return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, { signal });
+export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article | PausedStory> {
+  return getJson<Article | PausedStory>(`/v1/articles/${encodeURIComponent(id)}`, { signal });
 }
 
 export type ReportReason =
@@ -589,6 +606,11 @@ export function fetchCorrections(signal?: AbortSignal): Promise<CorrectionListin
 
 export function fetchSources(signal?: AbortSignal): Promise<Source[]> {
   return getJson<Source[]>('/v1/sources', { signal });
+}
+
+/** The ids of the sources paused for now (#422). A server before then answers 404. */
+export function fetchPausedSources(signal?: AbortSignal): Promise<string[]> {
+  return getJson<string[]>('/v1/sources/paused', { signal });
 }
 
 /** The balance counts, or null while the editor hasn't published them yet (the server's 404). */

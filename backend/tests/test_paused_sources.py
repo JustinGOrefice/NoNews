@@ -56,7 +56,7 @@ def test_paused_outlets_are_not_listed_as_sources(api):
 
 
 @pytest.mark.parametrize("source", PAUSED_SOURCES, ids=lambda s: s.id)
-def test_its_stories_are_in_no_feed_and_have_no_page(store, api, source):
+def test_its_stories_are_in_no_feed_and_their_page_says_why(store, api, source):
     section = source.leaning_category
     add(store, "shown", "example-news", "Senate passes farm bill", category=section)
     add(store, "hidden", source.id, HEADLINE, 1, category=section)
@@ -65,9 +65,49 @@ def test_its_stories_are_in_no_feed_and_have_no_page(store, api, source):
         assert [i["id"] for i in page["items"]] == ["shown"]
         assert page["newest_story_at"] == NOW.isoformat()  # not the hidden one's, an hour later
     assert api.get("/v1/articles/shown").status_code == 200
-    assert api.get("/v1/articles/hidden").status_code == 404
+    # Not a silent removal: the page says the source is paused, with none of NoNews's rewrite
+    # (#422). Feedback and reports are for stories readers can read.
+    paused = api.get("/v1/articles/hidden")
+    assert paused.status_code == 200
+    body = paused.json()
+    assert body["state"] == "paused"
+    assert body["source"]["id"] == source.id
+    assert body["url"] == "https://example.org/hidden"
+    assert body["retracted"] is False
+    assert set(body) == {"id", "source_id", "url", "published_at", "category", "state"} | {
+        "retracted",
+        "source",
+        "day",
+    }
+    assert HEADLINE not in paused.text  # the headline, summary and why it matters are NoNews's
     report = {"reason": "factual_error", "note": ""}
     assert api.post("/v1/articles/hidden/reports", json=report).status_code == 404
+    assert api.post("/v1/articles/hidden/feedback", json={"kind": "useful"}).status_code == 404
+
+
+def test_a_story_of_its_that_was_never_published_has_no_page(store, api):
+    waiting = RawArticle("waiting", PAUSED, "https://example.org/waiting", HEADLINE, "", NOW)
+    store.add_raw([waiting], NOW)
+    assert store.paused("waiting") is None
+    assert api.get("/v1/articles/waiting").status_code == 404
+    assert api.get("/v1/articles/nothing").status_code == 404
+
+
+def test_a_retracted_story_of_its_says_it_was_retracted(store, api):
+    add(store, "hidden", PAUSED, HEADLINE)
+    store.retract("hidden", "Wrong country.", NOW)
+    body = api.get("/v1/articles/hidden").json()
+    assert (body["state"], body["retracted"]) == ("paused", True)
+    assert "Wrong country." not in str(body)  # the note is shown again once the source is back
+
+
+def test_an_unpaused_story_is_not_shown_as_paused(store):
+    add(store, "shown", "example-news", "Senate passes farm bill")
+    assert store.paused("shown") is None
+
+
+def test_the_paused_sources_are_listed_for_saved_copies(api):
+    assert api.get("/v1/sources/paused").json() == [s.id for s in PAUSED_SOURCES]
 
 
 def test_a_story_other_outlets_carried_is_led_by_one_of_them(store, api):

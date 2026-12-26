@@ -15,6 +15,7 @@ import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
 import { feedCopy } from '@/lib/kept-feeds';
 import { useMarkOpened } from '@/lib/opened';
+import { notePaused, pausedBanner, usePausedSources } from '@/lib/paused';
 import { isSaved, removeSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { usePageTitle } from '@/hooks/use-page-title';
@@ -26,12 +27,14 @@ import {
   fetchArticle,
   formatDate,
   storyDate,
+  isPaused,
   isResult,
   MAYOR_NOTE,
   NotFoundError,
   type OtherVersion,
   otherVersions,
   outletName,
+  type PausedStory,
   scoreCredit,
   type StoryState,
   waitingForMayor,
@@ -58,7 +61,7 @@ export default function ArticleScreen() {
   const theme = useTheme();
   // The feed's copy, drawn at once, until the story itself arrives with its state and any
   // corrections: a story retracted since still gets its banner (#108).
-  const [article, setArticle] = useState<Article | null>(() => feedCopy(id) ?? null);
+  const [article, setArticle] = useState<Article | PausedStory | null>(() => feedCopy(id) ?? null);
   const [error, setError] = useState<string | null>(null);
   /** The server has no public story by this id any more: pulled since it was in the feed. */
   const [gone, setGone] = useState(false);
@@ -72,7 +75,11 @@ export default function ArticleScreen() {
   useEffect(() => {
     const controller = new AbortController();
     fetchArticle(id, controller.signal)
-      .then(setArticle)
+      .then((found) => {
+        // Its saved copy, on Saved too, is trimmed at once (#422).
+        if (isPaused(found)) notePaused(found.source.id);
+        setArticle(found);
+      })
       .catch((e) => {
         if (controller.signal.aborted) return;
         if (e instanceof NotFoundError) {
@@ -85,15 +92,8 @@ export default function ArticleScreen() {
     return () => controller.abort();
   }, [id]);
 
-  if (error && !article) {
-    return <Unavailable copy={copy} error={error} gone={gone} />;
-  }
-  if (!article) {
-    return (
-      <ThemedView style={styles.center}>
-        <ActivityIndicator color={theme.textSecondary} />
-      </ThemedView>
-    );
+  if (!article || isPaused(article)) {
+    return <NoArticle story={article} copy={copy} error={error} gone={gone} />;
   }
 
   const doc = article.document;
@@ -199,8 +199,90 @@ const SAVE_ERROR = {
 };
 
 /** The browser's title is the headline, or the saved copy's when there's no other. */
-function useStoryTitle(article: Article | null, copy: SavedStory | undefined) {
-  usePageTitle((article ?? copy)?.headline);
+function useStoryTitle(article: Article | PausedStory | null, copy: SavedStory | undefined) {
+  usePageTitle((article && !isPaused(article) ? article : copy)?.headline);
+}
+
+/**
+ * What the page shows in place of the story: a paused source's note (#422), the wait for the
+ * story, or the reader's saved copy or why there's nothing.
+ */
+function NoArticle({
+  story,
+  copy,
+  error,
+  gone,
+}: {
+  story: PausedStory | null;
+  copy: SavedStory | undefined;
+  error: string | null;
+  gone: boolean;
+}) {
+  const theme = useTheme();
+  const paused = usePausedSources();
+  if (story) return <Paused story={story} retracted={story.retracted} copy={copy} />;
+  if (!error) {
+    return (
+      <ThemedView style={styles.center}>
+        <ActivityIndicator color={theme.textSecondary} />
+      </ThemedView>
+    );
+  }
+  // Offline, say: a saved copy from a paused source still shows only its headline.
+  if (copy && paused.includes(copy.source.id)) return <Paused story={copy} copy={copy} />;
+  return <Unavailable copy={copy} error={error} gone={gone} />;
+}
+
+/**
+ * A story from a source paused while NoNews asks for its permission (#389, #404): hidden, not
+ * retracted (#422). Its page says so and links to the original, with none of NoNews's rewrite: a
+ * saved copy keeps only its headline here, and can still leave Saved.
+ */
+function Paused({
+  story,
+  retracted,
+  copy,
+}: {
+  story: Pick<PausedStory, 'source' | 'url' | 'category' | 'published_at' | 'day'>;
+  /** What the server said; unknown for a saved copy opened offline. */
+  retracted?: boolean;
+  copy: SavedStory | undefined;
+}) {
+  const theme = useTheme();
+  const section = categoryInfo(story.category);
+  return (
+    <ThemedView style={styles.flex}>
+      <ScrollView contentContainerStyle={styles.content}>
+        {section && (
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            {section.title.toUpperCase()}
+          </ThemedText>
+        )}
+        <ThemedView type="backgroundSelected" style={styles.callout}>
+          <ThemedText type="smallBold">{pausedBanner(story.source, retracted)}</ThemedText>
+        </ThemedView>
+        {copy && <ThemedText style={styles.headline}>{copy.headline}</ThemedText>}
+        <ThemedText type="small" themeColor="textSecondary">
+          {story.source.name} · {storyDate(story)}
+          {copy && aiNote(copy)}
+        </ThemedText>
+        <OriginalButton url={story.url} name={story.source.name} />
+        {copy && (
+          <Pressable
+            onPress={() => removeSaved(copy.id).catch(() => {})}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.button,
+              { borderColor: theme.text },
+              styles.docButton,
+              pressed && styles.pressed,
+            ]}>
+            <ThemedText type="smallBold">Remove from Saved</ThemedText>
+          </Pressable>
+        )}
+      </ScrollView>
+    </ThemedView>
+  );
 }
 
 /**
@@ -307,7 +389,6 @@ function OtherVersions({ title, versions }: { title: string; versions: OtherVers
 /** The link to the source and the note on how the summary was written. A final score has
  * neither a page to link to nor an AI summary. */
 function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' | 'credit'> }) {
-  const theme = useTheme();
   const shown = article.source.postseason
     ? 'A playoff final score, shown to every reader.'
     : 'A final score, shown because you follow one of the teams.';
@@ -317,17 +398,7 @@ function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' 
     </ThemedText>
   ) : (
     <>
-      <Pressable
-        onPress={() => open(article.url)}
-        style={({ pressed }) => [
-          styles.button,
-          { backgroundColor: theme.text },
-          pressed && styles.pressed,
-        ]}>
-        <ThemedText type="smallBold" style={{ color: theme.background }}>
-          Read the original at {article.source.name}
-        </ThemedText>
-      </Pressable>
+      <OriginalButton url={article.url} name={article.source.name} />
 
       <ThemedText type="small" themeColor="textSecondary">
         This summary was written by AI from the source’s own text and checked against NoNews’s
@@ -335,6 +406,24 @@ function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' 
       </ThemedText>
       <LicenceCredit article={article} />
     </>
+  );
+}
+
+/** The button that opens the story at its source. */
+function OriginalButton({ url, name }: { url: string; name: string }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={() => open(url)}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: theme.text },
+        pressed && styles.pressed,
+      ]}>
+      <ThemedText type="smallBold" style={{ color: theme.background }}>
+        Read the original at {name}
+      </ThemedText>
+    </Pressable>
   );
 }
 
