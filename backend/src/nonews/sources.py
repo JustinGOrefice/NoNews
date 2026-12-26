@@ -495,6 +495,9 @@ class City:
     veto_days: int | None = None
     veto_types: frozenset[str] | None = None
     veto_title: str | None = None
+    # A veto is recorded only in the item's history: its status goes on saying "Passed" (#285).
+    # So the history of each story NoNews published there is read too (pipeline.withdraw_vetoed).
+    veto_in_history: bool = False
     # The open licence the city's records are reused under, for a city that gives one (#439).
     licence: Licence | None = None
 
@@ -560,7 +563,9 @@ MESA_LICENCE = Licence(
 # City's days (4 to 7), Louisville's (no number in the statute; 10 by the mayor's office),
 # Saint Paul's (5 business days) and Fresno's (10). Three windows are counted in council
 # meetings, so their days are a round figure: Baltimore (three meetings), Chicago (the next
-# meeting) and Nashville (the next meeting ten or more days on). No mayoral veto: Houston,
+# meeting) and Nashville (the next meeting ten or more days on). Milwaukee's budget isn't among
+# its veto_types: the mayor vetoes lines of it most years, and its history says "VETOED" for each
+# line, but the budget itself passes. No mayoral veto: Houston,
 # Mesa, Phoenix, Sacramento and San José, and Oakland until Measure EE (2026) takes effect.
 CITIES: tuple[City, ...] = (
     City("baltimore", "Baltimore", "md", "Baltimore City Council", "baltimore",
@@ -573,7 +578,7 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution", "Order"), site="https://chicityclerkelms.chicago.gov",
          system="elms", skip_categories=CHICAGO_ROUTINE, veto_days=30),
     City("columbus", "Columbus", "oh", "Columbus City Council", "columbus",
-         _types("Ordinance", "Resolution"), veto_days=10),
+         _types("Ordinance", "Resolution"), veto_days=10, veto_in_history=True),
     City("denver", "Denver", "co", "Denver City Council", "denver", _types("Bill", "Resolution"),
          veto_days=5, veto_types=_types("Bill")),
     City("fresno", "Fresno", "ca", "Fresno City Council", "fresno", _types("Action Item"),
@@ -582,7 +587,7 @@ CITIES: tuple[City, ...] = (
          _types("Ordinance", "Resolution"), site="https://www.houstontx.gov/citysec",
          system="houston", lookback=timedelta(days=45), every=timedelta(days=1)),
     City("kansascity", "Kansas City", "mo", "Kansas City Council", "kansascity",
-         _types("Ordinance", "Resolution"), veto_days=7),
+         _types("Ordinance", "Resolution"), veto_days=7, veto_in_history=True),
     City("louisville", "Louisville", "ky", "Louisville Metro Council", "louisville",
          _types("Ordinance", "Resolution"), veto_days=10),
     City("madison", "Madison", "wi", "Madison Common Council", "madison",
@@ -592,9 +597,11 @@ CITIES: tuple[City, ...] = (
          lookback=timedelta(days=45), every=timedelta(days=1), licence=MESA_LICENCE),
     City("milwaukee", "Milwaukee", "wi", "Milwaukee Common Council", "milwaukee",
          _types("Ordinance", "Charter Ordinance", "Resolution", "Resolution-Immediate Adoption",
-                "Budget"), veto_days=5),
+                "Budget"), veto_days=5, veto_in_history=True,
+         veto_types=_types("Ordinance", "Charter Ordinance", "Resolution",
+                           "Resolution-Immediate Adoption")),
     City("nashville", "Nashville", "tn", "Metro Nashville Council", "nashville",
-         _types("Bill", "Resolution"), veto_days=24),
+         _types("Bill", "Resolution"), veto_days=24, veto_in_history=True),
     City("newark", "Newark", "nj", "Newark Municipal Council", "newark",
          _types("Ordinance", "Resolution"), veto_days=10, veto_types=_types("Ordinance")),
     City("nyc", "New York City", "ny", "New York City Council", "nyc",
@@ -620,7 +627,7 @@ CITIES: tuple[City, ...] = (
          every=timedelta(days=1)),
     City("seattle", "Seattle", "wa", "Seattle City Council", "seattle",
          _types("Ordinance (Ord)", "Resolution (Res)"),
-         veto_days=10, veto_types=_types("Ordinance (Ord)")),
+         veto_days=10, veto_types=_types("Ordinance (Ord)"), veto_in_history=True),
     City("stpaul", "Saint Paul", "mn", "Saint Paul City Council", "stpaul",
          _types("Ordinance", "Resolution", "Resolution-Public Hearing"), veto_days=7),
 )  # fmt: skip

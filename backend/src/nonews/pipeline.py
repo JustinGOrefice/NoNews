@@ -231,7 +231,9 @@ CITY_GAP_MAX = timedelta(days=90)
 # files that changed in the last 90 days.
 CITY_EVERY = timedelta(hours=6)
 # Vetoes (#278): each Legistar and eLMS city once a day, one request, over the items passed in
-# the last VETO_LOOKBACK_DAYS. The minutes cities have no mayoral veto.
+# the last VETO_LOOKBACK_DAYS. The minutes cities have no mayoral veto. In the five cities whose
+# statuses don't show a veto (City.veto_in_history), also one request for each story published
+# from those days that the mayor could veto (#285): only a city readers chose has any.
 VETO_EVERY = timedelta(days=1)
 VETO_SYSTEMS = frozenset({"legistar", "elms"})
 # Shown to readers on the story's page and the Corrections page.
@@ -315,9 +317,12 @@ def withdraw_vetoed(
     last = store.last_polled(key)
     if last is not None and now - last < VETO_EVERY:
         return
-    since = (now - timedelta(days=VETO_LOOKBACK_DAYS)).date()
+    since = now - timedelta(days=VETO_LOOKBACK_DAYS)
+    stories = store.vetoable_stories(source.id, since) if city_of(source).veto_in_history else {}
     try:
-        ids = cities.vetoed(source, since, now.date())
+        ids = cities.vetoed(source, since.date(), now.date())
+        if stories:
+            ids += cities.vetoed_in_history(source, stories)
     except httpx.HTTPError as e:
         failed(store, report, source.id, e, now)
         log.warning("City veto check failed for %s: %s", source.id, e)

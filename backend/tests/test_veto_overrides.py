@@ -1,9 +1,9 @@
 """A council overriding the mayor's veto (#285): which records say so, the daily check on the
 stories NoNews took out for a veto, and the retracted story coming back with a public note.
 
-Every record here is made up. Legistar refused every request when this was written (#283), and
-no Chicago override had been recorded, so the names and shapes are from the research on #273
-and #285 and from Legistar's documentation."""
+Every record here is made up. The Legistar names marked with a city are that city's own, read from
+its lists and from real overridden items on 2026-12-26 (#285). No Chicago override had been
+recorded, so what one looks like there is a guess."""
 
 from datetime import timedelta
 
@@ -31,8 +31,25 @@ DAY = timedelta(days=1)
 @pytest.mark.parametrize(
     ("action", "passed", "result", "override"),
     [
-        ("Veto Overridden", None, "", True),  # Seattle
-        ("COMMON COUNCIL VETO OVERRIDDEN", None, "", True),  # Milwaukee
+        ("overridden", 1, "Pass", True),  # Seattle
+        ("Overridden", 1, "Pass", True),  # Pittsburgh
+        ("Overriden", None, "", True),  # Pittsburgh's spelling
+        ("Veto was Overridden", None, "", True),  # Pittsburgh
+        ("VETO OVERRIDDEN", None, "", True),  # Milwaukee
+        ("MAYORAL VETO OVERRIDDEN", None, "", True),  # Fresno
+        ("veto overridden", 1, "Pass", True),  # Denver
+        # Denver, bills 23-1960 and 21-1182
+        ("passed notwithstanding the disapproval or objections of the Mayor", 1, "Pass", True),
+        ("passed notwithstanding the disapproval or objections of the Mayor", 0, "Fail", False),
+        ("Passed Over the Mayor's Veto", 1, "Pass", True),  # Columbus, Pittsburgh
+        ("Passed Over the Mayor's Veto", None, "", True),
+        ("Passed Over the Mayor's Veto", 0, "Fail", False),
+        ("Adopt Not Withstanding the Mayor's Veto", 1, "Pass", True),  # Madison
+        ("Adopt Not Withstanding the Mayor's Veto", None, "", False),
+        ("Enacted by an Override of Mayor's Veto", None, "", True),  # Baltimore
+        ("Override of Mayor's Veto", 1, "Pass", True),  # Saint Paul
+        ("Override of Mayor's Veto", None, "", False),
+        ("Override of Mayor's Line Items Veto", 1, "Pass", False),  # the item had passed
         ("Overridden by Council", None, "", True),  # New York
         ("Overridden by Council", 1, "Pass", True),
         ("Override Mayoral Veto", 1, "Pass", True),  # Madison names the motion
@@ -40,7 +57,14 @@ DAY = timedelta(days=1)
         ("Override Mayoral Veto", 0, "Fail", False),
         ("Veto Overridden", 0, "Fail", False),
         ("Failed to Override Veto", None, "", False),
-        ("COMMON COUNCIL VETO SUSTAINED", None, "", False),
+        ("VETO SUSTAINED", 1, "Pass", False),  # Milwaukee
+        ("MAYORAL VETO UPHELD", 1, "Pass", False),  # Fresno
+        ("Sustained  the Mayor's Veto", 1, "Pass", False),  # Saint Paul
+        ("Move to Consider Override of Veto", 1, "Pass", False),  # Kansas City
+        ("override of indefinite deferral", 1, "Pass", False),  # Nashville: not a veto's
+        ("Override the Ruling of the Chair", 1, "Pass", False),  # Madison
+        ("not passed", 1, "Pass", False),  # Seattle's failed override (CB 120325)
+        ("Withdraw Veto", 1, "Pass", False),  # Madison
         ("Veto not overridden", None, "", False),
         ("Vetoed by Mayor", None, "", False),
         ("Passed", 1, "Pass", False),
@@ -100,6 +124,75 @@ def test_a_veto_that_stands_is_not_an_override():
         {"histories": history("MAYOR VETOED", "COMMON COUNCIL VETO SUSTAINED"), "42": matter(42)}
     )
     assert sustained.overridden(SEATTLE, {"a": SEATTLE_PAGE}) == []
+
+
+DENVER = SOURCES_BY_ID["denver-council"]
+OVER_THE_VETO = "passed notwithstanding the disapproval or objections of the Mayor"
+
+
+def denver_bill(flag, result):
+    """A Legistar client with one Denver bill as its API gives it after the council votes on the
+    veto: the status still says it was vetoed (bills 23-1960 and 21-1182)."""
+    rows = history("ordered published", "passed", "veto")
+    rows.append(
+        {
+            "MatterHistoryActionName": OVER_THE_VETO,
+            "MatterHistoryPassedFlag": flag,
+            "MatterHistoryPassedFlagName": result,
+        }
+    )
+    bill = matter(42, kind="Bill", status="Mayoral Veto")
+    return legistar_items({"matters": [bill], "42": bill, "histories": rows})
+
+
+def test_denvers_bill_passed_over_a_veto_is_read_though_its_status_says_vetoed():
+    client, requests = denver_bill(1, "Pass")
+    [article] = client.passed(DENVER, SINCE, TODAY)
+    assert article.overridden
+    assert article.mayor_until is None  # nothing left to wait for
+    assert article.description.endswith("(Bill, Veto Overridden).")
+    assert [r.url.path for r in requests] == [
+        "/v1/denver/matters",
+        "/v1/denver/matters/42/histories",
+    ]
+    assert client.overridden(DENVER, {"a": SEATTLE_PAGE}) == ["a"]  # and one already taken out
+
+
+def test_denvers_bill_whose_veto_stood_is_left_out():
+    client, _ = denver_bill(0, "Fail")
+    assert client.passed(DENVER, SINCE, TODAY) == []
+    assert client.overridden(DENVER, {"a": SEATTLE_PAGE}) == []
+
+
+def test_a_vetoed_item_outside_the_poll_isnt_asked_about():
+    """Not a decision type, or passed before the look-back: its history doesn't matter."""
+    items = [
+        matter(1, kind="Proclamation", status="Mayoral Veto"),
+        matter(2, kind="Bill", status="Mayoral Veto", passed="2026-11-01"),
+    ]
+    client, requests = legistar_items({"matters": items})
+    assert client.passed(DENVER, SINCE, TODAY) == []
+    assert [r.url.path for r in requests] == ["/v1/denver/matters"]
+
+
+@pytest.mark.parametrize("answer", [403, 404, 500, {"Message": "maintenance"}])
+def test_a_veto_that_cant_be_checked_doesnt_cost_the_other_decisions(answer):
+    items = [
+        matter(42, kind="Bill", status="Mayoral Veto"),
+        matter(43, kind="Bill"),
+    ]
+    client, _ = legistar_items({"matters": items, "histories": answer})
+    assert [a.title.split(":")[0] for a in client.passed(DENVER, SINCE, TODAY)] == ["Denver CB 43"]
+
+
+def test_a_decision_first_read_after_its_override_is_never_retracted(store):
+    """Its status goes on saying "Mayoral Veto", so the daily check still names it."""
+    client, _ = denver_bill(1, "Pass")
+    [article] = client.passed(DENVER, SINCE, TODAY)
+    publish(store, article)
+    assert client.vetoed(DENVER, SINCE, TODAY) == [article.id]
+    assert store.withdraw_vetoed([article.id], pipeline.VETO_NOTE, NOW + DAY) == 0
+    assert store.get(article.id)["state"] == "published"
 
 
 def test_a_page_without_an_item_number_is_never_asked_about():

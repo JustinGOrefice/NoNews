@@ -241,10 +241,10 @@ statistics and balance counts come after launch. The counts are measured from #8
   decision is published at the council's vote, and a mayor can veto it days or weeks later. When
   the city's own record shows the veto, the story is retracted automatically with a public note,
   so readers see what changed. This is the one automatic retraction: the source is the
-  government's record, not a judgment call. Not every veto is caught yet: one that a city records
-  only in the item's history, not its status (Seattle, Milwaukee, Saint Paul, Columbus and
-  Nashville), stays published for now ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)).
-  A veto the council overrides isn't treated as a veto.
+  government's record, not a judgment call. The veto is read from the item's status, or from its
+  history in the cities whose status doesn't show it (Seattle, Milwaukee, Columbus, Nashville and
+  Kansas City). When the mayor strikes only some lines of a budget, the story stays: the rest
+  passed. A veto the council overrides isn't treated as a veto.
   If the council overrides the veto after the story was retracted, the same story is restored
   with a second public note and listed as new, so there is one story per decision and readers
   see both turns ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)).
