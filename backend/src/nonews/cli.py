@@ -125,6 +125,10 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--backup-hour", type=int, default=3, help="UTC hour for the backup")
     worker.add_argument("--backup-dir", type=Path)
     worker.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
+    sub.add_parser(
+        "alert-test",
+        help="send one test email with the problem-report mail settings, to check them",
+    )
     return parser
 
 
@@ -198,6 +202,12 @@ def main() -> None:
         except ValueError as e:
             parser.error(str(e))
         return
+    if args.command == "alert-test":  # uses only the mail settings, not the database
+        from .alerts import send_test
+
+        sent, message = send_test(datetime.now(UTC))
+        print(message)
+        raise SystemExit(0 if sent else 1)
     store = Store(args.db)
 
     if args.command == "ingest":

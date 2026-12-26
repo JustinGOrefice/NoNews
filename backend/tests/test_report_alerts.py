@@ -324,3 +324,96 @@ def test_worker_command_turns_the_email_on_with_the_settings(reported, mail_env)
     cli.main()
     assert isinstance(seen["alert"], ReportAlert)
     assert seen["alert"].settings.host == "smtp.example.com"
+
+
+# --- the test email (nonews alert-test, #456) ----------------------------------------------
+
+FULL_ENV = {
+    "NONEWS_SMTP_HOST": "smtp.example.com",
+    "NONEWS_SMTP_PORT": "2525",
+    "NONEWS_SMTP_USER": "apikey",
+    "NONEWS_SMTP_PASSWORD": "secret",
+    "NONEWS_ALERT_FROM": "alerts@example.com",
+    "NONEWS_EDITOR_EMAIL": "editor@example.com",
+}
+
+
+def set_mail(mail_env, **changes):
+    for name, value in {**FULL_ENV, **changes}.items():
+        if value is None:
+            mail_env.delenv(name, raising=False)
+        else:
+            mail_env.setenv(name, value)
+
+
+def test_the_test_email_goes_with_the_workers_settings(mail_env):
+    set_mail(mail_env)
+    outbox = Outbox()
+    sent, text = alerts.send_test(NOW, outbox)
+    assert sent
+    assert text.startswith("Sent: smtp.example.com:2525 took the test email")
+    assert "from alerts@example.com to editor@example.com" in text
+    assert "secret" not in text
+    (message,) = outbox.sent
+    assert message["To"] == "editor@example.com"
+    assert message["From"] == "alerts@example.com"
+    assert message["Subject"] == "NoNews: test email about problem reports"
+    assert "No report was sent or marked" in message.get_content()
+
+
+def test_the_test_email_prefers_the_alert_address(mail_env):
+    set_mail(mail_env, NONEWS_ALERT_TO="me@example.net")
+    outbox = Outbox()
+    assert alerts.send_test(NOW, outbox)[0]
+    assert outbox.sent[0]["To"] == "me@example.net"
+
+
+def test_the_test_email_says_when_alerts_are_off(mail_env):
+    outbox = Outbox()
+    sent, text = alerts.send_test(NOW, outbox)
+    assert not sent
+    assert "off: NONEWS_SMTP_HOST isn't set" in text
+    assert outbox.sent == []
+
+
+def test_the_test_email_names_a_missing_setting(mail_env):
+    set_mail(mail_env, NONEWS_SMTP_PASSWORD=None)
+    outbox = Outbox()
+    sent, text = alerts.send_test(NOW, outbox)
+    assert not sent
+    assert "set NONEWS_SMTP_PASSWORD too" in text
+    assert outbox.sent == []
+
+
+def test_the_test_email_says_when_the_mail_service_refuses(mail_env):
+    set_mail(mail_env)
+
+    def refuse(settings, message):
+        raise smtplib.SMTPAuthenticationError(535, b"Authentication failed")
+
+    sent, text = alerts.send_test(NOW, refuse)
+    assert not sent
+    assert text.startswith("The test email wasn't sent through smtp.example.com:2525:")
+    assert "Authentication failed" in text
+    assert "secret" not in text
+
+
+def test_alert_test_command_sends_without_the_database(mail_env, fake_smtp, tmp_path, capsys):
+    set_mail(mail_env)
+    db = tmp_path / "nonews.db"
+    mail_env.setattr(sys, "argv", ["nonews", "--db", str(db), "alert-test"])
+    with pytest.raises(SystemExit) as stopped:
+        cli.main()
+    assert stopped.value.code == 0
+    assert ("send", "editor@example.com") in fake_smtp
+    assert "Sent:" in capsys.readouterr().out
+    assert not db.exists()  # the database wasn't opened, so no report was marked
+
+
+def test_alert_test_command_fails_when_alerts_are_off(mail_env, fake_smtp, tmp_path, capsys):
+    mail_env.setattr(sys, "argv", ["nonews", "--db", str(tmp_path / "nonews.db"), "alert-test"])
+    with pytest.raises(SystemExit) as stopped:
+        cli.main()
+    assert stopped.value.code == 1
+    assert fake_smtp == []
+    assert "NONEWS_SMTP_HOST isn't set" in capsys.readouterr().out

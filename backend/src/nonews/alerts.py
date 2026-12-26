@@ -132,14 +132,58 @@ def compose(settings: MailSettings, reports: list[dict[str, Any]], now: datetime
         "    docker compose exec api nonews reports",
         'and close each with `nonews resolve <id> --note "<what was done>"` (wiki: Hosting).',
     ]
+    subject = f"NoNews: {count} new problem {'report' if count == 1 else 'reports'}"
+    return _message(settings, subject, lines, now)
+
+
+def compose_test(settings: MailSettings, now: datetime) -> EmailMessage:
+    """The email `nonews alert-test` sends, to check the mail settings. It names no report."""
+    lines = [
+        "This is a test of the NoNews problem-report email, sent by `nonews alert-test`.",
+        "",
+        "It came through the same mail service and settings as the worker's emails about new",
+        "problem reports, so those will reach this address too. No report was sent or marked",
+        "as emailed.",
+    ]
+    return _message(settings, "NoNews: test email about problem reports", lines, now)
+
+
+def _message(settings: MailSettings, subject: str, lines: list[str], now: datetime) -> EmailMessage:
     message = EmailMessage()
-    message["Subject"] = f"NoNews: {count} new problem {'report' if count == 1 else 'reports'}"
+    message["Subject"] = subject
     message["From"] = settings.sender
     message["To"] = settings.to
     message["Date"] = formatdate(now.timestamp(), localtime=False, usegmt=True)
     message["Message-ID"] = make_msgid(domain=settings.sender.rpartition("@")[2] or None)
     message.set_content("\n".join(lines) + "\n")
     return message
+
+
+def send_test(
+    now: datetime, send: Callable[[MailSettings, EmailMessage], None] = send_smtp
+) -> tuple[bool, str]:
+    """Send the test email with the settings in the environment, for `nonews alert-test`.
+    Returns whether the mail service took it, and what to tell the editor. It doesn't touch
+    the database, and the password is never in what it returns."""
+    try:
+        settings = MailSettings.from_env()
+    except ValueError as e:
+        return False, f"The test email wasn't sent: {e} (wiki: Hosting)."
+    if settings is None:
+        return False, (
+            "The problem-report email is off: NONEWS_SMTP_HOST isn't set. Add the mail "
+            "settings to deploy/.env and restart the worker (wiki: Hosting)."
+        )
+    where = f"{settings.host}:{settings.port}"
+    try:
+        send(settings, compose_test(settings, now))
+    except OSError as e:  # smtplib's and ssl's errors are OSErrors too
+        return False, f"The test email wasn't sent through {where}: {e}"
+    return True, (
+        f"Sent: {where} took the test email from {settings.sender} to {settings.to}. "
+        "If it isn't in that inbox in a few minutes, look in spam and in the mail service's "
+        "log."
+    )
 
 
 class ReportAlert:
