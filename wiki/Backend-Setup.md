@@ -200,7 +200,7 @@ Readers who follow a Premier League club get its league results the same way
 football-data.org/client/register (it asks for an email address), then set the key it sends as
 `FOOTBALL_DATA_API_KEY`. Without it, ingest skips both leagues. The free tier has the
 Premier League at 10 requests a minute, with scores "delayed" (it doesn't say by how long), so
-ingest asks once an hour for the finished matches from three days back to today: 1 request an
+ingest asks once an hour for the finished matches from two days back to today: 1 request an
 hour.
 
 Every reader gets the Champions League's knockout scores, from the play-offs in February to the
@@ -211,8 +211,9 @@ a second leg's score says who goes through on aggregate, which takes the first l
 league phase and the qualifying rounds aren't included. The service counts a shootout's goals in
 its full-time score (the 2026 final, 1-1 and 4-3 on penalties, is given as 5-4), so NoNews adds
 the match up from its parts. The first scores are due with the play-offs on 16 February 2027:
-check them with `uv run nonews sources`, and that each club has its English name (`EUROPEAN_CLUBS`
-in `teams.py`).
+`uv run nonews sources --verdicts playoffs-champions-league` lists them. Check that each club
+has its English name (`EUROPEAN_CLUBS` in `teams.py`). Without `--verdicts`, the report shows a
+scores source only when its last fetch failed.
 
 Its terms (on the registration page) ask that:
 
@@ -224,7 +225,7 @@ Its terms (on the registration page) ask that:
 
 If the account is ever cancelled, its scores may no longer be shown. The key has been on the
 server since 2026-12-22, and the first five scores came in with the right club names. To check
-the league later, run `uv run nonews sources` (`results-premier-league` fetching, no errors).
+the league later, run `uv run nonews sources --verdicts results-premier-league`.
 
 ## Corrections (the NoNews editor)
 

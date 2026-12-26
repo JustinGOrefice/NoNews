@@ -337,7 +337,8 @@ export const CATEGORY_INFO: Record<Category, SectionInfo> = {
   },
   sports: {
     title: 'Sports',
-    blurb: 'Final scores, from the playoffs and the teams you follow. No rumors or hot takes.',
+    blurb:
+      'Final scores, from the playoffs, the Champions League’s knockout rounds and the teams you follow. No rumors or hot takes.',
   },
 };
 

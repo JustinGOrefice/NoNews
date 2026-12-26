@@ -305,7 +305,8 @@ def test_the_2026_final_is_its_score_and_not_the_shootout_s_goals():
     assert (verdict.category, verdict.leagues) == ("sports", ["club-soccer"])
     assert verdict.teams == ["Paris Saint-Germain", "Arsenal"]
     assert article.title == (
-        "Champions League 2026-05-30: Paris Saint-Germain 1-1 Arsenal (4-3 on penalties)"
+        "Champions League 2026-05-30: Paris Saint-Germain 1-1 Arsenal after 120 minutes "
+        "(4-3 on penalties)"
     )
     assert (article.source_id, article.url) == ("playoffs-champions-league", HOMEPAGE)
 
@@ -362,8 +363,8 @@ def test_a_second_leg_on_penalties_is_level_on_aggregate_not_on_the_night():
         "Bayern Munich beat Arsenal 1-0 after extra time at home on March 17 in the second leg of "
         "their Champions League knockout play-off. The tie was level at 1-1 on aggregate, and "
         "Arsenal won the penalty shootout 4-2 to go through.",
-        "Champions League 2027-03-17: Bayern Munich 1-0 Arsenal (2-4 on penalties) "
-        "(1-1 on aggregate)",
+        "Champions League 2027-03-17: Bayern Munich 1-0 Arsenal after 120 minutes "
+        "(2-4 on penalties) (1-1 on aggregate)",
     )
 
 
@@ -415,6 +416,7 @@ def test_a_tie_is_two_clubs_in_one_stage():
         {"score": played(1, 1)},  # a final can't end level
         {"score": played(1, 1, extra=(1, 1))},
         {"score": played(1, 1, extra=(0, 0), penalties=(3, 3))},
+        {"score": played(2, 1, extra=(0, 0), penalties=(3, 4))},  # a shootout, but not level
         {"score": {"duration": "PENALTY_SHOOTOUT", "fullTime": {"home": 5, "away": 4}}},
         {"score": {"fullTime": {"home": 5, "away": 4}}},  # with or without a shootout's goals?
     ],
@@ -424,9 +426,13 @@ def test_a_match_undecided_or_missing_a_part_is_skipped(change):
     assert write_up_knockout(CL, match, [match]) is None
 
 
-def test_a_second_leg_level_on_aggregate_with_no_shootout_is_not_over():
-    first, second = tie(played(1, 0), played(1, 0))
-    assert write_up_knockout(CL, second, [first, second]) is None
+def test_a_second_leg_is_skipped_when_its_aggregate_and_its_end_disagree():
+    for second_score in (
+        played(1, 0),  # level, and no shootout
+        played(2, 0, extra=(0, 0), penalties=(4, 2)),  # a shootout, and not level
+    ):
+        first, second = tie(played(1, 0), second_score)
+        assert write_up_knockout(CL, second, [first, second]) is None
 
 
 def test_only_the_days_asked_for_are_written_up_and_the_one_before():
@@ -488,4 +494,18 @@ def test_a_corrected_first_leg_corrects_the_second_leg_s_score_too(store):
     api = TestClient(create_app(store))
     [item] = api.get("/v1/feed/sports").json()["items"]
     assert item["headline"] == "Arsenal beat Bayern Munich 3-2 on aggregate"
-    assert "Arsenal beat Bayern Munich 4-2 on aggregate" in api.get("/v1/corrections").text
+    corrections = api.get("/v1/corrections").text
+    assert "Arsenal beat Bayern Munich 4-2 on aggregate" in corrections
+    # True of the second leg too, whose own score is as it was.
+    assert "The score service corrected a score in this story." in corrections
+
+
+def test_a_match_corrected_to_have_had_extra_time_says_so(store):
+    first, second = tie(played(1, 0), played(3, 0))
+    second["utcDate"] = NOW.isoformat()
+    for hours, score in enumerate([played(3, 0), played(1, 0, extra=(2, 0))]):
+        second["score"] = score
+        written = write_up_knockout(CL, second, [first, second])
+        store.add_results([written], NOW + timedelta(hours=hours), "football-data")
+    [item] = TestClient(create_app(store)).get("/v1/feed/sports").json()["items"]
+    assert item["summary"].startswith("Bayern Munich beat Arsenal 3-0 after extra time at home")

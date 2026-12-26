@@ -11,7 +11,7 @@ What to know about the service:
 
 - The free tier: both competitions among others, scores "delayed" (by how long, it doesn't say),
   10 requests a minute with a key from a free registration, sent as X-Auth-Token. One request a
-  run for each: the Premier League's finished matches from three days back to today, and in the
+  run for each: the Premier League's finished matches from two days back to today, and in the
   knockout rounds' months the Champions League's whole season, since a second leg can't be told
   without the first.
 - A score's fullTime counts a shootout's goals too: the 2026 final, 1-1 and 4-3 on penalties, is
@@ -21,7 +21,7 @@ What to know about the service:
   owners', so none is used; a key serves one application and may not be kept in an open
   source repository (it lives in the server's deploy/.env). If NoNews ever cancels, the scores
   stored from it may no longer be shown.
-- Clubs are named as teams.CLUBS names them, so a follow from a story matches.
+- Clubs are named as teams.official_club names them, so a follow from a story matches.
 
 Written from the API's documentation (docs.football-data.org, v4). The Premier League's scores have
 come in since 2026-12-22, and the Champions League's fields were read from last season's answer.
@@ -199,23 +199,21 @@ def write_up_knockout(
     # Who the match sends through, or makes champion. A first leg decides nothing.
     decider = (score.home, score.away) if final else total
     decided = score.penalties or decider
-    if decided and decided[0] == decided[1]:
-        # Not over, whatever its status says: read again on the next run.
-        log.warning("football-data.org match %s is finished but undecided", match["id"])
+    if not _adds_up(score.penalties, decider):
+        # Whatever its status says, part of the score is wrong or not in yet: read again next run.
+        log.warning("football-data.org match %s is finished but its score isn't", match["id"])
         return None
     winner, loser = (home, away) if decided and decided[0] > decided[1] else (away, home)
 
     played = when.date()
     day = f"{played:%B} {played.day}"
+    # The title has every number the write-up depends on: a change to one is what corrects it
+    # (store._correct_score), extra time and the first leg's score included.
     title = f"Champions League {played.isoformat()}: {home} {score.home}-{score.away} {away}"
+    if score.extra_time:
+        title += " after 120 minutes"
     summary = _on_the_night(home, away, score, day, neutral=final)
-    if final:
-        tie = "the"
-    elif leg:
-        tie = f"the {'first' if leg == 1 else 'second'} leg of their"
-    else:
-        tie = "their"
-    summary += f" in {tie} Champions League {stage}."
+    summary += f" in {_whose(leg, final=final)} Champions League {stage}."
     champions = " to win the Champions League" if final else ""
     if score.penalties:
         shootout = _high_low(score.penalties)
@@ -232,7 +230,7 @@ def write_up_knockout(
     else:
         won, lost = (home, away) if score.home > score.away else (away, home)
         headline = f"{won} beat {lost} {_high_low((score.home, score.away))}{champions}"
-    if total:  # in the title, so that a corrected first leg corrects this one too
+    if total:
         title += f" ({total[0]}-{total[1]} on aggregate)"
     return scored(
         source,
@@ -248,6 +246,14 @@ def write_up_knockout(
     )
 
 
+def _adds_up(penalties: tuple[int, int] | None, decider: tuple[int, int] | None) -> bool:
+    """Whether a match ended as its score says: a shootout has a winner and follows a level score
+    (the tie's or the final's, when known), and without one that score isn't level."""
+    if penalties and penalties[0] == penalties[1]:
+        return False
+    return decider is None or (decider[0] == decider[1]) == (penalties is not None)
+
+
 def _on_the_night(home: str, away: str, score: Score, day: str, *, neutral: bool) -> str:
     """The match itself: "Arsenal beat Chelsea 2-1 after extra time at home on March 10"."""
     extra = " after extra time" if score.extra_time else ""
@@ -258,6 +264,13 @@ def _on_the_night(home: str, away: str, score: Score, day: str, *, neutral: bool
     where = "" if neutral else " at home" if won_home else " away"
     goals = _high_low((score.home, score.away))
     return f"{winner} beat {loser} {goals}{extra}{where} on {day}"
+
+
+def _whose(leg: int | None, *, final: bool) -> str:
+    """Which match of a stage: "the" final, or the first or second leg of the clubs' own tie."""
+    if final:
+        return "the"
+    return f"the {'first' if leg == 1 else 'second'} leg of their" if leg else "their"
 
 
 def _high_low(goals: tuple[int, int]) -> str:
@@ -319,7 +332,7 @@ def _aggregate(
 
 
 def _club(team: object) -> str:
-    """A club's name as teams.CLUBS writes it, from its name or short name."""
+    """A club's name as teams.official_club writes it, from its name or short name."""
     if not isinstance(team, dict):
         return ""
     name = clean_text(team.get("name") or team.get("shortName"), 80)

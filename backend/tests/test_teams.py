@@ -108,6 +108,10 @@ def test_a_european_club_is_named_on_stories_as_the_scores_name_it():
         "Bayern Munich",
         "Barcelona",
     ]
+    assert official_teams(["Paris St-Germain", "Barca"], ["club-soccer"]) == [
+        "Paris Saint-Germain",
+        "Barcelona",
+    ]
 
 
 def test_no_name_is_two_clubs():
