@@ -110,7 +110,9 @@ def failed(  # noqa: PLR0913
     limit is in the report only: NoNews used up its own quota, and the source isn't broken.
 
     `check` is the key of a city's veto or override check, when that is what failed. It's kept
-    apart from the city's decisions: each good read of those would clear it."""
+    apart from the city's decisions: each good read of those would clear it. While the decisions
+    fail too it isn't kept, since the city is what's failing: a city that refuses NoNews is
+    still asked for its vetoes between two polls of its decisions."""
     error = f"{type(e).__name__}: {e}"
     if isinstance(e, httpx.LocalProtocolError):
         # Its text quotes the header it wouldn't send, so a key with a stray space would be kept
@@ -118,6 +120,8 @@ def failed(  # noqa: PLR0913
         error = "LocalProtocolError: the request couldn't be sent: check its API key in .env"
     report.source_errors[source_id] = error
     if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+        return
+    if check and store.failing_since(source_id) is not None:
         return
     store.fetch_failed(check or source_id, error, now)
 

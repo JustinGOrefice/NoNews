@@ -226,16 +226,18 @@ def report(store: YieldStore, now: datetime, window: timedelta = WINDOW) -> Repo
 
 def failures(store: YieldStore, now: datetime) -> tuple[list[Failing], list[Failing]]:
     """Sources and cities' checks failing now, and the sources not asked since they failed.
-    Retired sources left out: they aren't fetched any more. So is a check no longer asked: that
-    is a city whose decisions fail too, and it's listed for those."""
+    Retired sources left out: they aren't fetched any more. So is a check of a city that is
+    itself failing, or was when the check was last kept: the city is listed instead."""
     failing: list[Failing] = []
     unasked: list[Failing] = []
-    for f in store.failing_sources():
+    rows = store.failing_sources()
+    down = {f["source_id"] for f in rows}
+    for f in rows:
         check, _, source_id = f["source_id"].rpartition(":")
         if source_id not in SOURCES_BY_ID:
             continue
         asked = now - f["last_failed"] <= STILL_ASKED
-        if check and not asked:
+        if check and (not asked or source_id in down):
             continue
         (failing if asked else unasked).append(
             Failing(
