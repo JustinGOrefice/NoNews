@@ -122,3 +122,45 @@ def test_no_name_is_two_clubs():
         for name in {_key(n) for n in (club, *others)}
     ]
     assert len(names) == len(set(names))
+
+
+# The 2026-27 Champions League's clubs from outside England, as football-data.org names them (read
+# with NoNews's key on 2026-12-26, #404), and as the scores write them.
+CLUBS_2026 = {
+    "Borussia Dortmund": "Borussia Dortmund",
+    "FC Bayern München": "Bayern Munich",
+    "VfB Stuttgart": "VfB Stuttgart",
+    "Club Atlético de Madrid": "Atlético Madrid",
+    "FC Barcelona": "Barcelona",
+    "Real Madrid CF": "Real Madrid",
+    "Real Betis Balompié": "Real Betis",
+    "Villarreal CF": "Villarreal",
+    "AS Roma": "Roma",
+    "FC Internazionale Milano": "Inter Milan",
+    "SSC Napoli": "Napoli",
+    "Sporting Clube de Portugal": "Sporting CP",
+    "FC Porto": "Porto",
+    "Lille OSC": "Lille",
+    "Paris Saint-Germain FC": "Paris Saint-Germain",
+    "Racing Club de Lens": "Lens",
+    "Galatasaray SK": "Galatasaray",
+    "Fenerbahçe SK": "Fenerbahçe",
+    "PSV": "PSV Eindhoven",
+    "Feyenoord Rotterdam": "Feyenoord",
+    "RB Leipzig": "RB Leipzig",
+    "Club Brugge KV": "Club Brugge",
+    "SK Slavia Praha": "Slavia Prague",
+    "FK Shakhtar Donetsk": "Shakhtar Donetsk",
+    "PAE AEK": "AEK Athens",
+    "LASK Linz": "LASK",
+    "Viking FK": "Viking",
+    "FK Bodø/Glimt": "Bodø/Glimt",
+    "Como 1907": "Como",
+    "ŠK Slovan Bratislava": "Slovan Bratislava",
+    "Sabah FK": "Sabah",
+}
+
+
+def test_this_season_s_champions_league_clubs_have_their_english_names():
+    assert {name: official_club(name) for name in CLUBS_2026} == CLUBS_2026
+    assert set(CLUBS_2026.values()) <= set(EUROPEAN_CLUBS)

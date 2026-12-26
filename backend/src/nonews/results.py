@@ -235,8 +235,8 @@ def _when(game: dict[str, Any]) -> datetime | None:
 
 
 def game_day(game: dict[str, Any], when: datetime) -> date:
-    """The date the game was played, as the league lists it. NBA and WNBA give it as `date`;
-    NFL and MLB give only the start time in UTC."""
+    """The date the game was played, as the league lists it. The NBA gives it as `date`; the
+    others give only the start time in UTC."""
     try:
         return date.fromisoformat(str(game.get("date") or ""))
     except ValueError:

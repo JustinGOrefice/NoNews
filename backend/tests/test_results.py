@@ -463,32 +463,89 @@ def test_a_playoff_game_is_written_up_for_everyone():
     assert write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], regular) is None
 
 
-def test_an_nfl_playoff_game_as_the_service_gives_it():
-    """A real answer to the NFL's postseason filter, read with NoNews's key on 2026-12-26 (#423),
-    less the fields nothing reads. It names no season_type, so `postseason` decides."""
-    game = {
+# One real answer to each league's playoff filter, read with NoNews's key on 2026-12-26 (#423), less
+# the fields nothing reads. Only MLB's games name a season_type. The NBA's answer covered the
+# play-in's days as well (April 14 to 17) and had no game before April 18.
+FINAL = {"postseason": True, "status_state": "final"}
+REAL_PLAYOFF_GAMES = {
+    "nba": {
+        **FINAL,
+        "id": 21681592,
+        "date": "2026-04-18",
+        "datetime": "2026-04-19T00:30:00.000Z",
+        "season": 2025,
+        "status": "Final",
+        "home_team": {"full_name": "Los Angeles Lakers"},
+        "visitor_team": {"full_name": "Houston Rockets"},
+        "home_team_score": 107,
+        "visitor_team_score": 98,
+    },
+    "nfl": {
+        **FINAL,
         "id": 1256288,
-        "visitor_team": {"id": 32, "full_name": "Los Angeles Rams"},
-        "home_team": {"id": 27, "full_name": "Carolina Panthers"},
-        "week": 1,
         "date": "2026-01-10T21:30:00.000Z",
         "season": 2025,
-        "postseason": True,
+        "week": 1,
         "status": "Final",
-        "status_state": "final",
+        "home_team": {"full_name": "Carolina Panthers"},
+        "visitor_team": {"full_name": "Los Angeles Rams"},
         "home_team_score": 31,
         "visitor_team_score": 34,
-    }
-    client, requests = balldontlie([[game]])
-    days = [date(2026, 1, 10), date(2026, 1, 11)]
-    [(article, verdict)] = client.finals(SOURCES_BY_ID["playoffs-nfl"], days)
-    assert requests[0].url.params.get_list("season_types[]") == ["3"]
-    assert verdict.neutral_headline == "Los Angeles Rams beat Carolina Panthers 34-31"
-    assert verdict.summary == (
-        "The Los Angeles Rams beat the Carolina Panthers 34-31 on the road on January 10. "
-        "NFL playoffs, final score."
-    )
-    assert article.source_id == "playoffs-nfl"
+    },
+    "wnba": {
+        **FINAL,
+        "id": 1392662,
+        "date": "2026-09-27T18:00:00.000Z",
+        "season": 2026,
+        "status": "post",
+        "home_team": {"full_name": "Minnesota Lynx"},
+        "visitor_team": {"full_name": "New York Liberty"},
+        "home_score": 75,
+        "away_score": 91,
+    },
+    "mlb": {
+        **FINAL,
+        "id": 15457178,
+        "date": "2026-09-29T21:00:00.000Z",
+        "season": 2026,
+        "season_type": "postseason",
+        "status": "STATUS_FINAL",
+        "home_team": {"display_name": "Houston Astros"},
+        "away_team": {"display_name": "Chicago White Sox"},
+        "home_team_data": {"runs": 3},
+        "away_team_data": {"runs": 6},
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("league", "summary"),
+    [
+        ("nba", "The Los Angeles Lakers beat the Houston Rockets 107-98 at home on April 18. NBA"),
+        (
+            "nfl",
+            "The Los Angeles Rams beat the Carolina Panthers 34-31 on the road on January 10. NFL",
+        ),
+        (
+            "wnba",
+            "The New York Liberty beat the Minnesota Lynx 91-75 on the road on September 27. WNBA",
+        ),
+        (
+            "mlb",
+            "The Chicago White Sox beat the Houston Astros 6-3 on the road on September 29. MLB",
+        ),
+    ],
+)
+def test_a_playoff_game_as_the_service_gives_it(league, summary):
+    game = REAL_PLAYOFF_GAMES[league]
+    day = date.fromisoformat(game["date"][:10])
+    client, _ = balldontlie([[game]])
+    source = SOURCES_BY_ID[f"playoffs-{league}"]
+    [(article, verdict)] = client.finals(source, [day, day + timedelta(days=1)])
+    assert verdict.summary == f"{summary} playoffs, final score."
+    assert article.source_id == source.id
+    # The same game is never a regular-season score as well.
+    assert write_up(SOURCES_BY_ID[f"results-{league}"], league, LEAGUES[league], game) is None
 
 
 @pytest.mark.parametrize(

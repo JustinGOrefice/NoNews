@@ -165,8 +165,8 @@ Playoff scores are their own sources (`playoffs-nba` and so on, `POSTSEASON_SOUR
 playoffs can have games: the NFL in January and February, the NBA April to June, the WNBA
 September and October, MLB September to November. That adds at most one request an hour per
 league in those months. They're written up like the other scores, with no AI call, and shown in
-the main Sports feed. The NBA's play-in and NBA Cup final aren't included. The NFL's filter was
-checked with a real answer on 2026-12-26
+the main Sports feed. The NBA's play-in and NBA Cup final aren't included. All four filters were
+checked with real answers on 2026-12-26, and the NBA's left out the play-in's days
 ([#423](https://github.com/JustinGOrefice/NoNews/issues/423)). The Champions League's knockout
 rounds are a postseason source too, from football-data.org (below).
 
@@ -211,9 +211,10 @@ a second leg's score says who goes through on aggregate, which takes the first l
 league phase and the qualifying rounds aren't included. The service counts a shootout's goals in
 its full-time score (the 2026 final, 1-1 and 4-3 on penalties, is given as 5-4), so NoNews adds
 the match up from its parts. The first scores are due with the play-offs on 16 February 2027:
-`uv run nonews sources --verdicts playoffs-champions-league` lists them. Check that each club
-has its English name (`EUROPEAN_CLUBS` in `teams.py`). Without `--verdicts`, the report shows a
-scores source only when its last fetch failed.
+`uv run nonews sources --verdicts playoffs-champions-league` lists them. Without `--verdicts`,
+the report shows a scores source only when its last fetch failed. The 2026-27 season's clubs all
+have their English names (`EUROPEAN_CLUBS` in `teams.py`). A later season's new clubs keep the
+service's names until they're added there.
 
 Its terms (on the registration page) ask that:
 
