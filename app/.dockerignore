@@ -10,3 +10,5 @@ test/
 test-results/
 playwright-report/
 *.md
+# Read into the licences file the web version serves.
+!THIRD_PARTY_NOTICES.md

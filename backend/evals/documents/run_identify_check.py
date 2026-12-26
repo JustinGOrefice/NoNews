@@ -45,7 +45,7 @@ from typing import Any, cast
 from nonews import documents
 from nonews.documents import DOC_MODEL, DocRef, canadian_bill, parliament_source
 from nonews.merge import Item
-from nonews.sources import SOURCES_BY_ID
+from nonews.sources import ALL_SOURCES_BY_ID as SOURCES_BY_ID  # paused and retired too
 
 HERE = Path(__file__).resolve().parent
 CASES = HERE / "cases.jsonl"

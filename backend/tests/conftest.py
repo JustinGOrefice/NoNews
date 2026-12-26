@@ -10,11 +10,14 @@ from nonews import classify
 from nonews.fetch import parse_feed
 from nonews.sources import SOURCES_BY_ID
 from nonews.store import Store
+from tests import outlets
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 RAM_DIR = Path("/dev/shm")  # noqa: S108 - a parent for mkdtemp, which makes a private folder
 RAM_TMP = pytest.StashKey[Path]()
+
+outlets.register()
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -32,7 +35,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.fixture
 def source():
-    return SOURCES_BY_ID["npr-politics"]
+    return SOURCES_BY_ID["example-news"]
 
 
 @pytest.fixture
@@ -56,6 +59,9 @@ def _no_real_keys(monkeypatch):
         "CONGRESS_API_KEY",
         "COURTLISTENER_TOKEN",
         "BALLDONTLIE_API_KEY",
+        "FOOTBALL_DATA_API_KEY",
+        "CFBD_API_KEY",
+        "NONEWS_SMTP_HOST",  # the editor's email about reports (alerts.py): never real mail
     ):
         monkeypatch.delenv(key, raising=False)
 

@@ -104,7 +104,7 @@ class Answers:
 
 def item(aid):
     title = "Council adopts budget"
-    return Item(aid, "npr-politics", "decisions", NOW, title, "", title, "Summary", None)
+    return Item(aid, "example-news", "decisions", NOW, title, "", title, "Summary", None)
 
 
 def test_matcher_and_document_calls_are_recorded_with_the_model_that_answered(store):
@@ -166,7 +166,7 @@ def test_monthly_costs_and_the_command(store, monkeypatch, capsys):
     assert "2026-12: $4.10" in out
     assert "2026-11: $10.00" in out
     assert "(1 unpriced)" in out
-    assert "per article classified (all tasks): $0.8200" in out  # $4.10 over 5 classify calls
+    assert "per classify call (all tasks): $0.8200" in out  # $4.10 over 5 classify calls
 
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "costs", "--months", "1"])
     cli.main()

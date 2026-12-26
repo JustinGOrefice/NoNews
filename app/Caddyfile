@@ -1,10 +1,24 @@
 # Serves the web version's files inside the `web` container (app/Dockerfile). HTTPS, and the
 # headers every NoNews site gets, are added by the Caddy in front of it (deploy/Caddyfile).
 # No access log: there is no `log` directive, so no record of who read which page (wiki: Privacy).
+# Caddy's own log still records a request that failed, with its headers (the reader's address is in
+# X-Forwarded-For, set by deploy/Caddyfile) and the address asked for. Those are dropped here, as in
+# deploy/Caddyfile, so no log holds who asked for what.
 {
 	admin off
 	auto_https off
 	persist_config off
+	log default {
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			request>uri query {
+				delete region
+			}
+		}
+	}
 }
 
 :8080 {

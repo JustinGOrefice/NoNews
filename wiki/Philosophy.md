@@ -197,8 +197,9 @@ that turned news into outrage.
 - NoNews measures weekly returning readers, story-level "this was useful" taps, and the
   "report a problem" rate. Never time in app.
 - Shares are not counted (decided 2026-12-09, [#255](https://github.com/JustinGOrefice/NoNews/issues/255)). Share on a story page passes its neutral
-  headline and the source's link ("… (via NoNews) https://…") to the system share sheet, or on
-  the web to the Web Share API or the clipboard. Nothing about it is sent to NoNews. Only
+  headline, a line saying AI wrote it, and the source's link ("… (via NoNews)", then "Headline
+  written by AI. Read the original: https://…") to the system share sheet, or on the web to the
+  Web Share API or the clipboard. Nothing about it is sent to NoNews. Only
   published stories with a source page have it; stories have no public NoNews page yet.
 - To save money, local sources are classified only for regions someone reads (decided
   2026-12-09, [#116](https://github.com/JustinGOrefice/NoNews/issues/116)). The server keeps which local regions were asked for on which day, and nothing
@@ -233,12 +234,17 @@ statistics and balance counts come after launch. The counts are measured from #8
   later changes (a called race whose call is withdrawn or whose concession is taken back, or a
   result overturned by a recount or a court) goes through the same two commands. There's no
   separate rule and no automatic retraction
-  ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)).
+  ([#219](https://github.com/JustinGOrefice/NoNews/issues/219)). Wrong topics or regions are
+  fixed with `nonews retag`, which keeps the old tags but shows no notice: tags file a story,
+  they don't report it ([#350](https://github.com/JustinGOrefice/NoNews/issues/350)).
 - **A mayor's veto** ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)): a city
   decision is published at the council's vote, and a mayor can veto it days or weeks later. When
   the city's own record shows the veto, the story is retracted automatically with a public note,
   so readers see what changed. This is the one automatic retraction: the source is the
-  government's record, not a judgment call. A veto the council overrides isn't treated as a veto.
+  government's record, not a judgment call. The veto is read from the item's status, or from its
+  history in the cities whose status doesn't show it (Seattle, Milwaukee, Columbus, Nashville and
+  Kansas City). When the record shows that the mayor struck only some lines and signed the rest,
+  the story stays. A veto the council overrides isn't treated as a veto.
   If the council overrides the veto after the story was retracted, the same story is restored
   with a second public note and listed as new, so there is one story per decision and readers
   see both turns ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)).
@@ -247,8 +253,20 @@ statistics and balance counts come after launch. The counts are measured from #8
   by one to two weeks and New York's by up to a month, and some cities' records don't show the
   signing. Instead, while the mayor can still veto it, the story carries a fixed note saying so,
   on its card and its page. The note is the same for every story, and no model writes it.
+- **AI label:** NoNews's AI writes every headline and summary, so each card, story page and saved
+  story says "Summary by AI" after its source and date, and the Corrections page says so too. A
+  final score, written from the game data, isn't labelled. The note under a story says the
+  summary was written by AI and that AI can get facts wrong, so check the original before relying
+  on it. Anthropic's Commercial Terms ask that readers are told this, and the EU AI Act
+  (Article 50) may require AI-written public-interest text to be labelled.
 - **No silent removals:** a story that's retracted or no longer meets the policy keeps its page,
   with a banner.
+- **Paused sources** ([#422](https://github.com/JustinGOrefice/NoNews/issues/422)): a paused
+  source's stories ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
+  [#404](https://github.com/JustinGOrefice/NoNews/issues/404)) are hidden, not retracted. They
+  leave the feeds, Corrections and About, and a story's page says its source is paused while
+  NoNews asks for its permission, without NoNews's rewrite. A story saved on a device keeps only
+  its headline and the link to the original while its source is paused.
 - **Corrections list:** every correction is listed on a Corrections page linked from About.
 - **About tab:** it states the engagement commitment (2.4).
 
@@ -280,7 +298,8 @@ A cheaper model replaces Opus 5.5 only if it matches Opus 5.5's eval results. Se
   cases), so one story can move a section by 12–20 points. A lower overall score or a section
   drop of more than 5 points triggers a rerun of the stories that flipped, 5 times on each
   version. The change fails only if a story fails in most reruns on the new version and not
-  on the current one.
+  on the current one. A story whose classifier call was the same on both versions, as when
+  only the reviewer changed, flipped by chance and isn't rerun (2026-12-21, [#361](https://github.com/JustinGOrefice/NoNews/issues/361)).
 - **Balance part of the release rule** (changed 2026-12-02): a change fails on balance if its
   balance score falls below the current version's 95% range. A fixed 5-point limit couldn't be
   enforced: with the number of pairs the eval can afford, a 5-point drop can't be told apart
@@ -309,7 +328,7 @@ each should become an eval-set entry with the agreed answer.
 | A government announcement, not yet in effect | Only final, enacted decisions. An announced plan is included when it takes legal effect. |
 | A bill passed by a legislature | A Decision only once it becomes law: signed, given assent, law without a signature, or passed over a veto. Until then `trivial`, in every country, including where assent follows automatically. A veto is a Decision. A city council's passing vote stays the city's Decision (decided 2026-12-09, policy v0.6.6, [#262](https://github.com/JustinGOrefice/NoNews/issues/262)). |
 | International decisions | For everyone: international decisions that affect many people, such as treaties and major foreign laws; routine foreign domestic politics stays out. Since [#251](https://github.com/JustinGOrefice/NoNews/pull/251) readers outside the US get stories only about the US last, labelled "About the United States" (decided 2026-12-08, [#218](https://github.com/JustinGOrefice/NoNews/issues/218)). |
-| Another country's national news | Readers in the UK, Canada, Australia, Ireland and New Zealand also get their country's public broadcaster's politics feed, shown only to them, plus the UK's, Canada's, Australia's and Ireland's newly enacted Acts (the UK's reader is [#301](https://github.com/JustinGOrefice/NoNews/pull/301), Acts only, decided 2026-12-10). Those items are judged by the same rules as every other article: a national law, budget or ruling that affects many people is a Decision; party conflict, polls and proposals are rejected (decided 2026-12-10, [#218](https://github.com/JustinGOrefice/NoNews/issues/218)). A separate ruling to judge them for that country's people was drafted as policy v0.6.7 and not shipped (owner decision 2026-12-17, [#287](https://github.com/JustinGOrefice/NoNews/pull/287)). India waits for a source that meets the criteria ([#226](https://github.com/JustinGOrefice/NoNews/issues/226)). |
+| Another country's national news | A country's public broadcaster's politics feed is shown only to readers there, and all five are paused for now: the UK's ([#389](https://github.com/JustinGOrefice/NoNews/issues/389)), Ireland's, New Zealand's, Canada's and Australia's ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). There are also the UK's, Canada's, Australia's and Ireland's newly enacted Acts (the UK's reader is [#301](https://github.com/JustinGOrefice/NoNews/pull/301), Acts only, decided 2026-12-10). Those items are judged by the same rules as every other article: a national law, budget or ruling that affects many people is a Decision; party conflict, polls and proposals are rejected (decided 2026-12-10, [#218](https://github.com/JustinGOrefice/NoNews/issues/218)). A separate ruling to judge them for that country's people was drafted as policy v0.6.7 and not shipped (owner decision 2026-12-17, [#287](https://github.com/JustinGOrefice/NoNews/pull/287)). India waits for a source that meets the criteria ([#226](https://github.com/JustinGOrefice/NoNews/issues/226)). |
 | A law from a state legislature | Shown only to readers in that state, and judged for that state's people: a law that changes things for many people there is a Decision even when it wouldn't matter nationally. Laws that name or commemorate things, make technical fixes, or touch only a few officials are `trivial` (decided 2026-12-04, policy v0.6.1, [#63](https://github.com/JustinGOrefice/NoNews/pull/63)). |
 | A city council decision | Shown only to readers in that city, and judged for its residents: an ordinance, budget, tax, fee or rate change, citywide rule or new public program is a Decision. Contracts, grants, purchases, one claim, one property's zoning, appointments and honors are `trivial` (decided 2026-12-05, policy v0.6.4, [#79](https://github.com/JustinGOrefice/NoNews/pull/79)). |
 | A scientific preprint | Allowed in Deep Dives, labelled "not yet peer-reviewed" in the summary. |
@@ -319,7 +338,7 @@ each should become an eval-set entry with the agreed answer.
 | A roundup covering several stories (e.g. a PBS segment) | Reject. A story must be about one thing. |
 | A regular-season game | Trivial for everyone, however close or dramatic, unless it sets a record or reaches a career milestone. Readers who follow a team get its regular-season final scores from team results. Postseason games, finals, major tournaments and international competitions are included (decided 2026-12-04, policy v0.6.3). |
 | A completed trade, transfer or signing | Sports, stated as fact, when the team, league or player announced it. Talks and anonymous reports stay out as `unverified_claims` (decided 2026-12-04, policy v0.6.3). |
-| Markets and weather | A central bank's rate decision, and an official response such as a declared emergency, or relief once it is enacted or released, are Decisions. Daily market moves, stock prices, forecasts and storm coverage are `trivial` (decided 2026-12-04, policy v0.6.3; relief follows the bill rule since v0.6.8, [#312](https://github.com/JustinGOrefice/NoNews/issues/312)). |
+| Markets and weather | A central bank's rate decision, and an official response such as a declared emergency, or relief once it is enacted or released, are Decisions. Daily market moves, stock prices, forecasts and storm coverage are `trivial` (decided 2026-12-04, policy v0.6.3; relief follows the bill rule since v0.6.10, [#312](https://github.com/JustinGOrefice/NoNews/issues/312)). |
 | A research or explainer article with a one-sentence teaser | Deep Dives when the headline and summary say what it found or explains. `insufficient_information` is only for items with nothing to report. An announcement whose benefit "could" come later is still an announcement, and a teaser built on a threat is still `sensational` (decided 2026-12-04, policy v0.6.2). |
 | The source's loaded verb stated as fact (e.g. a bill "weakens" laws) | Attribute it ("critics say it weakens…") or replace it with neutral wording ("would change…"). A synonym ("loosens", "rolls back") is still the judgment. |
 | A rule where the source gives only the agency's reason | The decision-maker's own stated reason may be included, attributed ("the agency says…"), never as fact. |

@@ -234,18 +234,18 @@ def law(store, aid, title):
 def test_local_screen(store, screen, kept):
     law(store, "oh1", "Ohio HB 96: Caps insulin copays")
     law(store, "oh2", "Ohio HB 12: Names the Smith Memorial Bridge")
-    add(store, "n1", "npr-politics", "Senate passes farm bill")  # national: never screened
+    add(store, "n1", "example-news", "Senate passes farm bill")  # national: never screened
     store.add_raw(
         [
             RawArticle(
-                "n2", "npr-politics", "https://example.org/n2", "Congress passes bill", "", NOW
+                "n2", "example-news", "https://example.org/n2", "Congress passes bill", "", NOW
             )
         ],
         NOW,
     )
     report = pipeline.IngestReport()
     remaining = pipeline._screen(store, store.pending(50, NOW), report, screen)
-    assert [a.id for a in remaining] == (["oh1", "n2"] if kept else ["n2"])
+    assert [a.id for a in remaining] == (["n2", "oh1"] if kept else ["n2"])  # national first
     assert screen.seen == ["oh1"]  # the bridge was dropped by its title, for free
     assert (report.prefiltered, report.screened_out) == (1, 0 if kept else 1)
 
@@ -283,12 +283,12 @@ def test_a_stopped_screen_leaves_local_laws_pending(store, error):
     law(store, "oh2", "Ohio HB 97: Funds rural clinics")
     law(store, "oh3", "Ohio HB 98: Sets school bus standards")
     law(store, "oh4", "Ohio HB 12: Names the Smith Memorial Bridge")
-    national = RawArticle("n1", "npr-politics", "https://example.org/n1", "Farm bill", "", NOW)
+    national = RawArticle("n1", "example-news", "https://example.org/n1", "Farm bill", "", NOW)
     store.add_raw([national], NOW)
     screen = StoppingScreen(error, ok=1)
     report = pipeline.IngestReport()
     remaining = pipeline._screen(store, store.pending(50, NOW), report, screen)
-    assert [a.id for a in remaining] == ["oh1", "n1"]  # screened before the stop; national
+    assert [a.id for a in remaining] == ["n1", "oh1"]  # national first; screened before the stop
     assert screen.seen == ["oh1", "oh2"]  # one failed call, then no more
     assert report.prefiltered == 1  # the bridge, by its free title rule
     assert {a.id for a in store.pending(50, NOW)} >= {"oh2", "oh3"}  # still waiting, not rejected
@@ -322,7 +322,7 @@ def test_haiku_screen_raises_on_unusable_answers(text, stop):
 
 def test_local_stories_reach_only_readers_there(store):
     add(store, "oh1", "oh-legislature", "Ohio caps insulin copays at $35")
-    add(store, "n1", "npr-politics", "Senate passes farm bill", hours=1)
+    add(store, "n1", "example-news", "Senate passes farm bill", hours=1)
     api = TestClient(create_app(store))
 
     def ids(**params):
@@ -341,11 +341,14 @@ def test_local_stories_reach_only_readers_there(store):
         "homepage": "https://openstates.org/oh/",
         "scope": "us-oh",
         "league": None,
+        "postseason": False,
+        "outlet": "Ohio Legislature",
+        "licence": None,
     }
 
 
 def test_local_and_national_versions_never_merge(store):
-    add(store, "n1", "npr-politics", "Ohio caps insulin copays at $35 a month")
+    add(store, "n1", "example-news", "Ohio caps insulin copays at $35 a month")
     group_stories(store, None)
     add(store, "oh1", "oh-legislature", "Ohio caps insulin copays at $35 a month", hours=1)
     matcher = FakeMatcher(answer=0)

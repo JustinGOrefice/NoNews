@@ -8,8 +8,9 @@ from nonews import pipeline
 from nonews.api import create_app
 from nonews.classify import Classifier
 from nonews.fetch import RawArticle
+from nonews.sources import HELD_SOURCE_IDS, SOURCES_BY_ID, us_local
 from tests.conftest import NOW
-from tests.fakes import FakeClient
+from tests.fakes import FakeClient, stopped_json
 
 
 def _ingest(store, raw_articles, client):
@@ -28,6 +29,26 @@ def test_prefilter_skips_llm_and_verdicts_are_stored(store, raw_articles):
     assert store.stats() == {"included": 1, "rejected": 1}
 
 
+def test_a_short_rejection_stores_the_decision_alone(store, raw_articles):
+    text, stop = stopped_json("trivial")
+    report = _ingest(store, raw_articles, FakeClient(text, stop_sequence=stop))
+    assert (report.rejected, report.included, report.failed) == (1, 0, 0)
+    with store._conn() as conn:
+        [row] = conn.execute(
+            "SELECT * FROM articles WHERE policy_version != 'prefilter'"
+        ).fetchall()
+    assert (row["status"], row["category"], row["reject_reason"]) == ("rejected", "none", "trivial")
+    assert (row["policy_version"], row["classified_by"]) == (
+        pipeline.POLICY_VERSION,
+        "claude-opus-5-5",
+    )
+    assert row["attempts"] == 1
+    assert (row["headline"], row["summary"], row["substance"], row["topics"]) == (None,) * 4
+    # It was judged by the classifier, so the balance tagger still counts it.
+    assert [a.id for a, _, _ in store.untagged(NOW.replace(year=2026, month=1), 50)] == [row["id"]]
+    assert store.pending(50) == []
+
+
 def test_duplicate_urls_and_titles_are_skipped(store, raw_articles):
     assert store.add_raw(raw_articles, NOW) == 2
     assert store.add_raw(raw_articles, NOW) == 0
@@ -42,7 +63,10 @@ def test_a_syndicated_headline_counts_only_within_a_week(store, raw_articles):
     """#161: any stored headline, of any age, used to block a new article with the same title."""
     first = raw_articles[0]
     assert store.add_raw([first], NOW) == 1
-    assert store.add_raw([_copy(first, "syndicated", "quanta", NOW + timedelta(days=3))], NOW) == 0
+    assert (
+        store.add_raw([_copy(first, "syndicated", "example-herald", NOW + timedelta(days=3))], NOW)
+        == 0
+    )
     assert store.add_raw([_copy(first, "a-year-on", when=NOW + timedelta(days=365))], NOW) == 1
     assert store.add_raw([_copy(first, "a-year-before", when=NOW - timedelta(days=365))], NOW) == 1
 
@@ -53,7 +77,7 @@ def test_an_undated_copy_matches_the_headline_at_any_age(store, raw_articles):
     first = raw_articles[0]
     assert store.add_raw([first], NOW) == 1
     later = NOW + timedelta(days=8)
-    undated = replace(_copy(first, "undated", "quanta", later), dated=False)
+    undated = replace(_copy(first, "undated", "example-herald", later), dated=False)
     assert store.add_raw([undated], later) == 0
 
 
@@ -83,7 +107,7 @@ def test_api_serves_feed_with_source_info(store, raw_articles):
     assert len(body["items"]) == 1
     item = body["items"][0]
     assert item["headline"] == "City council adopts 2027 water budget"
-    assert item["source"]["name"] == "NPR Politics"
+    assert item["source"]["name"] == "Example News"
     assert "original_title" not in item  # only the neutral rewrite is exposed
 
     assert api.get(f"/v1/articles/{item['id']}").status_code == 200
@@ -114,6 +138,32 @@ def test_story_answers_may_be_reused_briefly_and_errors_not_at_all(store, raw_ar
         api.post(f"/v1/articles/{story}/reports", json={"reason": "other"}),
     ]:
         assert "cache-control" not in answer.headers, answer.request.url
+
+
+def test_sources_lists_every_active_source_and_who_sees_it(store):
+    """The app's About tab says stories come only from this list (#381)."""
+    listed = {s["id"]: s for s in TestClient(create_app(store)).get("/v1/sources").json()}
+    assert set(listed) == set(SOURCES_BY_ID)  # and not ESPN, which is retired
+    # Cities that get nothing for now (#283) are listed but not offered in the city picker.
+    assert {i for i, s in listed.items() if not s["offered"]} == HELD_SOURCE_IDS
+    assert listed["ca-parliament"] == {
+        "id": "ca-parliament",
+        "name": "Parliament of Canada",
+        "kind": "primary",
+        "homepage": "https://www.parl.ca/legisinfo/en/bills",
+        "scope": "ca",
+        "league": None,
+        "postseason": False,
+        "outlet": "Parliament of Canada",
+        "licence": None,
+        "offered": True,
+    }
+    everyones = listed["federal-register-significant"]
+    assert (everyones["scope"], everyones["league"]) == (None, None)
+    assert listed["results-premier-league"]["league"] == "premier-league"
+    # The app (lib/sources.ts) tells legislatures and councils from other local sources by id.
+    local = {s["id"].rsplit("-", 1)[1] for s in listed.values() if us_local(s["scope"])}
+    assert local == {"legislature", "council"}
 
 
 def test_the_apps_refresh_parameter_changes_nothing(store, raw_articles):
@@ -161,10 +211,3 @@ def test_sports_section_is_served(store, raw_articles):
     api = TestClient(create_app(store))
     assert len(api.get("/v1/feed/sports").json()["items"]) == 1
     assert api.get("/v1/feed/decisions").json()["items"] == []
-
-
-def test_sports_sources_are_registered():
-    from nonews.sources import SOURCES
-
-    sports = [s for s in SOURCES if s.leaning_category == "sports"]
-    assert {s.id for s in sports} == {"bbc-sport", "npr-sports"}

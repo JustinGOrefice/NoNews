@@ -1,15 +1,23 @@
 import { Link } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { AI_LABEL } from '@/components/article-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { categoryInfo, formatDate } from '@/lib/api';
+import { usePageTitle } from '@/hooks/use-page-title';
+import { categoryInfo, isResult, storyDate } from '@/lib/api';
+import { pausedLine, usePausedSources } from '@/lib/paused';
 import { removeSaved, useSaved } from '@/lib/saved';
 
-/** Stories saved on this device, newest first. */
+/**
+ * Stories saved on this device, newest first. One from a paused source shows its headline, as a
+ * link, and not NoNews's summary of it (#422).
+ */
 export default function SavedScreen() {
+  usePageTitle('Saved stories');
   const saved = useSaved();
+  const paused = usePausedSources();
   return (
     <ThemedView style={styles.flex}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -26,14 +34,25 @@ export default function SavedScreen() {
             <Link href={{ pathname: '/article/[id]', params: { id: s.id } }} asChild>
               <Pressable style={({ pressed }) => [styles.story, pressed && styles.pressed]}>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {[categoryInfo(s.category)?.title, s.source.name, formatDate(s.published_at)]
+                  {[
+                    categoryInfo(s.category)?.title,
+                    s.source.name,
+                    storyDate(s),
+                    !isResult(s) && AI_LABEL,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </ThemedText>
                 <ThemedText type="smallBold">{s.headline}</ThemedText>
-                <ThemedText type="small" numberOfLines={2}>
-                  {s.summary}
-                </ThemedText>
+                {paused.includes(s.source.id) ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {pausedLine(s.source)}
+                  </ThemedText>
+                ) : (
+                  <ThemedText type="small" numberOfLines={2}>
+                    {s.summary}
+                  </ThemedText>
+                )}
               </Pressable>
             </Link>
             {/* Outside the link: a story that can't be loaded can still be removed (#187). */}

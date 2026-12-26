@@ -7,16 +7,18 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Protocol
 
 import anthropic
 import httpx
 
 from .act_texts import NotPublishedError
+from .alerts import SOURCE_FAILING_FOR
 from .cities import OVERRIDE_LOOKBACK_DAYS, VETO_LOOKBACK_DAYS, Councils, city_of
 from .classify import (
     BatchClassifier,
@@ -38,11 +40,14 @@ from .local_screen import (
 from .merge import Matcher, group_stories
 from .national_laws import NationalLaws
 from .prefilter import prefilter_reason
-from .results import BallDontLie
+from .regulations import Regulations, routine_regulation
+from .results import ResultsReader
 from .sources import (
     ALL_SOURCES_BY_ID,
     CITY_SOURCES,
     NATIONAL_LAW_SOURCES,
+    POSTSEASON_SOURCES,
+    REGULATION_SOURCES,
     RESULTS_SOURCES,
     SOURCES,
     SOURCES_BY_ID,
@@ -86,30 +91,59 @@ class IngestReport:
     classifier_error: str | None = None
     spent_today: float | None = None  # dollars recorded for Claude calls today (UTC)
     over_budget: bool = False  # NONEWS_DAILY_BUDGET reached: Claude steps skipped, pending
+    # NONEWS_LOCAL_SHARE of the budget reached: wanted local scopes' new articles wait (#424)
+    local_over_budget: bool = False
     revised_meanwhile: int = 0  # the source text changed while its answer was awaited: pending
     busy: list[str] = field(default_factory=list)  # parts another ingest was running: skipped
     source_errors: dict[str, str] = field(default_factory=dict)
 
 
-def failed(store: Store, report: IngestReport, source_id: str, e: Exception, now: datetime) -> None:
+def failed(  # noqa: PLR0913
+    store: Store,
+    report: IngestReport,
+    source_id: str,
+    e: Exception,
+    now: datetime,
+    *,
+    check: str | None = None,
+) -> None:
     """A source's fetch failed: in this run's report, and kept until it next works. A rate
-    limit is in the report only: NoNews used up its own quota, and the source isn't broken."""
+    limit is in the report only: NoNews used up its own quota, and the source isn't broken.
+
+    `check` is the key of a city's veto or override check, when that is what failed. It's kept
+    apart from the city's decisions: each good read of those would clear it. While the decisions
+    fail too it isn't kept, since the city is what's failing: a city that refuses NoNews is
+    still asked for its vetoes between two polls of its decisions."""
     error = f"{type(e).__name__}: {e}"
+    if isinstance(e, httpx.LocalProtocolError):
+        # Its text quotes the header it wouldn't send, so a key with a stray space would be kept
+        # whole, and emailed to the editor through a mail service (alerts.py).
+        error = "LocalProtocolError: the request couldn't be sent: check its API key in .env"
     report.source_errors[source_id] = error
     if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
         return
-    store.fetch_failed(source_id, error, now)
+    if check and store.failing_since(source_id) is not None:
+        return
+    store.fetch_failed(check or source_id, error, now)
 
 
 def unexpected(  # noqa: PLR0913
-    store: Store, report: IngestReport, source_id: str, e: Exception, now: datetime, *, key: str
+    store: Store,
+    report: IngestReport,
+    source_id: str,
+    e: Exception,
+    now: datetime,
+    *,
+    key: str,
+    check: str | None = None,
 ) -> None:
     """A state, city or scores source answered with something its reader didn't expect, such
     as a maintenance page in place of JSON or a broken minutes file (#164). It counts as that
-    source failing, and the run carries on. It is marked as asked, so it waits its usual
+    source failing, or as its `check` failing when one is given (see `failed`), and the run
+    carries on. It is marked as asked, so it waits its usual
     interval: a bad answer seldom fixes itself by the next run, and every look-back is longer
     than its interval, so nothing is missed. (A network error is retried next run instead.)"""
-    failed(store, report, source_id, e, now)
+    failed(store, report, source_id, e, now, check=check)
     log.warning("%s gave an unexpected answer: %s", source_id, e, exc_info=e)
     store.mark_polled(key, now)
 
@@ -208,6 +242,10 @@ def _state_read(
 # City councils: look back further than for states. Cities often record a vote days later,
 # when the minutes are approved. Items seen before are skipped when stored.
 CITY_LOOKBACK = timedelta(days=10)
+# The look-back counts from the city's last answer, not from now, so what a council passed while
+# its service was down or refusing is read once it answers again (_city_since). Up to this long a
+# gap: older decisions are hardly news, and a longer read would be many minutes files at once.
+CITY_GAP_MAX = timedelta(days=90)
 # Each city at most this often. Councils meet weekly at most; neither Legistar nor eLMS publishes
 # limits, so stay polite: one request per city per run (Chicago's can take two or three pages
 # after a meeting), about 80 a day in all. The cities read from minutes are asked once a day:
@@ -217,7 +255,10 @@ CITY_LOOKBACK = timedelta(days=10)
 # files that changed in the last 90 days.
 CITY_EVERY = timedelta(hours=6)
 # Vetoes (#278): each Legistar and eLMS city once a day, one request, over the items passed in
-# the last VETO_LOOKBACK_DAYS. The minutes cities have no mayoral veto.
+# the last VETO_LOOKBACK_DAYS. The minutes cities have no mayoral veto. In the five cities whose
+# statuses don't show a veto (City.veto_in_history), also one request for each story published
+# from those days that the mayor could veto (#285): only a city readers chose has any. An item
+# whose status says it was vetoed takes one or two more before it's taken out, once.
 VETO_EVERY = timedelta(days=1)
 VETO_SYSTEMS = frozenset({"legistar", "elms"})
 # Shown to readers on the story's page and the Corrections page.
@@ -245,6 +286,20 @@ def refused(e: httpx.HTTPError) -> bool:
     return isinstance(e, httpx.HTTPStatusError) and e.response.status_code in KEY_REFUSED
 
 
+def _city_since(store: Store, source: Source, now: datetime) -> date:
+    """The first day a poll asks the city about: its usual look-back before it last answered.
+    Counted from now, a decision passed early in an outage longer than the look-back would
+    never be read (#283). The look-back still comes on top, because votes and minutes from
+    before the outage can be posted during it. On a normal run the last answer is hours old, so
+    this is at most a day more than the look-back from now.
+
+    A city that has never answered counts from its first failure: Legistar was already refusing
+    every request when the server first started. One never asked before counts from now."""
+    answered = store.last_ok(source.id) or store.failing_since(source.id) or now
+    lookback = city_of(source).lookback or CITY_LOOKBACK
+    return (max(answered, now - CITY_GAP_MAX) - lookback).date()
+
+
 def fetch_city_decisions(
     store: Store, cities: Councils, report: IngestReport, now: datetime | None = None
 ) -> None:
@@ -256,7 +311,7 @@ def fetch_city_decisions(
         key = f"{city.system}:{source.id}"
         last = store.last_polled(key)
         if last is None or now - last >= (city.every or CITY_EVERY):
-            since = (now - (city.lookback or CITY_LOOKBACK)).date()
+            since = _city_since(store, source, now)
             try:
                 articles = cities.passed(source, since, now.date())
             except httpx.HTTPError as e:
@@ -271,7 +326,13 @@ def fetch_city_decisions(
                 unexpected(store, report, source.id, e, now, key=key)
                 continue
             report.fetched += len(articles)
-            report.new += store.add_raw(articles, now, last_poll=store.last_ok(source.id))
+            last_ok = store.last_ok(source.id)
+            report.new += store.add_raw(articles, now, last_poll=last_ok)
+            if last_ok is not None and now - last_ok >= SOURCE_FAILING_FOR:
+                # Nothing of the city's was read for days, so a check's failure from before then
+                # says nothing about the check: if it fails again, that counts from now.
+                store.check_ok(f"veto:{source.id}")
+                store.check_ok(f"override:{source.id}")
             store.fetch_ok(source.id, now)
             store.mark_polled(key, now)
         if city.system in VETO_SYSTEMS:  # each on its own schedule
@@ -282,25 +343,58 @@ def fetch_city_decisions(
 def withdraw_vetoed(
     store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
 ) -> None:
-    """Take out the source's decisions the mayor vetoed after the vote, once a day."""
+    """Take out the source's decisions the mayor vetoed after the vote, once a day. Not one the
+    council has already passed over the veto, whose status can still say it was vetoed."""
     key = f"veto:{source.id}"
     last = store.last_polled(key)
     if last is not None and now - last < VETO_EVERY:
         return
     since = (now - timedelta(days=VETO_LOOKBACK_DAYS)).date()
     try:
-        ids = cities.vetoed(source, since, now.date())
+        stories = store.withdrawable(cities.vetoed(source, since, now.date()))
+        overridden = cities.overridden(source, stories) if stories else []
     except httpx.HTTPError as e:
-        failed(store, report, source.id, e, now)
+        failed(store, report, source.id, e, now, check=key)
         log.warning("City veto check failed for %s: %s", source.id, e)
         if refused(e):
             store.mark_polled(key, now)
         return  # otherwise tried again next run
     except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
-        unexpected(store, report, source.id, e, now, key=key)
+        unexpected(store, report, source.id, e, now, key=key, check=key)
         return
+    store.mark_overridden(overridden, now)
+    ids = [story for story in stories if story not in overridden]
     report.vetoed += store.withdraw_vetoed(ids, VETO_NOTE, now)
     store.mark_polled(key, now)
+    in_history = city_of(source).veto_in_history
+    if in_history and not withdraw_vetoed_in_history(store, cities, source, report, now):
+        return  # half the check failed, so it isn't working
+    store.check_ok(key)
+
+
+def withdraw_vetoed_in_history(
+    store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
+) -> bool:
+    """The same, by the history of each published story. If the city's service fails part-way,
+    the vetoes read before that still count, and the rest are asked about the next day: from the
+    start every run, it would be many requests to a service that is failing. Returns False if
+    the service failed, which an item or two whose history can't be read doesn't mean
+    (Legistar.vetoed_in_history)."""
+    key = f"veto:{source.id}"
+    stories = store.vetoable_stories(source.id, now - timedelta(days=VETO_LOOKBACK_DAYS))
+    if not stories:
+        return True
+    try:
+        for story in cities.vetoed_in_history(source, stories):
+            report.vetoed += store.withdraw_vetoed([story], VETO_NOTE, now)
+    except httpx.HTTPError as e:
+        failed(store, report, source.id, e, now, check=key)
+        log.warning("City veto check by history failed for %s: %s", source.id, e)
+        return False
+    except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
+        unexpected(store, report, source.id, e, now, key=key, check=key)
+        return False
+    return True
 
 
 def restore_overridden(
@@ -316,31 +410,48 @@ def restore_overridden(
         try:
             ids = cities.overridden(source, stories)
         except httpx.HTTPError as e:
-            failed(store, report, source.id, e, now)
+            failed(store, report, source.id, e, now, check=key)
             log.warning("City override check failed for %s: %s", source.id, e)
             if refused(e):
                 store.mark_polled(key, now)
             return  # otherwise tried again next run
         except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
-            unexpected(store, report, source.id, e, now, key=key)
+            unexpected(store, report, source.id, e, now, key=key, check=key)
             return
         report.restored += store.restore_overridden(ids, OVERRIDE_NOTE, now)
     store.mark_polled(key, now)
+    store.check_ok(key)
 
 
-# Other countries' new Acts: each country's list at most this often. A country
-# passes a few Acts a month, and each read looks back national_laws.LOOKBACK (30 days).
+# Other countries' new Acts and regulations: each source at most this often. A country passes a
+# few Acts a month and a few regulations a day, and each read looks back national_laws.LOOKBACK
+# (30 days).
 NATIONAL_LAWS_EVERY = timedelta(hours=6)
 # An Act whose official summary can't be had yet waits this long from its enactment, then goes
 # in with its title alone (#288): the classifier sees an article once, so it's worth waiting.
 SUMMARY_WAIT = timedelta(days=14)
 
 
+class LawReader(Protocol):
+    """Reads another country's new laws: its Acts (NationalLaws) or regulations (Regulations)."""
+
+    def enacted(self, source: Source, today: date) -> list[RawArticle]:
+        """The source's new laws in its look-back. Raises httpx.HTTPError when the service
+        fails."""
+
+    def summary(self, act: RawArticle) -> str:
+        """What one law does. Raises NotPublishedError until it can be had."""
+
+
 def fetch_national_laws(
-    store: Store, laws: NationalLaws, report: IngestReport, now: datetime | None = None
+    store: Store,
+    laws: LawReader,
+    report: IngestReport,
+    now: datetime | None = None,
+    sources: tuple[Source, ...] = NATIONAL_LAW_SOURCES,
 ) -> None:
     now = now or datetime.now(UTC)
-    for source in NATIONAL_LAW_SOURCES:
+    for source in sources:
         key = f"national-laws:{source.id}"
         last = store.last_polled(key)
         if last is not None and now - last < NATIONAL_LAWS_EVERY:
@@ -366,18 +477,19 @@ def fetch_national_laws(
 
 
 def with_summaries(
-    store: Store, laws: NationalLaws, acts: list[RawArticle], now: datetime
+    store: Store, laws: LawReader, acts: list[RawArticle], now: datetime
 ) -> list[RawArticle]:
     """The Acts with what each does added to its description (#288), asked once per new Act.
     One whose summary isn't published yet, or can't be read, is left out until a later poll,
-    up to SUMMARY_WAIT. When the service fails, the rest aren't asked for in this poll."""
+    up to SUMMARY_WAIT. When the service fails, the rest aren't asked for in this poll. One
+    whose title alone rejects it (_routine) isn't asked about: it's never classified."""
     new = store.unseen([a.id for a in acts])
     out = []
     failed = False
     for act in acts:
         summary = None
-        if act.id not in new:
-            out.append(act)  # add_raw skips it
+        if act.id not in new or _routine(act):
+            out.append(act)  # add_raw skips one already stored
             continue
         if not failed:
             try:
@@ -396,47 +508,63 @@ def with_summaries(
     return out
 
 
-# Final scores: each league at most this often, for yesterday and today (UTC), which covers
-# evening games in the Americas that end after midnight UTC. Four requests an hour in all.
-RESULTS_EVERY = timedelta(hours=1)
-
-
+# Final scores: each source at most hourly (results.RESULTS_EVERY), for yesterday and today (UTC),
+# which covers evening games in the Americas that end after midnight UTC. One request a source, up
+# to results.MAX_PAGES, though two days of a league's games fit in one: to BALLDONTLIE, 4 an hour,
+# 5 in a month with one league's playoffs and 6 in September and October (the WNBA's and MLB's),
+# and 1 to football-data.org, 2 from February to June (the Champions League's knockout rounds).
+# College Football Data and College Basketball Data share an allowance by the month, so they're
+# asked less often (college_football.py, college_basketball.py).
 def fetch_results(
-    store: Store, results: BallDontLie, report: IngestReport, now: datetime | None = None
+    store: Store,
+    results: Sequence[ResultsReader],
+    report: IngestReport,
+    now: datetime | None = None,
 ) -> None:
+    """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74), and the
+    playoffs and knockout rounds everyone sees (#404, #461, #464)."""
     now = now or datetime.now(UTC)
     days = [(now - timedelta(days=1)).date(), now.date()]
-    for source in RESULTS_SOURCES:
-        key = f"balldontlie:{source.id}"
-        last = store.last_polled(key)
-        if last is not None and now - last < RESULTS_EVERY:
-            continue
-        try:
-            games = results.finals(source, days)
-        except httpx.HTTPError as e:
-            failed(store, report, source.id, e, now)
-            log.warning("BALLDONTLIE failed for %s: %s", source.id, e)
-            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
-                break  # over the rate limit: the other leagues wait for the next run
-            continue
-        except Exception as e:  # noqa: BLE001 - one broken league must not stop the run
-            unexpected(store, report, source.id, e, now, key=key)
-            continue
-        report.fetched += len(games)
-        report.results += store.add_results(games, now, "balldontlie")
-        store.fetch_ok(source.id, now)
-        store.mark_polled(key, now)
+    for reader in results:
+        for source in (*RESULTS_SOURCES, *POSTSEASON_SOURCES):
+            if source.league not in reader.leagues:
+                continue
+            key = f"{reader.name}:{source.id}"
+            last = store.last_polled(key)
+            if last is not None and now - last < reader.every:
+                continue
+            try:
+                games = reader.finals(source, days)
+            except httpx.HTTPError as e:
+                failed(store, report, source.id, e, now)
+                log.warning("%s failed for %s: %s", reader.name, source.id, e)
+                if reader.failures_wait:
+                    store.mark_polled(key, now)
+                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
+                    break  # over its rate limit: its other leagues wait for the next run
+                continue
+            except Exception as e:  # noqa: BLE001 - one broken league must not stop the run
+                unexpected(store, report, source.id, e, now, key=key)
+                continue
+            report.fetched += len(games)
+            report.results += store.add_results(games, now, reader.name)
+            store.fetch_ok(source.id, now)
+            store.mark_polled(key, now)
 
 
-def classify_pending(
+def classify_pending(  # noqa: PLR0913 - optional settings are keyword-only
     store: Store,
     classifier: VerdictClassifier,
     limit: int,
     report: IngestReport,
     screen: LocalScreen | None = None,
+    *,
+    local: bool = True,
 ) -> None:
-    # Local items wait for a reader in their region (#116).
-    to_classify = _screen(store, store.pending(limit, datetime.now(UTC)), report, screen)
+    # Local items wait for a reader in their region (#116), and with `local` false they wait
+    # for the next UTC day: local work has used its share of the daily budget (#424).
+    pending = store.pending(limit, datetime.now(UTC), local=local)
+    to_classify = _screen(store, pending, report, screen)
 
     def record(article: RawArticle, verdict: Verdict | None) -> None:
         if verdict is None:
@@ -511,7 +639,7 @@ def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None
     """Local laws: free title rules, then the screen. A failed screen call lets the law through
     to the classifier, which decides anyway. A rate limit or account error is raised: every
     call after it would fail the same way."""
-    if routine_title(article.title, city=article.source_id in CITY_SOURCE_IDS):
+    if _routine(article):
         return ROUTINE_TITLE
     if screen is None:
         return None
@@ -524,6 +652,14 @@ def _local_reason(article: RawArticle, screen: LocalScreen | None) -> str | None
     except (ValueError, anthropic.APIError) as e:
         log.warning("local screen failed for %s: %s", article.id, e)
         return None
+
+
+def _routine(article: RawArticle) -> bool:
+    """Whether a local law's title alone marks it routine: the rules for state laws and city
+    items, and each country's rules for its regulations (regulations.ROUTINE_BY_SOURCE)."""
+    return routine_title(
+        article.title, city=article.source_id in CITY_SOURCE_IDS
+    ) or routine_regulation(article.source_id, article.title)
 
 
 def _until_stopped[T](
@@ -614,10 +750,12 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
     states: OpenStates | None = None,
     cities: Councils | None = None,
     laws: NationalLaws | None = None,
+    regulations: Regulations | None = None,
     screen: LocalScreen | None = None,
-    results: BallDontLie | None = None,
+    results: Sequence[ResultsReader] = (),
     tagger: Tagger | None = None,
     budget: float | None = None,
+    local_share: float = 1.0,
 ) -> IngestReport:
     """Both parts of an ingest, one after the other: fetch every source (fetch_new), then
     judge, group, link and tag what's new (judge_new). The command line runs the two parts
@@ -631,6 +769,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
         states=states,
         cities=cities,
         laws=laws,
+        regulations=regulations,
         results=results,
     )
     if classifier is not None:
@@ -644,6 +783,7 @@ def run_ingest(  # noqa: PLR0913 - optional settings are keyword-only
             screen=screen,
             tagger=tagger,
             budget=budget,
+            local_share=local_share,
         )
     return report
 
@@ -657,10 +797,12 @@ def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
     states: OpenStates | None = None,
     cities: Councils | None = None,
     laws: NationalLaws | None = None,
-    results: BallDontLie | None = None,
+    regulations: Regulations | None = None,
+    results: Sequence[ResultsReader] = (),
 ) -> None:
     """The fetching part: feeds, state laws, council decisions, other countries' new Acts and
-    final scores. No Claude calls. Final scores are published here, already written up."""
+    regulations, and final scores. No Claude calls. Final scores are published here, already
+    written up."""
     fetch_all(store, sources, per_source, report)
     if states is not None:
         fetch_state_laws(store, states, report)
@@ -668,7 +810,9 @@ def fetch_new(  # noqa: PLR0913 - optional settings are keyword-only
         fetch_city_decisions(store, cities, report)
     if laws is not None:
         fetch_national_laws(store, laws, report)
-    if results is not None:
+    if regulations is not None:
+        fetch_national_laws(store, regulations, report, sources=REGULATION_SOURCES)
+    if results:
         fetch_results(store, results, report)
 
 
@@ -683,15 +827,20 @@ def judge_new(  # noqa: PLR0913 - optional settings are keyword-only
     screen: LocalScreen | None = None,
     tagger: Tagger | None = None,
     budget: float | None = None,
+    local_share: float = 1.0,
 ) -> None:
     """The part that calls Claude: classify what's pending, group it into stories, link
     documents and tag. In batch mode this can wait hours for a batch. With a `budget` (US
     dollars, costs.daily_budget), each step first checks today's recorded spend, and once it
     has reached the budget the rest makes no calls: articles stay pending until the next UTC
-    day."""
-    spend = DailySpend(store, budget, report)
+    day. Once it has reached `local_share` of the budget (costs.local_share), wanted local
+    scopes' new articles wait for the next day too, and national ones go on to the whole
+    budget, so readers' requests for local scopes can't stop national stories (#424)."""
+    spend = DailySpend(store, budget, report, local_share)
     if spend.allows():
-        classify_pending(store, classifier, classify_limit, report, screen)
+        classify_pending(
+            store, classifier, classify_limit, report, screen, local=spend.allows_local()
+        )
         if spend.allows():
             report.merged, report.merge_failed = group_stories(store, matcher)
     if documents is not None and spend.allows():
@@ -705,10 +854,14 @@ def judge_new(  # noqa: PLR0913 - optional settings are keyword-only
 
 
 class DailySpend:
-    """Today's recorded Claude spend (UTC day) against the daily budget, if there is one."""
+    """Today's recorded Claude spend (UTC day) against the daily budget, if there is one, and
+    against the part of it local scopes may use."""
 
-    def __init__(self, store: Store, budget: float | None, report: IngestReport) -> None:
+    def __init__(
+        self, store: Store, budget: float | None, report: IngestReport, local_share: float = 1.0
+    ) -> None:
         self.store, self.budget, self.report = store, budget, report
+        self.local_share = local_share
 
     def today(self) -> float:
         midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -721,6 +874,24 @@ class DailySpend:
             log.warning("Claude spend today reached the $%.2f budget; the rest waits", budget)
             self.report.over_budget = True
         return not self.report.over_budget
+
+    def allows_local(self) -> bool:
+        """False once today's spend has reached the local share of the budget, so the rest of
+        the budget is kept for national stories. All spend counts, national too: what local
+        work cost isn't recorded apart, and the share only has to leave national work its
+        part. Then False for the rest of the run."""
+        budget = self.budget
+        if budget is None or self.local_share >= 1:
+            return self.allows()
+        if not self.report.local_over_budget and self.today() >= budget * self.local_share:
+            log.warning(
+                "Claude spend today reached the local share ($%.2f of $%.2f); local scopes' "
+                "new articles wait for tomorrow",
+                budget * self.local_share,
+                budget,
+            )
+            self.report.local_over_budget = True
+        return self.allows() and not self.report.local_over_budget
 
 
 TAG_WINDOW = timedelta(days=30)  # the balance report's window: older articles aren't counted

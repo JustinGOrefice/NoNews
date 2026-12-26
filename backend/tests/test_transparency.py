@@ -1,5 +1,6 @@
 """Transparency: "Why is this here?" data, source revisions, editor corrections, retractions."""
 
+import json
 import sys
 from datetime import timedelta
 
@@ -12,7 +13,7 @@ from nonews.classify import Classifier, Verdict
 from nonews.documents import RETRY_FOR, link_documents
 from nonews.fetch import RawArticle
 from tests.conftest import NOW
-from tests.fakes import FakeClient, verdict_json
+from tests.fakes import FakeClient, stopped_json, verdict_json
 from tests.test_documents import RULE, FakeClaude, finder, ref
 from tests.test_merge import add
 
@@ -20,11 +21,11 @@ LATER = NOW + timedelta(hours=5)
 
 
 def revised(aid="a1", title="Council adopts water budget", desc="The council voted 7-2."):
-    return RawArticle(aid, "npr-politics", f"https://example.org/{aid}", title, desc, NOW)
+    return RawArticle(aid, "example-news", f"https://example.org/{aid}", title, desc, NOW)
 
 
 def published(store, aid="a1"):
-    add(store, aid, "npr-politics", "Council adopts water budget", desc="The council voted 7-2.")
+    add(store, aid, "example-news", "Council adopts water budget", desc="The council voted 7-2.")
 
 
 def reclassify(store, **verdict):
@@ -61,7 +62,7 @@ def test_source_correction_is_public_and_the_story_is_rewritten(store):
     assert page["state"] == "updating"  # waiting for the classifier: the old wording shows
     assert page["headline"] == "Council adopts water budget"
     assert page["corrections"][0]["kind"] == "source_correction"
-    assert page["corrections"][0]["note"].startswith("NPR Politics corrected its story")
+    assert page["corrections"][0]["note"].startswith("Example News corrected its story")
 
     reclassify(store, neutral_headline="Council adopts water budget, 6-3")
     page = api(store).get("/v1/articles/a1").json()
@@ -71,7 +72,7 @@ def test_source_correction_is_public_and_the_story_is_rewritten(store):
     feed = api(store).get("/v1/feed/decisions").json()["items"]
     assert [(i["id"], i["corrected"]) for i in feed] == [("a1", True)]
     listed = api(store).get("/v1/corrections").json()
-    assert [(c["article_id"], c["source"]["name"]) for c in listed] == [("a1", "NPR Politics")]
+    assert [(c["article_id"], c["source"]["name"]) for c in listed] == [("a1", "Example News")]
 
 
 def test_plain_revision_is_recorded_but_not_shown_as_a_correction(store):
@@ -134,6 +135,21 @@ def test_story_rejected_after_a_revision_stays_readable(store):
     )
     [listing] = api(store).get("/v1/corrections").json()
     assert listing["headline"] == "Council adopts water budget"
+    assert api(store).get("/v1/feed/decisions").json()["items"] == []
+
+
+def test_a_short_rejection_after_a_revision_keeps_what_readers_saw(store):
+    published(store)
+    store.apply_source_updates([revised(desc="Correction: the vote was postponed.")], LATER)
+    text, stop = stopped_json("insufficient_information")
+    client = FakeClient(text, stop_sequence=stop)
+    pipeline.classify_pending(store, Classifier(client), 50, pipeline.IngestReport())
+    page = api(store).get("/v1/articles/a1").json()
+    assert page["state"] == "removed"
+    assert page["headline"] == "Council adopts water budget"
+    assert (page["substance"], page["sensationalism"]) == (4, 1)  # the scores they saw stay too
+    [listed] = api(store).get("/v1/corrections").json()
+    assert listed["headline"] == "Council adopts water budget"
     assert api(store).get("/v1/feed/decisions").json()["items"] == []
 
 
@@ -204,16 +220,96 @@ def test_retraction_leaves_the_feed_but_not_the_record(store):
         store.correct("nope", "note", {"headline": "x"}, LATER)
 
 
+def tagged(store, aid="a1", topics=("work",), regions=("gb",)):
+    add(store, aid, "example-news", f"Club fined for conduct breaches ({aid})")
+    with store._conn() as conn:
+        conn.execute(
+            "UPDATE articles SET topics = ?, regions = ? WHERE id = ?",
+            (json.dumps(list(topics)), json.dumps(list(regions)), aid),
+        )
+
+
+def test_retag_changes_the_tags_without_a_public_correction(store):
+    """#350: a sport's own discipline tagged "work". The fix isn't a correction readers see."""
+    tagged(store)
+    note = "A club's staff is sports."
+    assert store.retag("a1", note, {"topics": [], "regions": None}, LATER) == []
+    page = api(store).get("/v1/articles/a1").json()
+    assert (page["topics"], page["regions"]) == ([], ["gb"])  # regions not given: unchanged
+    assert (page["state"], page["corrections"]) == ("published", [])
+    assert api(store).get("/v1/corrections").json() == []
+    [item] = api(store).get("/v1/feed/decisions").json()["items"]
+    assert (item["topics"], item["corrected"]) == ([], False)
+    with store._conn() as conn:
+        [record] = store._history(conn, ["a1"])
+    assert (record["kind"], record["note"]) == ("editor_retag", note)
+    assert (record["before"]["topics"], record["before"]["regions"]) == (["work"], ["gb"])
+
+
+def test_retag_returns_the_storys_other_versions(store):
+    tagged(store, "a1")
+    tagged(store, "a2", topics=("economy",), regions=())
+    store.set_story("a1", "a1")
+    store.set_story("a2", "a1")
+    others = store.retag("a1", "n", {"topics": ["courts"], "regions": ["GB", "gb"]}, LATER)
+    assert others == [{"id": "a2", "topics": ["economy"], "regions": []}]
+    assert store.retag("a2", "n", {"topics": []}, LATER) == [
+        {"id": "a1", "topics": ["courts"], "regions": ["gb"]}  # lowercased, once
+    ]
+
+
+@pytest.mark.parametrize(
+    ("tags", "error"),
+    [
+        ({"topics": None, "regions": None}, "give at least one of topics, regions"),
+        ({"teams": ["Middlesex"]}, "give at least one of topics, regions"),
+        ({"topics": ["sports"]}, "not a topic: sports"),
+        ({"regions": ["england"]}, "not a region: england"),
+        ({"topics": ["work", "economy", "health", "science", "space"]}, "at most 4 topics"),
+    ],
+)
+def test_retag_refuses_what_the_vocabulary_doesnt_have(store, tags, error):
+    tagged(store)
+    with pytest.raises(ValueError, match=error):
+        store.retag("a1", "n", tags, LATER)
+    with store._conn() as conn:
+        assert store._history(conn, ["a1"]) == []  # nothing recorded either
+
+
+def test_retag_needs_a_published_story(store):
+    tagged(store)
+    store.retract("a1", "withdrawn", LATER)
+    with pytest.raises(LookupError, match="not a published story"):
+        store.retag("a1", "n", {"topics": []}, LATER)
+
+
+def test_cli_retag(store, monkeypatch, capsys):
+    tagged(store, "a1")
+    tagged(store, "a2", topics=("economy",), regions=())
+    store.set_story("a2", "a1")
+    run = ["nonews", "--db", store.path, "retag", "a1", "--note", "n"]
+    monkeypatch.setattr(sys, "argv", [*run, "--topics"])
+    cli.main()
+    out = capsys.readouterr().out
+    assert "retagged a1; the record is private" in out
+    assert "a2 (topics: economy; regions: none)" in out
+    assert api(store).get("/v1/articles/a1").json()["topics"] == []
+    monkeypatch.setattr(sys, "argv", [*run, "--topics", "sports"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert "not a topic: sports" in capsys.readouterr().err
+
+
 def test_ingest_counts_revisions(store, raw_articles, monkeypatch):
     monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: raw_articles)
     pipeline.fetch_all(
-        store, (pipeline.SOURCES_BY_ID["npr-politics"],), 15, pipeline.IngestReport()
+        store, (pipeline.SOURCES_BY_ID["example-news"],), 15, pipeline.IngestReport()
     )
     first = raw_articles[0]
     changed = [RawArticle(first.id, first.source_id, first.url, first.title + "!", "x", NOW)]
     monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: changed)
     report = pipeline.IngestReport()
-    pipeline.fetch_all(store, (pipeline.SOURCES_BY_ID["npr-politics"],), 15, report)
+    pipeline.fetch_all(store, (pipeline.SOURCES_BY_ID["example-news"],), 15, report)
     assert (report.revised, report.new) == (1, 0)
 
 

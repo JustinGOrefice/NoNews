@@ -35,6 +35,7 @@ import argparse
 import concurrent.futures as cf
 import fcntl
 import hashlib
+import inspect
 import json
 import os
 import random
@@ -160,6 +161,37 @@ def reserve_variant(tag: str) -> str:
 # --- recording wrappers: capture the raw call without changing the classifier ---------------
 
 
+# The code that turns the classifier's answer into a selection: the Verdict model and its
+# validators, _normalize, which can rewrite include, category and reject_reason, and on
+# --backend ollama the code that reads Ollama's reply (json_object_text, the repair loop). A
+# change to it changes every fingerprint, so its flips are rerun. The reviewer's prompt isn't code.
+SELECTION_FILES = ("classify.py", "interests.py", "teams.py", "ollama.py")
+SELECTION_CODE = hashlib.sha256(
+    b"".join(
+        (Path(inspect.getfile(Classifier)).parent / name).read_bytes() for name in SELECTION_FILES
+    )
+).hexdigest()
+
+
+def call_fingerprint(request: dict[str, Any] | None) -> str | None:
+    """A fingerprint of the classifier's first call for a case: its model, prompt, output schema
+    and article, as sent, and the code that reads its answer (SELECTION_CODE). Where two runs'
+    fingerprints for a case match, both drew the case's selection the same way, so compare.py
+    treats a flip there as sampling (#361). The slant reviewer's call isn't part of it: the
+    reviewer never changes what was selected."""
+    if request is None:
+        return None
+    try:
+        blob = json.dumps(
+            {"request": request, "selection_code": SELECTION_CODE},
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+    except TypeError:  # not plain JSON: no fingerprint, so a flip is rerun as before
+        return None
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
 class _RecordingMessages:
     def __init__(self, real: Any, sink: dict[str, Any]) -> None:
         self.real, self.sink = real, sink
@@ -189,7 +221,10 @@ class _RecordingTransport(httpx.BaseTransport):
         self.inner, self.sink = inner, sink
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        self.sink["request"] = json.loads(request.content)
+        # Keep the first request: a repair request carries the model's sampled reply, so it
+        # isn't the call as first sent. Every request starts with the same system and user
+        # messages, which describe() reads; the response kept is the last one.
+        self.sink.setdefault("request", json.loads(request.content))
         try:
             response = self.inner.handle_request(request)
         except Exception as e:
@@ -482,9 +517,9 @@ class Runner:
                 "pair": case.get("pair"),
                 "verdict": v,
                 "policy_version": POLICY_VERSION,
+                "classifier_call": call_fingerprint(sink.get("request")),
                 "backend": self.backend.kind,
-                "judged": bool(explanation),
-                "judge_via": self.args.judge_via if explanation else None,
+                **self.judge_meta(rec),
                 "review": self.backend.review,
                 "review_output": review["text"] if review else None,
             },
@@ -518,6 +553,8 @@ class Runner:
         rec = None
         if v and v["include"] and case["expected"]["include"]:
             grade.update(judge.programmatic_checks(case, v))
+            if grade["topics"] == 0.0:
+                explanation["topics"] = f"got {v.get('topics') or []}"
             if self.judge_client and self.judge_rewrites:
                 scores, reasons, rec = judge.judge_rewrite(self.judge_client, case, v)
                 grade.update(scores)
@@ -528,6 +565,11 @@ class Runner:
             if grade["on_story"] == 0.0:
                 grade["rewrite"] = 0.0  # the other checks pass vacuously off-story
         return grade, explanation, rec
+
+    def judge_meta(self, rec: dict[str, Any] | None) -> dict[str, Any]:
+        """Whether the rewrite judge ran on this row (rec is its call). Not from the
+        explanation: a code check explains its miss there too (topics), with no judge."""
+        return {"judged": rec is not None, "judge_via": self.args.judge_via if rec else None}
 
     @staticmethod
     def judge_turns(rec: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -554,8 +596,7 @@ class Runner:
             "judge_usage": rec["usage"] if rec else None,
             "meta": {
                 **src["meta"],
-                "judged": bool(explanation),
-                "judge_via": self.args.judge_via if explanation else None,
+                **self.judge_meta(rec),
                 "rejudged_from": src_dir.name,
             },
         }

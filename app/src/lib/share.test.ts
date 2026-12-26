@@ -1,4 +1,7 @@
-/** Sharing a story (#255): the headline and the source's link, and nothing sent to NoNews. */
+/**
+ * Sharing a story (#255): the headline, a line saying AI wrote it, and the source's link, and
+ * nothing sent to NoNews.
+ */
 import { Share } from 'react-native';
 
 import { canShare, shareMessage, shareOnPhone, shareOnWeb, shareStory } from '@/lib/share';
@@ -9,7 +12,8 @@ const story = article('s1', {
   headline: 'Ohio enacts statewide ban',
   url: 'https://src.example/s1',
 });
-const MESSAGE = 'Ohio enacts statewide ban (via NoNews) https://src.example/s1';
+const TEXT = 'Ohio enacts statewide ban (via NoNews)\nHeadline written by AI.';
+const MESSAGE = `${TEXT} Read the original: https://src.example/s1`;
 
 let share: jest.SpyInstance;
 const fetchMock = jest.fn();
@@ -32,6 +36,12 @@ const browser = (parts: Partial<Navigator>) => parts as Navigator;
 
 it('shares the neutral headline and the source’s link', () => {
   expect(shareMessage(story)).toBe(MESSAGE);
+});
+
+it('says the headline was written by AI, on its own line', () => {
+  expect(shareMessage(story).split('\n')[1]).toBe(
+    'Headline written by AI. Read the original: https://src.example/s1'
+  );
 });
 
 it('shares only published stories with a source page', () => {
@@ -70,7 +80,7 @@ describe('on the web', () => {
     ).toBe('shared');
     expect(webShare).toHaveBeenCalledWith({
       title: story.headline,
-      text: 'Ohio enacts statewide ban (via NoNews)',
+      text: TEXT,
       url: 'https://src.example/s1',
     });
     expect(writeText).not.toHaveBeenCalled();

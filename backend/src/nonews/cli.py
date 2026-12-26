@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import sqlite3
+import unicodedata
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -40,20 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--fetch-only", action="store_true", help="fetch and store without classifying"
     )
 
-    # The NoNews editor's commands (Philosophy 2.5 and 2.6).
-    correct = sub.add_parser(
-        "correct", help="correct NoNews's rewrite of a story; the old wording stays public"
-    )
-    correct.add_argument("article_id")
-    correct.add_argument("--note", required=True, help="what was wrong, shown to readers")
-    correct.add_argument("--headline")
-    correct.add_argument("--summary")
-    correct.add_argument("--why", help="new why_it_matters")
-    retract = sub.add_parser(
-        "retract", help="take a story out of the feed; its page stays, marked retracted"
-    )
-    retract.add_argument("article_id")
-    retract.add_argument("--note", required=True, help="why, shown to readers")
+    add_editor_commands(sub)
     add_report_commands(sub)
     feedback = sub.add_parser(
         "feedback", help="readers' feedback: useful, not for me, and section length"
@@ -94,8 +82,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     titles = sub.add_parser(
         "regulation-titles",
-        help="a sample of Australia's or Canada's regulation titles, with candidate title "
-        "rules counted",
+        help="a sample of Australia's or Canada's regulation titles, with the rules for "
+        "routine titles counted",
     )
     titles.add_argument(
         "--country",
@@ -129,12 +117,49 @@ def build_parser() -> argparse.ArgumentParser:
     backup = sub.add_parser("backup", help="write a consistent snapshot of the database")
     backup.add_argument("--dir", type=Path, help="default: backups/ next to the database")
     backup.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
-    worker = sub.add_parser("worker", help="run ingest on a schedule, and back up nightly")
+    worker = sub.add_parser(
+        "worker",
+        help="run ingest on a schedule, back up nightly, and email the editor about new reports "
+        "and failing sources",
+    )
     worker.add_argument("--every", type=int, default=30, help="minutes between ingest starts")
     worker.add_argument("--backup-hour", type=int, default=3, help="UTC hour for the backup")
     worker.add_argument("--backup-dir", type=Path)
     worker.add_argument("--keep", type=int, default=7, help="days of snapshots to keep")
+    sub.add_parser(
+        "alert-test",
+        help="send one test email with the settings of the emails to the editor, to check them",
+    )
     return parser
+
+
+def add_editor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The NoNews editor's changes to a published story (Philosophy 2.5 and 2.6)."""
+    correct = sub.add_parser(
+        "correct", help="correct NoNews's rewrite of a story; the old wording stays public"
+    )
+    correct.add_argument("article_id")
+    correct.add_argument("--note", required=True, help="what was wrong, shown to readers")
+    correct.add_argument("--headline")
+    correct.add_argument("--summary")
+    correct.add_argument("--why", help="new why_it_matters")
+    retract = sub.add_parser(
+        "retract", help="take a story out of the feed; its page stays, marked retracted"
+    )
+    retract.add_argument("article_id")
+    retract.add_argument("--note", required=True, help="why, shown to readers")
+    retag = sub.add_parser(
+        "retag",
+        help="fix a story's topics or regions; kept privately, not a public correction",
+    )
+    retag.add_argument("article_id")
+    retag.add_argument("--note", required=True, help="what was wrong, kept privately")
+    retag.add_argument(
+        "--topics", nargs="*", metavar="TOPIC", help="the story's topics; none at all clears them"
+    )
+    retag.add_argument(
+        "--regions", nargs="*", metavar="CODE", help="region codes (gb, us-oh); none clears them"
+    )
 
 
 def add_report_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -178,6 +203,12 @@ def main() -> None:
         except ValueError as e:
             parser.error(str(e))
         return
+    if args.command == "alert-test":  # uses only the mail settings, not the database
+        from .alerts import send_test
+
+        sent, message = send_test(datetime.now(UTC))
+        print(message)
+        raise SystemExit(0 if sent else 1)
     store = Store(args.db)
 
     if args.command == "ingest":
@@ -230,19 +261,22 @@ def _regulation_titles(args: argparse.Namespace) -> str:
 
 
 def _server(store: Store, args: argparse.Namespace) -> None:
-    from .ops import Worker, backup
+    from .alerts import MailSettings, ReportAlert, SourceAlert
+    from .ops import Worker, backup, backup_folder
 
     if args.command == "backup":
-        folder = args.dir or Path(store.path).parent / "backups"
+        folder = args.dir or backup_folder(store.path)
         print(f"backup written: {backup(store, folder, args.keep, datetime.now(UTC))}")
         return
+    mail = MailSettings.from_env()  # None: the editor isn't emailed (wiki: Hosting)
     Worker(
         store,
         every=timedelta(minutes=args.every),
         backup_hour=args.backup_hour,
-        backup_dir=args.backup_dir or Path(store.path).parent / "backups",
+        backup_dir=args.backup_dir or backup_folder(store.path),
         keep_days=args.keep,
         ingest_args=[],
+        alerts=[ReportAlert(store, mail), SourceAlert(store, mail)] if mail else [],
     ).run()
 
 
@@ -256,11 +290,12 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
         make_local_screen,
         make_matcher,
         make_national_law_fetcher,
-        make_results_fetcher,
+        make_regulation_fetcher,
+        make_results_fetchers,
         make_state_fetcher,
         make_tagger,
     )
-    from .costs import Meter, daily_budget
+    from .costs import Meter, daily_budget, local_share
     from .ops import ingest_lock
     from .pipeline import IngestReport, fetch_new, judge_new
 
@@ -274,7 +309,8 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
                 states=make_state_fetcher(),
                 cities=make_city_fetcher(),
                 laws=make_national_law_fetcher(),
-                results=make_results_fetcher(),
+                regulations=make_regulation_fetcher(),
+                results=make_results_fetchers(),
             )
         else:
             report.busy.append("fetch")
@@ -292,6 +328,7 @@ def _ingest(store: Store, args: argparse.Namespace) -> None:
                     screen=make_local_screen(meter),
                     tagger=make_tagger(meter),
                     budget=daily_budget(),
+                    local_share=local_share(),
                 )
             else:
                 report.busy.append("classify")
@@ -307,6 +344,8 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
     elif args.command == "retract":
         store.retract(args.article_id, args.note, now)
         print(f"retracted {args.article_id}; it's listed at /v1/corrections")
+    elif args.command == "retag":
+        _retag(store, args, now)
     elif args.command == "reports":
         since = now - timedelta(days=args.days) if args.days else None
         for r in store.reports(args.all, since, args.story, args.note):
@@ -327,12 +366,34 @@ def _editor(store: Store, args: argparse.Namespace) -> None:
         _report(store, args, now)
 
 
+def _retag(store: Store, args: argparse.Namespace, now: datetime) -> None:
+    tags = {"topics": args.topics, "regions": args.regions}
+    others = store.retag(args.article_id, args.note, tags, now)
+    print(f"retagged {args.article_id}; the record is private")
+    for o in others:
+        print(
+            f"  not changed, another version of this story: {o['id']} "
+            f"(topics: {', '.join(o['topics']) or 'none'}; "
+            f"regions: {', '.join(o['regions']) or 'none'})"
+        )
+
+
+# Bidirectional overrides and isolates: they reorder the text that follows them on screen.
+_BIDI = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
+def printable(text: str) -> str:
+    """A reader's text on one line, with no control character that could make the terminal show
+    something else: escape sequences, a carriage return, a line that looks like another report."""
+    return "".join(" " if unicodedata.category(c) == "Cc" or c in _BIDI else c for c in text)
+
+
 def print_report(r: dict[str, Any]) -> None:
     state = f"resolved: {r['resolution']}" if r["resolved_at"] else "open"
     print(f"#{r['id']} {r['at'][:16]} {r['reason']} [{state}]")
     print(f"    {r['article_id']} {r['source_id']}: {r['headline']}")
     if r["note"]:
-        print(f"    note: {r['note']}")
+        print(f"    note: {printable(r['note'])}")
 
 
 def _delete_report(store: Store, report_id: int, yes: bool) -> None:
@@ -459,7 +520,8 @@ def print_costs(rows: list[dict[str, Any]]) -> None:
                 f"${r['cost'] or 0:>8,.2f}{unpriced}"
             )
         if classified:
-            print(f"    per article classified (all tasks): ${total / classified:.4f}")
+            # Calls, not articles: a cache warm-up and a question asked again are calls too.
+            print(f"    per classify call (all tasks): ${total / classified:.4f}")
     print(
         "Input tokens: new (not cached), written to the prompt cache (a miss: 2x the input "
         "price for 1 hour, 1.25x for 5 minutes) and read from it (5-10% of the input price). "

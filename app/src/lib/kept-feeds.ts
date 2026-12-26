@@ -25,6 +25,8 @@ export type KeptFeed = {
   results: Article[];
   /** The server's newest story in any section then (FeedPage). Missing from feeds kept before. */
   newest?: string | null;
+  /** The day to call it. Missing from feeds kept before #380. */
+  newestDay?: string | null;
 };
 
 export const keptFeedKey = (category: Category) => `nonews.feed.v1.${category}`;

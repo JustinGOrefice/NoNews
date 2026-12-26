@@ -22,6 +22,9 @@ export const OPENED_FOR_MS = (Math.max(...Object.values(RECENT_DAYS)) + 4) * DAY
 export type Opened = Record<string, number>;
 
 let opened: Opened = {};
+let stored: Opened = {}; // what the device has: read from it, or the newest write that worked
+let writes = 0;
+let storedWrite = 0;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -46,6 +49,7 @@ function parse(raw: string | null): Opened {
 /** Read once. If the device can't be read, no story shows as opened, and a change reads again. */
 const load = readOnce(async () => {
   opened = await readStored(KEY, parse);
+  stored = opened;
   emit();
 });
 
@@ -64,9 +68,25 @@ export function useOpened(id: string): boolean {
 /** Remember that a story was opened, and drop ids too old to matter. */
 export async function markOpened(id: string, now = Date.now()): Promise<void> {
   await load(); // never written over a list that couldn't be read (#188)
-  opened = prune({ ...opened, [id]: now }, now);
+  const next = prune({ ...opened, [id]: now }, now);
+  const write = ++writes;
+  opened = next;
   emit();
-  await AsyncStorage.setItem(KEY, JSON.stringify(opened));
+  try {
+    await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  } catch (e) {
+    // Not saved: show what the device has, unless a later mark, which saves this one too, came
+    // since. Otherwise the story would look opened until the app restarts, then not.
+    if (write === writes) {
+      opened = stored;
+      emit();
+    }
+    throw e;
+  }
+  if (write > storedWrite) {
+    stored = next;
+    storedWrite = write;
+  }
 }
 
 /** Mark a story opened when its page opens. */

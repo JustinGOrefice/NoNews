@@ -9,16 +9,54 @@
 
 1. **Sources** ([`backend/src/nonews/sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)): a short
    allowlist. Nothing comes from social media or aggregators. Limiting sources is the main
-   defence against misinformation.
+   defence against misinformation. The About tab accounts for every one, under who sees it
+   ([#381](https://github.com/JustinGOrefice/NoNews/issues/381)): the state legislatures, the
+   city councils and the final scores each share one entry. A city that gets no decisions for
+   now is still listed, but isn't offered in Your interests (see [[Backend Setup]]).
    - **Another country's national news** ([#218](https://github.com/JustinGOrefice/NoNews/issues/218)):
      each covered country's public broadcaster has a politics feed shown only to readers in that
-     country: BBC News UK (`gb`), CBC News: Politics (`ca`), ABC News (Australia): Politics
-     (`au`), RTÉ News: Politics (`ie`) and RNZ: Politics (`nz`). Their items are judged by
-     the same policy as every article, skip the local screen below, and are classified only
-     once the country has readers. A feed shared with
-     a national source (BBC News UK and BBC News World carry some of the same links) never costs
+     country. All five are paused (below): BBC News UK (`gb`), RTÉ News: Politics (`ie`), RNZ:
+     Politics (`nz`), CBC News: Politics (`ca`) and ABC News (Australia): Politics (`au`). So for
+     now a country's readers get only its newly enacted Acts, and Canada's and Australia's their
+     regulations too (below), and New Zealand has no source of its own. While a country's feed
+     is on the list, its items are judged by the same policy as every article, skip the local
+     screen below, and are classified only once the country has readers. A country's feed that
+     carries some of a national source's links, as two feeds of one outlet can, never costs
      the national feed its copy: the country feed's copy is skipped when the national one is
      already stored, and the national copy is always stored.
+   - **Licence credits** (`licence` in `sources.py`): the UK's, Australia's and Ireland's official
+     records, Mesa's council minutes, and six of the sources on trial (Global Voices, SciDev.Net,
+     the European Commission, the EU's Court of Justice, ECDC and New Zealand's Department of
+     Conservation), are under terms that ask for a credit, a link to the licence or a note that the text was changed. Each of their stories shows
+     all three under "Read the original", kept in saved copies too, and About names the licence
+     beside the source, or in the City councils entry for Mesa. Mesa's site puts its content under
+     CC BY-NC-SA 3.0 United States and gives no words for a credit, so its credit is worded from
+     the licence's terms ([#439](https://github.com/JustinGOrefice/NoNews/issues/439)); whether
+     NoNews meets its noncommercial and share-alike terms is still open
+     ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).
+     Australia's credit includes the day NoNews got the text. Global Voices and SciDev.Net ask for
+     the writer's name too, so it's stored for their stories only, and follows the feed if it
+     changes there. A new source under a licence like these needs a `licence` before it's added
+     ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).
+   - **Entries left out** (`leave_out` in `sources.py`): some feeds carry items NoNews doesn't take
+     in: what the licence doesn't cover, such as other outlets' articles on Global Voices, and what
+     the publisher itself marks as no story, such as the European Commission's daily roundup. They
+     aren't stored, so `nonews sources` doesn't count them. [[Editorial Policy Review]] lists them.
+   - **Paused sources** (`PAUSED_SOURCES` in `sources.py`): not fetched, and their stories are
+     hidden from the feeds, story pages, corrections and counts, those already published
+     included. Nothing of theirs goes to Claude. The stories stay in the database, so moving a
+     source back to `SOURCES` shows them again. That brings back only the stories already
+     published: its articles still waiting for the classifier when it was paused are rejected
+     at the next ingest (`source_removed`), and stay rejected. The BBC's three feeds, NPR's three, RNZ, RTÉ,
+     Quanta, Science News and Good News Network have been paused since 2026-12-23, and CBC, the
+     ABC (Australia) and Knowable since 2026-12-24, because their terms don't allow this use
+     without permission. Reasons to be Cheerful has been paused since 2026-12-26, because its AI
+     policy seems to rule this use out. Without the BBC's and NPR's sports feeds, Sports has final
+     scores only: a followed team's regular season, and for everyone the playoffs (the College
+     Football Playoff's included), the Champions League's knockout rounds and the men's NCAA
+     basketball tournament from the Sweet 16 on
+     ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
+     [#404](https://github.com/JustinGOrefice/NoNews/issues/404), [[Editorial Policy Review]]).
    - **State laws** ([`states.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/states.py)):
      each state legislature is a local source, read from Open States. Only bills that became
      law (signed, or law without a signature) count, read in the order Open States updated
@@ -33,14 +71,28 @@
      minutes: Houston's (the City Secretary's PDFs), Mesa's (the City Clerk's PDFs), and San
      José's and Sacramento's (PDFs attached in their Legistar). Minutes come weeks after each
      meeting, so these cities look back 45 days (Sacramento, whose minutes lag up to eleven
-     weeks, 90) and are checked daily. Only items the council passed count, and only the item types that city
+     weeks, 90) and are checked daily; the others look back 10 days. The days count back from
+     the city's last answer, so what a council passes while its records can't be reached is
+     read afterwards, up to a gap of 90 days (see [[Backend Setup]]). Only items the council passed count, and only the item types that city
      uses for decisions (ordinances, resolutions, bills). Chicago's types are broad, so its
      routine bulk (parking permits, stop signs, sign permits, commendations, honorary street
      names) is also left out by eLMS category. A mayor's veto usually comes days or weeks
      after the vote, so once a day each Legistar city and Chicago is also asked which items it
      passed in the last 60 days have been vetoed since. A vetoed story already published is
      retracted with a public note; one not yet judged is never sent to the classifier
-     ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). A council can override a
+     ([#278](https://github.com/JustinGOrefice/NoNews/issues/278)). The check reads each item's
+     status, and before it takes a story out it reads the item's history, because the status can
+     go on saying "vetoed" after the council passes the item over the veto, as Denver's does. In
+     Seattle, Milwaukee, Columbus, Nashville and Kansas City only the history shows a veto, so there
+     the check also reads the history of each story NoNews published from those 60 days that the
+     mayor could veto, one request a story. A decision still waiting to be judged isn't asked
+     about, so in those five cities a vetoed one can be published first, and is retracted at the
+     next daily check. An item the mayor returns unsigned isn't vetoed. Nor is one with only some
+     lines struck, when the record names line items or shows the mayor signing the rest, and
+     Milwaukee's budget is never asked about. The names the check looks for come from the cities'
+     own lists of actions, read in December 2026. Real vetoed items were checked too, but none was
+     found in Nashville, Columbus or Kansas City, and New York's and Philadelphia's names come from
+     research ([#285](https://github.com/JustinGOrefice/NoNews/issues/285)). A council can override a
      veto, so once a day each of those cities is also asked about the decisions NoNews took
      out for a veto in the last 90 days. An overridden one is restored: the retracted story
      comes back as it was, with a second public note, at the top of the feed, and one never
@@ -50,7 +102,8 @@
      the vote all the same, and its card and page say "Waiting for the mayor" until the
      mayor's time has passed: the mayor's days under the city's rules, plus five for the item
      to reach the mayor, counted from the vote. The words are fixed, and no model writes them.
-     There's no note on a type of item the mayor can't veto (Seattle's resolutions), on an
+     There's no note on a type of item the mayor can't veto (Seattle's resolutions), on
+     Milwaukee's budget (the mayor vetoes lines of it, not the budget), on an
      item whose status says the mayor has signed, or in a city with no veto (Phoenix too, and
      Oakland until its 2026 charter change takes effect)
      ([#273](https://github.com/JustinGOrefice/NoNews/issues/273)). City decisions are shown
@@ -58,8 +111,10 @@
      the source posted late (minutes weeks after the meeting, a signing recorded late) is
      listed in the feed when NoNews got it, so it shows as new, with its card still giving the signing or meeting date. Late means
      more than a day old and dated before NoNews last checked that source, so a new source's
-     first look back, or a gap while the worker was down, adds nothing as new
-     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)).
+     first look back, or what was passed while the worker or the source was down, adds nothing as new
+     ([#168](https://github.com/JustinGOrefice/NoNews/issues/168)). Legistar refused
+     every request from about 8 to 26 December 2026, and what councils passed in that time is read
+     once each city answers ([#283](https://github.com/JustinGOrefice/NoNews/issues/283); see [[Backend Setup]]).
    - **Other countries' new Acts** ([`national_laws.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/national_laws.py)):
      the Acts newly enacted by the parliaments of Canada, Australia, Ireland and the United
      Kingdom, each a source shown only to readers in that country. Canada's bills that received
@@ -87,8 +142,9 @@
      Ireland Assembly (owner decision 2026-12-10). Its feed dates an Act by when the site
      published it, not by Royal Assent. The UK reader was written without reaching the site
      and tested on made-up records. The real feed, read on 2026-12-10 from a development
-     machine, has the fields the reader expects, but held no Act from the 30 days before, so
-     the first real Acts still need checking once the server has read them
+     machine, has the fields the reader expects, but held no Act from the 30 days before. The
+     server had read its first 3 Acts by 2026-12-17. How the classifier judges them still needs
+     checking, once a reader in the UK has had them classified
      (`nonews sources --verdicts gb-legislation`). Each country is asked at most every 6
      hours for the Acts enacted in the last 30 days: one request, and up to three more for each
      new Canadian or Australian Act; a country that answers with
@@ -97,6 +153,30 @@
      [#223](https://github.com/JustinGOrefice/NoNews/issues/223),
      [#224](https://github.com/JustinGOrefice/NoNews/issues/224),
      [#218](https://github.com/JustinGOrefice/NoNews/issues/218)).
+   - **Other countries' new regulations** ([`regulations.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/regulations.py),
+     [#289](https://github.com/JustinGOrefice/NoNews/issues/289)): Canada's regulations from the
+     Canada Gazette, Part II, and Australia's legislative instruments from the Federal Register
+     of Legislation, each a source shown only to readers in that country, like its Acts. They
+     are read with the same readers as `nonews regulation-titles` (see [[Backend Setup]]), and
+     the owner's rules for routine titles reject about a third of Canada's and half of
+     Australia's before any classifier call (on 21 December 2026: 30 of Canada's 44 and 116 of
+     Australia's 246 in the 30 days before were left). What a regulation does is read once from
+     its own explanation, and not for a routine one:
+     - **Canada:** the regulation's page in the Gazette. Its Regulatory Impact Analysis
+       Statement or explanatory note gives its Issues, Proposal, Objective and Description
+       sections, or the note's own paragraphs when it has no sections; never its contact.
+     - **Australia:** the instrument's explanatory statement, from the register's API. It starts
+       at the statement's purpose (or its first full paragraph) and stops at its consultation,
+       its details of each section or its human rights statement.
+     - Each explanation is kept to 3,500 characters, then the regulation's Canadian number and
+       its day. Statements have no common layout, so some come out thin: Remuneration Tribunal
+       determinations list only the offices whose pay changed.
+
+     Each country is asked at most every 6 hours, as for Acts: 5 requests for Canada and 3 for
+     Australia on 21 December 2026, plus one, a second apart, for each new regulation's
+     explanation. A first read finds the 30 days before, about 150 explanations. Until a reader
+     in the country asks for its stories, nothing is classified; then the regulations listed in
+     the 30 days before are (#116).
    - **Local screen** ([`local_screen.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/local_screen.py)):
      states enact thousands of routine laws (naming roads, designating days), and city
      councils pass even more routine items (contracts, grants accepted, easements, honors).
@@ -104,9 +184,16 @@
      decisions that may matter to many people to the classifier. When unsure, it passes them.
      If the check is rate limited or refused for the account, the rest of the local laws
      wait for the next run instead of all going to the classifier ([#173](https://github.com/JustinGOrefice/NoNews/issues/173)).
-     Other countries' Acts get the title rules only: the Haiku check is written for U.S. states
+     Other countries' Acts and regulations get the title rules only: the Haiku check is written for U.S. states
      and cities, and on 2026-12-17 it failed all three of the UK's newest Acts. The four
      countries together passed 34 Acts in the 30 days before ([#287](https://github.com/JustinGOrefice/NoNews/pull/287)).
+   - **Fetching safely** ([`fetch.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/fetch.py),
+     [#425](https://github.com/JustinGOrefice/NoNews/issues/425)): NoNews fetches only over HTTPS,
+     and follows a redirect only to another public HTTPS address, never to the server itself,
+     the other containers or a private network. It reads at most 20 MB of a feed and 50 MB of
+     any other answer, unzipped, and the first 500 pages of a PDF. An article's link reaches
+     readers only as HTTPS: a plain HTTP link is moved to HTTPS, and any other kind is dropped.
+     The minutes readers take a minutes file only from the city's own site.
 2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
    obvious noise ("slams", "red carpet") before any AI call.
 3. **Classifier** ([`classify.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/classify.py)): Claude (`claude-opus-5-5`)
@@ -134,20 +221,41 @@
 5. **Primary documents** ([`documents.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/documents.py)):
    each Decisions story links to the official document behind it, so readers can check it
    themselves.
-   - **Identify:** a Haiku 5.5 call names the kind of document (federal rule, executive
-     order, bill, federal or state court ruling, state law, another country's Act, or other) and writes short searches in its formal
+   - **Identify:** a Haiku 5.5 call names the kind of document (federal rule or agency
+     notice, executive order, bill, federal or state court ruling, state law, another country's Act, or other) and writes short searches in its formal
      wording, using only what the article says.
    - **Pick:** the searches run against the official database, and a second call picks the
      exact document, or none. An unsure match gets no link, not a guess.
    - **Databases:**
      - the Federal Register for rules and executive orders
-       ([#48](https://github.com/JustinGOrefice/NoNews/pull/48));
+       ([#48](https://github.com/JustinGOrefice/NoNews/pull/48)), and for an agency's action
+       published as a notice rather than a rule, such as the end of a country's Temporary
+       Protected Status ([#84](https://github.com/JustinGOrefice/NoNews/issues/84)). A rule's
+       searches read notices too, 3 per search, after every rule found, so a notice can't take
+       a rule's place. A notice links as "Read the notice";
      - Congress.gov for bills ([#49](https://github.com/JustinGOrefice/NoNews/pull/49)). The
-       candidates include every bill that just passed both chambers, because an enacted
-       bill's title can say nothing about it;
-     - CourtListener for federal court rulings (#49) and state court rulings
+       candidates are bills whose title has the searches' words, from the last 90 days (a veto
+       can be overridden weeks after the bill passed), and every bill that passed both chambers
+       in the 10 days around the story, because an enacted bill's title can say nothing about
+       it. At most 8 go to the pick call, and neither kind may take every place: up to 4 bills
+       named by title, then the bills that just passed, then the rest named by title. A bill
+       number the article gives comes before all of these. For the first 90 days of a new
+       Congress it's looked up in the one before too, because numbers start again from 1 and
+       a bill passed in December can be signed in January
+       ([#379](https://github.com/JustinGOrefice/NoNews/issues/379));
+     - the Supreme Court's own lists of the term's decisions on supremecourt.gov, for the
+       Supreme Court's rulings: its slip opinions, and its opinions relating to orders (an
+       unsigned order with a justice's dissent, say), linked to the Court's PDF. No key. Every
+       decision from 14 days before the story to 3 after is a candidate (the lists give names,
+       not subjects); the slip opinions come with the Court's one-line summary, the others with
+       the parties from the Court's docket. The lists are read once a run, a second apart, as
+       the site's robots.txt asks. With nothing on the lists in that window, CourtListener is
+       searched instead, among the Supreme Court's opinions only;
+     - CourtListener for other federal court rulings (#49) and state court rulings
        ([#85](https://github.com/JustinGOrefice/NoNews/pull/85)). The search covers every court, and the pick call checks it's the
-       right one. New opinions can take a few days to appear there;
+       right one. New opinions can take a few days to appear there, and an order with a dissent
+       may not appear at all: five days after the Supreme Court's order in Allen v. Caster
+       (16 December 2026), CourtListener didn't have it;
      - the laws NoNews already stored from the state legislature sources, for outlet stories
        about a state law ([#97](https://github.com/JustinGOrefice/NoNews/pull/97)). No Open States requests, so the state fetch keeps its
        daily limit. With a bill number, only bills with that number are candidates (the last
@@ -180,7 +288,8 @@
        repeated.
 
      Congress.gov and CourtListener need keys (see [[Backend Setup]]). Stories from a primary source (the
-     Federal Register, Congress.gov, Open States, city councils, other countries' parliaments)
+     Federal Register, Congress.gov, Open States, city councils, other countries' parliaments
+     and regulation registers)
      are skipped, because they already link to the official record. Anything else from another country (a regulation, EU law, a court ruling: [#84](https://github.com/JustinGOrefice/NoNews/issues/84)) gets no link
      for now. A state law links to the legislature's page, never an API address some states
      list first.
@@ -207,8 +316,14 @@
      of 2 or with none.
    - **The lead version:** each story is led by a primary source when there is one, then the
      most substantive version, then the earliest.
-   - **Other versions:** listed as "Also reported by", if they meet the same bar. That gives
-     readers more sources' context without the model adding facts (see [[Philosophy]] 2.2).
+   - **Other versions:** listed on the story's page, if they meet the same bar. Other outlets'
+     are under "Also reported by". That gives readers more sources' context without the model
+     adding facts (see [[Philosophy]] 2.2). More articles from the story's own outlet have
+     their own heading, such as "More from BBC", because they don't mean another outlet
+     reported the story. The card's "+ 2 more" counts other outlets, each once. Sources that
+     belong to one outlet, such as BBC News and BBC Sport, share an `outlet` in
+     [`sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)
+     ([#382](https://github.com/JustinGOrefice/NoNews/issues/382)).
    - **Records:** each version records which policy version and which model classified it.
    - **Newest story anywhere:** every feed answer also carries `newest_story_at`, when the
      newest story in any section was listed (the same time `/health` reports as `last_story`).
@@ -216,6 +331,19 @@
      reader can tell a stall from a quiet section
      ([#270](https://github.com/JustinGOrefice/NoNews/issues/270)). It is the same for every
      reader, so the answer stays cacheable.
+   - **The day a story shows** ([`story_day.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/story_day.py)):
+     the app shows a story's time as a date in the reader's time zone, which is wrong for a
+     source that gives a date and no time. So each story carries a `day` when its source dates
+     it that way: laws and council votes, Federal Register rules (sent as midnight in
+     Washington), most of the New Zealand Department of Conservation's releases (midnight
+     there, the day before in UTC) and some Knowable stories (Knowable is paused). A final score's `day` is the
+     one its league lists the game on, which its summary names. Otherwise `day` is null
+     ([#380](https://github.com/JustinGOrefice/NoNews/issues/380)). Which sources date this way
+     is listed source by source (`DATE_ONLY_SOURCE_IDS`): state laws, council decisions,
+     Australia's and Ireland's Acts and both countries' regulations. Any other story at exactly
+     midnight UTC keeps its real time, and the app no longer reads midnight UTC as a date
+     ([#428](https://github.com/JustinGOrefice/NoNews/issues/428)). A story kept on a device
+     before #380 has no `day`, so a law among them can show the day before in the Americas.
 
 ## Policy version
 

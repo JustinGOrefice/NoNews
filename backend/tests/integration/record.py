@@ -4,7 +4,10 @@
 
 Needs OPENSTATES_API_KEY, CONGRESS_API_KEY and COURTLISTENER_TOKEN in backend/.env. Makes no
 Claude calls (they're scripted). Takes a few minutes: Open States requests are spaced out.
-Recording replaces the old files; the tests' expectations may then need updating.
+Recording replaces http.json.gz, meta.json and feeds/, and leaves the rest of the folder alone
+(gazette/ holds pages saved by hand). The news outlet's feed isn't recorded: it's made up, in
+scenario.py, so no outlet's text is kept (#440). Its stories' document lookups are recorded.
+The tests' expectations may then need updating.
 """
 
 from __future__ import annotations
@@ -19,7 +22,6 @@ import shutil
 import sys
 import tempfile
 import time
-import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,7 @@ from urllib.response import addinfourl
 
 import httpx
 
+from nonews import fetch
 from nonews.cli import load_env_file
 from nonews.store import Store
 from tests.integration import scenario
@@ -71,6 +74,25 @@ class Recorder(httpx.BaseTransport):
         return respond(saved, request)
 
 
+def save(
+    folder: Path, http: dict[str, dict[str, Any]], feeds: dict[str, bytes], now: datetime
+) -> None:
+    """Replace the recording in folder: http.json.gz, meta.json and feeds/. Nothing else there
+    is touched: recorded/ also holds pages saved by hand (the Canada Gazette's, in gazette/)."""
+    shutil.rmtree(folder / "feeds", ignore_errors=True)  # its file names come from the URLs
+    (folder / "feeds").mkdir(parents=True)
+    names = {}
+    for url, payload in feeds.items():
+        name = hashlib.sha256(url.encode()).hexdigest()[:12] + ".xml"
+        (folder / "feeds" / name).write_bytes(payload)
+        names[url] = name
+    text = json.dumps(http, indent=1, sort_keys=True) + "\n"
+    # Compressed: Open States answers are large. Read it with zcat.
+    (folder / "http.json.gz").write_bytes(gzip.compress(text.encode(), mtime=0))
+    meta = {"now": now.isoformat(), "feeds": names}
+    (folder / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True) + "\n")
+
+
 def main() -> int:
     load_env_file()
     missing = [k for k in KEYS if not os.environ.get(k)]
@@ -78,7 +100,7 @@ def main() -> int:
         sys.stderr.write(f"missing in backend/.env: {', '.join(missing)}\n")
         return 1
     keys = {k: os.environ[k] for k in KEYS}
-    real_urlopen = urllib.request.urlopen
+    real_urlopen = fetch._OPENER.open
     feeds: dict[str, bytes] = {}
 
     def urlopen(req: Any, timeout: float | None = None) -> addinfourl:
@@ -112,18 +134,7 @@ def main() -> int:
         sys.stderr.write("a key appeared in a response; nothing was saved\n")
         return 1
 
-    shutil.rmtree(DIR, ignore_errors=True)
-    (DIR / "feeds").mkdir(parents=True)
-    names = {}
-    for url, payload in feeds.items():
-        name = hashlib.sha256(url.encode()).hexdigest()[:12] + ".xml"
-        (DIR / "feeds" / name).write_bytes(payload)
-        names[url] = name
-    text = json.dumps(recorder.saved, indent=1, sort_keys=True) + "\n"
-    # Compressed: Open States answers are large. Read it with zcat.
-    (DIR / "http.json.gz").write_bytes(gzip.compress(text.encode(), mtime=0))
-    meta = {"now": now.isoformat(), "feeds": names}
-    (DIR / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True) + "\n")
+    save(DIR, recorder.saved, feeds, now)
     sys.stdout.write(f"recorded {len(recorder.saved)} requests, {len(feeds)} feeds at {now}\n")
     sys.stdout.write(f"{ {k: v for k, v in vars(report).items() if v} }\n")
     return 0

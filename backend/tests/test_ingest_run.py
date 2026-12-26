@@ -14,12 +14,13 @@ from nonews.sources import SOURCES_BY_ID
 from tests.conftest import NOW
 from tests.fakes import FakeClient
 
-TWO_SOURCES = (SOURCES_BY_ID["npr-politics"], SOURCES_BY_ID["quanta"])
+BROKEN = "federal-register-significant"  # a real one: the command reads the real list
+TWO_SOURCES = (SOURCES_BY_ID["example-news"], SOURCES_BY_ID[BROKEN])
 
 
 def _fake_fetch(raw_articles):
     def fetch(source, now):
-        if source.id == "quanta":
+        if source.id == BROKEN:
             raise TimeoutError("feed timed out")
         return raw_articles
 
@@ -32,10 +33,10 @@ def test_one_broken_feed_does_not_stop_the_others(store, raw_articles, monkeypat
     assert report.fetched == 2
     assert report.new == 2
     assert report.included == 1
-    assert report.source_errors == {"quanta": "TimeoutError: feed timed out"}
+    assert report.source_errors == {BROKEN: "TimeoutError: feed timed out"}
     [failing] = store.failing_sources()  # for `nonews sources`, until it next works
     assert (failing["source_id"], failing["last_error"]) == (
-        "quanta",
+        BROKEN,
         "TimeoutError: feed timed out",
     )
 
@@ -66,13 +67,14 @@ def test_cli_fetch_only_prints_report(tmp_path, raw_articles, monkeypatch, capsy
     monkeypatch.setattr(pipeline, "fetch_source", _fake_fetch(raw_articles))
     monkeypatch.setattr(backends, "make_city_fetcher", lambda: None)  # no live Legistar calls
     monkeypatch.setattr(backends, "make_national_law_fetcher", lambda: None)  # nor parliaments
+    monkeypatch.setattr(backends, "make_regulation_fetcher", lambda: None)  # nor gazettes
     monkeypatch.setattr(
         sys, "argv", ["nonews", "--db", str(tmp_path / "cli.db"), "ingest", "--fetch-only"]
     )
     cli.main()
     report = json.loads(capsys.readouterr().out)
     assert report["new"] == 2
-    assert "quanta" in report["source_errors"]
+    assert BROKEN in report["source_errors"]
 
 
 def test_tagger_runs_after_classification(store, raw_articles, monkeypatch):
@@ -140,7 +142,7 @@ def test_a_rate_limit_stops_the_calls_still_queued(store):
             )
 
     articles = [
-        RawArticle(f"a{n}", "npr-politics", f"https://example.org/a{n}", f"Bill {n}", "", NOW)
+        RawArticle(f"a{n}", "example-news", f"https://example.org/a{n}", f"Bill {n}", "", NOW)
         for n in range(8)
     ]
     store.add_raw(articles, NOW)

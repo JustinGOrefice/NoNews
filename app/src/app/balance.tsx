@@ -4,6 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
 import { type BalanceReport, type BalanceSplit, fetchBalance, formatDate } from '@/lib/api';
 import {
@@ -26,6 +27,7 @@ const COUNTRY_SOURCES = 'NoNews’s sources for this country';
  * here only once the editor has published them; until then the server answers 404.
  */
 export default function BalanceScreen() {
+  usePageTitle('Balance');
   const theme = useTheme();
   // undefined: loading. null: not published.
   const [report, setReport] = useState<BalanceReport | null | undefined>(undefined);

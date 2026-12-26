@@ -14,9 +14,9 @@ from nonews.sources import SOURCES_BY_ID
 from nonews.tagger import Tagger, TaggerUnavailable
 from tests.conftest import NOW
 from tests.fakes import FakeBatchClient, FakeClient, verdict_json
-from tests.test_tagger import ARTICLE, NPR, ErrorClient, FakeTagger
+from tests.test_tagger import ARTICLE, NEWS, ErrorClient, FakeTagger
 
-NPR_ONLY = (SOURCES_BY_ID["npr-politics"],)
+NEWS_ONLY = (SOURCES_BY_ID["example-news"],)
 ONE_CALL = Usage(input=100, cache_read=3800, output=200)
 MILLION = 1_000_000
 
@@ -80,7 +80,7 @@ def test_an_unpriced_model_still_trips_the_budget(store, raw_articles, monkeypat
     message = SimpleNamespace(model="claude-opus-9", usage=SimpleNamespace(output_tokens=MILLION))
     Meter(store).record("classify", "claude-opus-9", message)  # $20 at the ceiling
     client = FakeClient()
-    report = pipeline.run_ingest(store, Classifier(client), sources=NPR_ONLY, budget=5.0)
+    report = pipeline.run_ingest(store, Classifier(client), sources=NEWS_ONLY, budget=5.0)
     assert report.over_budget
     assert client.requests == []
 
@@ -94,7 +94,7 @@ def test_over_budget_the_run_fetches_but_calls_no_one(store, raw_articles, monke
     _spend(store, 3.0)
     client, tagger = FakeClient(), FakeTagger()
     report = pipeline.run_ingest(
-        store, Classifier(client), sources=NPR_ONLY, tagger=tagger, budget=3.0
+        store, Classifier(client), sources=NEWS_ONLY, tagger=tagger, budget=3.0
     )
     assert report.new == len(raw_articles)  # fetching carries on
     assert report.over_budget
@@ -109,7 +109,7 @@ def test_a_run_that_reaches_the_budget_skips_the_steps_after(store, raw_articles
     tagger = FakeTagger()
     classifier = Classifier(FakeClient(), review=False, meter=Meter(store))
     report = pipeline.run_ingest(
-        store, classifier, sources=NPR_ONLY, tagger=tagger, budget=0.000001
+        store, classifier, sources=NEWS_ONLY, tagger=tagger, budget=0.000001
     )
     assert report.included == 1  # the classifier ran: nothing was spent before it
     assert report.over_budget
@@ -121,13 +121,13 @@ def test_under_budget_or_without_one_every_step_runs(store, raw_articles, monkey
     _fetches(raw_articles, monkeypatch)
     tagger = FakeTagger()
     report = pipeline.run_ingest(
-        store, Classifier(FakeClient()), sources=NPR_ONLY, tagger=tagger, budget=100.0
+        store, Classifier(FakeClient()), sources=NEWS_ONLY, tagger=tagger, budget=100.0
     )
     assert not report.over_budget
     assert report.included == 1
     assert tagger.seen
     assert report.spent_today == 0  # no meter in this test
-    assert pipeline.run_ingest(store, None, sources=NPR_ONLY).spent_today is None
+    assert pipeline.run_ingest(store, None, sources=NEWS_ONLY).spent_today is None
 
 
 class RefusingClient(FakeClient):
@@ -198,4 +198,4 @@ def test_batches_refused_for_the_account_stop_the_run(store, raw_articles, step)
 @pytest.mark.parametrize(("cls", "status"), ACCOUNT_ERRORS)
 def test_account_errors_stop_the_tagger(cls, status):
     with pytest.raises(TaggerUnavailable, match=f"{status} {cls.__name__}"):
-        Tagger(ErrorClient(_error(cls, status))).tag(ARTICLE, NPR, "decisions")
+        Tagger(ErrorClient(_error(cls, status))).tag(ARTICLE, NEWS, "decisions")

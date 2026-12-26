@@ -1,5 +1,5 @@
 /**
- * The country this phone's Region setting names, if NoNews covers it: only read on the device,
+ * The country this phone's Region setting names, if it's in COUNTRIES: only read on the device,
  * to suggest a region the reader can accept (#218). Never sent anywhere, never set by itself.
  */
 import { getLocales } from 'expo-localization';

@@ -3,6 +3,9 @@
 **News that matters, without the noise.** The [README](https://github.com/JustinGOrefice/NoNews/blob/main/README.md) has the overview and a
 quick start. Everything else lives here.
 
+**Need help, or found a mistake in a story?** Email the NoNews editor at
+[editor@nonews.dev](mailto:editor@nonews.dev), or use "Report a problem" on the story in the app.
+
 These pages are published from the repository's
 [`wiki/`](https://github.com/JustinGOrefice/NoNews/tree/main/wiki) folder: edit them there, not
 on this site ([[Contributing]]).
@@ -30,7 +33,8 @@ on this site ([[Contributing]]).
 - [[Philosophy]]: what a NoNews story is for, and the editorial decisions behind the policy.
 - [[Monetization]]: running costs, which revenue models fit, and the funding plan.
 - [[Roadmap]]
-- [[Editorial Policy Review]]: open questions for the review of the editorial policy before launch.
+- [[Editorial Policy Review]]: what the owner decided in the review of the editorial policy before
+  launch (2026-12-04), and the criteria for adding and dropping a source.
 - [[Personalization]]: design notes for personalizing the feed without filter bubbles.
 
 The editorial policy itself stays in the repository at

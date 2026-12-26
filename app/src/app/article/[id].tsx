@@ -3,8 +3,9 @@ import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser'
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { SourceKindPill } from '@/components/article-card';
+import { aiNote, SourceKindPill } from '@/components/article-card';
 import { CorrectionNote } from '@/components/correction-note';
+import { ExternalLink } from '@/components/external-link';
 import { ReportProblem } from '@/components/report-problem';
 import { ShareButton } from '@/components/share-button';
 import { StoryFeedback } from '@/components/story-feedback';
@@ -14,18 +15,29 @@ import { ThemedView } from '@/components/themed-view';
 import { WhyHere } from '@/components/why-here';
 import { feedCopy } from '@/lib/kept-feeds';
 import { useMarkOpened } from '@/lib/opened';
+import { notePaused, pausedBanner, usePausedSources } from '@/lib/paused';
 import { isSaved, removeSaved, type SavedStory, toggleSaved, useSaved } from '@/lib/saved';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
 import {
   type Article,
   categoryInfo,
-  DOCUMENT_LABEL,
+  CHAMPIONS_LEAGUE,
+  COLLEGE_BASKETBALL,
+  documentLabel,
   fetchArticle,
   formatDate,
+  storyDate,
+  isPaused,
   isResult,
   MAYOR_NOTE,
   NotFoundError,
+  type OtherVersion,
+  otherVersions,
+  outletName,
+  type PausedStory,
+  scoreCredit,
   type StoryState,
   waitingForMayor,
 } from '@/lib/api';
@@ -51,17 +63,25 @@ export default function ArticleScreen() {
   const theme = useTheme();
   // The feed's copy, drawn at once, until the story itself arrives with its state and any
   // corrections: a story retracted since still gets its banner (#108).
-  const [article, setArticle] = useState<Article | null>(() => feedCopy(id) ?? null);
+  const [article, setArticle] = useState<Article | PausedStory | null>(() => feedCopy(id) ?? null);
   const [error, setError] = useState<string | null>(null);
   /** The server has no public story by this id any more: pulled since it was in the feed. */
   const [gone, setGone] = useState(false);
   const saved = useSaved();
+  const copy = saved.find((s) => s.id === id);
+  /** The last tap on Save couldn't be written to the device (#428): Saved shows what it has. */
+  const [saveError, setSaveError] = useState<string | null>(null);
   useMarkOpened(id);
+  useStoryTitle(article, copy);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchArticle(id, controller.signal)
-      .then(setArticle)
+      .then((found) => {
+        // Its saved copy, on Saved too, is trimmed at once (#422).
+        if (isPaused(found)) notePaused(found.source.id);
+        setArticle(found);
+      })
       .catch((e) => {
         if (controller.signal.aborted) return;
         if (e instanceof NotFoundError) {
@@ -74,18 +94,12 @@ export default function ArticleScreen() {
     return () => controller.abort();
   }, [id]);
 
-  if (error && !article) {
-    return <Unavailable copy={saved.find((s) => s.id === id)} error={error} gone={gone} />;
-  }
-  if (!article) {
-    return (
-      <ThemedView style={styles.center}>
-        <ActivityIndicator color={theme.textSecondary} />
-      </ThemedView>
-    );
+  if (!article || isPaused(article)) {
+    return <NoArticle story={article} copy={copy} error={error} gone={gone} />;
   }
 
   const doc = article.document;
+  const { elsewhere, same } = otherVersions(article);
 
   return (
     <ThemedView style={styles.flex}>
@@ -100,11 +114,19 @@ export default function ArticleScreen() {
         <View style={styles.meta}>
           <SourceKindPill kind={article.source.kind} />
           <ThemedText type="small" themeColor="textSecondary">
-            {article.source.name} · {formatDate(article.published_at)}
+            {article.source.name} · {storyDate(article)}
+            {aiNote(article)}
           </ThemedText>
           <Pressable
-            // Refused if the saved list can't be read (#188): the star stays as it was.
-            onPress={() => toggleSaved(article).catch(() => {})}
+            // Refused if the saved list can't be read (#188) or written: the star goes back to
+            // what the device has, and a line says so, so the tap doesn't look ignored (#428).
+            onPress={() => {
+              const removing = isSaved(saved, article.id);
+              setSaveError(null);
+              toggleSaved(article).catch(() =>
+                setSaveError(removing ? SAVE_ERROR.remove : SAVE_ERROR.save)
+              );
+            }}
             accessibilityRole="button"
             style={styles.save}>
             <ThemedText type="smallBold">
@@ -113,6 +135,11 @@ export default function ArticleScreen() {
           </Pressable>
           <ShareButton article={article} />
         </View>
+        {saveError && (
+          <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
+            {saveError}
+          </ThemedText>
+        )}
 
         {waitingForMayor(article) && (
           <ThemedView type="backgroundSelected" style={styles.callout}>
@@ -136,26 +163,8 @@ export default function ArticleScreen() {
 
         <StoryTags article={article} />
 
-        {article.also.length > 0 && (
-          <View style={styles.also}>
-            <ThemedText type="smallBold">Also reported by</ThemedText>
-            {article.also.map((other) => (
-              <Link
-                key={other.id}
-                href={{ pathname: '/article/[id]', params: { id: other.id } }}
-                asChild>
-                <Pressable style={({ pressed }) => pressed && styles.pressed}>
-                  <ThemedView type="backgroundElement" style={styles.version}>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {other.source.name} · {formatDate(other.published_at)}
-                    </ThemedText>
-                    <ThemedText type="small">{other.headline}</ThemedText>
-                  </ThemedView>
-                </Pressable>
-              </Link>
-            ))}
-          </View>
-        )}
+        <OtherVersions title="Also reported by" versions={elsewhere} />
+        <OtherVersions title={`More from ${outletName(article.source)}`} versions={same} />
 
         {doc && (
           <Pressable
@@ -167,7 +176,7 @@ export default function ArticleScreen() {
               pressed && styles.pressed,
             ]}>
             <ThemedText type="smallBold">
-              {DOCUMENT_LABEL[doc.kind]} in {doc.database}
+              {documentLabel(doc.kind)} in {doc.database}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
               {doc.title}
@@ -180,6 +189,99 @@ export default function ArticleScreen() {
         {(article.state ?? 'published') === 'published' && <StoryFeedback article={article} />}
 
         <ReportProblem articleId={article.id} />
+      </ScrollView>
+    </ThemedView>
+  );
+}
+
+/** What the article page says when a tap on Save couldn't be written to the device (#428). */
+const SAVE_ERROR = {
+  save: 'Couldn’t save this story. Try again.',
+  remove: 'Couldn’t remove this story from Saved. Try again.',
+};
+
+/** The browser's title is the headline, or the saved copy's when there's no other. */
+function useStoryTitle(article: Article | PausedStory | null, copy: SavedStory | undefined) {
+  usePageTitle((article && !isPaused(article) ? article : copy)?.headline);
+}
+
+/**
+ * What the page shows in place of the story: a paused source's note (#422), the wait for the
+ * story, or the reader's saved copy or why there's nothing.
+ */
+function NoArticle({
+  story,
+  copy,
+  error,
+  gone,
+}: {
+  story: PausedStory | null;
+  copy: SavedStory | undefined;
+  error: string | null;
+  gone: boolean;
+}) {
+  const theme = useTheme();
+  const paused = usePausedSources();
+  if (story) return <Paused story={story} retracted={story.retracted} copy={copy} />;
+  if (!error) {
+    return (
+      <ThemedView style={styles.center}>
+        <ActivityIndicator color={theme.textSecondary} />
+      </ThemedView>
+    );
+  }
+  // Offline, say: a saved copy from a paused source still shows only its headline.
+  if (copy && paused.includes(copy.source.id)) return <Paused story={copy} copy={copy} />;
+  return <Unavailable copy={copy} error={error} gone={gone} />;
+}
+
+/**
+ * A story from a source paused while NoNews asks for its permission (#389, #404): hidden, not
+ * retracted (#422). Its page says so and links to the original, with none of NoNews's rewrite: a
+ * saved copy keeps only its headline here, and can still leave Saved.
+ */
+function Paused({
+  story,
+  retracted,
+  copy,
+}: {
+  story: Pick<PausedStory, 'source' | 'url' | 'category' | 'published_at' | 'day'>;
+  /** What the server said; unknown for a saved copy opened offline. */
+  retracted?: boolean;
+  copy: SavedStory | undefined;
+}) {
+  const theme = useTheme();
+  const section = categoryInfo(story.category);
+  return (
+    <ThemedView style={styles.flex}>
+      <ScrollView contentContainerStyle={styles.content}>
+        {section && (
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            {section.title.toUpperCase()}
+          </ThemedText>
+        )}
+        <ThemedView type="backgroundSelected" style={styles.callout}>
+          <ThemedText type="smallBold">{pausedBanner(story.source, retracted)}</ThemedText>
+        </ThemedView>
+        {copy && <ThemedText style={styles.headline}>{copy.headline}</ThemedText>}
+        <ThemedText type="small" themeColor="textSecondary">
+          {story.source.name} · {storyDate(story)}
+          {copy && aiNote(copy)}
+        </ThemedText>
+        <OriginalButton url={story.url} name={story.source.name} />
+        {copy && (
+          <Pressable
+            onPress={() => removeSaved(copy.id).catch(() => {})}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.button,
+              { borderColor: theme.text },
+              styles.docButton,
+              pressed && styles.pressed,
+            ]}>
+            <ThemedText type="smallBold">Remove from Saved</ThemedText>
+          </Pressable>
+        )}
       </ScrollView>
     </ThemedView>
   );
@@ -217,7 +319,8 @@ function Unavailable({
         </ThemedText>
         <ThemedText style={styles.headline}>{copy.headline}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          {copy.source.name} · {formatDate(copy.published_at)}
+          {copy.source.name} · {storyDate(copy)}
+          {aiNote(copy)}
         </ThemedText>
         <ThemedText style={styles.body}>{copy.summary}</ThemedText>
         <ThemedView type="backgroundElement" style={styles.callout}>
@@ -263,34 +366,90 @@ function SectionAndState({ article }: { article: Article }) {
   );
 }
 
+/** Links to other articles on this story, under a heading. Nothing when there are none. */
+function OtherVersions({ title, versions }: { title: string; versions: OtherVersion[] }) {
+  if (versions.length === 0) return null;
+  return (
+    <View style={styles.also}>
+      <ThemedText type="smallBold">{title}</ThemedText>
+      {versions.map((other) => (
+        <Link key={other.id} href={{ pathname: '/article/[id]', params: { id: other.id } }} asChild>
+          <Pressable style={({ pressed }) => pressed && styles.pressed}>
+            <ThemedView type="backgroundElement" style={styles.version}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {other.source.name} · {storyDate(other)}
+              </ThemedText>
+              <ThemedText type="small">{other.headline}</ThemedText>
+            </ThemedView>
+          </Pressable>
+        </Link>
+      ))}
+    </View>
+  );
+}
+
+/** What a score for every reader is from, when it isn't a league's playoffs. */
+const ROUNDS: Record<string, string> = {
+  [CHAMPIONS_LEAGUE]: 'knockout',
+  [COLLEGE_BASKETBALL]: 'tournament',
+};
+
 /** The link to the source and the note on how the summary was written. A final score has
  * neither a page to link to nor an AI summary. */
-function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url'> }) {
-  const theme = useTheme();
+function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' | 'credit'> }) {
+  const round = ROUNDS[article.source.league ?? ''] ?? 'playoff';
+  const shown = article.source.postseason
+    ? `A ${round} final score, shown to every reader.`
+    : 'A final score, shown because you follow one of the teams.';
   return isResult(article) ? (
     <ThemedText type="small" themeColor="textSecondary">
-      A final score from BALLDONTLIE’s game data, shown because you follow one of the teams. No AI
-      chose it or wrote it.
+      {shown} No AI chose it or wrote it. {scoreCredit(article)}.
     </ThemedText>
   ) : (
     <>
-      <Pressable
-        onPress={() => open(article.url)}
-        style={({ pressed }) => [
-          styles.button,
-          { backgroundColor: theme.text },
-          pressed && styles.pressed,
-        ]}>
-        <ThemedText type="smallBold" style={{ color: theme.background }}>
-          Read the original at {article.source.name}
-        </ThemedText>
-      </Pressable>
+      <OriginalButton url={article.url} name={article.source.name} />
 
       <ThemedText type="small" themeColor="textSecondary">
         This summary was written by AI from the source’s own text and checked against NoNews’s
-        neutrality rules. Always read the original for the full story.
+        neutrality rules. AI can get facts wrong, so check the original before relying on it.
       </ThemedText>
+      <LicenceCredit article={article} />
     </>
+  );
+}
+
+/** The button that opens the story at its source. */
+function OriginalButton({ url, name }: { url: string; name: string }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={() => open(url)}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: theme.text },
+        pressed && styles.pressed,
+      ]}>
+      <ThemedText type="smallBold" style={{ color: theme.background }}>
+        Read the original at {name}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+/** What the source's open licence asks for: a credit, that the text was changed, and a link to
+ * the licence (#404). Nothing for a source whose licence asks for none. */
+function LicenceCredit({ article }: { article: Pick<Article, 'source' | 'credit'> }) {
+  const { licence } = article.source;
+  if (!licence || !article.credit) return null;
+  return (
+    <View>
+      <ThemedText type="small" themeColor="textSecondary">
+        {article.credit} Changed by NoNews: the headline and summary are its own.
+      </ThemedText>
+      <ExternalLink href={licence.url as `${string}:${string}`}>
+        <ThemedText type="linkPrimary">{licence.name}</ThemedText>
+      </ExternalLink>
+    </View>
   );
 }
 

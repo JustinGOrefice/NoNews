@@ -49,13 +49,16 @@ export function ReportProblem({ articleId }: { articleId: string }) {
   return (
     <ThemedView type="backgroundElement" style={styles.box}>
       <ThemedText type="smallBold">What’s wrong?</ThemedText>
-      <View style={styles.reasons}>
+      <View
+        style={styles.reasons}
+        accessibilityRole="radiogroup"
+        accessibilityLabel="What’s wrong?">
         {(Object.keys(REPORT_REASONS) as ReportReason[]).map((r) => (
           <Pressable
             key={r}
             onPress={() => setReason(r)}
             accessibilityRole="radio"
-            accessibilityState={{ selected: reason === r }}>
+            accessibilityState={{ checked: reason === r }}>
             <ThemedView
               type={reason === r ? 'backgroundSelected' : 'background'}
               style={styles.chip}>
@@ -69,6 +72,7 @@ export function ReportProblem({ articleId }: { articleId: string }) {
       <TextInput
         value={note}
         onChangeText={setNote}
+        accessibilityLabel="Details about the problem"
         placeholder="Details (optional). Please don’t include personal information."
         placeholderTextColor={theme.textSecondary}
         maxLength={1000}

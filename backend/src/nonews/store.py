@@ -7,20 +7,21 @@ import re
 import shutil
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
-from .classify import SavedBatch, Verdict
+from .classify import Rejection, SavedBatch, Verdict
 from .costs import BATCH_DISCOUNT, CACHE_WRITE_1H, CEILING, Usage
 from .documents import RETRY_AFTER, RETRY_FOR, DocJob, DocRef, StoredLaw
 from .fetch import RawArticle
 from .fetch import article_id as feed_article_id
+from .interests import MAX_TAGS, REGION, Topic
 from .merge import Item
-from .sources import SOURCES_BY_ID, us_local
+from .sources import PAUSED_SOURCES, SOURCES_BY_ID, us_local
 from .tagger import Tags
 
 SCHEMA = """
@@ -61,9 +62,10 @@ CREATE INDEX IF NOT EXISTS idx_feed ON articles (status, category, published_at 
 CREATE INDEX IF NOT EXISTS idx_title_lower ON articles (lower(original_title));
 
 -- Every change to a story NoNews published, so none is silent. "before" keeps the wording
--- readers saw and the section it was in. Kinds: source_correction, editor_correction and
--- retraction are shown to readers; source_update (the source revised its text without noting a
--- correction) is kept for the record.
+-- readers saw and the section it was in. Kinds: source_correction, editor_correction,
+-- retraction and restoration are shown to readers; source_update (the source revised its text
+-- without noting a correction) and editor_retag (the editor fixed its topics or regions) are
+-- kept for the record.
 CREATE TABLE IF NOT EXISTS corrections (
     id          INTEGER PRIMARY KEY,
     article_id  TEXT NOT NULL,
@@ -107,6 +109,24 @@ CREATE TABLE IF NOT EXISTS checkins (
 );
 CREATE INDEX IF NOT EXISTS idx_checkins ON checkins (week);
 
+-- What's left of feedback, problem reports and check-ins once their rows are deleted, a year on
+-- (#421, ANSWERS_KEPT): one count per week and per story, section, answer and reason, so the
+-- editor can still compare this year with last. A week can have both rows and totals while its
+-- rows are going, one night at a time; the editor's counts add the two. Report notes and
+-- resolutions aren't kept. `what` is feedback, report or checkin; for a check-in, `kind` is
+-- returning or new.
+CREATE TABLE IF NOT EXISTS weekly_totals (
+    week        TEXT NOT NULL,             -- the Monday (UTC) that starts the week
+    what        TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT '',  -- feedback: useful, not_for_me or section
+    category    TEXT NOT NULL DEFAULT '',  -- the section ('' if the story is gone)
+    article_id  TEXT NOT NULL DEFAULT '',
+    reason      TEXT NOT NULL DEFAULT '',
+    tag         TEXT NOT NULL DEFAULT '',
+    n           INTEGER NOT NULL,
+    PRIMARY KEY (week, what, kind, category, article_id, reason, tag)
+);
+
 -- Local scopes readers asked for, by UTC day (#116, #227): a state's laws, a city's decisions or
 -- a country's own sources are classified only while someone reads them. Only the scope and the
 -- day are kept: no count, reader id, device, address or time of day. Kept for WANTED_FOR.
@@ -139,7 +159,8 @@ CREATE TABLE IF NOT EXISTS polls (
 
 -- How each source's last fetch went, so a broken one shows in `nonews sources`: the source
 -- criteria drop a feed broken for two weeks (wiki: Editorial Policy Review). Only the
--- latest error is kept.
+-- latest error is kept. A city's veto or override check that fails has its own row, by its key
+-- in polls (veto:denver-council), and only while it fails: Store.check_ok.
 CREATE TABLE IF NOT EXISTS source_health (
     source_id      TEXT PRIMARY KEY,
     last_ok        TEXT,  -- when it last answered, with or without anything new
@@ -158,35 +179,64 @@ CREATE TABLE IF NOT EXISTS batches (
     collected     INTEGER NOT NULL DEFAULT 0,  -- 1 once its results were read and costed
     sent          TEXT  -- JSON: article id -> fingerprint of the request (classify.sent_digest)
 );
+
+-- The editor's email about new problem reports (alerts.py, #427): the newest report it has
+-- told the editor about, and when that email went. One row, written once a mail is sent.
+CREATE TABLE IF NOT EXISTS report_alerts (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    last_report_id  INTEGER NOT NULL,
+    sent_at         TEXT NOT NULL
+);
+
+-- The editor's email about sources that keep failing (alerts.py, #467): the failure it last named
+-- for each source or check, by the day it started (source_health.failing_since), and when that
+-- email went.
+-- A source that works again and then fails has a new start, so it is named again.
+CREATE TABLE IF NOT EXISTS source_alerts (
+    source_id      TEXT PRIMARY KEY,
+    failing_since  TEXT NOT NULL,
+    sent_at        TEXT NOT NULL
+);
 """
 
 MAX_ATTEMPTS = 3
 # A local scope stays wanted this long after a reader last asked for it (#116).
 WANTED_FOR = timedelta(days=30)
+# Feedback, problem reports and check-ins are kept this long, then folded into weekly_totals
+# (#421). The worker does it each night, so a row goes within a day after its year. A check-in
+# keeps only its week, so it goes once its whole week is a year old: up to a week later.
+ANSWERS_KEPT = timedelta(days=365)
 # When a scope becomes wanted, its local items listed within this long are classified; older
 # ones stay pending, unclassified.
 BACKLOG = timedelta(days=30)
+# An article in a batch an earlier ingest submitted: its answer is already paid for.
+IN_BATCH = "id IN (SELECT j.value FROM batches, json_each(batches.custom_ids) j)"
+# A paused source's stories: kept, but not shown to readers or sent to Claude.
+NOT_PAUSED = f"source_id NOT IN ({', '.join(repr(s.id) for s in PAUSED_SOURCES)})"
 # An article we have: the same URL, or the same headline on a story published within
 # TITLE_WINDOW of it (syndication). Only a recent copy counts: an older story with the same
 # title is a different one, such as a state's "HB 1: General Appropriations" in a later
 # session (#161). Both halves must be served by an index (the primary key, idx_title_lower),
-# or every fetched article scans the whole table.
-# Another country's news feeds (BBC News UK): their copies never make a national feed's copy
-# of the same story a duplicate, or readers elsewhere would lose it (#218).
+# or every fetched article scans the whole table. A paused source's headline doesn't count:
+# readers don't get that copy, so they'd get neither.
+# Another country's news feeds (none while every country's broadcaster is paused, #404): their
+# copies never make a national feed's copy of the same story a duplicate, or readers elsewhere
+# would lose it (#218).
 ABROAD_SOURCE_IDS = tuple(
     s.id for s in SOURCES_BY_ID.values() if s.scope and s.feed_url and not us_local(s.scope)
 )
 _NOT_ABROAD = f"source_id NOT IN ({', '.join(repr(i) for i in ABROAD_SOURCE_IDS)})"
 DUPLICATE = (
     "SELECT 1 FROM articles WHERE id = ? OR "  # noqa: S608 - source ids from the allowlist
-    f"(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? AND {_NOT_ABROAD})"
+    f"(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? AND {_NOT_ABROAD} "
+    f"AND {NOT_PAUSED})"
 )
 DUPLICATE_ID = "SELECT 1 FROM articles WHERE id = ?"
 # A feed entry with no date: its stand-in date is the fetch time, so a window would let a copy
 # still in its feed a week on through. The headline matches at any age, as before #161.
 DUPLICATE_ANY_AGE = (
     "SELECT 1 FROM articles WHERE id = ? OR "  # noqa: S608 - source ids from the allowlist
-    f"(lower(original_title) = lower(?) AND {_NOT_ABROAD})"
+    f"(lower(original_title) = lower(?) AND {_NOT_ABROAD} AND {NOT_PAUSED})"
 )
 
 
@@ -196,9 +246,9 @@ def _duplicate_abroad(scope: str | None) -> str:
     country's own), never from another country's or a U.S. state's or city's."""
     elsewhere = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope != scope]
     return (
-        "SELECT 1 FROM articles WHERE id IN (?, ?) OR "  # noqa: S608 - ids from the allowlist
+        "SELECT 1 FROM articles WHERE id IN (?, ?, ?) OR "  # noqa: S608 - ids from the allowlist
         "(lower(original_title) = lower(?) AND published_at BETWEEN ? AND ? "
-        f"AND source_id NOT IN ({', '.join(repr(i) for i in elsewhere)}))"
+        f"AND source_id NOT IN ({', '.join(repr(i) for i in elsewhere)}) AND {NOT_PAUSED})"
     )
 
 
@@ -211,8 +261,10 @@ BUSY_TIMEOUT_S = 30
 TRIAL_SUFFIX = ".compact-trial"  # the copy `compact_trial` times, beside the database
 ERROR_CHARS = 500  # of a source's latest fetch error, kept in source_health
 
+# What the API answers with, except fetched_at and author: api.with_source writes the licence
+# credit from them.
 PUBLIC_COLUMNS = (
-    "id, source_id, url, published_at, listed_at, category, headline, summary, "
+    "id, source_id, url, published_at, listed_at, fetched_at, author, category, headline, summary, "
     "why_it_matters, substance, sensationalism, topics, leagues, teams, regions, document, "
     "format, policy_version, classified_by, mayor_until"
 )
@@ -248,9 +300,12 @@ ADDED_COLUMNS = {
     # A mayor's veto and its override (#278, #285). `vetoed_at` is when NoNews took the story
     # out for a veto (withdraw_vetoed): the stories the override check asks about. Cleared,
     # and `overridden_at` set, when the council overrode the veto and the story came back
-    # (restore_overridden); a veto is never applied to that story again.
+    # (restore_overridden); a veto is never applied to that story again. `overridden_at` is also
+    # set on a decision whose veto was already overridden when NoNews first saw it.
     "vetoed_at": "TEXT",
     "overridden_at": "TEXT",
+    # The writer, for a source whose licence asks to name them (#404). NULL for the rest.
+    "author": "TEXT",
 }
 TAG_COLUMNS = ("topics", "leagues", "teams", "regions")
 # The reject reason of a city decision vetoed before it was judged (withdraw_vetoed).
@@ -258,6 +313,8 @@ VETOED = "vetoed"
 # "restoration": a retracted story back in the feed (restore_overridden).
 PUBLIC_KINDS = ("source_correction", "editor_correction", "retraction", "restoration")
 REWRITE_COLUMNS = ("headline", "summary", "why_it_matters")
+# The tags the editor can fix without a public correction (retag): they only order the feed.
+RETAG_COLUMNS = ("topics", "regions")
 # What a correction record keeps of the story as readers saw it. A revised story that is then
 # rejected has the rejecting verdict's fields on its row, so keep the published verdict too.
 BEFORE_COLUMNS = (
@@ -277,13 +334,20 @@ CORRECTION_MARK = re.compile(
     r"\b(correction|corrected|clarification|retracted|retraction|editor'?s note)\b", re.I
 )
 _WS = re.compile(r"\s+")
+_NUMBER = re.compile(r"\d+")
 PRIMARY_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.kind == "primary")
 LOCAL_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.scope)
 SCOPES = frozenset(s.scope for s in SOURCES_BY_ID.values() if s.scope)
-# Final scores (results.py): only for followers of the teams, never in the main feed, in a
-# story or in the counts of stories published.
-RESULTS_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league)
-RESULTS_BY_LEAGUE = {s.league: s.id for s in SOURCES_BY_ID.values() if s.league}
+# Final scores (results.py): written up from the game data, never classified, and never part
+# of another story. Regular-season ones (RESULTS_SOURCE_IDS) are only for followers of the teams,
+# never in the main feed or the counts of stories published. Playoff ones (POSTSEASON_SOURCES)
+# are for everyone, in the main feed like any sports story (#404).
+SCORE_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league)
+RESULTS_SOURCE_IDS = tuple(s.id for s in SOURCES_BY_ID.values() if s.league and not s.postseason)
+RESULTS_BY_LEAGUE = {
+    s.league: s.id for s in SOURCES_BY_ID.values() if s.league and not s.postseason
+}
+NOT_SCORES = f"source_id NOT IN ({', '.join(repr(i) for i in SCORE_SOURCE_IDS)})"
 NOT_RESULTS = f"source_id NOT IN ({', '.join(repr(i) for i in RESULTS_SOURCE_IDS)})"
 # Articles the editorial classifier judged: not those the free rules or the local screen
 # rejected first ("prefilter"), and not final scores ("results").
@@ -347,7 +411,7 @@ def _bar(limit: int) -> str:
 
 VISIBLE = (
     f"status = 'included' AND retracted_at IS NULL AND substance >= {_bar(0)} "
-    f"AND sensationalism <= {_bar(1)}"
+    f"AND sensationalism <= {_bar(1)} AND {NOT_PAUSED}"
 )
 # Stories published, as the feed shows them: one per story, not one per outlet that carried it,
 # and none below the bar (#166). A story counts in each window that has one of its versions.
@@ -452,6 +516,12 @@ def cursor_after(item: dict[str, Any]) -> str:
     return f"{item['listed_at']}{CURSOR_SEP}{item['id']}"
 
 
+def results_cursor(item: dict[str, Any]) -> str:
+    """The cursor for the final scores after `item` (Store.results): its time and its id.
+    Games often start at the same time, so the time alone would skip the rest of them."""
+    return f"{item['published_at']}{CURSOR_SEP}{item['id']}"
+
+
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
@@ -495,6 +565,9 @@ class Store:
         with self._conn() as conn:
             for a in articles:
                 row = conn.execute("SELECT * FROM articles WHERE id = ?", (a.id,)).fetchone()
+                if row is not None and row["author"] != a.author:
+                    # Only the credit changes, as when a writer asks for their name to come off.
+                    conn.execute("UPDATE articles SET author = ? WHERE id = ?", (a.author, a.id))
                 if row is None or (_norm(row["original_title"]), _norm(row["description"])) == (
                     _norm(a.title),
                     _norm(a.description),
@@ -522,6 +595,8 @@ class Store:
                     kind = "source_update"
                     note = f"{name} revised its story; NoNews reclassified it from the new text."
                 self._record(conn, row, now, kind, note)
+                if row["story_id"] == a.id:
+                    self._pass_on_story(conn, a.id)
                 # Back through the classifier; merging and the document lookup follow. The
                 # document was found for the old text, so it's looked up afresh (#177). The link
                 # stays until a new lookup replaces it: a story revised late in the lookup
@@ -533,6 +608,22 @@ class Store:
                     (a.id,),
                 )
         return revised
+
+    @staticmethod
+    def _pass_on_story(conn: sqlite3.Connection, story_id: str) -> None:
+        """The story's first version is going back to be reclassified: its other versions
+        become a story of their own, under the oldest of them. The revised article is then
+        matched afresh, and rejoins them only if the matcher says it's still the same event."""
+        heir = conn.execute(
+            "SELECT id FROM articles WHERE story_id = ? AND id != ? ORDER BY published_at, id "
+            "LIMIT 1",
+            (story_id, story_id),
+        ).fetchone()
+        if heir is not None:
+            conn.execute(
+                "UPDATE articles SET story_id = ? WHERE story_id = ? AND id != ?",
+                (heir["id"], story_id, story_id),
+            )
 
     def add_raw(
         self, articles: list[RawArticle], fetched_at: datetime, last_poll: datetime | None = None
@@ -548,9 +639,12 @@ class Store:
                 when = a.published_at.astimezone(UTC)
                 window = ((when - TITLE_WINDOW).isoformat(), (when + TITLE_WINDOW).isoformat())
                 if source is not None and source.id in ABROAD_SOURCE_IDS:
-                    national = feed_article_id(a.url)  # the same link in a national feed
+                    # The same link in a national feed. Its id is from the link as that feed
+                    # wrote it, which may be http:// where url is now https:// (#425).
+                    national = feed_article_id(a.url)
+                    plain = feed_article_id(a.url.replace("https://", "http://", 1))
                     dup = conn.execute(
-                        DUPLICATE_ABROAD[source.id], (a.id, national, a.title, *window)
+                        DUPLICATE_ABROAD[source.id], (a.id, national, plain, a.title, *window)
                     ).fetchone()
                 elif source is not None and source.scope is not None:
                     dup = conn.execute(DUPLICATE_ID, (a.id,)).fetchone()
@@ -562,8 +656,8 @@ class Store:
                     continue
                 conn.execute(
                     "INSERT INTO articles (id, source_id, url, original_title, description, "
-                    "published_at, fetched_at, listed_at, mayor_until) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "published_at, fetched_at, listed_at, mayor_until, overridden_at, author) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         a.id,
                         a.source_id,
@@ -574,6 +668,8 @@ class Store:
                         fetched_at.isoformat(),
                         listed_at(a, fetched_at, last_poll).isoformat(),
                         a.mayor_until.isoformat() if a.mayor_until else None,
+                        fetched_at.isoformat() if a.overridden else None,
+                        a.author,
                     ),
                 )
                 added += 1
@@ -583,10 +679,13 @@ class Store:
         self, games: list[tuple[RawArticle, Verdict]], fetched_at: datetime, classified_by: str
     ) -> int:
         """Insert final scores already written up, with no classifier: each is published at
-        once as its own story. Games we have are skipped."""
+        once as its own story. A game we have is updated when its score has changed since, as
+        a public source correction. Returns how many games were new."""
         added = 0
         with self._conn() as conn:
             for a, v in games:
+                if self._correct_score(conn, a, v, fetched_at):
+                    continue
                 cur = conn.execute(
                     "INSERT OR IGNORE INTO articles (id, source_id, url, original_title, "
                     "description, published_at, fetched_at, status, category, reject_reason, "
@@ -621,11 +720,46 @@ class Store:
                 added += cur.rowcount
         return added
 
+    def _correct_score(
+        self, conn: sqlite3.Connection, a: RawArticle, v: Verdict, now: datetime
+    ) -> bool:
+        """Whether this game is stored already. If its score changed since (a stat correction,
+        or a game reported final before its last score), the published write-up is replaced
+        and the old one kept as a public correction. The numbers in the title (the date, the
+        scores and so on) are compared, so new wording in results.py alone corrects nothing."""
+        row = conn.execute("SELECT * FROM articles WHERE id = ?", (a.id,)).fetchone()
+        if row is None:
+            return False
+        if row["status"] != "included" or row["retracted_at"]:
+            return True  # retracted by the editor: leave it
+        if _NUMBER.findall(row["original_title"]) == _NUMBER.findall(a.title):
+            return True
+        self._record(
+            conn,
+            row,
+            now,
+            "source_correction",
+            # A second leg's aggregate changes when its first leg's score does (football_data.py).
+            "The score service corrected a score in this story. NoNews updated it.",
+        )
+        conn.execute(
+            "UPDATE articles SET original_title = ?, description = ?, headline = ?, "
+            "summary = ?, teams = ? WHERE id = ?",
+            (a.title, a.description, v.neutral_headline, v.summary, json.dumps(v.teams), a.id),
+        )
+        return True
+
     def results(
-        self, leagues: list[str], *, since: str | None = None, limit: int = 100
+        self,
+        leagues: list[str],
+        *,
+        since: str | None = None,
+        before: str | None = None,
+        limit: int = 100,
     ) -> list[dict[str, Any]]:
         """Final scores in these leagues, newest first. The reader's device keeps only its
-        teams' games, so the server never learns which teams anyone follows."""
+        teams' games, so the server never learns which teams anyone follows. `before` is a
+        cursor from results_cursor, for the games after that one, or a bare time."""
         ids = [RESULTS_BY_LEAGUE[lg] for lg in leagues if lg in RESULTS_BY_LEAGUE]
         if not ids:
             return []
@@ -637,6 +771,13 @@ class Store:
         if since:
             sql += " AND published_at >= ?"
             params.append(since)
+        when, _, last_id = (before or "").partition(CURSOR_SEP)
+        if last_id:  # a cursor: the games after that one, in this order
+            sql += " AND (published_at < ? OR (published_at = ? AND id > ?))"
+            params += [when, when, last_id]
+        elif when:  # a bare time: the games before it
+            sql += " AND published_at < ?"
+            params.append(when)
         sql += " ORDER BY published_at DESC, id LIMIT ?"
         params.append(limit)
         with self._conn() as conn:
@@ -656,9 +797,15 @@ class Store:
                 "INSERT OR IGNORE INTO wanted_scopes (scope, day) VALUES (?, ?)",
                 [(scope, day.isoformat()) for scope in sorted(scopes & SCOPES)],
             )
-            conn.execute(
-                "DELETE FROM wanted_scopes WHERE day < ?", ((day - WANTED_FOR).isoformat(),)
-            )
+        self.forget_wanted(now)
+
+    def forget_wanted(self, now: datetime) -> int:
+        """Delete the notes of local scopes asked for more than WANTED_FOR ago. Run when a
+        reader asks for one and by the worker each night, so they go even on a day no reader
+        asks. Returns how many were deleted."""
+        since = (now.astimezone(UTC).date() - WANTED_FOR).isoformat()
+        with self._conn() as conn:
+            return conn.execute("DELETE FROM wanted_scopes WHERE day < ?", (since,)).rowcount
 
     def wanted_scopes(self, now: datetime) -> set[str]:
         """The local scopes a reader asked for within WANTED_FOR."""
@@ -669,29 +816,23 @@ class Store:
             ).fetchall()
         return {r["scope"] for r in rows}
 
-    def pending(self, limit: int, now: datetime | None = None) -> list[RawArticle]:
-        """Articles to classify, up to `limit`. A local item is one only while its scope is
-        wanted and it was listed within BACKLOG (#116), unless it's in a saved batch or a
-        published story the source revised: the others stay pending without an attempt and take
-        none of the places."""
-        now = now or datetime.now(UTC)
-        wanted = self.wanted_scopes(now)
-        ids = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope in wanted]
-        local = ", ".join("?" * len(LOCAL_SOURCE_IDS))
-        here = ", ".join("?" * len(ids))
-        in_batch = "id IN (SELECT j.value FROM batches, json_each(batches.custom_ids) j)"
+    def pending(
+        self, limit: int, now: datetime | None = None, *, local: bool = True
+    ) -> list[RawArticle]:
+        """Articles to classify (_to_classify), up to `limit`. With `local` false, a wanted
+        local scope's new items are left out: they wait while local work is over its share of
+        the daily budget (#424)."""
+        to_classify, params = self._to_classify(now or datetime.now(UTC), local=local)
+        places = ", ".join("?" * len(LOCAL_SOURCE_IDS))
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT * FROM articles WHERE status = 'pending' AND attempts < ? "  # noqa: S608
-                # A published story the source revised (it has a correction) is always
-                # reclassified: until then it's out of the feed and its page says "updating".
-                f"AND (source_id NOT IN ({local}) OR {in_batch} "
-                "OR id IN (SELECT article_id FROM corrections) "
-                f"OR (source_id IN ({here}) AND listed_at >= ?)) "
+                f"SELECT * FROM articles WHERE {to_classify} "  # noqa: S608
                 # Articles in a batch an earlier run submitted come first, so all the
                 # answers already paid for have their article when that batch is collected.
-                f"ORDER BY {in_batch} DESC, published_at DESC LIMIT ?",
-                (MAX_ATTEMPTS, *LOCAL_SOURCE_IDS, *ids, (now - BACKLOG).isoformat(), limit),
+                # Then national ones, so readers' requests for local scopes never take the
+                # places of national stories in a run (#424).
+                f"ORDER BY {IN_BATCH} DESC, source_id IN ({places}), published_at DESC LIMIT ?",
+                (*params, *LOCAL_SOURCE_IDS, limit),
             ).fetchall()
         return [
             RawArticle(
@@ -704,6 +845,26 @@ class Store:
             )
             for r in rows
         ]
+
+    def _to_classify(self, now: datetime, *, local: bool = True) -> tuple[str, list[Any]]:
+        """The SQL condition for an article that waits for a verdict, and its parameters. A
+        local item is one only while its scope is wanted and it was listed within BACKLOG
+        (#116), unless it's in a saved batch or a published story the source revised: the
+        others stay pending without an attempt and take none of the places. With `local`
+        false, no scope counts as wanted, so only those two kinds of local item are left."""
+        wanted = self.wanted_scopes(now) if local else set()
+        ids = [s.id for s in SOURCES_BY_ID.values() if s.scope and s.scope in wanted]
+        places = ", ".join("?" * len(LOCAL_SOURCE_IDS))
+        here = ", ".join("?" * len(ids))
+        condition = (
+            "(status = 'pending' AND attempts < ? "  # noqa: S608
+            # A published story the source revised (it has a correction) is always
+            # reclassified: until then it's out of the feed and its page says "updating".
+            f"AND (source_id NOT IN ({places}) OR {IN_BATCH} "
+            "OR id IN (SELECT article_id FROM corrections) "
+            f"OR (source_id IN ({here}) AND listed_at >= ?)))"
+        )
+        return condition, [MAX_ATTEMPTS, *LOCAL_SOURCE_IDS, *ids, (now - BACKLOG).isoformat()]
 
     def save_verdict(
         self,
@@ -718,6 +879,10 @@ class Store:
         verdict is stored only if the source text is still that one: a fetch can take in a
         revision while a batch is awaited. Never over a mayor's veto that came in meanwhile
         (withdraw_vetoed). Returns whether it was stored."""
+        if isinstance(verdict, Rejection):
+            return self._save_rejection(
+                article_id, verdict, policy_version, classified_by, judged=judged
+            )
         any_text = judged is None
         text = (None, None) if judged is None else (judged.title, judged.description)
         with self._conn() as conn:
@@ -743,6 +908,40 @@ class Store:
                     json.dumps(verdict.leagues),
                     json.dumps(verdict.teams),
                     json.dumps(verdict.regions),
+                    policy_version,
+                    classified_by,
+                    article_id,
+                    any_text,
+                    *text,
+                ),
+            )
+            return cur.rowcount > 0
+
+    def _save_rejection(
+        self,
+        article_id: str,
+        rejection: Rejection,
+        policy_version: str,
+        classified_by: str,
+        *,
+        judged: RawArticle | None,
+    ) -> bool:
+        """A rejection has only its decision (classify.Rejection). The rewrite, scores and tags
+        stay as they are: empty for a new article, and for a story rejected after a revision,
+        the ones readers last saw. `judged` and the return value are as for save_verdict."""
+        any_text = judged is None
+        text = (None, None) if judged is None else (judged.title, judged.description)
+        with self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE articles SET status = 'rejected', category = 'none', reject_reason = ?, "
+                "policy_version = ?, classified_by = ?, "
+                # A new verdict needs new tags.
+                "decided_by = NULL, advances = NULL, body = NULL, tag_topics = NULL, "
+                "format = NULL, tagged_by = NULL, tag_attempts = 0, attempts = attempts + 1 "
+                "WHERE id = ? AND reject_reason IS NOT 'vetoed' "
+                "AND (? OR (original_title IS ? AND description IS ?))",
+                (
+                    rejection.reject_reason,
                     policy_version,
                     classified_by,
                     article_id,
@@ -803,11 +1002,12 @@ class Store:
 
     def get(self, article_id: str) -> dict[str, Any] | None:
         """One version, with the story's other visible versions under "also". A story NoNews
-        once published stays readable after a retraction or revision, with its state shown."""
+        once published stays readable after a retraction or revision, with its state shown, but
+        not while its source is paused."""
         with self._conn() as conn:
             row = conn.execute(
                 f"SELECT {PUBLIC_COLUMNS}, status, retracted_at, "  # noqa: S608
-                "coalesce(story_id, id) AS story FROM articles WHERE id = ?",
+                f"coalesce(story_id, id) AS story FROM articles WHERE id = ? AND {NOT_PAUSED}",
                 (article_id,),
             ).fetchone()
             if not row:
@@ -832,14 +1032,35 @@ class Store:
         found["corrections"] = [h for h in history if h["kind"] in PUBLIC_KINDS]
         return _with_versions(found, [o for o in others if o["id"] != article_id])
 
+    def paused(self, article_id: str) -> dict[str, Any] | None:
+        """A story get() would show but for its paused source (#422): where it was published,
+        when, and in which section, with state "paused" and none of NoNews's rewrite, so its page
+        can say why it's hidden. `retracted` says whether the editor had retracted it, so the page
+        never says a retracted story isn't. None for any other story."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT id, source_id, url, published_at, category, status, retracted_at "  # noqa: S608
+                "FROM articles "
+                f"WHERE id = ? AND NOT ({NOT_PAUSED})",
+                (article_id,),
+            ).fetchone()
+            if not row or (row["status"] != "included" and not self._history(conn, [article_id])):
+                return None
+        found = dict(row)
+        del found["status"]
+        retracted_at = found.pop("retracted_at")
+        return {**found, "state": "paused", "retracted": retracted_at is not None}
+
     def corrections(self, limit: int = 50) -> list[dict[str, Any]]:
-        """Every public correction, newest first, with the story it belongs to."""
+        """Every public correction, newest first, with the story it belongs to. Not a paused
+        source's: each one repeats the story."""
         marks = ", ".join("?" * len(PUBLIC_KINDS))
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT c.article_id, c.at, c.kind, c.note, c.before, a.source_id, "  # noqa: S608
                 "coalesce(a.headline, '') AS headline FROM corrections c "
                 f"JOIN articles a ON a.id = c.article_id WHERE c.kind IN ({marks}) "
+                f"AND a.{NOT_PAUSED} "
                 "ORDER BY c.at DESC, c.id DESC LIMIT ?",
                 (*PUBLIC_KINDS, limit),
             ).fetchall()
@@ -865,6 +1086,39 @@ class Store:
                 f"UPDATE articles SET {sets} WHERE id = ?",  # noqa: S608 - names checked above
                 (*fields.values(), article_id),
             )
+
+    def retag(
+        self, article_id: str, note: str, tags: dict[str, list[str] | None], now: datetime
+    ) -> list[dict[str, Any]]:
+        """The editor's fix of a published story's topics or regions (#350), such as a sport's
+        own finances tagged "economy". An empty list clears them. Not a public correction: the
+        tags order the feed and aren't NoNews's reporting. The record keeps the old tags and
+        the note, privately. A source revision reclassifies the story, and its tags then come
+        from the new verdict.
+
+        Only this version changes. Returns the story's other published versions, with their
+        tags, so the editor can fix those too."""
+        given = {k: v for k, v in tags.items() if v is not None}
+        if not given or set(given) - set(RETAG_COLUMNS):
+            raise ValueError(f"give at least one of {', '.join(RETAG_COLUMNS)}")
+        checked = {column: _checked_tags(column, values) for column, values in given.items()}
+        with self._conn() as conn:
+            row = self._published(conn, article_id)
+            self._record(conn, row, now, "editor_retag", note)
+            sets = ", ".join(f"{k} = ?" for k in checked)
+            conn.execute(
+                f"UPDATE articles SET {sets} WHERE id = ?",  # noqa: S608 - names checked above
+                (*(json.dumps(v) for v in checked.values()), article_id),
+            )
+            story = row["story_id"] or row["id"]
+            others = conn.execute(
+                "SELECT id, topics, regions FROM articles WHERE (story_id = ? OR id = ?) "
+                "AND id != ? AND status = 'included' AND retracted_at IS NULL ORDER BY id",
+                (story, story, article_id),
+            ).fetchall()
+        return [
+            {"id": o["id"], **{c: json.loads(o[c] or "[]") for c in RETAG_COLUMNS}} for o in others
+        ]
 
     def retract(self, article_id: str, note: str, now: datetime) -> None:
         """Take a story out of the feed. Its page stays, marked retracted, with the note."""
@@ -903,6 +1157,43 @@ class Store:
                     continue  # rejected already
                 changed += 1
         return changed
+
+    def withdrawable(self, article_ids: list[str]) -> dict[str, str]:
+        """Those `withdraw_vetoed` would take out: article id to the item's page."""
+        found = {}
+        with self._conn() as conn:
+            for article_id in article_ids:
+                row = conn.execute(
+                    "SELECT url FROM articles WHERE id = ? AND retracted_at IS NULL "
+                    "AND overridden_at IS NULL AND status IN ('included', 'pending', 'failed')",
+                    (article_id,),
+                ).fetchone()
+                if row:
+                    found[article_id] = row["url"]
+        return found
+
+    def mark_overridden(self, article_ids: list[str], now: datetime) -> None:
+        """City decisions whose veto the council had overridden before NoNews took the story
+        out (#285): it stays, no veto is applied to it, and nothing is left to wait for."""
+        with self._conn() as conn:
+            conn.executemany(
+                "UPDATE articles SET overridden_at = ?, mayor_until = NULL "
+                "WHERE id = ? AND vetoed_at IS NULL",
+                [(now.isoformat(), article_id) for article_id in article_ids],
+            )
+
+    def vetoable_stories(self, source_id: str, since: datetime) -> dict[str, str]:
+        """The source's published decisions the council passed since `since` and the mayor could
+        veto: article id to the item's page, newest first. Not one whose veto was overridden.
+        Where a veto shows only in an item's history, the veto check asks about these (#285)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, url FROM articles WHERE source_id = ? AND published_at >= ? "
+                "AND status = 'included' AND retracted_at IS NULL AND overridden_at IS NULL "
+                "AND mayor_until IS NOT NULL ORDER BY published_at DESC, id",
+                (source_id, since.isoformat()),
+            ).fetchall()
+        return {r["id"]: r["url"] for r in rows}
 
     def vetoed_stories(self, source_id: str, since: datetime) -> dict[str, str]:
         """The source's decisions NoNews took out for a mayor's veto since `since`, and that
@@ -954,8 +1245,13 @@ class Store:
 
     def add_report(self, article_id: str, reason: str, note: str, now: datetime) -> int:
         with self._conn() as conn:
+            # Never an id the editor's email already covered: SQLite would reuse a deleted
+            # newest row's id, and the email sends only reports above the last one it named.
             cur = conn.execute(
-                "INSERT INTO reports (article_id, at, reason, note) VALUES (?, ?, ?, ?)",
+                "INSERT INTO reports (id, article_id, at, reason, note) VALUES ("
+                "max(coalesce((SELECT max(id) FROM reports), 0), "
+                "coalesce((SELECT last_report_id FROM report_alerts WHERE id = 1), 0)) + 1, "
+                "?, ?, ?, ?)",
                 (article_id, now.isoformat(), reason, note),
             )
             return int(cur.lastrowid or 0)
@@ -1068,12 +1364,48 @@ class Store:
             if cur.rowcount == 0:
                 raise LookupError(f"no open report {report_id}")
 
+    def reports_to_alert(self) -> tuple[list[dict[str, Any]], datetime | None]:
+        """Open reports the editor hasn't been emailed about, oldest first, and when the last
+        such email went (None before the first). A report resolved or deleted before the email
+        goes isn't in it."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT last_report_id, sent_at FROM report_alerts WHERE id = 1"
+            ).fetchone()
+            after = int(row["last_report_id"]) if row else 0
+            rows = conn.execute(
+                "SELECT r.id, r.article_id, r.at, r.reason, r.note != '' AS has_note, "
+                "a.headline, a.source_id FROM reports r "
+                "LEFT JOIN articles a ON a.id = r.article_id "
+                "WHERE r.id > ? AND r.resolved_at IS NULL ORDER BY r.id",
+                (after,),
+            ).fetchall()
+        sent = datetime.fromisoformat(row["sent_at"]) if row else None
+        return [dict(r) for r in rows], sent
+
+    def mark_reports_alerted(self, last_report_id: int, now: datetime) -> None:
+        """Record that the editor was emailed about every report up to `last_report_id`."""
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO report_alerts (id, last_report_id, sent_at) VALUES (1, ?, ?) "
+                "ON CONFLICT (id) DO UPDATE SET last_report_id = excluded.last_report_id, "
+                "sent_at = excluded.sent_at",
+                (last_report_id, now.isoformat()),
+            )
+
     def report_rate(self, since: datetime) -> tuple[int, int]:
         """(reports, stories published) since a date: the report-a-problem rate."""
         with self._conn() as conn:
-            reports = conn.execute(
-                "SELECT count(*) FROM reports WHERE at >= ?", (since.isoformat(),)
-            ).fetchone()[0]
+            reports = (
+                conn.execute(
+                    "SELECT count(*) FROM reports WHERE at >= ?", (since.isoformat(),)
+                ).fetchone()[0]
+                + conn.execute(  # and deleted ones' weekly totals (#421)
+                    "SELECT coalesce(sum(n), 0) FROM weekly_totals "
+                    "WHERE what = 'report' AND week >= ?",
+                    (week_start(since).isoformat(),),
+                ).fetchone()[0]
+            )
             stories = conn.execute(
                 f"SELECT {SHOWN} AND published_at >= ?",
                 (since.isoformat(),),
@@ -1102,17 +1434,25 @@ class Store:
     def feedback_summary(self, since: datetime, top: int = 5) -> dict[str, Any]:
         """Feedback since a date, counted for the editor: by section, reason and story."""
         start = since.isoformat()
+        # Rows still kept, and the weekly totals of deleted ones (#421) from the week `since`
+        # falls in on: older weeks are counted whole.
+        answers = (
+            "WITH fb AS (SELECT kind, category, article_id, reason, tag, 1 AS n FROM feedback "
+            "WHERE at >= ? UNION ALL SELECT kind, category, nullif(article_id, ''), reason, tag, n "
+            "FROM weekly_totals WHERE what = 'feedback' AND week >= ?) "
+        )
+        params = (start, week_start(since).isoformat())
         with self._conn() as conn:
             counts = conn.execute(
-                "SELECT kind, category, reason, tag, count(*) AS n FROM feedback WHERE at >= ? "
+                answers + "SELECT kind, category, reason, tag, sum(n) AS n FROM fb "  # noqa: S608
                 "GROUP BY kind, category, reason, tag",
-                (start,),
+                params,
             ).fetchall()
             stories = conn.execute(
-                "SELECT f.kind, f.article_id, a.headline, a.source_id, count(*) AS n "
-                "FROM feedback f JOIN articles a ON a.id = f.article_id WHERE f.at >= ? "
+                answers + "SELECT f.kind, f.article_id, a.headline, a.source_id, sum(f.n) AS n "
+                "FROM fb f JOIN articles a ON a.id = f.article_id "
                 "GROUP BY f.kind, f.article_id ORDER BY n DESC, f.article_id",
-                (start,),
+                params,
             ).fetchall()
             published = conn.execute(
                 f"SELECT category, {SHOWN} AND published_at >= ? GROUP BY category",
@@ -1153,6 +1493,61 @@ class Store:
                 (week_start(now).isoformat(), int(returning)),
             )
 
+    def forget_old_answers(self, now: datetime) -> dict[str, int]:
+        """Delete feedback, problem reports and check-ins older than ANSWERS_KEPT, keeping only
+        their counts in weekly_totals (#421). Run by the worker each night, before the backup. A
+        report's note and resolution go with it. Returns how many rows of each were deleted."""
+        cutoff = (now.astimezone(UTC) - ANSWERS_KEPT).isoformat()
+        # A check-in's week goes once all of it is older than ANSWERS_KEPT.
+        last_week = (week_start(now - ANSWERS_KEPT) - timedelta(weeks=1)).isoformat()
+        totals: dict[tuple[str, ...], int] = {}
+
+        def count(when: str, *key: str) -> None:
+            k = (week_start(datetime.fromisoformat(when)).isoformat(), *key)
+            totals[k] = totals.get(k, 0) + 1
+
+        with self._conn() as conn:
+            conn.execute("PRAGMA secure_delete = ON")  # this connection only
+            conn.execute("BEGIN IMMEDIATE")  # count and delete the same rows
+            feedback = conn.execute(
+                "SELECT at, kind, category, coalesce(article_id, '') AS article_id, reason, tag "
+                "FROM feedback WHERE at < ?",
+                (cutoff,),
+            ).fetchall()
+            for r in feedback:
+                count(r["at"], "feedback", r["kind"], r["category"], r["article_id"], r["reason"],
+                      r["tag"])  # fmt: skip
+            reports = conn.execute(
+                "SELECT r.at, coalesce(a.category, '') AS category, r.article_id, r.reason "
+                "FROM reports r LEFT JOIN articles a ON a.id = r.article_id WHERE r.at < ?",
+                (cutoff,),
+            ).fetchall()
+            for r in reports:
+                count(r["at"], "report", "", r["category"], r["article_id"], r["reason"], "")
+            checkins = conn.execute(
+                "SELECT week, came_back, count(*) AS n FROM checkins WHERE week <= ? "
+                "GROUP BY week, came_back",
+                (last_week,),
+            ).fetchall()
+            for r in checkins:
+                k = (r["week"], "checkin", "returning" if r["came_back"] else "new", "", "", "", "")
+                totals[k] = totals.get(k, 0) + int(r["n"])
+            conn.executemany(
+                "INSERT INTO weekly_totals "
+                "(week, what, kind, category, article_id, reason, tag, n) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (week, what, kind, category, article_id, reason, tag) "
+                "DO UPDATE SET n = n + excluded.n",
+                [(*k, n) for k, n in sorted(totals.items())],
+            )
+            return {
+                "feedback": conn.execute("DELETE FROM feedback WHERE at < ?", (cutoff,)).rowcount,
+                "reports": conn.execute("DELETE FROM reports WHERE at < ?", (cutoff,)).rowcount,
+                "checkins": conn.execute(
+                    "DELETE FROM checkins WHERE week <= ?", (last_week,)
+                ).rowcount,
+            }
+
     def weekly_metrics(self, now: datetime, weeks: int = 8) -> list[dict[str, Any]]:
         """Each week's readers, returning readers, feedback, reports and stories, oldest first.
         None of it measures time spent in the app."""
@@ -1176,6 +1571,19 @@ class Store:
                 reports = conn.execute(
                     "SELECT count(*) FROM reports WHERE at >= ? AND at < ?", (lo, hi)
                 ).fetchone()[0]
+                # A week over a year old has only its totals left (#421).
+                for what, kind, n in conn.execute(
+                    "SELECT what, kind, sum(n) FROM weekly_totals WHERE week = ? "
+                    "GROUP BY what, kind",
+                    (lo,),
+                ):
+                    if what == "checkin":
+                        readers += n
+                        returning += n if kind == "returning" else 0
+                    elif what == "feedback":
+                        kinds[kind] = kinds.get(kind, 0) + n
+                    else:
+                        reports += n
                 published = conn.execute(
                     f"SELECT {SHOWN} AND published_at >= ? AND published_at < ?",
                     (lo, hi),
@@ -1226,6 +1634,13 @@ class Store:
                 (source_id, now.isoformat()),
             )
 
+    def check_ok(self, key: str) -> None:
+        """A city's veto or override check worked, or its city is back after days unread: its
+        failure, if any, is over. Nothing is kept while it works, since /health reads the
+        newest last_ok as a fetch of a source."""
+        with self._conn() as conn:
+            conn.execute("DELETE FROM source_health WHERE source_id = ?", (key,))
+
     def last_ok(self, source_id: str) -> datetime | None:
         """When the source last answered a poll, or None if it never has."""
         with self._conn() as conn:
@@ -1233,6 +1648,15 @@ class Store:
                 "SELECT last_ok FROM source_health WHERE source_id = ?", (source_id,)
             ).fetchone()
         return datetime.fromisoformat(row["last_ok"]) if row and row["last_ok"] else None
+
+    def failing_since(self, source_id: str) -> datetime | None:
+        """When the source's fetches began to fail, or None while it works."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT failing_since FROM source_health WHERE source_id = ?", (source_id,)
+            ).fetchone()
+        since = row["failing_since"] if row else None
+        return datetime.fromisoformat(since) if since else None
 
     def fetch_failed(self, source_id: str, error: str, now: datetime) -> None:
         """Keeps the date it started failing; the date and error are the latest ones."""
@@ -1246,7 +1670,8 @@ class Store:
             )
 
     def failing_sources(self) -> list[dict[str, Any]]:
-        """Sources whose latest fetch failed, longest failing first."""
+        """Sources whose latest fetch failed, and cities' veto and override checks that did
+        (source_id is then the check's key), longest failing first."""
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT source_id, last_ok, failing_since, last_failed, last_error "
@@ -1263,6 +1688,27 @@ class Store:
             }
             for r in rows
         ]
+
+    def sources_alerted(self) -> tuple[dict[str, datetime], datetime | None]:
+        """The failure the editor was last emailed about for each source or check, by when it
+        started, and when the last such email went (None before the first)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT source_id, failing_since, sent_at FROM source_alerts"
+            ).fetchall()
+        told = {r["source_id"]: datetime.fromisoformat(r["failing_since"]) for r in rows}
+        return told, max((datetime.fromisoformat(r["sent_at"]) for r in rows), default=None)
+
+    def mark_sources_alerted(self, failing: Mapping[str, datetime], now: datetime) -> None:
+        """Record that the editor was emailed about these sources' failures, by when each
+        started."""
+        with self._conn() as conn:
+            conn.executemany(
+                "INSERT INTO source_alerts (source_id, failing_since, sent_at) VALUES (?, ?, ?) "
+                "ON CONFLICT (source_id) DO UPDATE SET failing_since = excluded.failing_since, "
+                "sent_at = excluded.sent_at",
+                [(sid, since.isoformat(), now.isoformat()) for sid, since in failing.items()],
+            )
 
     # --- batches waiting for results (classify.py) ---------------------------------------------
 
@@ -1364,26 +1810,29 @@ class Store:
             ).fetchone()
         return float(row[0])
 
-    def spend_by_task(self, since: datetime) -> dict[str, float | None]:
-        """Dollars recorded for Claude calls since `since`, by task: None for a task none of
-        whose calls had a price."""
+    def cost_per_call(self, since: datetime) -> dict[str, float | None]:
+        """The average dollars of one Claude call since `since`, by task. Calls with no price
+        are left out: None for a task none of whose calls had one."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT task, sum(cost_usd) AS cost FROM api_usage WHERE at >= ? GROUP BY task",
+                "SELECT task, avg(cost_usd) AS cost FROM api_usage WHERE at >= ? GROUP BY task",
                 (since.astimezone(UTC).isoformat(),),
             ).fetchall()
         return {r["task"]: r["cost"] for r in rows}
 
-    def source_counts(self, since: datetime) -> list[dict[str, Any]]:
+    def source_counts(self, since: datetime, now: datetime) -> list[dict[str, Any]]:
         """Articles fetched since `since`, counted by source and status, and for those rejected
         without the classifier ("prefilter"), by the rule that did it (`rule`; None for the
-        rest). Final scores are left out: they're never classified. For `nonews sources`."""
+        rest). `waiting` marks the pending ones an ingest at `now` would classify, as pending()
+        picks them. Final scores are left out: they're never classified. For `nonews sources`."""
+        to_classify, params = self._to_classify(now)
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT source_id, status, CASE WHEN policy_version = 'prefilter' "  # noqa: S608
-                "THEN reject_reason END AS rule, count(*) AS n FROM articles "
-                f"WHERE fetched_at >= ? AND {NOT_RESULTS} GROUP BY source_id, status, rule",
-                (since.astimezone(UTC).isoformat(),),
+                f"THEN reject_reason END AS rule, {to_classify} AS waiting, count(*) AS n "
+                f"FROM articles WHERE fetched_at >= ? AND {NOT_SCORES} "
+                "GROUP BY source_id, status, rule, waiting",
+                (*params, since.astimezone(UTC).isoformat()),
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -1523,16 +1972,16 @@ class Store:
     def ungrouped(self) -> list[Item]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT * FROM articles WHERE status = 'included' AND story_id IS NULL "
-                "ORDER BY published_at, id"
+                "SELECT * FROM articles WHERE status = 'included' AND story_id IS NULL "  # noqa: S608
+                f"AND {NOT_PAUSED} ORDER BY published_at, id"
             ).fetchall()
         return [_item(r) for r in rows]
 
     def included_between(self, start: datetime, end: datetime) -> list[Item]:
         with self._conn() as conn:
             rows = conn.execute(
-                f"SELECT * FROM articles WHERE status = 'included' AND {NOT_RESULTS} "  # noqa: S608
-                "AND published_at BETWEEN ? AND ?",
+                f"SELECT * FROM articles WHERE status = 'included' AND {NOT_SCORES} "  # noqa: S608
+                f"AND {NOT_PAUSED} AND published_at BETWEEN ? AND ?",
                 (start.isoformat(), end.isoformat()),
             ).fetchall()
         return [_item(r) for r in rows]
@@ -1569,7 +2018,8 @@ class Store:
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT * FROM articles WHERE status = 'included' AND category = 'decisions' "  # noqa: S608
-                f"AND source_id NOT IN ({_PRIMARY}) AND published_at > ? AND (doc_status IS NULL "
+                f"AND source_id NOT IN ({_PRIMARY}) AND {NOT_PAUSED} "
+                "AND published_at > ? AND (doc_status IS NULL "
                 "OR (doc_status = 'not_found' AND doc_checked_at < ?)) "
                 "ORDER BY published_at, id",
                 (
@@ -1679,7 +2129,8 @@ class Store:
         with self._conn() as conn:
             rows = conn.execute(
                 f"SELECT * FROM articles WHERE {_JUDGED} AND tagged_by IS NULL "  # noqa: S608
-                "AND tag_attempts < ? AND published_at >= ? ORDER BY published_at DESC LIMIT ?",
+                f"AND {NOT_PAUSED} AND tag_attempts < ? AND published_at >= ? "
+                "ORDER BY published_at DESC LIMIT ?",
                 (MAX_ATTEMPTS, since.isoformat(), limit),
             ).fetchall()
         return [
@@ -1778,11 +2229,11 @@ class Store:
     def topic_rows(self, since: datetime) -> list[tuple[bool, list[str]] | None]:
         """(included, tagger topics) for every article the classifier judged since a date, or
         None for one not tagged yet. Articles rejected by the free rules or the local screen
-        never reach the classifier and are left out."""
+        never reach the classifier and are left out, and so are paused sources' (#389)."""
         with self._conn() as conn:
             rows = conn.execute(
                 f"SELECT status, tag_topics, tagged_by FROM articles WHERE {_JUDGED} "  # noqa: S608
-                "AND published_at >= ?",
+                f"AND {NOT_PAUSED} AND published_at >= ?",
                 (since.isoformat(),),
             ).fetchall()
         return [
@@ -1801,25 +2252,48 @@ class Store:
         return datetime.fromisoformat(row["at"]) if row["at"] else None
 
     def newest_listed(self, now: datetime) -> datetime | None:
-        """The listed time of the newest story in any section's feed, final scores aside, or None
-        if there is none. A story dated after `now` doesn't count: it would hide a stall until
-        then. One short index walk per section (idx_listed), so it's cheap to poll."""
+        """The listed time of the newest story (newest_story), or None if there is none."""
+        newest = self.newest_story(now)
+        return datetime.fromisoformat(newest["listed_at"]) if newest else None
+
+    def newest_story(self, now: datetime) -> dict[str, str] | None:
+        """The newest story in any section's feed, final scores aside (playoff ones too: they
+        skip the classifier, so they'd hide a stall): its listed_at, source_id and published_at,
+        or None if there is none. A story dated after `now` doesn't count: it would hide a stall
+        until then. One short index walk per section (idx_listed), so it's cheap to poll."""
         sql = (
-            f"SELECT listed_at FROM articles WHERE {VISIBLE} AND category = ? "  # noqa: S608
-            f"AND listed_at <= ? AND {NOT_RESULTS} ORDER BY listed_at DESC LIMIT 1"
+            "SELECT listed_at, source_id, published_at "  # noqa: S608
+            f"FROM articles WHERE {VISIBLE} AND category = ? "
+            f"AND listed_at <= ? AND {NOT_SCORES} ORDER BY listed_at DESC LIMIT 1"
         )
         with self._conn() as conn:
             found = [
-                row["listed_at"]
+                dict(row)
                 for category in FEED_CATEGORIES
                 if (row := conn.execute(sql, (category, now.isoformat())).fetchone())
             ]
-        return datetime.fromisoformat(max(found)) if found else None
+        return max(found, key=lambda story: story["listed_at"], default=None)
 
     def stats(self) -> dict[str, int]:
         with self._conn() as conn:
             rows = conn.execute("SELECT status, count(*) n FROM articles GROUP BY status")
             return {r["status"]: r["n"] for r in rows}
+
+
+def _checked_tags(column: str, values: list[str]) -> list[str]:
+    """The editor's topics or regions, refused rather than quietly dropped when one isn't in the
+    vocabulary (interests.py), and at most as many as the classifier may give."""
+    if column == "topics":
+        bad = [v for v in values if v not in get_args(Topic)]
+    else:
+        values = [v.strip().lower() for v in values]
+        bad = [v for v in values if not REGION.fullmatch(v)]
+    if bad:
+        raise ValueError(f"not {'a topic' if column == 'topics' else 'a region'}: {', '.join(bad)}")
+    unique = list(dict.fromkeys(values))
+    if len(unique) > MAX_TAGS:
+        raise ValueError(f"at most {MAX_TAGS} {column}")
+    return unique
 
 
 def _public(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:

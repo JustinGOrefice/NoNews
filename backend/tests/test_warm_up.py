@@ -7,11 +7,11 @@ import httpx
 import pytest
 
 from nonews import classify, pipeline
-from nonews.classify import Classifier, ClassifierUnavailable
+from nonews.classify import REJECT_STOPS, Classifier, ClassifierUnavailable, Rejection
 from nonews.costs import Meter, Usage
 from nonews.fetch import RawArticle
 from tests.conftest import NOW
-from tests.fakes import FakeBatchClient, review_json, verdict_json
+from tests.fakes import FakeBatchClient, review_json, stopped_json, verdict_json
 
 
 def _articles(source, n=3):
@@ -102,6 +102,21 @@ def test_a_cold_cache_sends_the_first_request_alone_then_the_batch(store, source
     assert "Council vote 0" in warm["messages"][0]["content"]
     # Recorded as a single call, at the full price; the rest at the batch's half.
     assert _usage(store) == [("classify", 0), ("classify", 1), ("classify", 1)]
+
+
+def test_a_warm_up_answer_that_ends_at_its_reject_reason_is_a_rejection(store, source):
+    """With short rejections (#117) the warm-up call has the batch's stop sequences, and an
+    answer they end is that article's rejection, as it would be from the batch."""
+    text, stop = stopped_json("trivial")
+    client = FakeBatchClient(text=text, stop_sequence=stop)
+    c = _classifier(client, store, short_rejects=True)
+    out = c.classify_batch([(a, source) for a in _articles(source)])
+    [warm] = client.requests
+    assert warm["stop_sequences"] == REJECT_STOPS
+    assert warm["stop_sequences"] == client.batches[0][0]["params"]["stop_sequences"]
+    assert isinstance(out["a0"], Rejection)
+    assert out["a0"].reject_reason == "trivial"
+    assert _batched(client) == [["a1", "a2"]]
 
 
 @pytest.mark.parametrize(("minutes_ago", "warmed"), [(10, False), (49, False), (51, True)])

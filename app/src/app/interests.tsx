@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,9 +8,12 @@ import { RegionSuggestion } from '@/components/region-suggestion';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
+import { fetchSources } from '@/lib/api';
 import {
-  citiesIn,
+  cityChoices,
+  cityOnHoldNote,
   COUNTRIES,
   FORMAT_LABELS,
   type Interest,
@@ -26,6 +29,7 @@ import {
   US_STATES,
   useInterests,
 } from '@/lib/interests';
+import { offeredCities } from '@/lib/sources';
 
 /**
  * Every tap saves at once. The bar at the bottom says so, and lists what is picked, so each tap
@@ -39,8 +43,32 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   failed: 'Couldn’t save your last change. Please try again.',
 };
 
+const CITY_NOTE =
+  'Adds what your city council passes to Decisions. State and national decisions still count.';
+/** True of the cities offered. A reader whose city isn't offered any more is told why instead. */
+const CITY_FIRST_STORIES =
+  'If no one has picked your city lately, its decisions can take a few hours to appear.';
+
+/**
+ * The cities NoNews offers now, from the server's list of sources: null until it's in, or if it
+ * can't be had. A city that gets no decisions for now isn't on it (#283, #81).
+ */
+function useOfferedCities(): Set<string> | null {
+  const [offered, setOffered] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSources(controller.signal)
+      .then((list) => setOffered(offeredCities(list)))
+      .catch(() => {}); // unknown: only the reader's own city shows, and it's asked again next time
+    return () => controller.abort();
+  }, []);
+  return offered;
+}
+
 export default function InterestsScreen() {
+  usePageTitle('Your interests');
   const interests = useInterests();
+  const offered = useOfferedCities();
   const [status, setStatus] = useState<SaveStatus>('idle');
   // Only the latest tap sets the status: it saves everything, earlier taps included, so an
   // earlier write that settles later says nothing about what is stored now.
@@ -66,7 +94,8 @@ export default function InterestsScreen() {
   const teams = interests.follow.filter((x) => x.startsWith('team:'));
   const country = interests.region?.split('-')[0] ?? null;
   const state = stateOf(interests.region);
-  const cities = state ? citiesIn(state) : [];
+  const cities = state ? cityChoices(state, offered, interests.region) : [];
+  const onHold = cityOnHoldNote(interests.region, offered);
 
   return (
     <ThemedView style={styles.flex}>
@@ -105,7 +134,7 @@ export default function InterestsScreen() {
             (teams.length === 0
               ? 'Follow a team from any sports story.'
               : 'Tap a team to stop following it.') +
-            ' Following an NBA, NFL, MLB or WNBA team also adds its regular-season final scores to Sports. The app downloads every game and keeps only your teams’ games, so NoNews never learns which teams you follow.'
+            ' Following an NBA, NFL, MLB or WNBA team also adds its regular-season final scores to Sports, and following a Premier League club adds its league results. The app downloads every game and keeps only your teams’ games, so NoNews never learns which teams you follow.'
           }>
           {teams.map((x) => (
             <Chip
@@ -185,9 +214,7 @@ export default function InterestsScreen() {
         )}
 
         {state && cities.length > 0 && (
-          <Section
-            title="Your city"
-            note="Adds what your city council passes to Decisions. State and national decisions still count. If no one has picked your city lately, its decisions can take a few hours to appear.">
+          <Section title="Your city" note={`${CITY_NOTE} ${onHold ?? CITY_FIRST_STORIES}`}>
             <Chip
               label="None"
               selected={interests.region === state}
@@ -286,6 +313,10 @@ const ROLES = { check: 'checkbox', radio: 'radio', remove: 'button' } as const;
  * - check: pick any number (Topics, Sports)
  * - radio: pick one (Format, region)
  * - remove: an active pick that a tap removes (Teams, Seeing less of)
+ *
+ * A chip is the same size picked or not, so picking one moves no other chip in the wrapped rows
+ * (#357): the label keeps its weight, and the ✓ is drawn in every check and radio chip, unseen
+ * until it's picked.
  */
 function Chip({
   label,
@@ -312,12 +343,17 @@ function Chip({
       <View
         style={[
           styles.chip,
+          kind !== 'remove' && styles.chipMarked,
           selected
             ? { backgroundColor: theme.accent, borderColor: theme.accent }
             : { backgroundColor: theme.backgroundElement, borderColor: theme.border },
         ]}>
-        {selected && kind !== 'remove' && <Mark color={color}>✓</Mark>}
-        <ThemedText type={selected ? 'smallBold' : 'small'} style={{ color }}>
+        {kind !== 'remove' && (
+          <Mark color={color} unseen={!selected}>
+            ✓
+          </Mark>
+        )}
+        <ThemedText type="small" style={{ color }}>
           {label}
         </ThemedText>
         {kind === 'remove' && <Mark color={color}>×</Mark>}
@@ -326,12 +362,23 @@ function Chip({
   );
 }
 
-/** ✓ or ×: the chip's label, role and state already tell screen readers, so they skip it. */
-function Mark({ color, children }: { color: string; children: string }) {
+/**
+ * ✓ or ×: the chip's label, role and state already tell screen readers, so they skip it.
+ * An unseen mark still takes its space.
+ */
+function Mark({
+  color,
+  unseen = false,
+  children,
+}: {
+  color: string;
+  unseen?: boolean;
+  children: string;
+}) {
   return (
     <ThemedText
       type="smallBold"
-      style={{ color }}
+      style={[{ color }, unseen && styles.unseen]}
       accessible={false}
       importantForAccessibility="no"
       aria-hidden>
@@ -361,6 +408,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
+  // The ✓'s slot is always there: a narrower edge before it keeps an unpicked chip's label
+  // nearer the middle.
+  chipMarked: { paddingLeft: Spacing.two },
+  unseen: { opacity: 0 },
   bar: { borderTopWidth: StyleSheet.hairlineWidth },
   barRow: {
     flexDirection: 'row',

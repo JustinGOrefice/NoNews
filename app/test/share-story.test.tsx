@@ -1,6 +1,7 @@
 /**
- * The story page's Share button (#255): the system share sheet with the headline and the
- * source's link, for published stories with a source page. Shares are never sent to NoNews.
+ * The story page's Share button (#255): the system share sheet with the headline, a line saying
+ * AI wrote it, and the source's link, for published stories with a source page. Shares are never
+ * sent to NoNews.
  */
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Share } from 'react-native';
@@ -37,13 +38,14 @@ async function open(story: Article) {
   await screen.findByText(story.headline);
 }
 
-it('shares the headline and the source’s link, and tells NoNews nothing', async () => {
+it('shares the headline, the AI line and the link, and tells NoNews nothing', async () => {
   await open(article('a1', { headline: 'Council adopts budget', url: 'https://src.example/a1' }));
   const calls = fetchMock.mock.calls.length; // loading the story
   await fireEvent.press(screen.getByLabelText('Share this story'));
   expect(share).toHaveBeenCalledWith(
     {
-      message: 'Council adopts budget (via NoNews) https://src.example/a1',
+      message:
+        'Council adopts budget (via NoNews)\nHeadline written by AI. Read the original: https://src.example/a1',
       title: 'Council adopts budget',
     },
     expect.anything()

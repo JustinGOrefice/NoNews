@@ -20,7 +20,6 @@ and don't count, as other cities leave out motions.
 
 from __future__ import annotations
 
-import io
 import logging
 import re
 from dataclasses import dataclass
@@ -29,10 +28,9 @@ from itertools import pairwise
 from urllib.parse import unquote
 
 import httpx
-from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from .fetch import RawArticle, article_id, clean_text, http_client
+from .fetch import RawArticle, article_id, clean_text, http_client, own_link, pdf_pages
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
@@ -190,14 +188,16 @@ def minutes_links(index: str) -> list[tuple[str, date]]:
             held = date(int(year), _MONTHS[month], int(day))
         except ValueError:
             continue
-        found[href if href.startswith("http") else f"{SITE}/{href.lstrip('/')}"] = held
+        link = own_link(href, SITE) if href.startswith("http") else f"{SITE}/{href.lstrip('/')}"
+        if link:
+            found[link] = held
     return sorted(found.items(), key=lambda item: item[1], reverse=True)
 
 
 def minutes_articles(
     source: Source, city: City, url: str, pdf: bytes, held: date
 ) -> list[RawArticle]:
-    pages = [page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages]
+    pages = pdf_pages(pdf, url)
     articles = []
     for d in decisions(pages):
         if d.kind not in city.types:

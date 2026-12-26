@@ -13,9 +13,13 @@ import json
 import logging
 import os
 import re
-from dataclasses import dataclass
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from typing import Any, Literal, Protocol
+from html.parser import HTMLParser
+from typing import Any, ClassVar, Literal, Protocol
+from urllib.parse import urljoin
 
 import anthropic
 import httpx
@@ -32,6 +36,7 @@ DOC_MODEL = os.environ.get("NONEWS_DOC_MODEL", "claude-haiku-5-5")
 RETRY_AFTER = timedelta(days=1)  # a story not found yet is searched again after this...
 RETRY_FOR = timedelta(days=7)  # ...while it's this recent: rules are often published later
 MAX_RESULTS = 5  # per query
+MAX_NOTICES = 3  # per query, after the rules: most notices are routine (meetings, forms)
 MAX_QUERIES = 3
 HTTP_TIMEOUT_S = 20
 
@@ -52,7 +57,9 @@ You read a news article about a decision and identify the official document the 
 comes from, so readers can be linked to it.
 
 Kinds:
-- federal_rule: a final or proposed rule from a U.S. federal agency.
+- federal_rule: a final or proposed rule from a U.S. federal agency, or a U.S. federal
+  agency's notice in the Federal Register, such as ending a country's Temporary Protected
+  Status or a Secretary's determination.
 - executive_order: a U.S. president's executive order, memorandum or proclamation (a
   governor's is other).
 - us_bill: a bill or act of the U.S. Congress, whether pending, passed or signed into law.
@@ -119,6 +126,7 @@ class Candidate:
     doc_type: str
     status: str = ""  # e.g. a bill's latest action, to tell apart bills with vague titles
     database: str = ""  # where readers are sent, when not the resolver's own name
+    kind: str = ""  # the linked document's kind, when not the identified one: a notice
 
 
 class Resolver(Protocol):
@@ -132,7 +140,10 @@ class Resolver(Protocol):
 
 
 class FederalRegister:
-    """federalregister.gov: rules, proposed rules and presidential documents. No key needed."""
+    """federalregister.gov: rules, proposed rules, notices and presidential documents. No key
+    needed. An agency's action can be published as a notice, not a rule (Sudan's Temporary
+    Protected Status ended by one, #84), so a rule's search also reads notices, after every
+    rule, so they can't push a rule out of the results."""
 
     name = "the Federal Register"
     kinds = frozenset({"federal_rule", "executive_order"})
@@ -143,21 +154,25 @@ class FederalRegister:
         self.http = http or http_client(HTTP_TIMEOUT_S)
 
     def search(self, ref: DocRef, published: date) -> list[Candidate]:
+        if ref.kind == "executive_order":
+            searches = [(["PRESDOCU"], MAX_RESULTS)]
+        else:
+            searches = [(["RULE", "PRORULE"], MAX_RESULTS), (["NOTICE"], MAX_NOTICES)]
         found: dict[str, Candidate] = {}
-        for query in _queries(ref):
-            for c in self._search(ref.kind, query, published):
-                found.setdefault(c.url, c)
+        for types, count in searches:
+            for query in _queries(ref):
+                for c in self._search(types, count, query, published):
+                    found.setdefault(c.url, c)
         return list(found.values())
 
-    def _search(self, kind: str, query: str, published: date) -> list[Candidate]:
-        types = ["PRESDOCU"] if kind == "executive_order" else ["RULE", "PRORULE"]
+    def _search(self, types: list[str], count: int, query: str, published: date) -> list[Candidate]:
         params: list[tuple[str, str | int | float | bool | None]] = [
             ("conditions[term]", query),
             # Rules are often published days before or after the news covers them.
             ("conditions[publication_date][gte]", str(published - timedelta(days=60))),
             ("conditions[publication_date][lte]", str(published + timedelta(days=14))),
             ("order", "relevance"),
-            ("per_page", MAX_RESULTS),
+            ("per_page", count),
             *(("conditions[type][]", t) for t in types),
             *(("fields[]", f) for f in self.FIELDS),
         ]
@@ -170,6 +185,7 @@ class FederalRegister:
                 published=r["publication_date"],
                 issuer=", ".join(a.get("name") or "" for a in r.get("agencies") or []),
                 doc_type=r.get("type") or "",
+                kind="federal_notice" if r.get("type") == "Notice" else "",
             )
             for r in response.json().get("results") or []
         ]
@@ -234,7 +250,11 @@ class Congress:
     kinds = frozenset({"us_bill"})
     GOVINFO = "https://api.govinfo.gov/search"
     CONGRESS = "https://api.congress.gov/v3/bill"
-    WINDOW = timedelta(days=10)
+    WINDOW = timedelta(days=10)  # bills that passed both chambers around the story's date
+    # A bill whose title has the searches' words is looked for further back: a veto can be
+    # overridden weeks after the bill passed. H.R. 185's override was news 13 days after its
+    # enrolled text was published, past WINDOW, and none of six stories linked to it.
+    TITLE_LOOKBACK = timedelta(days=90)
     MAX_BILLS = 8
 
     def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
@@ -242,26 +262,43 @@ class Congress:
         self.headers = {"X-Api-Key": api_key}  # a header keeps the key out of logged URLs
 
     def search(self, ref: DocRef, published: date) -> list[Candidate]:
-        bills: dict[tuple[int, str, int], None] = {}
         number = parse_bill_number(ref.number) if ref.number else None
-        if number:
-            bills[(congress_for(published), *number)] = None
-        start, end = published - self.WINDOW, published + self.WINDOW
-        dates = f"publishdate:range({start},{end})"
-        # Every bill that passed both chambers around the story's date: most news about bills
-        # is a passage or signing, and an enacted bill's title can say little about it.
-        searches = [f"collection:BILLS AND billversion:enr AND {dates}"]
-        searches += [
-            f"collection:BILLS AND {dates} AND title:({terms})"
+        end = published + self.WINDOW
+        titled = f"publishdate:range({published - self.TITLE_LOOKBACK},{end})"
+        named = self._bills(
+            f"collection:BILLS AND {titled} AND title:({terms})"
             for q in ref.search_queries[:MAX_QUERIES]
             if (terms := _terms(q))
-        ]
-        for query in searches:
+        )
+        # Every bill that passed both chambers around the story's date: most news about bills
+        # is a passage or signing, and an enacted bill's title can say little about it.
+        recent = f"publishdate:range({published - self.WINDOW},{end})"
+        passed = self._bills([f"collection:BILLS AND billversion:enr AND {recent}"])
+        # Neither list may take every place. In the last weeks of a session more than MAX_BILLS
+        # bills pass in WINDOW; and over TITLE_LOOKBACK, a story's words can match many bills
+        # other than the one it's about. So up to half the places go to bills named by title,
+        # then the bills that just passed, then the other bills named by title.
+        half = self.MAX_BILLS // 2
+        keys = [(c, *number) for c in self._congresses(published)] if number else []
+        keys += [*named[:half], *passed, *named[half:]]
+        return [c for key in list(dict.fromkeys(keys))[: self.MAX_BILLS] if (c := self._bill(*key))]
+
+    def _congresses(self, published: date) -> list[int]:
+        """The Congresses a story's bill number can be from: the one in session, and for its
+        first TITLE_LOOKBACK the one before too. A bill passed in late December can be signed or
+        vetoed after January 3, and each Congress numbers its bills from 1 again (#379)."""
+        days = (published, published - self.TITLE_LOOKBACK)
+        return list(dict.fromkeys(congress_for(day) for day in days))
+
+    def _bills(self, queries: Iterable[str]) -> list[tuple[int, str, int]]:
+        """The bills GovInfo's searches find, best first, each once: (congress, type, number)."""
+        bills: dict[tuple[int, str, int], None] = {}
+        for query in queries:
             for package in self._govinfo(query):
                 m = _PACKAGE.match(package)
                 if m and m[2] in BILL_TYPES:
                     bills.setdefault((int(m[1]), m[2], int(m[3])), None)
-        return [c for key in list(bills)[: self.MAX_BILLS] if (c := self._bill(*key))]
+        return list(bills)
 
     def _govinfo(self, query: str) -> list[str]:
         body = {"query": query, "pageSize": 20, "offsetMark": "*",
@@ -302,9 +339,21 @@ def _terms(query: str) -> str:
 # --- court rulings: CourtListener -----------------------------------------------------------
 
 
+RULED_BEFORE = timedelta(days=14)  # a ruling is news up to two weeks after it's filed...
+RULED_AFTER = timedelta(days=3)  # ...and a database can date it a few days after the news
+_SUPREME = re.compile(r"\bsupreme court\b|\bscotus\b", re.IGNORECASE)
+
+
+def names_supreme_court(ref: DocRef) -> bool:
+    """Whether the identify call named the U.S. Supreme Court as the court. A federal ruling by a
+    supreme court can only be that one: a state supreme court's ruling is a state_court_ruling."""
+    return ref.kind == "federal_court_ruling" and bool(_SUPREME.search(ref.issuer))
+
+
 class CourtListener:
     """Federal and state court opinions from courtlistener.com (Free Law Project). Needs an API
-    token. The search covers every court; the pick call checks the court is the right one."""
+    token. The search covers every court, except that a Supreme Court ruling is looked for among
+    the Supreme Court's opinions only; the pick call checks the court is the right one."""
 
     name = "CourtListener"
     kinds = frozenset({"federal_court_ruling", "state_court_ruling"})
@@ -323,10 +372,14 @@ class CourtListener:
             params: dict[str, str | int] = {
                 "q": query,
                 "type": "o",
-                "filed_after": str(published - timedelta(days=14)),
-                "filed_before": str(published + timedelta(days=3)),
+                "filed_after": str(published - RULED_BEFORE),
+                "filed_before": str(published + RULED_AFTER),
                 "order_by": "score desc",
             }
+            if names_supreme_court(ref):
+                # Searched across every court, a story's words about an Alabama map found six
+                # rulings of other courts, and none of the Supreme Court's.
+                params["court"] = "scotus"
             response = self.http.get(self.URL, params=params, headers=self.headers)
             response.raise_for_status()
             for r in (response.json().get("results") or [])[:MAX_RESULTS]:
@@ -342,6 +395,231 @@ class CourtListener:
                     ),
                 )
         return list(found.values())
+
+
+# --- Supreme Court rulings: the Court's own lists -----------------------------------------------
+
+
+@dataclass(frozen=True)
+class Listed:
+    """A decision on one of the Supreme Court's lists of the term's opinions."""
+
+    day: date
+    docket: str  # "26-116"
+    name: str  # "Allen v. Caster"
+    url: str  # the opinion's PDF
+    summary: str  # the Court's one line on the holding, on slip opinions only
+    doc_type: str
+
+
+def court_terms(start: date, end: date) -> list[int]:
+    """The Court's terms, by the year each begins, whose lists can hold a decision dated between
+    two days. A term begins on the first Monday of October; a decision dated in October before
+    that day is the term before's, so October also reads the term before."""
+    terms = {day.year if day.month >= 10 else day.year - 1 for day in (start, end)}  # noqa: PLR2004
+    if start.month == 10:  # noqa: PLR2004
+        terms.add(start.year - 1)
+    return sorted(terms, reverse=True)
+
+
+# Words in searches for a ruling that say nothing about which case it is.
+_COURT_FILLER = "supreme court united states ruling decision decides justice justices opinion case"
+_TITLE_SUFFIX = re.compile(r",?\s*(petitioners?|applicants?|appellants?)\s*$", re.IGNORECASE)
+
+
+class SupremeCourt:
+    """U.S. Supreme Court rulings from the Court's own lists of the term's decisions on
+    supremecourt.gov: the slip opinions, and the opinions relating to orders (an unsigned order
+    with a justice's dissent, say). No key. CourtListener still lacked Allen v. Caster, an order
+    with a dissent of 16 December 2026, five days later.
+
+    Only for rulings the identify call says are the Supreme Court's; other courts' go to
+    CourtListener. When the lists hold nothing in the window, CourtListener is searched instead,
+    among the Supreme Court's opinions. Each list is read once a run, a second apart, as the
+    site's robots.txt asks."""
+
+    name = "the Supreme Court's records"
+    kinds = frozenset({"federal_court_ruling"})
+    SITE = "https://www.supremecourt.gov"
+    LISTS: ClassVar = {"slipopinion": "opinion", "relatingtoorders": "opinion relating to an order"}
+    CRAWL_DELAY_S = 1.0
+    MAX_RULINGS = 8
+
+    def __init__(
+        self,
+        fallback: CourtListener | None = None,
+        http: httpx.Client | None = None,
+        pause: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.fallback = fallback
+        self.http = http or http_client(HTTP_TIMEOUT_S)
+        self.pause = pause
+        self._last = float("-inf")
+        self._lists: dict[str, list[Listed]] = {}
+        self._parties: dict[str, str] = {}
+
+    def covers(self, ref: DocRef) -> bool:
+        return names_supreme_court(ref)
+
+    def search(self, ref: DocRef, published: date) -> list[Candidate]:
+        start, end = published - RULED_BEFORE, published + RULED_AFTER
+        listed = {
+            d.url: d
+            for term in court_terms(start, end)
+            for page in self.LISTS
+            for d in self._list(page, term)
+            if start <= d.day <= end
+        }
+        if not listed:
+            if self.fallback is None:
+                return []
+            database = self.fallback.name
+            return [replace(c, database=database) for c in self.fallback.search(ref, published)]
+        # The lists give names, not subjects: rank by shared words only when there are more
+        # decisions than places, as in June. Then the newest first.
+        words = _words(" ".join([ref.name, *ref.search_queries])) - _words(_COURT_FILLER)
+        ranked = sorted(
+            listed.values(),
+            key=lambda d: (-len(words & _words(f"{d.name} {d.summary}")), -d.day.toordinal()),
+        )
+        return [self._candidate(d) for d in ranked[: self.MAX_RULINGS]]
+
+    def _candidate(self, d: Listed) -> Candidate:
+        return Candidate(
+            title=d.name,
+            url=d.url,
+            published=d.day.isoformat(),
+            issuer="Supreme Court of the United States",
+            doc_type=d.doc_type,
+            # Without the Court's summary, the parties say what the case is about: "Wes Allen,
+            # Alabama Secretary of State, et al. v. Marcus Caster, et al."
+            status=d.summary or self._parties_of(d.docket),
+            database=self.name,
+        )
+
+    def _get(self, url: str) -> httpx.Response:
+        wait = self._last + self.CRAWL_DELAY_S - time.monotonic()
+        if wait > 0:
+            self.pause(wait)
+        try:
+            response = self.http.get(url)
+        finally:
+            self._last = time.monotonic()
+        response.raise_for_status()
+        return response
+
+    def _list(self, page: str, term: int) -> list[Listed]:
+        url = f"{self.SITE}/opinions/{page}/{term % 100:02d}"
+        if url not in self._lists:
+            try:
+                text = self._get(url).text
+            except httpx.HTTPStatusError as e:
+                # A list the site refuses or doesn't have counts as empty for the run, so
+                # CourtListener is searched instead and the story isn't failed for the site's
+                # answer. A term that hasn't begun has no page yet: a window ending on 3 October
+                # asks for it. A rate limit or a server error passes by itself: it's raised, and
+                # the story is tried again next run without counting against it.
+                status = e.response.status_code
+                if (
+                    status == httpx.codes.TOO_MANY_REQUESTS
+                    or status >= httpx.codes.INTERNAL_SERVER_ERROR
+                ):
+                    raise
+                log.warning("Supreme Court list %s couldn't be read: %s", url, e)
+                text = ""
+            self._lists[url] = court_list(text, self.LISTS[page], self.SITE)
+        return self._lists[url]
+
+    def _parties_of(self, docket: str) -> str:
+        """The parties and the court below, from the Court's docket. Empty if it can't be read:
+        the ruling is still a candidate."""
+        if docket not in self._parties:
+            try:
+                case = self._get(f"{self.SITE}/RSS/Cases/JSON/{docket}.json").json()
+                parties = " v. ".join(
+                    _TITLE_SUFFIX.sub("", " ".join(str(case.get(k) or "").split()))
+                    for k in ("PetitionerTitle", "RespondentTitle")
+                )
+                below = " ".join(str(case.get("LowerCourt") or "").split())
+                parties = parties.removesuffix(".")  # "Marcus Caster, et al."
+                self._parties[docket] = f"{parties}. From the {below}." if below else f"{parties}."
+            except (httpx.HTTPError, ValueError, AttributeError) as e:
+                log.info("no docket for Supreme Court case %s: %s", docket, e)
+                self._parties[docket] = ""
+        return self._parties[docket]
+
+
+_LIST_DATE = re.compile(r"\d{2}/\d{2}/\d{2}")
+
+
+def court_list(page: str, doc_type: str, site: str) -> list[Listed]:
+    """The decisions on one of the Court's list pages. A row is a decision when one cell is a
+    date (12/16/26), the next the docket number and the one after a link to the opinion; the
+    slip opinions have a column before the date, and the link's title is the Court's summary."""
+    rows = _Rows()
+    rows.feed(page)
+    found = []
+    for row in rows.rows:
+        texts = [" ".join(cell.text.split()) for cell in row]
+        at = next((i for i, t in enumerate(texts) if _LIST_DATE.fullmatch(t)), None)
+        if at is None or at + 2 >= len(row) or not row[at + 2].href:
+            continue
+        link = row[at + 2]
+        found.append(
+            Listed(
+                day=datetime.strptime(texts[at], "%m/%d/%y").date(),  # noqa: DTZ007 - a day
+                docket=texts[at + 1].replace("\u2013", "-"),  # an en dash, once in a while
+                name=" ".join(link.link_text.split()),
+                url=urljoin(site, link.href),
+                summary=" ".join(link.title.split()),
+                doc_type=doc_type,
+            )
+        )
+    return found
+
+
+@dataclass
+class _Cell:
+    text: str = ""
+    href: str = ""  # the cell's first link
+    title: str = ""
+    link_text: str = ""
+
+
+class _Rows(HTMLParser):
+    """Every table row's cells, the rows of tables inside tables too."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.rows: list[list[_Cell]] = []
+        self._open: list[list[_Cell]] = []  # rows begun and not ended, innermost last
+        self._cells: list[_Cell] = []  # cells begun and not ended, innermost last
+        self._in_link = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "tr":
+            self._open.append([])
+        elif tag in {"td", "th"} and self._open:
+            self._cells.append(_Cell())
+        elif tag == "a" and self._cells and not self._cells[-1].href:
+            found = dict(attrs)
+            self._cells[-1].href = found.get("href") or ""
+            self._cells[-1].title = found.get("title") or ""
+            self._in_link = bool(self._cells[-1].href)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self._in_link = False
+        elif tag in {"td", "th"} and self._cells and self._open:
+            self._open[-1].append(self._cells.pop())
+        elif tag == "tr" and self._open:
+            self.rows.append(self._open.pop())
+
+    def handle_data(self, data: str) -> None:
+        if self._cells:
+            self._cells[-1].text += data
+            if self._in_link:
+                self._cells[-1].link_text += data
 
 
 # --- state laws: the ones already stored from the state legislature sources -------------------
@@ -554,8 +832,10 @@ class DocumentFinder:
         self.model = model or DOC_MODEL
         self.meter = meter
 
-    def resolver_for(self, kind: str) -> Resolver | None:
-        return next((r for r in self.resolvers if kind in r.kinds), None)
+    def resolver_for(self, ref: DocRef) -> Resolver | None:
+        """The first resolver for the document's kind that covers it. A resolver can cover only
+        some documents of a kind: the Supreme Court's lists cover only its own rulings."""
+        return next((r for r in self.resolvers if ref.kind in r.kinds and _covers(r, ref)), None)
 
     def _ask(self, system: str, payload: dict[str, Any], schema: type[BaseModel]) -> Any:
         message = self.client.messages.create(
@@ -598,6 +878,12 @@ class DocumentFinder:
         }
         answer: Pick = self._ask(PICK_PROMPT.format(database=resolver.name), payload, Pick)
         return found[answer.result - 1] if 1 <= answer.result <= len(found) else None
+
+
+def _covers(resolver: Resolver, ref: DocRef) -> bool:
+    """Whether a resolver covers a document of its kinds: all of them, unless it says."""
+    covers = getattr(resolver, "covers", None)
+    return covers is None or bool(covers(ref))
 
 
 def _article(item: Item) -> dict[str, str]:
@@ -700,7 +986,7 @@ def _look_up(
         store.save_doc_ref(job.item.id, job.ref, "skipped" if unlinkable else None)
         if unlinkable:
             return False, None
-    resolver = finder.resolver_for(job.ref.kind)
+    resolver = finder.resolver_for(job.ref)
     if resolver is None:
         return False, None
     found = resolver.search(job.ref, job.item.published_at.date())
@@ -708,7 +994,7 @@ def _look_up(
     if match is None:
         return True, None
     return True, {
-        "kind": job.ref.kind,
+        "kind": match.kind or job.ref.kind,
         "title": match.title,
         "url": match.url,
         "database": match.database or resolver.name,
