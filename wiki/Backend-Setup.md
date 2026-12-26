@@ -66,7 +66,7 @@ cities. New York and Philadelphia require a free token, and ingest skips them wi
 
 | City | Variable | How to get it |
 | --- | --- | --- |
-| New York City | `LEGISTAR_TOKEN_NYC` | The form at https://council.nyc.gov/legislation/api (the key arrives by email). The Council asks anyone with a key from before 14 December 2026 to register again for a new one |
+| New York City | `LEGISTAR_TOKEN_NYC` | The form at https://council.nyc.gov/legislation/api (the key arrives by email). The Council asked anyone with a key from before 14 December 2026 to register again for a new one. Neither its page nor Legistar's says that keys expire |
 | Philadelphia | `LEGISTAR_TOKEN_PHILA` | No published process: ask the City Council's Chief Clerk |
 
 Legistar takes the token only in the URL. NoNews never logs or stores that URL: its errors
@@ -78,15 +78,14 @@ token ([#283](https://github.com/JustinGOrefice/NoNews/issues/283)). It refuses 
 names and not others: names like `NoNewsBot/0.1` got a 403, and plain `NoNews` got data. Since 26
 December NoNews asks Legistar under its bare name (`LEGISTAR_USER_AGENT` in
 [`fetch.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/fetch.py)). That
-day the server got an answer for Seattle, and a development machine got one for all 19 cities that
-need no token. The 24 covered cities now stand like this:
+day the server got an answer for Seattle, and for New York with its token, and a development machine
+got one for all 19 cities that need no token. The 24 covered cities now stand like this:
 
-- **Read through Legistar (19):** the 17 Legistar cities that need no token (Baltimore, Boston,
+- **Read through Legistar (20):** the 17 Legistar cities that need no token (Baltimore, Boston,
   Columbus, Denver, Fresno, Kansas City, Louisville, Madison, Milwaukee, Nashville, Newark,
-  Oakland, Phoenix, Pittsburgh, Richmond, Saint Paul and Seattle), and Sacramento and San José,
-  whose minutes come from there.
+  Oakland, Phoenix, Pittsburgh, Richmond, Saint Paul and Seattle), New York with its token, and
+  Sacramento and San José, whose minutes come from there.
 - **Read from the city's own site (3):** Chicago, Houston and Mesa.
-- **Asked, but not known to answer (1):** New York, whose key may need registering again (above).
 - **Never asked (1):** Philadelphia, which has no token yet
   ([#81](https://github.com/JustinGOrefice/NoNews/issues/81)).
 
@@ -97,26 +96,33 @@ it answers.
 
 **Readers are offered only the cities that bring decisions**
 ([#283](https://github.com/JustinGOrefice/NoNews/issues/283),
-[#81](https://github.com/JustinGOrefice/NoNews/issues/81)). The councils of the 2 cities that
-get nothing, New York and Philadelphia, are marked `"offered": false` in `/v1/sources`, so the app's city picker doesn't
-offer them. About still lists them, since their stories still reach readers who picked them
-earlier. Nothing else changes: the worker still asks every city it has a token for,
-their stories stay in their readers' feeds, and a reader who picked one of them earlier keeps
-it, with a note under Your city that it gets no new decisions for now. Two sets in
+[#81](https://github.com/JustinGOrefice/NoNews/issues/81)). The council of a city that gets
+nothing, now only Philadelphia, is marked `"offered": false` in `/v1/sources`, so the app's city
+picker doesn't offer it. About still lists it, since its stories still reach readers who picked it
+earlier. Nothing else changes: the worker still asks every city it has a token for, the city's
+stories stay in its readers' feeds, and a reader who picked it earlier keeps it, with a note under
+Your city that it gets no new decisions for now. Two sets in
 [`sources.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/sources.py)
 say which cities wait:
 
 - `SERVICES_ON_HOLD`: services that refuse NoNews, none now. If Legistar refuses again, put
   `"legistar"` here: its cities wait, and so do Sacramento and San José.
-- `TOKENS_NOT_SET`: cities whose token the server hasn't got, or that may be refused, now
-  `{"nyc", "philadelphia"}`. The API isn't given the tokens (`deploy/compose.yaml`), so this is set
-  by hand.
+- `TOKENS_NOT_SET`: cities whose token the server hasn't got, or that is refused, now
+  `{"philadelphia"}`. The API isn't given the tokens (`deploy/compose.yaml`), so this is set by
+  hand.
 
-**To offer a city again:** once `nonews sources` no longer shows New York under "Failing now", take
-`"nyc"` out of `TOKENS_NOT_SET` and deploy. Once Philadelphia's token is set, do the same with
-`"philadelphia"`. The app reads the list from the
-server, which lets a phone keep it for up to a day, so no new build is needed. A build of the app
-from before this change still offers every city.
+**To offer a city again:** once the city answers with its token, take it out of `TOKENS_NOT_SET`
+and deploy: `"philadelphia"` when its token is set. The app reads the list from the server, which
+lets a phone keep it for up to a day, so no new build is needed. A build of the app from before
+this change still offers every city.
+
+**To check a city's token,** ask Legistar with it on the server, from the `deploy` folder. This
+prints the answer's status and never the token: `200` means it works, and `403` that it's missing,
+mistyped or refused.
+
+```bash
+docker compose exec worker python -c 'from nonews.backends import make_city_fetcher; l = make_city_fetcher().legistar; print(l.http.get("https://webapi.legistar.com/v1/nyc/bodies", params={"token": l.tokens.get("nyc", "")}).status_code)'
+```
 
 **What a council passes during an outage is read once its city answers again.** Each poll looks
 back 10 days (Houston, Mesa and San José 45, Sacramento 90), counted from the city's last answer

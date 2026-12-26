@@ -651,11 +651,10 @@ CITY_SOURCES: tuple[Source, ...] = tuple(
 # answered 403 to every request, from about 2026-12-08 until NoNews asked it under its bare name on
 # 2026-12-26 (fetch.LEGISTAR_USER_AGENT, #283). Holding it holds Sacramento and San José too.
 SERVICES_ON_HOLD: frozenset[str] = frozenset()
-# Cities whose token the server hasn't got, or that may be refused: Philadelphia has none, so it's
-# never asked (#81). New York's may be from before 2026-12-14, when the Council asked everyone to
-# register again (#283): take it out once the server gets an answer with it. The API isn't given
-# the tokens (deploy/compose.yaml), so it can't tell by itself.
-TOKENS_NOT_SET: frozenset[str] = frozenset({"nyc", "philadelphia"})
+# Cities whose token the server hasn't got, or that is refused. Philadelphia has none, so it's never
+# asked (#81). New York was here until 2026-12-26, when the server got an answer with its token
+# (#283). The API isn't given the tokens (deploy/compose.yaml), so it can't tell by itself.
+TOKENS_NOT_SET: frozenset[str] = frozenset({"philadelphia"})
 
 
 def on_hold(city: City) -> bool:
