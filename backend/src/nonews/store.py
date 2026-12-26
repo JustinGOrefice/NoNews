@@ -1635,8 +1635,9 @@ class Store:
             )
 
     def check_ok(self, key: str) -> None:
-        """A city's veto or override check worked: its failure, if any, is over. Nothing is
-        kept while it works, since /health reads the newest last_ok as a fetch of a source."""
+        """A city's veto or override check worked, or its city is back after days unread: its
+        failure, if any, is over. Nothing is kept while it works, since /health reads the
+        newest last_ok as a fetch of a source."""
         with self._conn() as conn:
             conn.execute("DELETE FROM source_health WHERE source_id = ?", (key,))
 
@@ -1656,15 +1657,6 @@ class Store:
             ).fetchone()
         since = row["failing_since"] if row else None
         return datetime.fromisoformat(since) if since else None
-
-    def last_failed(self, source_id: str) -> datetime | None:
-        """The latest failure kept for a source, or a check by its key; None while it works."""
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT last_failed FROM source_health WHERE source_id = ?", (source_id,)
-            ).fetchone()
-        at = row["last_failed"] if row else None
-        return datetime.fromisoformat(at) if at else None
 
     def fetch_failed(self, source_id: str, error: str, now: datetime) -> None:
         """Keeps the date it started failing; the date and error are the latest ones."""

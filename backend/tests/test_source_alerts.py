@@ -301,6 +301,32 @@ def test_a_checks_failure_from_the_start_of_an_outage_isnt_dated_back(store, ale
     assert "(seattle-council veto check): since 2026-12-26\n" in body(outbox.sent[1])
 
 
+@pytest.mark.parametrize("day", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("missed", [1, 2, 3])
+def test_a_refused_poll_at_the_checks_hour_doesnt_hide_its_failure(
+    store, alert, outbox, day, missed
+):
+    """The city refuses one poll a day, just as its check falls due, for one to three days. The
+    check's own refusal then isn't kept, but it never worked: one email, dated from the start."""
+    at, refused = START, {START + (day + n) * DAY for n in range(missed)}
+    while at <= START + 14 * DAY:
+        cities = City(down=answered(403)) if at in refused else City(error=answered(403))
+        poll(store, cities, at, at, alert)
+        at += HOUR / 2
+    (message,) = outbox.sent
+    assert "(seattle-council veto check): since 2026-12-20\n" in body(message)
+
+
+def test_a_check_of_a_city_not_asked_for_days_counts_from_when_it_is(store, alert, outbox):
+    """Its token was removed, then set again: nothing failed, and nothing was read."""
+    poll(store, City(error=answered(403)), START, START + DAY, alert)
+    back = START + 9 * DAY
+    poll(store, City(error=answered(403)), back, back + 3 * DAY - HOUR, alert)
+    assert outbox.sent == []
+    poll(store, City(error=answered(403)), back + 3 * DAY - HOUR / 2, back + 4 * DAY, alert)
+    assert "(seattle-council veto check): since 2026-12-29\n" in body(outbox.sent[0])
+
+
 def test_a_dropped_poll_of_the_city_doesnt_start_its_checks_days_again(store, alert, outbox):
     poll(store, City(error=answered(403)), START, START + DAY, alert)
     poll(store, City(down=answered(500)), START + 1.25 * DAY, START + 1.25 * DAY, alert)

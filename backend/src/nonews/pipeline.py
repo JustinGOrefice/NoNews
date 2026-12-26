@@ -18,6 +18,7 @@ import anthropic
 import httpx
 
 from .act_texts import NotPublishedError
+from .alerts import SOURCE_FAILING_FOR
 from .cities import OVERRIDE_LOOKBACK_DAYS, VETO_LOOKBACK_DAYS, Councils, city_of
 from .classify import (
     BatchClassifier,
@@ -57,7 +58,6 @@ from .sources import (
 from .states import TOO_MANY, OpenStates, Updates, daily_limit
 from .store import Store
 from .tagger import Format, Tagger, TaggerUnavailable, Tags, section_of
-from .yields import STILL_ASKED
 
 log = logging.getLogger(__name__)
 
@@ -122,12 +122,8 @@ def failed(  # noqa: PLR0913
     report.source_errors[source_id] = error
     if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
         return
-    if check:
-        if store.failing_since(source_id) is not None:
-            return
-        kept = store.last_failed(check)
-        if kept is not None and now - kept > STILL_ASKED:
-            store.check_ok(check)  # kept before its city went down: this failure counts from now
+    if check and store.failing_since(source_id) is not None:
+        return
     store.fetch_failed(check or source_id, error, now)
 
 
@@ -330,7 +326,13 @@ def fetch_city_decisions(
                 unexpected(store, report, source.id, e, now, key=key)
                 continue
             report.fetched += len(articles)
-            report.new += store.add_raw(articles, now, last_poll=store.last_ok(source.id))
+            last_ok = store.last_ok(source.id)
+            report.new += store.add_raw(articles, now, last_poll=last_ok)
+            if last_ok is not None and now - last_ok >= SOURCE_FAILING_FOR:
+                # Nothing of the city's was read for days, so a check's failure from before then
+                # says nothing about the check: if it fails again, that counts from now.
+                store.check_ok(f"veto:{source.id}")
+                store.check_ok(f"override:{source.id}")
             store.fetch_ok(source.id, now)
             store.mark_polled(key, now)
         if city.system in VETO_SYSTEMS:  # each on its own schedule
