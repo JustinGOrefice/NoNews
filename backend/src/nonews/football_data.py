@@ -38,7 +38,7 @@ import httpx
 
 from .classify import Verdict
 from .fetch import RawArticle, clean_text, http_client
-from .results import HTTP_TIMEOUT_S, scored
+from .results import HTTP_TIMEOUT_S, RESULTS_EVERY, scored
 from .sources import RESULTS_LEAGUES, Source
 from .teams import official_club
 
@@ -75,6 +75,8 @@ class UnexpectedAnswerError(ValueError):
 class FootballData:
     name = "football-data"
     leagues = frozenset(COMPETITIONS)
+    every = RESULTS_EVERY
+    failures_wait = False
 
     def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
         self.http = http or http_client(HTTP_TIMEOUT_S)

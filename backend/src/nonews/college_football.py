@@ -8,8 +8,10 @@ the other bowls aren't read.
 What to know about the service:
 
 - The free tier: 1,000 calls a month with a key from a free registration, sent as a Bearer token.
-  One request an hour, in December and January only, is at most 744 a month. Each answer is the
-  season's whole playoff, 11 games at most.
+  The terms tie a key to a person and forbid a second account for more calls, so NoNews shares the
+  owner's with SportsTools, whose script stops while 450 are left. One request every two hours
+  (EVERY), failed ones included, in December and January only, is at most 372 a month. Each
+  answer is the season's whole playoff, 11 games.
 - It doesn't say how soon a finished game gets its score, so each run looks back over LOOK_BACK.
   That costs nothing: the games are in the same answer.
 - Its terms (https://collegefootballdata.com/terms, read 2026-12-26) allow an app to show the data,
@@ -18,8 +20,8 @@ What to know about the service:
   logos, so none are used.
 - Teams are named as the service names them, by school: "Ohio State", "Texas A&M".
 
-Written from the API's published definition (https://api.collegefootballdata.com/api-docs.json, read
-2026-12-26), without a key, so no real answer has been read yet.
+Written from the API's published definition (https://api.collegefootballdata.com/api-docs.json) and
+checked against its real answer for the 2025 season's 11 games, both on 2026-12-26.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ COMPETITION = "cfp"  # the College Football Playoff, the one playoff the API kno
 PLAYOFF_MONTHS = frozenset({12, 1})
 SEASON_STARTS = 8  # August: a season is named by the year it starts in, so January's is last year's
 LOOK_BACK = timedelta(days=7)
+EVERY = timedelta(hours=2)
 # The rounds, as the API names them: how the headline ends, and the summary's words for the game.
 ROUNDS = {
     "first_round": (
@@ -60,14 +63,16 @@ ROUNDS = {
         "in the College Football Playoff final, to win the national championship",
     ),
 }
-# The bowls that host quarterfinals and semifinals. The API's name for one may carry a sponsor's or
-# the round's, so the bowl is found in it by these.
+# The bowls that host quarterfinals and semifinals. The API gives a name to games that aren't bowls
+# too ("College Football Playoff First Round Game"), so a bowl is known by these.
 BOWLS = ("Rose", "Sugar", "Orange", "Cotton", "Peach", "Fiesta")
 
 
 class CollegeFootball:
     name = "college-football-data"
     leagues = frozenset({LEAGUE})
+    every = EVERY
+    failures_wait = True
 
     def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
         self.http = http or http_client(HTTP_TIMEOUT_S)
@@ -157,7 +162,7 @@ def write_up(source: Source, game: dict[str, Any]) -> tuple[RawArticle, Verdict]
 
 def _bowl(raw: object) -> str | None:
     """The bowl a game was played as, without a sponsor's name, or None when it isn't one of
-    BOWLS: the final isn't a bowl, though the API may name it like one."""
+    BOWLS: the first round and the final aren't bowls."""
     words = clean_text(str(raw or ""), 200).split()
     found = [b for b in BOWLS if b in words]
     return f"{found[0]} Bowl" if len(found) == 1 else None

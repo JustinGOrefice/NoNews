@@ -19,6 +19,7 @@ from nonews.football_data import (
     write_up,
     write_up_knockout,
 )
+from nonews.results import RESULTS_EVERY
 from nonews.sources import SOURCES_BY_ID
 from nonews.teams import official_teams
 from tests.conftest import NOW
@@ -170,6 +171,8 @@ def test_the_attribution_is_their_terms_wording():
 class FakeFootball:
     name = "football-data"
     leagues = frozenset({"premier-league"})
+    every = RESULTS_EVERY
+    failures_wait = False
 
     def __init__(self, status=None):
         self.status, self.calls = status, []

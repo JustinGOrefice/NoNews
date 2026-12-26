@@ -14,7 +14,14 @@ from nonews.college_football import CollegeFootball
 from nonews.fetch import RawArticle
 from nonews.football_data import COMPETITIONS, FootballData
 from nonews.merge import group_stories
-from nonews.results import LEAGUES, WHY_PLAYOFFS, BallDontLie, is_final, write_up
+from nonews.results import (
+    LEAGUES,
+    RESULTS_EVERY,
+    WHY_PLAYOFFS,
+    BallDontLie,
+    is_final,
+    write_up,
+)
 from nonews.sources import POSTSEASON_SOURCES, RESULTS_SOURCES, SOURCES_BY_ID
 from tests.conftest import NOW
 from tests.test_merge import add
@@ -233,6 +240,8 @@ def test_requests_are_spaced_out():
 class FakeResults:
     name = "balldontlie"
     leagues = frozenset(LEAGUES)
+    every = RESULTS_EVERY
+    failures_wait = False
 
     def __init__(self, fail_on=(), status=500):
         self.fail_on, self.status, self.calls = set(fail_on), status, []
@@ -266,12 +275,12 @@ def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     assert [c[0] for c in results.calls] == ["results-nfl"]  # only the failed league is due
 
     limited = FakeResults(fail_on={"results-nba"}, status=429)
-    later = NOW + pipeline.RESULTS_EVERY
+    later = NOW + RESULTS_EVERY
     again = pipeline.IngestReport()
     pipeline.fetch_results(store, [limited], again, later)
     assert [c[0] for c in limited.calls] == ["results-nba"]  # the limit stops the rest
     assert "results-nba" not in {f["source_id"] for f in store.failing_sources()}
-    pipeline.fetch_results(store, [results], again, later + pipeline.RESULTS_EVERY)
+    pipeline.fetch_results(store, [results], again, later + RESULTS_EVERY)
     assert again.results == 0  # a game already stored is not stored twice
 
 

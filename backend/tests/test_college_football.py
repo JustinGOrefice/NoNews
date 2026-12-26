@@ -1,6 +1,6 @@
 """The College Football Playoff's final scores from College Football Data (#461). Its answers here
-are made up, in the shape its API definition gives (read 2026-12-26): the API needs a key, and none
-had been set when this was written."""
+are made up, in the shape of its real answer for the 2025 season (read with the owner's key on
+2026-12-26), whose 11 games the reader wrote up right."""
 
 from datetime import UTC, date, datetime, timedelta
 
@@ -31,7 +31,7 @@ def game(gid, home, away, home_points, away_points, **extra):
     """A playoff game as the API gives it, less most of the fields nothing reads."""
     playoff = {
         "competition": "cfp",
-        "format": "12-team",
+        "format": "twelve_team_2025",
         "round": "quarterfinal",
         "roundName": "Quarterfinal",
         "bracketSlot": "QF1",
@@ -99,7 +99,10 @@ def test_a_playoff_game_is_written_up_for_every_reader():
     ("extra", "headline", "summary"),
     [
         (
-            {"playoff": {"round": "first_round", "bowlName": None}, "neutralSite": False},
+            {
+                "playoff": {"round": "first_round", "bowlName": f"{CFP.name} First Round Game"},
+                "neutralSite": False,
+            },
             "Texas A&M beat Miami 10-3 in the College Football Playoff",
             "Texas A&M beat Miami 10-3 on the road on January 1 in the first round of the College "
             "Football Playoff. Final score.",
@@ -111,7 +114,12 @@ def test_a_playoff_game_is_written_up_for_every_reader():
             "Playoff semifinal. Final score.",
         ),
         (
-            {"playoff": {"round": "championship", "bowlName": "CFP National Championship"}},
+            {
+                "playoff": {
+                    "round": "championship",
+                    "bowlName": f"{CFP.name} National Championship Presented by AT&T",
+                }
+            },
             "Texas A&M beat Miami 10-3 to win the national championship",
             "Texas A&M beat Miami 10-3 on January 1 in the College Football Playoff final, to win "
             "the national championship. Final score.",
@@ -207,15 +215,17 @@ def test_a_refused_key_is_reported_as_the_sources_error(store):
     assert list(report.source_errors) == ["playoffs-college-football"]
 
 
-def test_scores_are_asked_for_hourly_and_stay_within_the_free_tier(store):
-    """1,000 calls a month: a worker that ran every 30 minutes all January asks 744 times."""
-    reader, requests = service([game(7, "Ohio State", "Oregon", 41, 21)])
+@pytest.mark.parametrize("status", [200, 500])
+def test_a_months_requests_leave_room_for_the_keys_other_user(store, status):
+    """1,000 calls a month, and SportsTools stops while 450 are left: a worker that ran every 30
+    minutes all January asks 372 times, even when every request fails."""
+    reader, requests = service([game(7, "Ohio State", "Oregon", 41, 21)], status)
     start = datetime(2027, 1, 1, tzinfo=UTC)
     for half_hours in range(31 * 48):
         now = start + timedelta(minutes=30 * half_hours)
         pipeline.fetch_results(store, [reader], pipeline.IngestReport(), now)
-    assert len(requests) == 31 * 24
-    assert store.stats() == {"included": 1}
+    assert len(requests) == 31 * 12 < 450
+    assert store.stats() == ({"included": 1} if status == httpx.codes.OK else {})
 
 
 def test_playoff_scores_are_in_the_main_feed_and_corrected_there(store):

@@ -237,14 +237,17 @@ They come from [College Football Data](https://collegefootballdata.com/)'s free 
 collegefootballdata.com/key (it takes an email address), then set it as `CFBD_API_KEY`. Without
 it, ingest skips the playoff.
 
-The source is `playoffs-college-football`. It's asked for once an hour in December and January
-only, at most 744 requests a month of the 1,000 the free tier allows. While the service is
-failing it's asked at every run, as the other scores are. Each answer is the season's whole
-playoff. The service doesn't say how soon a finished game gets its score, so ingest takes games
-from the last week. The regular season and the other bowls aren't included.
+The free tier allows 1,000 calls a month for each person, and its terms forbid a second account to
+get more. So if another project of yours has a key, use the same one here. NoNews shares its owner's
+with SportsTools, whose script stops while 450 calls are left. NoNews asks every two hours, in
+December and January only, and a failed request waits as long, so it never makes more than 372 in a
+month.
 
-The reader was written from the service's published API definition, without a key, so check the first
-real scores: `uv run nonews sources --verdicts playoffs-college-football` lists them.
+The source is `playoffs-college-football`. Each answer is the season's whole playoff. The service
+doesn't say how soon a finished game gets its score, so ingest takes games from the last week. The
+regular season and the other bowls aren't included. The reader wrote up all 11 games of the 2025
+season's playoff correctly on 2026-12-26. To see this season's, run
+`uv run nonews sources --verdicts playoffs-college-football`.
 
 Its [terms](https://collegefootballdata.com/terms) (read 2026-12-26) allow an app to show its data,
 commercial use included. They ask that the key is never published, and that the data isn't resold
