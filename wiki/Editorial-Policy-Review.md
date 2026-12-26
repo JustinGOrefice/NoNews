@@ -124,6 +124,28 @@ NoNews does. Each one's terms and feed were read that day.
 - **Thin descriptions:** the Federal Reserve's repeat the headline, so "Federal Reserve issues
   FOMC statement" doesn't say what was decided. If few of its items can be used, it goes.
 
+**The Law Library of Congress, on trial (2026-12-26, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):**
+for two weeks from the day it goes live. Its
+[Global Legal Monitor](https://www.loc.gov/collections/global-legal-monitor/) reports new laws and
+rulings around the world, about one each weekday, in full sentences. It's a U.S. government work,
+"free to use and reuse", and the Library suggests the name NoNews shows as the credit. Three
+readings of its latest 25 items against the policy passed 9 or 10 of them, all Decisions.
+
+- **It runs late.** The newest date an item mentions was a median of 65 days before it was posted,
+  and 30 days or less in only 5 of the 25. NoNews dates a story by the day it was posted, and
+  merges two sources' versions only when they're within 3 days of each other, so a decision
+  another source brought in autumn could come round again. The trial watches for both.
+- **It's listed as a primary source,** as UN News is: an official body's own publication. What it
+  reports is mostly other governments' decisions, and the story links to its article, not to the
+  law.
+- **Corrections (criterion 3):** judged on the trial, as for the other primary sources.
+
+**Good News, checked again (2026-12-26, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):** more
+than 200 publishers, and none added. Most don't allow a changed text, have no feed NoNews can
+read, or post announcements rather than results. The best of them is New Zealand's
+[Department of Conservation](https://www.doc.govt.nz/footer-links/copyright/) (CC BY 4.0), with
+about 2 or 3 Good News stories a month. The issue has the others.
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
    solutions journalism, nonprofit media, or sports media.
