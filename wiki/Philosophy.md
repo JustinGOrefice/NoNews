@@ -261,6 +261,12 @@ statistics and balance counts come after launch. The counts are measured from #8
   (Article 50) may require AI-written public-interest text to be labelled.
 - **No silent removals:** a story that's retracted or no longer meets the policy keeps its page,
   with a banner.
+- **Paused sources** ([#422](https://github.com/JustinGOrefice/NoNews/issues/422)): a paused
+  source's stories ([#389](https://github.com/JustinGOrefice/NoNews/issues/389),
+  [#404](https://github.com/JustinGOrefice/NoNews/issues/404)) are hidden, not retracted. They
+  leave the feeds, Corrections and About, and a story's page says its source is paused while
+  NoNews asks for its permission, without NoNews's rewrite. A story saved on a device keeps only
+  its headline and the link to the original while its source is paused.
 - **Corrections list:** every correction is listed on a Corrections page linked from About.
 - **About tab:** it states the engagement commitment (2.4).
 
