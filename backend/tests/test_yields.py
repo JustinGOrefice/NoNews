@@ -336,6 +336,26 @@ def test_a_source_no_longer_asked_is_not_failing_now(store):
     ]
 
 
+def test_a_citys_failing_check_is_listed_by_itself(store):
+    store.fetch_ok("denver-council", NOW)
+    for days_ago in (20, 1):
+        store.fetch_failed("veto:denver-council", "KeyError: 'x'", NOW - timedelta(days=days_ago))
+    # Not asked for days: Boston's decisions fail too, and the city is listed for those.
+    store.fetch_failed("override:boston-council", "HTTPError: 403", NOW - timedelta(days=5))
+    store.fetch_failed("boston-council", "HTTPError: 403", NOW)
+    r = report(store, NOW)
+    assert [(f.source_id, f.check, f.broken) for f in r.failing] == [
+        ("denver-council", "veto", False),  # the source itself isn't broken
+        ("boston-council", "", False),
+    ]
+    assert r.unasked == []
+    assert yields.format_report(r).splitlines()[-3:] == [
+        "Failing now (2), longest first:",
+        "  denver-council veto check  since 2026-11-12: KeyError: 'x'",
+        "  boston-council             since 2026-12-02, no success recorded: HTTPError: 403",
+    ]
+
+
 def test_failing_sources_follow_the_table(archive):
     archive.fetch_failed("example-herald", "TimeoutError: feed timed out", NOW)
     lines = yields.format_report(report(archive, NOW)).splitlines()

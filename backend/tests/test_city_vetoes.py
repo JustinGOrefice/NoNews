@@ -524,7 +524,7 @@ def test_a_refused_veto_check_waits_a_day(store, status):
     pipeline.fetch_city_decisions(store, Vetoes(stored=["a"], error=error), report, NOW)
     assert report.new == 1
     assert report.source_errors == {SEATTLE.id: f"HTTPStatusError: {error}"}
-    assert [f["source_id"] for f in store.failing_sources()] == [SEATTLE.id]
+    assert [f["source_id"] for f in store.failing_sources()] == [f"veto:{SEATTLE.id}"]
     again = Vetoes()
     pipeline.fetch_city_decisions(store, again, pipeline.IngestReport(), NOW + timedelta(hours=1))
     assert again.asked == []  # marked as checked

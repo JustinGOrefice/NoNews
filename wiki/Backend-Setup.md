@@ -486,7 +486,9 @@ that interval, 6 hours for most
 ([#305](https://github.com/JustinGOrefice/NoNews/issues/305)). A source failing for 14 days or
 more is marked `!`: the source criteria drop a feed broken that long with no fix in sight. On a
 server with the mail settings, the worker also emails the editor about a source once it has failed
-for 3 days ([#467](https://github.com/JustinGOrefice/NoNews/issues/467), [[Hosting]]). Two things
+for 3 days ([#467](https://github.com/JustinGOrefice/NoNews/issues/467), [[Hosting]]). A city's daily
+veto or override check that fails is listed by itself ("denver-council veto check"), since the city's
+decisions are still read, and stays listed until that check works. Two things
 don't count as a source failing:
 - **An API's rate limit (429).** NoNews used up its own quota, so the error is in that run's report
   only. A feed that answers 429 does count: NoNews has no quota there, so it's being turned away.

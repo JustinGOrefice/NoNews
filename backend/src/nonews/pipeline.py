@@ -97,9 +97,20 @@ class IngestReport:
     source_errors: dict[str, str] = field(default_factory=dict)
 
 
-def failed(store: Store, report: IngestReport, source_id: str, e: Exception, now: datetime) -> None:
+def failed(  # noqa: PLR0913
+    store: Store,
+    report: IngestReport,
+    source_id: str,
+    e: Exception,
+    now: datetime,
+    *,
+    check: str | None = None,
+) -> None:
     """A source's fetch failed: in this run's report, and kept until it next works. A rate
-    limit is in the report only: NoNews used up its own quota, and the source isn't broken."""
+    limit is in the report only: NoNews used up its own quota, and the source isn't broken.
+
+    `check` is the key of a city's veto or override check, when that is what failed. It's kept
+    apart from the city's decisions: each good read of those would clear it."""
     error = f"{type(e).__name__}: {e}"
     if isinstance(e, httpx.LocalProtocolError):
         # Its text quotes the header it wouldn't send, so a key with a stray space would be kept
@@ -108,18 +119,25 @@ def failed(store: Store, report: IngestReport, source_id: str, e: Exception, now
     report.source_errors[source_id] = error
     if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
         return
-    store.fetch_failed(source_id, error, now)
+    store.fetch_failed(check or source_id, error, now)
 
 
 def unexpected(  # noqa: PLR0913
-    store: Store, report: IngestReport, source_id: str, e: Exception, now: datetime, *, key: str
+    store: Store,
+    report: IngestReport,
+    source_id: str,
+    e: Exception,
+    now: datetime,
+    *,
+    key: str,
+    check: str | None = None,
 ) -> None:
     """A state, city or scores source answered with something its reader didn't expect, such
     as a maintenance page in place of JSON or a broken minutes file (#164). It counts as that
     source failing, and the run carries on. It is marked as asked, so it waits its usual
     interval: a bad answer seldom fixes itself by the next run, and every look-back is longer
     than its interval, so nothing is missed. (A network error is retried next run instead.)"""
-    failed(store, report, source_id, e, now)
+    failed(store, report, source_id, e, now, check=check)
     log.warning("%s gave an unexpected answer: %s", source_id, e, exc_info=e)
     store.mark_polled(key, now)
 
@@ -324,39 +342,46 @@ def withdraw_vetoed(
         stories = store.withdrawable(cities.vetoed(source, since, now.date()))
         overridden = cities.overridden(source, stories) if stories else []
     except httpx.HTTPError as e:
-        failed(store, report, source.id, e, now)
+        failed(store, report, source.id, e, now, check=key)
         log.warning("City veto check failed for %s: %s", source.id, e)
         if refused(e):
             store.mark_polled(key, now)
         return  # otherwise tried again next run
     except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
-        unexpected(store, report, source.id, e, now, key=key)
+        unexpected(store, report, source.id, e, now, key=key, check=key)
         return
     store.mark_overridden(overridden, now)
     ids = [story for story in stories if story not in overridden]
     report.vetoed += store.withdraw_vetoed(ids, VETO_NOTE, now)
     store.mark_polled(key, now)
-    if city_of(source).veto_in_history:
-        withdraw_vetoed_in_history(store, cities, source, report, now)
+    in_history = city_of(source).veto_in_history
+    if in_history and not withdraw_vetoed_in_history(store, cities, source, report, now):
+        return  # half the check failed, so it isn't working
+    store.check_ok(key)
 
 
 def withdraw_vetoed_in_history(
     store: Store, cities: Councils, source: Source, report: IngestReport, now: datetime
-) -> None:
+) -> bool:
     """The same, by the history of each published story. If the city's service fails part-way,
     the vetoes read before that still count, and the rest are asked about the next day: from the
-    start every run, it would be many requests to a service that is failing."""
+    start every run, it would be many requests to a service that is failing. Returns whether
+    every history was read."""
+    key = f"veto:{source.id}"
     stories = store.vetoable_stories(source.id, now - timedelta(days=VETO_LOOKBACK_DAYS))
     if not stories:
-        return
+        return True
     try:
         for story in cities.vetoed_in_history(source, stories):
             report.vetoed += store.withdraw_vetoed([story], VETO_NOTE, now)
     except httpx.HTTPError as e:
-        failed(store, report, source.id, e, now)
+        failed(store, report, source.id, e, now, check=key)
         log.warning("City veto check by history failed for %s: %s", source.id, e)
+        return False
     except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
-        unexpected(store, report, source.id, e, now, key=f"veto:{source.id}")
+        unexpected(store, report, source.id, e, now, key=key, check=key)
+        return False
+    return True
 
 
 def restore_overridden(
@@ -372,16 +397,17 @@ def restore_overridden(
         try:
             ids = cities.overridden(source, stories)
         except httpx.HTTPError as e:
-            failed(store, report, source.id, e, now)
+            failed(store, report, source.id, e, now, check=key)
             log.warning("City override check failed for %s: %s", source.id, e)
             if refused(e):
                 store.mark_polled(key, now)
             return  # otherwise tried again next run
         except Exception as e:  # noqa: BLE001 - one broken city must not stop the run
-            unexpected(store, report, source.id, e, now, key=key)
+            unexpected(store, report, source.id, e, now, key=key, check=key)
             return
         report.restored += store.restore_overridden(ids, OVERRIDE_NOTE, now)
     store.mark_polled(key, now)
+    store.check_ok(key)
 
 
 # Other countries' new Acts and regulations: each source at most this often. A country passes a
