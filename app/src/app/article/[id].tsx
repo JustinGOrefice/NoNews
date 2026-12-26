@@ -67,7 +67,6 @@ export default function ArticleScreen() {
   const [gone, setGone] = useState(false);
   const saved = useSaved();
   const copy = saved.find((s) => s.id === id);
-  const paused = usePausedSources();
   /** The last tap on Save couldn't be written to the device (#428): Saved shows what it has. */
   const [saveError, setSaveError] = useState<string | null>(null);
   useMarkOpened(id);
@@ -93,20 +92,9 @@ export default function ArticleScreen() {
     return () => controller.abort();
   }, [id]);
 
-  if (error && !article) {
-    // Offline, say: a saved copy from a paused source still shows only its headline (#422).
-    if (copy && paused.includes(copy.source.id)) return <Paused story={copy} copy={copy} />;
-    return <Unavailable copy={copy} error={error} gone={gone} />;
+  if (!article || isPaused(article)) {
+    return <NoArticle story={article} copy={copy} error={error} gone={gone} />;
   }
-  if (!article) {
-    return (
-      <ThemedView style={styles.center}>
-        <ActivityIndicator color={theme.textSecondary} />
-      </ThemedView>
-    );
-  }
-
-  if (isPaused(article)) return <Paused story={article} copy={copy} />;
 
   const doc = article.document;
   const { elsewhere, same } = otherVersions(article);
@@ -213,6 +201,36 @@ const SAVE_ERROR = {
 /** The browser's title is the headline, or the saved copy's when there's no other. */
 function useStoryTitle(article: Article | PausedStory | null, copy: SavedStory | undefined) {
   usePageTitle((article && !isPaused(article) ? article : copy)?.headline);
+}
+
+/**
+ * What the page shows in place of the story: a paused source's note (#422), the wait for the
+ * story, or the reader's saved copy or why there's nothing.
+ */
+function NoArticle({
+  story,
+  copy,
+  error,
+  gone,
+}: {
+  story: PausedStory | null;
+  copy: SavedStory | undefined;
+  error: string | null;
+  gone: boolean;
+}) {
+  const theme = useTheme();
+  const paused = usePausedSources();
+  if (story) return <Paused story={story} copy={copy} />;
+  if (!error) {
+    return (
+      <ThemedView style={styles.center}>
+        <ActivityIndicator color={theme.textSecondary} />
+      </ThemedView>
+    );
+  }
+  // Offline, say: a saved copy from a paused source still shows only its headline.
+  if (copy && paused.includes(copy.source.id)) return <Paused story={copy} copy={copy} />;
+  return <Unavailable copy={copy} error={error} gone={gone} />;
 }
 
 /**
