@@ -148,9 +148,7 @@ def compose_test(settings: MailSettings, now: datetime) -> EmailMessage:
     return _message(settings, "NoNews: test email about problem reports", lines, now)
 
 
-def _message(
-    settings: MailSettings, subject: str, lines: list[str], now: datetime
-) -> EmailMessage:
+def _message(settings: MailSettings, subject: str, lines: list[str], now: datetime) -> EmailMessage:
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = settings.sender
