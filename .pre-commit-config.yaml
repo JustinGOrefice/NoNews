@@ -22,12 +22,13 @@ repos:
       - id: check-added-large-files
         args: [--maxkb=500]
         exclude: &eval-results ^\.claude/hillclimb/.*/(results|sitting)\.jsonl$
-      # A full classifier eval run's results (195 cases with the judge's notes) run to about
-      # 700 KB and can't be trimmed: compare.py needs the case text each row carries. A sitting
-      # (both versions' pairs judged 3 times each) runs to about 500 KB.
+      # A classifier eval run's results can't be trimmed: compare.py needs the case text each
+      # row carries. A full run (279 cases with the judge's notes) and a 5-run pairs run with the
+      # reviewer's edits (31 pairs) each run to about 1 MB. A sitting (both versions' pairs
+      # judged 3 times each) runs to about 500 KB.
       - id: check-added-large-files
-        name: check for added large files (eval results, 1 MB)
-        args: [--maxkb=1000]
+        name: check for added large files (eval results, 1.5 MB)
+        args: [--maxkb=1500]
         files: *eval-results
       - id: detect-private-key
 
