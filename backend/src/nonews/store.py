@@ -996,6 +996,22 @@ class Store:
         found["corrections"] = [h for h in history if h["kind"] in PUBLIC_KINDS]
         return _with_versions(found, [o for o in others if o["id"] != article_id])
 
+    def paused(self, article_id: str) -> dict[str, Any] | None:
+        """A story get() would show but for its paused source (#422): where it was published,
+        when, and in which section, with state "paused" and none of NoNews's rewrite, so its page
+        can say why it's hidden. None for any other story."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT id, source_id, url, published_at, category, status FROM articles "  # noqa: S608
+                f"WHERE id = ? AND NOT ({NOT_PAUSED})",
+                (article_id,),
+            ).fetchone()
+            if not row or (row["status"] != "included" and not self._history(conn, [article_id])):
+                return None
+        found = dict(row)
+        del found["status"]
+        return {**found, "state": "paused"}
+
     def corrections(self, limit: int = 50) -> list[dict[str, Any]]:
         """Every public correction, newest first, with the story it belongs to. Not a paused
         source's: each one repeats the story."""
