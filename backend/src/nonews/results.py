@@ -12,7 +12,8 @@ main feed, since no feed carries them while BBC Sport and NPR Sports are paused 
 asked for only in the months a league's postseason can have games (`playoff_months`).
 
 The free tier covers these four leagues, at 5 requests a minute. Docs: https://docs.balldontlie.io/
-The Premier League's come from football-data.org instead (football_data.py, #74).
+The Premier League's and the Champions League's come from football-data.org instead
+(football_data.py, #74, #404).
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ class ResultsReader(Protocol):
     """A service's final scores: BALLDONTLIE's leagues, or football-data.org's."""
 
     name: str  # the service: its polls' key, and each score's classified_by
-    leagues: frozenset[str]  # the RESULTS_LEAGUES it has
+    leagues: frozenset[str]  # the leagues it has, as sources name them (Source.league)
 
     def finals(self, source: Source, days: list[date]) -> list[tuple[RawArticle, Verdict]]:
         """The league's games that finished on these days (UTC), written up. Raises
@@ -301,11 +302,12 @@ def scored(  # noqa: PLR0913 - the parts of a write-up, keyword-only
     when: datetime,
     teams: list[str],
     why: str = WHY,
+    league: str | None = None,
 ) -> tuple[RawArticle, Verdict]:
     """A final score as an article and its verdict: published as it is, with no classifier.
     `key` names the game at its service, for the article's id. The date and score in `title`
     make it unique, so add_raw's headline check never mistakes two meetings of the same teams
-    for one story."""
+    for one story. `league` is the policy's league for the story, when it isn't the source's."""
     article = RawArticle(
         id=hashlib.sha256(key.encode()).hexdigest()[:16],
         source_id=source.id,
@@ -325,7 +327,7 @@ def scored(  # noqa: PLR0913 - the parts of a write-up, keyword-only
             "substance": 3,
             "sensationalism": 1,
             "topics": [],
-            "leagues": [source.league],  # checked against the policy's league list
+            "leagues": [league or source.league],  # checked against the policy's league list
             "teams": teams,
             "regions": [],
         }

@@ -9,6 +9,7 @@ import {
   type Article,
   barNotes,
   categoryInfo,
+  CHAMPIONS_LEAGUE,
   isResult,
   POLICY_LINKS,
   scoreCredit,
@@ -18,6 +19,9 @@ import {
 function chosenNote(article: Article, result: boolean): string {
   if (!result) {
     return 'An AI model applies NoNews’s public editorial policy to every story from the allowlisted sources. It chose this one and wrote the neutral summary from the source’s own text.';
+  }
+  if (article.source.league === CHAMPIONS_LEAGUE) {
+    return 'A knockout final score. NoNews shows these to every reader, since its editorial policy counts international competitions as significant. It comes straight from the game data: no AI chose it or wrote it.';
   }
   return article.source.postseason
     ? 'A playoff final score. NoNews shows these to every reader, since its editorial policy counts every postseason game as significant. It comes straight from the game data: no AI chose it or wrote it.'

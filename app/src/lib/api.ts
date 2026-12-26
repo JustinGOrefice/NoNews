@@ -32,7 +32,7 @@ export type Source = {
   /** Results sources only: the league of their final scores. */
   league?: string | null;
   /**
-   * Results sources only: true for a league's playoff scores, which everyone sees (#404).
+   * Results sources only: true for playoff and knockout scores, which everyone sees (#404).
    * Missing from an API before then.
    */
   postseason?: boolean;
@@ -448,6 +448,12 @@ export function fetchFeed(
 /** Leagues with final scores (backend results.py and football_data.py). */
 export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba', 'premier-league'] as const;
 
+/**
+ * The league of the Champions League's knockout scores. They're for every reader, like playoff
+ * scores, so nobody asks for them by league, and stories about it are tagged as club soccer.
+ */
+export const CHAMPIONS_LEAGUE = 'champions-league';
+
 /** The most final scores the server sends in one answer (backend api.py MAX_RESULTS). */
 export const RESULTS_PAGE = 200;
 /** Far more pages than any few days' games need, so a broken answer can't keep the app asking. */
@@ -517,7 +523,7 @@ export function isResult(article: Pick<Article, 'source'>): boolean {
  * require these words wherever its data is shown.
  */
 export function scoreCredit(article: Pick<Article, 'source'>): string {
-  return article.source.league === 'premier-league'
+  return article.source.league === 'premier-league' || article.source.league === CHAMPIONS_LEAGUE
     ? 'Football data provided by the Football-Data.org API'
     : 'BALLDONTLIE game data';
 }

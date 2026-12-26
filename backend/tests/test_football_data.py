@@ -1,6 +1,7 @@
-"""The Premier League's final scores from football-data.org (#74). Its answers here are made up,
-in the shape its v4 documentation gives (docs.football-data.org, read 2026-12-21): the API
-needs a key, which the owner registers for, so none could be read from here."""
+"""Final scores from football-data.org: the Premier League's (#74) and the Champions League's
+knockout rounds (#404). Its answers here are made up, in the shape its v4 documentation gives
+(docs.football-data.org, read 2026-12-21), except FINAL_2026, which is a real one: the API needs a
+key, which only the server has."""
 
 from datetime import UTC, date, datetime, timedelta
 
@@ -16,6 +17,7 @@ from nonews.football_data import (
     FootballData,
     UnexpectedAnswerError,
     write_up,
+    write_up_knockout,
 )
 from nonews.sources import SOURCES_BY_ID
 from nonews.teams import official_teams
@@ -225,3 +227,265 @@ def test_fetch_new_reads_scores_only_from_the_services_it_is_given(store, monkey
     football = FakeFootball()
     pipeline.fetch_new(store, report, results=[football])
     assert (football.calls, report.results) == (["results-premier-league"], 1)
+
+
+# The Champions League's knockout rounds, for everyone (#404)
+
+CL = SOURCES_BY_ID["playoffs-champions-league"]
+# The 2026 final as the API gave it to NoNews's key on 2026-12-26, less the fields nothing reads.
+FINAL_2026 = {
+    "id": 552096,
+    "utcDate": "2026-05-30T16:00:00Z",
+    "status": "FINISHED",
+    "matchday": None,
+    "stage": "FINAL",
+    "homeTeam": {"id": 524, "name": "Paris Saint-Germain FC", "shortName": "PSG", "tla": "PSG"},
+    "awayTeam": {"id": 57, "name": "Arsenal FC", "shortName": "Arsenal", "tla": "ARS"},
+    "score": {
+        "winner": "HOME_TEAM",
+        "duration": "PENALTY_SHOOTOUT",
+        "fullTime": {"home": 5, "away": 4},
+        "halfTime": {"home": 0, "away": 1},
+        "regularTime": {"home": 1, "away": 1},
+        "extraTime": {"home": 0, "away": 0},
+        "penalties": {"home": 4, "away": 3},
+    },
+}
+ARSENAL = {"id": 57, "name": "Arsenal FC"}
+BAYERN = {"id": 5, "name": "FC Bayern München"}
+MADRID = {"id": 86, "name": "Real Madrid CF"}
+
+
+def played(home_goals, away_goals, extra=None, penalties=None):
+    """A match's score as the API gives it: fullTime adds up all of its parts."""
+    parts = {"regularTime": (home_goals, away_goals), "extraTime": extra, "penalties": penalties}
+    given = [p for p in parts.values() if p]
+    score = {
+        "duration": "PENALTY_SHOOTOUT" if penalties else "EXTRA_TIME" if extra else "REGULAR",
+        "fullTime": {"home": sum(p[0] for p in given), "away": sum(p[1] for p in given)},
+    }
+    if extra:
+        score |= {k: {"home": p[0], "away": p[1]} for k, p in parts.items() if p}
+    return score
+
+
+def tie(first, second, stage="LAST_16", home=ARSENAL, away=BAYERN):
+    """Both legs of a tie: `home` plays the first at home."""
+    leg = {"status": "FINISHED", "stage": stage}
+    return [
+        {**leg, "id": 1, "utcDate": "2027-03-10T20:00:00Z", "homeTeam": home, "awayTeam": away}
+        | {"score": first},
+        {**leg, "id": 2, "utcDate": "2027-03-17T20:00:00Z", "homeTeam": away, "awayTeam": home}
+        | {"score": second},
+    ]
+
+
+def knockout(match, season=None):
+    written = write_up_knockout(CL, match, season or [match])
+    assert written is not None
+    article, verdict = written
+    return verdict.neutral_headline, verdict.summary, article.title
+
+
+def test_the_2026_final_is_its_score_and_not_the_shootout_s_goals():
+    reader, requests = service({"matches": [FINAL_2026]})
+    [(article, verdict)] = reader.finals(CL, [date(2026, 5, 30), date(2026, 5, 31)])
+    assert requests[0].url.path == "/v4/competitions/CL/matches"
+    # The season is named by the year it began in; all of it, so that a tie's first leg is here.
+    assert dict(requests[0].url.params) == {"season": "2025"}
+    assert verdict.neutral_headline == (
+        "Paris Saint-Germain beat Arsenal 4-3 on penalties to win the Champions League"
+    )
+    assert verdict.summary == (
+        "Paris Saint-Germain and Arsenal drew 1-1 after extra time on May 30 in the Champions "
+        "League final. Paris Saint-Germain won the penalty shootout 4-3 to win the Champions "
+        "League."
+    )
+    assert verdict.why_it_matters == "A Champions League knockout result, shown to every reader."
+    assert (verdict.category, verdict.leagues) == ("sports", ["club-soccer"])
+    assert verdict.teams == ["Paris Saint-Germain", "Arsenal"]
+    assert article.title == (
+        "Champions League 2026-05-30: Paris Saint-Germain 1-1 Arsenal (4-3 on penalties)"
+    )
+    assert (article.source_id, article.url) == ("playoffs-champions-league", HOMEPAGE)
+
+
+def test_a_final_won_in_play_names_the_champion_and_no_home_club():
+    final = {**FINAL_2026, "score": played(1, 1, extra=(0, 1))}
+    assert knockout(final)[:2] == (
+        "Arsenal beat Paris Saint-Germain 2-1 to win the Champions League",
+        "Arsenal beat Paris Saint-Germain 2-1 after extra time on May 30 in the Champions "
+        "League final.",
+    )
+
+
+def test_a_first_leg_says_it_decides_nothing_yet():
+    first, second = tie(played(2, 1), None)
+    second |= {"status": "TIMED", "score": {"duration": "REGULAR", "fullTime": {"home": None}}}
+    assert knockout(first, [first, second])[:2] == (
+        "Arsenal beat Bayern Munich 2-1",
+        "Arsenal beat Bayern Munich 2-1 at home on March 10 in the first leg of their Champions "
+        "League round of 16 tie.",
+    )
+    first["score"] = played(0, 0)
+    assert knockout(first, [first, second])[:2] == (
+        "Arsenal and Bayern Munich draw 0-0",
+        "Arsenal and Bayern Munich drew 0-0 on March 10 in the first leg of their Champions "
+        "League round of 16 tie.",
+    )
+
+
+def test_a_second_leg_says_who_goes_through_even_when_they_lost_on_the_night():
+    first, second = tie(played(3, 0), played(2, 1), stage="QUARTER_FINALS")
+    assert knockout(second, [second, first]) == (
+        "Arsenal beat Bayern Munich 4-2 on aggregate",
+        "Bayern Munich beat Arsenal 2-1 at home on March 17 in the second leg of their Champions "
+        "League quarter-final. Arsenal go through 4-2 on aggregate.",
+        "Champions League 2027-03-17: Bayern Munich 2-1 Arsenal (2-4 on aggregate)",
+    )
+
+
+def test_a_tie_won_in_extra_time():
+    first, second = tie(played(1, 0), played(1, 0, extra=(1, 0)), stage="SEMI_FINALS")
+    assert knockout(second, [first, second])[:2] == (
+        "Bayern Munich beat Arsenal 2-1 on aggregate",
+        "Bayern Munich beat Arsenal 2-0 after extra time at home on March 17 in the second leg of "
+        "their Champions League semi-final. Bayern Munich go through 2-1 on aggregate.",
+    )
+
+
+def test_a_second_leg_on_penalties_is_level_on_aggregate_not_on_the_night():
+    second_score = played(1, 0, extra=(0, 0), penalties=(2, 4))
+    first, second = tie(played(1, 0), second_score, stage="PLAYOFFS")
+    assert knockout(second, [first, second]) == (
+        "Arsenal beat Bayern Munich 4-2 on penalties",
+        "Bayern Munich beat Arsenal 1-0 after extra time at home on March 17 in the second leg of "
+        "their Champions League knockout play-off. The tie was level at 1-1 on aggregate, and "
+        "Arsenal won the penalty shootout 4-2 to go through.",
+        "Champions League 2027-03-17: Bayern Munich 1-0 Arsenal (2-4 on penalties) "
+        "(1-1 on aggregate)",
+    )
+
+
+def test_a_second_leg_without_the_first_s_score_says_only_what_it_knows():
+    first, second = tie({"duration": "REGULAR", "fullTime": {}}, played(2, 1))
+    night = "Bayern Munich beat Arsenal 2-1 at home on March 17 in"
+    assert knockout(second, [first, second])[:2] == (
+        "Bayern Munich beat Arsenal 2-1",
+        f"{night} the second leg of their Champions League round of 16 tie.",
+    )
+    assert knockout(second)[:2] == (  # the first leg isn't in the answer at all
+        "Bayern Munich beat Arsenal 2-1",
+        f"{night} their Champions League round of 16 tie.",
+    )
+
+
+def test_a_tie_with_the_same_home_club_twice_and_one_with_no_club_ids():
+    first, second = tie(played(3, 0), played(2, 1))
+    second |= {"homeTeam": ARSENAL, "awayTeam": BAYERN}
+    assert knockout(second, [first, second])[0] == "Arsenal beat Bayern Munich 5-1 on aggregate"
+    for leg in (first, second):
+        leg["homeTeam"] = {"name": "Arsenal FC"}  # which matches are one tie can't be told
+    assert knockout(second, [first, second])[0] == "Arsenal beat Bayern Munich 2-1"
+
+
+def test_a_tie_is_two_clubs_in_one_stage():
+    """The same clubs met in the league phase, and the other clubs of this round are here too."""
+    first, second = tie(played(3, 0), played(2, 1))
+    league_phase = {**first, "id": 3, "stage": "LEAGUE_STAGE", "utcDate": "2026-10-20T19:00:00Z"}
+    others = [m | {"id": m["id"] + 10} for m in tie(played(5, 0), played(5, 0), home=MADRID)]
+    headline, summary, _ = knockout(second, [league_phase, *others, first, second])
+    assert headline == "Arsenal beat Bayern Munich 4-2 on aggregate"
+    assert "the second leg" in summary
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"stage": "LEAGUE_STAGE"},  # like a regular season's games: not for everyone
+        {"stage": "PLAYOFF_ROUND_1"},
+        {"stage": None},
+        {"status": "IN_PLAY"},
+        {"status": "AWARDED"},
+        {"id": None},
+        {"utcDate": None},
+        {"homeTeam": None},
+        {"awayTeam": {"id": None, "name": None}},  # a tie not drawn yet
+        {"score": None},
+        {"score": played(1, 1)},  # a final can't end level
+        {"score": played(1, 1, extra=(1, 1))},
+        {"score": played(1, 1, extra=(0, 0), penalties=(3, 3))},
+        {"score": {"duration": "PENALTY_SHOOTOUT", "fullTime": {"home": 5, "away": 4}}},
+        {"score": {"fullTime": {"home": 5, "away": 4}}},  # with or without a shootout's goals?
+    ],
+)
+def test_a_match_undecided_or_missing_a_part_is_skipped(change):
+    match = {**FINAL_2026, **change}
+    assert write_up_knockout(CL, match, [match]) is None
+
+
+def test_a_second_leg_level_on_aggregate_with_no_shootout_is_not_over():
+    first, second = tie(played(1, 0), played(1, 0))
+    assert write_up_knockout(CL, second, [first, second]) is None
+
+
+def test_only_the_days_asked_for_are_written_up_and_the_one_before():
+    first, second = tie(played(3, 0), played(2, 1))
+    for days, ids in [
+        ([date(2027, 3, 9)], []),
+        ([date(2027, 3, 10), date(2027, 3, 11)], ["2027-03-10"]),
+        ([date(2027, 3, 11), date(2027, 3, 12)], ["2027-03-10"]),
+        ([date(2027, 3, 12)], []),
+        ([date(2027, 3, 16), date(2027, 3, 17)], ["2027-03-17"]),
+    ]:
+        reader, requests = service({"matches": [first, second]})
+        titles = [article.title for article, _ in reader.finals(CL, days)]
+        assert [t.split()[2].rstrip(":") for t in titles] == ids
+        assert requests[0].url.params["season"] == "2026"
+
+
+@pytest.mark.parametrize(
+    ("day", "asked"),
+    [
+        (date(2027, 1, 31), 0),
+        (date(2027, 2, 1), 1),
+        (date(2027, 6, 30), 1),
+        (date(2027, 7, 27), 0),  # the qualifying rounds
+        (date(2027, 12, 8), 0),
+    ],
+)
+def test_the_champions_league_is_asked_for_only_in_the_knockout_rounds_months(day, asked):
+    reader, requests = service({"matches": []})
+    assert reader.finals(CL, [day]) == []
+    assert len(requests) == asked
+
+
+def test_knockout_scores_are_in_the_main_feed_and_not_the_followers(store):
+    match = {**FINAL_2026, "utcDate": NOW.isoformat()}
+    store.add_results([write_up_knockout(CL, match, [match])], NOW, "football-data")
+    api = TestClient(create_app(store))
+    [item] = api.get("/v1/feed/sports").json()["items"]
+    assert item["headline"].startswith("Paris Saint-Germain beat Arsenal 4-3 on penalties")
+    assert item["source"]["name"] == "Champions League knockout rounds"
+    assert item["source"]["league"] == "champions-league"
+    assert item["source"]["postseason"] is True
+    assert item["leagues"] == ["club-soccer"]
+    since = (NOW - timedelta(days=1)).isoformat()
+    params = {"leagues": ["premier-league"], "since": since}
+    assert api.get("/v1/feed/sports/results", params=params).json()["items"] == []
+    assert store.pending(10) == []
+
+
+def test_a_corrected_first_leg_corrects_the_second_leg_s_score_too(store):
+    """The aggregate is in the title, which is what a correction is told by."""
+    first, second = tie(played(3, 0), played(2, 1))
+    second["utcDate"] = NOW.isoformat()
+    first["utcDate"] = (NOW - timedelta(days=7)).isoformat()
+    store.add_results([write_up_knockout(CL, second, [first, second])], NOW, "football-data")
+    first["score"] = played(2, 0)
+    later = NOW + timedelta(hours=1)
+    store.add_results([write_up_knockout(CL, second, [first, second])], later, "football-data")
+    api = TestClient(create_app(store))
+    [item] = api.get("/v1/feed/sports").json()["items"]
+    assert item["headline"] == "Arsenal beat Bayern Munich 3-2 on aggregate"
+    assert "Arsenal beat Bayern Munich 4-2 on aggregate" in api.get("/v1/corrections").text

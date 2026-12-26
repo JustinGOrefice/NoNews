@@ -64,8 +64,8 @@ export function SourceList({ sources }: { sources: Source[] }) {
           <Entry name="Final scores" kind={scores[0].kind}>
             <ThemedText type="small">
               {playoffs
-                ? 'Playoff scores are shown to every reader. Other scores are shown only to readers ' +
-                  'who follow one of the teams.'
+                ? 'Playoff and knockout scores are shown to every reader. Other scores are shown ' +
+                  'only to readers who follow one of the teams.'
                 : 'Each score is shown only to readers who follow one of the teams.'}
             </ThemedText>
             {scoreServices(scores).map(({ credit, homepage, leagues }) => (

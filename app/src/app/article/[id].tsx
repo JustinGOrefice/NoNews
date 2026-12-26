@@ -23,6 +23,7 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   type Article,
   categoryInfo,
+  CHAMPIONS_LEAGUE,
   documentLabel,
   fetchArticle,
   formatDate,
@@ -389,8 +390,9 @@ function OtherVersions({ title, versions }: { title: string; versions: OtherVers
 /** The link to the source and the note on how the summary was written. A final score has
  * neither a page to link to nor an AI summary. */
 function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' | 'credit'> }) {
+  const round = article.source.league === CHAMPIONS_LEAGUE ? 'knockout' : 'playoff';
   const shown = article.source.postseason
-    ? 'A playoff final score, shown to every reader.'
+    ? `A ${round} final score, shown to every reader.`
     : 'A final score, shown because you follow one of the teams.';
   return isResult(article) ? (
     <ThemedText type="small" themeColor="textSecondary">

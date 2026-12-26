@@ -184,9 +184,11 @@ describe('fetchResults', () => {
       source: { id: `results-${league}`, name: 'Results', kind: 'results' as const, league },
     });
     expect(scoreCredit(score('nba'))).toBe('BALLDONTLIE game data');
-    expect(scoreCredit(score('premier-league'))).toBe(
-      'Football data provided by the Football-Data.org API'
-    );
+    for (const league of ['premier-league', 'champions-league']) {
+      expect(scoreCredit(score(league))).toBe(
+        'Football data provided by the Football-Data.org API'
+      );
+    }
   });
 });
 

@@ -394,7 +394,8 @@ def test_results_never_join_a_story(store):
 
 def test_results_sources_are_the_free_leagues():
     assert [s.league for s in RESULTS_SOURCES] == ["nba", "nfl", "mlb", "wnba", "premier-league"]
-    assert set(LEAGUES) | set(COMPETITIONS) == {s.league for s in RESULTS_SOURCES}
+    read = {s.league for s in (*RESULTS_SOURCES, *POSTSEASON_SOURCES)}
+    assert set(LEAGUES) | set(COMPETITIONS) == read
     assert all(s.scope is None and s.kind == "results" for s in RESULTS_SOURCES)
     assert SOURCES_BY_ID["results-nba"].homepage == "https://www.balldontlie.io/"
     assert SOURCES_BY_ID["results-premier-league"].homepage == "https://www.football-data.org/"
@@ -433,16 +434,17 @@ def test_an_unexpected_answer_fails_that_league_only(store):
 # Playoff scores, for everyone (#404)
 
 
-def test_postseason_sources_are_balldontlies_leagues():
+def test_postseason_sources_are_each_leagues_playoffs_and_the_champions_league():
     assert [s.id for s in POSTSEASON_SOURCES] == [
         "playoffs-nba",
         "playoffs-nfl",
         "playoffs-mlb",
         "playoffs-wnba",
+        "playoffs-champions-league",  # football-data.org's
     ]
     assert all(s.postseason and s.kind == "results" and s.scope is None for s in POSTSEASON_SOURCES)
     assert not any(s.postseason for s in RESULTS_SOURCES)
-    assert {s.league for s in POSTSEASON_SOURCES} == set(LEAGUES)
+    assert {s.league for s in POSTSEASON_SOURCES} == {*LEAGUES, "champions-league"}
 
 
 def test_a_playoff_game_is_written_up_for_everyone():
@@ -459,6 +461,34 @@ def test_a_playoff_game_is_written_up_for_everyone():
     assert write_up(NBA, "nba", LEAGUES["nba"], game) is None
     regular = nba_game(2, "Utah Jazz", "Denver Nuggets", 99, 120)
     assert write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], regular) is None
+
+
+def test_an_nfl_playoff_game_as_the_service_gives_it():
+    """A real answer to the NFL's postseason filter, read with NoNews's key on 2026-12-26 (#423),
+    less the fields nothing reads. It names no season_type, so `postseason` decides."""
+    game = {
+        "id": 1256288,
+        "visitor_team": {"id": 32, "full_name": "Los Angeles Rams"},
+        "home_team": {"id": 27, "full_name": "Carolina Panthers"},
+        "week": 1,
+        "date": "2026-01-10T21:30:00.000Z",
+        "season": 2025,
+        "postseason": True,
+        "status": "Final",
+        "status_state": "final",
+        "home_team_score": 31,
+        "visitor_team_score": 34,
+    }
+    client, requests = balldontlie([[game]])
+    days = [date(2026, 1, 10), date(2026, 1, 11)]
+    [(article, verdict)] = client.finals(SOURCES_BY_ID["playoffs-nfl"], days)
+    assert requests[0].url.params.get_list("season_types[]") == ["3"]
+    assert verdict.neutral_headline == "Los Angeles Rams beat Carolina Panthers 34-31"
+    assert verdict.summary == (
+        "The Los Angeles Rams beat the Carolina Panthers 34-31 on the road on January 10. "
+        "NFL playoffs, final score."
+    )
+    assert article.source_id == "playoffs-nfl"
 
 
 @pytest.mark.parametrize(

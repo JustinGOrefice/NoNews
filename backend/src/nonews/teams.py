@@ -138,7 +138,7 @@ TEAMS: dict[str, tuple[tuple[str, str, str], ...]] = {
 # The Premier League's clubs (#74): each by the name the final scores give it
 # (football_data.py) and the classifier is asked for ("Manchester City"), with the other names
 # stories use. The 20 clubs of 2026-27, then the three relegated in 2025-26, which may be back
-# (Wikipedia, read 2026-12-21). A club not here keeps its name, less "FC" or "AFC".
+# (Wikipedia, read 2026-12-21). A club in neither list keeps its name, less "FC" or "AFC".
 CLUBS: dict[str, tuple[str, ...]] = {
     "Arsenal": (),
     "Aston Villa": ("Villa",),
@@ -164,6 +164,52 @@ CLUBS: dict[str, tuple[str, ...]] = {
     "Burnley": (),
     "Wolverhampton Wanderers": ("Wolves", "Wolverhampton"),
 }
+# Other clubs often in the Champions League (#404), by the name English-language stories use, with
+# their full names and the other names stories and scores give them. One not here keeps the name
+# it has, like a club not in CLUBS.
+EUROPEAN_CLUBS: dict[str, tuple[str, ...]] = {
+    "AC Milan": ("Milan",),
+    "AEK Athens": ("PAE AEK",),
+    "Atalanta": ("Atalanta BC",),
+    "Athletic Club": ("Athletic Bilbao",),
+    "Atlético Madrid": (
+        "Atletico Madrid",
+        "Club Atlético de Madrid",
+        "Atlético de Madrid",
+        "Atleti",
+    ),
+    "Barcelona": ("FC Barcelona", "Barça"),
+    "Bayer Leverkusen": ("Bayer 04 Leverkusen", "Leverkusen"),
+    "Bayern Munich": ("FC Bayern München", "Bayern München", "FC Bayern Munich", "Bayern"),
+    "Benfica": ("Sport Lisboa e Benfica", "SL Benfica"),
+    "Borussia Dortmund": ("BV Borussia 09 Dortmund", "Dortmund"),
+    "Club Brugge": ("Club Brugge KV",),
+    "Como": ("Como 1907",),
+    "Eintracht Frankfurt": ("Frankfurt",),
+    "Fenerbahçe": ("Fenerbahçe SK", "Fenerbahce"),
+    "Feyenoord": ("Feyenoord Rotterdam",),
+    "Galatasaray": ("Galatasaray SK",),
+    "Inter Milan": ("FC Internazionale Milano", "Internazionale", "Inter"),
+    "Juventus": (),
+    "Lens": ("Racing Club de Lens", "RC Lens"),
+    "Lille": ("Lille OSC", "LOSC Lille", "LOSC"),
+    "Marseille": ("Olympique de Marseille",),
+    "Monaco": ("AS Monaco",),
+    "Napoli": ("SSC Napoli",),
+    "PSV Eindhoven": ("PSV",),
+    "Paris Saint-Germain": ("PSG", "Paris Saint Germain"),
+    "Porto": ("FC Porto",),
+    "RB Leipzig": ("RasenBallsport Leipzig", "Leipzig"),
+    "Real Betis": ("Real Betis Balompié", "Betis"),
+    "Real Madrid": ("Real Madrid CF",),
+    "Roma": ("AS Roma",),
+    "Slavia Prague": ("SK Slavia Praha", "Slavia Praha"),
+    "Slovan Bratislava": ("ŠK Slovan Bratislava",),
+    "Sporting CP": ("Sporting Clube de Portugal", "Sporting Lisbon"),
+    "Union Saint-Gilloise": ("Royale Union Saint-Gilloise",),
+    "VfB Stuttgart": ("Stuttgart",),
+    "Villarreal": ("Villarreal CF",),
+}
 # The leagues whose stories may name one of CLUBS: its own, and other club competitions
 # (the Champions League, the FA Cup), where a follow should match the club's league scores.
 CLUB_LEAGUES = frozenset({"premier-league", "club-soccer"})
@@ -180,7 +226,7 @@ def _key(name: str) -> str:
 
 
 def official_club(name: str) -> str:
-    """A football club's name as the Premier League's final scores write it: one of CLUBS, by
+    """A football club's name as the final scores write it: one of CLUBS or EUROPEAN_CLUBS, by
     any of its names, or else the name with "FC" or "AFC" taken off."""
     plain = _CLUB_AFFIX.sub("", name.strip()) or name.strip()
     return _CLUBS.get(_key(plain), plain)
@@ -215,4 +261,9 @@ def official_teams(names: list[str], leagues: Sequence[str]) -> list[str]:
     return out
 
 
-_CLUBS = {_key(n): club for club, names in CLUBS.items() for n in (club, *names)}
+_CLUBS = {
+    _key(n): club
+    for clubs in (CLUBS, EUROPEAN_CLUBS)
+    for club, names in clubs.items()
+    for n in (club, *names)
+}

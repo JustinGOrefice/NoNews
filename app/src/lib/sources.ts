@@ -2,7 +2,7 @@
  * The About tab's source list, grouped by who sees each source's stories (#381). The server's
  * list is flat, with a source for every state and city, so those share one entry each.
  */
-import { RESULTS_LEAGUES, scoreCredit, type Source } from '@/lib/api';
+import { CHAMPIONS_LEAGUE, RESULTS_LEAGUES, scoreCredit, type Source } from '@/lib/api';
 import {
   COUNTRIES,
   interestLabel,
@@ -27,9 +27,11 @@ export type SourceGroups = {
   other: Source[];
 };
 
+const SCORE_LEAGUES: readonly string[] = [...RESULTS_LEAGUES, CHAMPIONS_LEAGUE];
+
 /** The group a source is in: a country's code, or a key of SourceGroups. */
 function groupOf({ id, scope, league }: Source): string {
-  if (league) return (RESULTS_LEAGUES as readonly string[]).includes(league) ? 'scores' : 'other';
+  if (league) return SCORE_LEAGUES.includes(league) ? 'scores' : 'other';
   if (!scope) return 'everyone';
   if (Object.hasOwn(COUNTRIES, scope)) return scope;
   // By id as well as place: a state's or city's other sources would need a row of their own.
@@ -85,6 +87,11 @@ export function citiesCovered(councils: Source[]): string {
   return `${listNames(names.sort((a, b) => a.localeCompare(b)))}.`;
 }
 
+/** A scores source's league. The Champions League isn't one of the leagues a reader follows. */
+function scoreLeague({ league }: Source): string {
+  return league === CHAMPIONS_LEAGUE ? 'Champions League' : interestLabel(`league:${league}`);
+}
+
 /** Each scores service, credited in its own words, and the leagues whose scores it sends. */
 export function scoreServices(
   scores: Source[]
@@ -93,7 +100,7 @@ export function scoreServices(
   return credits.map((credit) => {
     const from = scores.filter((source) => scoreCredit({ source }) === credit);
     // A league's regular season and its playoffs are two sources with one name (#404).
-    const leagues = [...new Set(from.map((s) => interestLabel(`league:${s.league}`)))];
+    const leagues = [...new Set(from.map(scoreLeague))];
     return { credit, homepage: from[0].homepage, leagues: listNames(leagues) };
   });
 }

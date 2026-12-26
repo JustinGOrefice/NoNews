@@ -165,7 +165,10 @@ Playoff scores are their own sources (`playoffs-nba` and so on, `POSTSEASON_SOUR
 playoffs can have games: the NFL in January and February, the NBA April to June, the WNBA
 September and October, MLB September to November. That adds at most one request an hour per
 league in those months. They're written up like the other scores, with no AI call, and shown in
-the main Sports feed. The NBA's play-in and NBA Cup final aren't included.
+the main Sports feed. The NBA's play-in and NBA Cup final aren't included. The NFL's filter was
+checked with a real answer on 2026-12-26
+([#423](https://github.com/JustinGOrefice/NoNews/issues/423)). The Champions League's knockout
+rounds are a postseason source too, from football-data.org (below).
 
 The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
 requests 13 seconds apart and asks each source at most once an hour, for yesterday and today
@@ -189,16 +192,29 @@ Put the keys in `backend/.env`, one `NAME=value` per line. `nonews` reads that f
 git ignores it. A variable already set in your shell wins over the file.
 
 
-### Premier League (football-data.org)
+### Premier League and Champions League (football-data.org)
 
 Readers who follow a Premier League club get its league results the same way
 ([#74](https://github.com/JustinGOrefice/NoNews/issues/74), decided 2026-12-21). They come from
 [football-data.org](https://www.football-data.org/)'s free tier: register at
 football-data.org/client/register (it asks for an email address), then set the key it sends as
-`FOOTBALL_DATA_API_KEY`. Without it, ingest skips the Premier League. The free tier has the
+`FOOTBALL_DATA_API_KEY`. Without it, ingest skips both leagues. The free tier has the
 Premier League at 10 requests a minute, with scores "delayed" (it doesn't say by how long), so
 ingest asks once an hour for the finished matches from three days back to today: 1 request an
-hour. Its terms (on the registration page) ask that:
+hour.
+
+Every reader gets the Champions League's knockout scores, from the play-offs in February to the
+final ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). They're a source of their
+own (`playoffs-champions-league`), asked for once an hour from February to June only, so 2
+requests an hour go to football-data.org in those months. Each request reads the whole season:
+a second leg's score says who goes through on aggregate, which takes the first leg's score. The
+league phase and the qualifying rounds aren't included. The service counts a shootout's goals in
+its full-time score (the 2026 final, 1-1 and 4-3 on penalties, is given as 5-4), so NoNews adds
+the match up from its parts. The first scores are due with the play-offs on 16 February 2027:
+check them with `uv run nonews sources`, and that each club has its English name (`EUROPEAN_CLUBS`
+in `teams.py`).
+
+Its terms (on the registration page) ask that:
 
 - the app credits it with "Football data provided by the Football-Data.org API" where readers
   see the data (each score's page and its "Why is this here?" do, and the About tab's sources),
