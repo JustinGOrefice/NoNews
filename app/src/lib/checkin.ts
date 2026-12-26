@@ -34,6 +34,7 @@ export function onByDefault(region: string | null): boolean {
 }
 
 type Choice = boolean | null;
+const CHOICES: Record<string, boolean> = { on: true, off: false };
 let choice: Choice = null;
 let loading: Promise<Choice> | null = null;
 const listeners = new Set<() => void>();
@@ -42,7 +43,7 @@ const listeners = new Set<() => void>();
 function loadChoice(): Promise<Choice> {
   loading ??= AsyncStorage.getItem(CHOICE_KEY).then(
     (raw) => {
-      choice = raw === 'on' ? true : raw === 'off' ? false : null;
+      choice = CHOICES[raw ?? ''] ?? null;
       listeners.forEach((l) => l());
       return choice;
     },
