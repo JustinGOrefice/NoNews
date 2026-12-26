@@ -454,6 +454,8 @@ export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba', 'premier-league'] a
  * scores, so nobody asks for them by league, and stories about it are tagged as club soccer.
  */
 export const CHAMPIONS_LEAGUE = 'champions-league';
+/** The league of the College Football Playoff's scores (#461), for every reader too. */
+export const COLLEGE_FOOTBALL = 'college-football';
 
 /** The most final scores the server sends in one answer (backend api.py MAX_RESULTS). */
 export const RESULTS_PAGE = 200;
@@ -521,12 +523,18 @@ export function isResult(article: Pick<Article, 'source'>): boolean {
 
 /**
  * Who a final score is from, credited as the service asks: football-data.org's terms (7.1)
- * require these words wherever its data is shown.
+ * require these words wherever its data is shown, and College Football Data's suggest its own.
  */
 export function scoreCredit(article: Pick<Article, 'source'>): string {
-  return article.source.league === 'premier-league' || article.source.league === CHAMPIONS_LEAGUE
-    ? 'Football data provided by the Football-Data.org API'
-    : 'BALLDONTLIE game data';
+  switch (article.source.league) {
+    case 'premier-league':
+    case CHAMPIONS_LEAGUE:
+      return 'Football data provided by the Football-Data.org API';
+    case COLLEGE_FOOTBALL:
+      return 'Data provided by CollegeFootballData.com';
+    default:
+      return 'BALLDONTLIE game data';
+  }
 }
 
 export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article | PausedStory> {

@@ -189,6 +189,7 @@ describe('fetchResults', () => {
         'Football data provided by the Football-Data.org API'
       );
     }
+    expect(scoreCredit(score('college-football'))).toBe('Data provided by CollegeFootballData.com');
   });
 });
 

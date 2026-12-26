@@ -13,7 +13,8 @@ asked for only in the months a league's postseason can have games (`playoff_mont
 
 The free tier covers these four leagues, at 5 requests a minute. Docs: https://docs.balldontlie.io/
 The Premier League's and the Champions League's come from football-data.org instead
-(football_data.py, #74, #404).
+(football_data.py, #74, #404), and the College Football Playoff's from College Football Data
+(college_football.py, #461).
 """
 
 from __future__ import annotations
@@ -50,7 +51,8 @@ SCHEDULE_OFFSET = timedelta(hours=5)
 
 
 class ResultsReader(Protocol):
-    """A service's final scores: BALLDONTLIE's leagues, or football-data.org's."""
+    """A service's final scores: BALLDONTLIE's leagues, football-data.org's, or College
+    Football Data's."""
 
     name: str  # the service: its polls' key, and each score's classified_by
     leagues: frozenset[str]  # the leagues it has, as sources name them (Source.league)

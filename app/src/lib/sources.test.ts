@@ -116,3 +116,20 @@ it('lists the Champions League’s knockout scores beside the Premier League’s
     'Premier League and Champions League',
   ]);
 });
+
+it('lists the College Football Playoff by its own name and service (#461)', () => {
+  const playoff = source('playoffs-college-football', {
+    kind: 'results',
+    league: 'college-football',
+    postseason: true,
+    homepage: 'https://collegefootballdata.com/',
+  });
+  expect(groupSources([playoff]).scores).toEqual([playoff]);
+  expect(scoreServices([playoff])).toEqual([
+    {
+      credit: 'Data provided by CollegeFootballData.com',
+      homepage: 'https://collegefootballdata.com/',
+      leagues: 'College Football Playoff',
+    },
+  ]);
+});

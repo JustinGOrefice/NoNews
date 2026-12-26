@@ -441,7 +441,8 @@ def with_summaries(
 # evening games in the Americas that end after midnight UTC. One request a source, up to
 # results.MAX_PAGES, though two days of a league's games fit in one: to BALLDONTLIE, 4 an hour,
 # 5 in a month with one league's playoffs and 6 in September and October (the WNBA's and MLB's),
-# and 1 to football-data.org, 2 from February to June (the Champions League's knockout rounds).
+# and 1 to football-data.org, 2 from February to June (the Champions League's knockout rounds). In
+# December and January, 1 to College Football Data, whose free tier allows 1,000 a month (#461).
 RESULTS_EVERY = timedelta(hours=1)
 
 
@@ -452,7 +453,7 @@ def fetch_results(
     now: datetime | None = None,
 ) -> None:
     """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74), and the
-    playoffs and knockout rounds everyone sees (#404)."""
+    playoffs and knockout rounds everyone sees (#404, #461)."""
     now = now or datetime.now(UTC)
     days = [(now - timedelta(days=1)).date(), now.date()]
     for reader in results:

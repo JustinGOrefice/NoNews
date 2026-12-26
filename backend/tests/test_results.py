@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from nonews import backends, pipeline
 from nonews.api import create_app
+from nonews.college_football import CollegeFootball
 from nonews.fetch import RawArticle
 from nonews.football_data import COMPETITIONS, FootballData
 from nonews.merge import group_stories
@@ -395,7 +396,7 @@ def test_results_never_join_a_story(store):
 def test_results_sources_are_the_free_leagues():
     assert [s.league for s in RESULTS_SOURCES] == ["nba", "nfl", "mlb", "wnba", "premier-league"]
     read = {s.league for s in (*RESULTS_SOURCES, *POSTSEASON_SOURCES)}
-    assert set(LEAGUES) | set(COMPETITIONS) == read
+    assert set(LEAGUES) | set(COMPETITIONS) | CollegeFootball.leagues == read
     assert all(s.scope is None and s.kind == "results" for s in RESULTS_SOURCES)
     assert SOURCES_BY_ID["results-nba"].homepage == "https://www.balldontlie.io/"
     assert SOURCES_BY_ID["results-premier-league"].homepage == "https://www.football-data.org/"
@@ -409,6 +410,8 @@ def test_backends_build_each_results_fetcher_only_with_its_key(monkeypatch):
     assert [type(r) for r in backends.make_results_fetchers()] == [BallDontLie, FootballData]
     monkeypatch.delenv("BALLDONTLIE_API_KEY")
     assert [type(r) for r in backends.make_results_fetchers()] == [FootballData]
+    monkeypatch.setenv("CFBD_API_KEY", "c")
+    assert [type(r) for r in backends.make_results_fetchers()] == [FootballData, CollegeFootball]
 
 
 def test_an_unexpected_answer_fails_that_league_only(store):
@@ -434,17 +437,22 @@ def test_an_unexpected_answer_fails_that_league_only(store):
 # Playoff scores, for everyone (#404)
 
 
-def test_postseason_sources_are_each_leagues_playoffs_and_the_champions_league():
+def test_postseason_sources_are_the_playoffs_and_the_champions_league():
     assert [s.id for s in POSTSEASON_SOURCES] == [
         "playoffs-nba",
         "playoffs-nfl",
         "playoffs-mlb",
         "playoffs-wnba",
         "playoffs-champions-league",  # football-data.org's
+        "playoffs-college-football",  # College Football Data's
     ]
     assert all(s.postseason and s.kind == "results" and s.scope is None for s in POSTSEASON_SOURCES)
     assert not any(s.postseason for s in RESULTS_SOURCES)
-    assert {s.league for s in POSTSEASON_SOURCES} == {*LEAGUES, "champions-league"}
+    assert {s.league for s in POSTSEASON_SOURCES} == {
+        *LEAGUES,
+        "champions-league",
+        "college-football",
+    }
 
 
 def test_a_playoff_game_is_written_up_for_everyone():
