@@ -124,6 +124,32 @@ NoNews does. Each one's terms and feed were read that day.
 - **Thin descriptions:** the Federal Reserve's repeat the headline, so "Federal Reserve issues
   FOMC statement" doesn't say what was decided. If few of its items can be used, it goes.
 
+**New Zealand's Department of Conservation, on trial (2026-12-26, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):**
+for two weeks from the day it goes live, for Good News. Its [media releases](https://www.doc.govt.nz/news/media-releases/)
+are under [CC BY 4.0](https://www.doc.govt.nz/footer-links/copyright/), which asks for the credit
+"Source: Department of Conservation (NZ)" and not to use the text in a misleading way. It was the
+best of more than 200 publishers checked for Good News that day: most don't allow a changed text,
+have no feed NoNews can read, or post announcements rather than results. The issue has the others.
+
+- **A small yield:** 3 to 5 of its 37 items over two months passed, such as a native parrot's
+  recovery, so about 2 or 3 stories a month. The rest is mostly track closures, parking and visitor
+  notices.
+- **Shown to everyone,** not only to readers in New Zealand, who still have no national news of
+  their own while RNZ is paused.
+- **It reports its own work.** One headline says a weed was "stamped out", where the release says
+  the visible plants were removed and monitoring continues. The trial watches whether the rewrites
+  overstate a result.
+- **Joint releases:** some are written with a partner, which only the article page says. The feed
+  carries the Department's own title and one sentence, so nothing is left out of it.
+- **Corrections (criterion 3):** no policy was found, so judged on the trial.
+
+**The Law Library of Congress, checked and not added (2026-12-26, [#404](https://github.com/JustinGOrefice/NoNews/issues/404)):**
+its [Global Legal Monitor](https://www.loc.gov/collections/global-legal-monitor/) reports new laws
+and rulings around the world, and its text is free to reuse. But its feed answers NoNews's server
+with a 403, and NoNews doesn't try to get past a block. It would need the Library to let the
+reader in. It also runs late: the newest date an item mentions was a median of 65 days before it
+was posted, so a decision another source had already brought could come round again.
+
 A source is added when it meets all of these:
 1. **It fits a source kind:** a primary source, a public broadcaster, science and research,
    solutions journalism, nonprofit media, or sports media.

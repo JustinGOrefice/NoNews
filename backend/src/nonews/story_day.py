@@ -13,9 +13,14 @@ from zoneinfo import ZoneInfo
 from .results import LEAGUES, SCHEDULE_OFFSET
 from .sources import ALL_SOURCES_BY_ID, CITY_SOURCES, REGULATION_SOURCES, STATE_SOURCES
 
-FEDERAL_REGISTER = "federal-register-significant"
 KNOWABLE = "knowable"
-_WASHINGTON = ZoneInfo("America/New_York")
+# Sources that send a date with no time as midnight where they are: a Federal Register issue in
+# Washington, and most of New Zealand's Department of Conservation releases, whose midnight is
+# still the day before in UTC.
+MIDNIGHT_AT = {
+    "federal-register-significant": ZoneInfo("America/New_York"),
+    "doc-nz": ZoneInfo("Pacific/Auckland"),
+}
 # Sources whose records give a date only, which their readers send as midnight UTC: state laws
 # (states.py), council decisions (cities.py and the minutes readers), Australia's and Ireland's
 # Acts (national_laws._midnight) and both countries' regulations (regulations.py). Canada's and
@@ -37,8 +42,8 @@ def story_day(source_id: str, published_at: datetime) -> date | None:
         # The day the league lists the game on, which is the day its summary names: a 7 pm tip-off
         # in New York is midnight UTC. Leagues elsewhere (football_data.py) go by the UTC day.
         return (when - SCHEDULE_OFFSET if source.league in LEAGUES else when).date()
-    if source_id == FEDERAL_REGISTER:  # an issue's date, as midnight in Washington
-        local = when.astimezone(_WASHINGTON)
+    if zone := MIDNIGHT_AT.get(source_id):
+        local = when.astimezone(zone)
         if local.time() == time(0):
             return local.date()
     if source_id == KNOWABLE and (when.hour, when.minute) == (0, 0):

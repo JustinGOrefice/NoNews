@@ -101,6 +101,11 @@ ECDC_LICENCE = Licence(
     url="https://creativecommons.org/licenses/by/4.0/",
     credit="Source: European Centre for Disease Prevention and Control, © ECDC.",
 )
+DOC_NZ_LICENCE = Licence(
+    name="Creative Commons Attribution 4.0",
+    url="https://creativecommons.org/licenses/by/4.0/",
+    credit="Source: Department of Conservation (NZ).",  # its words for use outside New Zealand
+)
 
 SOURCES: tuple[Source, ...] = (
     # --- Primary sources: the decision itself, not commentary on it ---
@@ -239,6 +244,17 @@ SOURCES: tuple[Source, ...] = (
         homepage="https://www.fda.gov/news-events/fda-newsroom/press-announcements",
         kind="primary",
         leaning_category="decisions",
+    ),
+    # --- On trial for two weeks from the day it goes live (#404): wildlife and pest-control
+    # results, for Good News. For everyone, not only readers in New Zealand. ---
+    Source(
+        id="doc-nz",
+        name="Department of Conservation (New Zealand)",
+        feed_url="https://www.doc.govt.nz/news/rss-feed-to-govtnz/",
+        homepage="https://www.doc.govt.nz/news/media-releases/",
+        kind="primary",
+        leaning_category="good_news",
+        licence=DOC_NZ_LICENCE,
     ),
 )
 

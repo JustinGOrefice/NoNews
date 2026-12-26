@@ -24,6 +24,10 @@ DEC_21 = date(2026, 12, 21)
         ("federal-register-significant", "2026-12-21T05:00:00+00:00", DEC_21),
         ("federal-register-significant", "2026-07-06T04:00:00+00:00", date(2026, 7, 6)),
         ("federal-register-significant", "2026-12-21T13:45:00+00:00", None),
+        # New Zealand's Department of Conservation: midnight there, in summer and winter time.
+        ("doc-nz", "2026-12-20T11:00:00+00:00", DEC_21),
+        ("doc-nz", "2026-07-05T12:00:00+00:00", date(2026, 7, 6)),
+        ("doc-nz", "2026-12-23T21:00:00+00:00", None),  # 10 am there: a real time
         # Knowable's date-only stories have the day of the month as their seconds.
         ("knowable", "2026-12-21T00:00:21+00:00", DEC_21),
         ("knowable", "2026-12-21T15:35:01+00:00", None),
