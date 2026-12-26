@@ -88,6 +88,7 @@ def test_a_feed_is_read(monkeypatch, source, raw_articles):
 def test_every_api_client_names_nonews():
     from nonews import (
         cities,
+        college_basketball,
         college_football,
         documents,
         football_data,
@@ -102,6 +103,7 @@ def test_every_api_client_names_nonews():
 
     clients = [
         cities.Elms(),
+        college_basketball.CollegeBasketball("k"),
         college_football.CollegeFootball("k"),
         documents.FederalRegister(),
         documents.Congress("k"),

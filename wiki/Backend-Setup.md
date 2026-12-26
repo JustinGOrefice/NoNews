@@ -173,8 +173,9 @@ league in those months. They're written up like the other scores, with no AI cal
 the main Sports feed. The NBA's play-in and NBA Cup final aren't included. All four filters were
 checked with real answers on 2026-12-26, and the NBA's left out the play-in's days
 ([#423](https://github.com/JustinGOrefice/NoNews/issues/423)). The Champions League's knockout
-rounds are a postseason source too, from football-data.org, and so is the College Football
-Playoff, from College Football Data (both below).
+rounds are a postseason source too, from football-data.org. So are the College Football Playoff,
+from College Football Data, and the men's NCAA basketball tournament, from College Basketball Data
+(all below).
 
 The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
 requests 13 seconds apart and asks each source at most once an hour, for yesterday and today
@@ -240,7 +241,7 @@ Every reader gets the College Football Playoff's final scores, from the first ro
 the final in January ([#461](https://github.com/JustinGOrefice/NoNews/issues/461)).
 They come from [College Football Data](https://collegefootballdata.com/)'s free tier: ask for a key at
 collegefootballdata.com/key (it takes an email address), then set it as `CFBD_API_KEY`. Without
-it, ingest skips the playoff.
+it, ingest skips the playoff, and the men's NCAA basketball tournament below.
 
 The free tier allows 1,000 calls a month for each person, and its terms forbid a second account to
 get more. So if another project of yours has a key, use the same one here. NoNews shares its owner's
@@ -258,6 +259,29 @@ Its [terms](https://collegefootballdata.com/terms) (read 2026-12-26) allow an ap
 commercial use included. They ask that the key is never published, and that the data isn't resold
 or passed on as a dataset. A credit isn't required, but NoNews gives the one they suggest, "Data
 provided by CollegeFootballData.com", in the same places as football-data.org's.
+
+### Men's NCAA basketball tournament (College Basketball Data)
+
+Every reader gets the final scores of the men's NCAA tournament ("March Madness") from the Sweet 16
+to the final, 15 games ([#464](https://github.com/JustinGOrefice/NoNews/issues/464)). The earlier
+rounds are left out: 32 games in two days would crowd out the rest of Sports.
+
+They come from [College Basketball Data](https://collegebasketballdata.com/), College Football Data's
+sister site. The key is the same `CFBD_API_KEY`, and so is the allowance: 1,000 calls a month for both
+sites together. NoNews asks every two hours from 20 March to 15 April only, at most 192 times in a
+month, and never in the football playoff's months.
+
+The source is `playoffs-college-basketball`. A game's round is only in a line of text, such as "NCAA
+Men's Basketball Championship - East Region - Sweet 16". The reader goes by the round's name at the
+end, and logs "is in an unknown round" for one it doesn't know. It wrote up the last 15 games of the
+2022, 2025 and 2026 tournaments correctly on 2026-12-26. Two things can't be known before the 2027
+one: how soon a finished game gets its score, and whether the round names stay the same. **Check on
+26 March 2027**, the morning after the first Sweet 16 games:
+`uv run nonews sources --verdicts playoffs-college-basketball`.
+
+Its [terms](https://collegebasketballdata.com/terms) (read 2026-12-26) are the same as the football
+site's, and NoNews gives the credit they suggest, "Data provided by CollegeBasketballData.com". It has
+no women's games that its documentation shows.
 
 ## Corrections (the NoNews editor)
 

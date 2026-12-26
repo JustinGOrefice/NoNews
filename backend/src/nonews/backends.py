@@ -7,6 +7,7 @@ from typing import Literal, get_args
 
 from .cities import Councils, Legistar
 from .classify import Classifier, VerdictClassifier
+from .college_basketball import CollegeBasketball
 from .college_football import CollegeFootball
 from .costs import Meter
 from .documents import (
@@ -108,14 +109,15 @@ def make_regulation_fetcher() -> Regulations:
 def make_results_fetchers() -> list[ResultsReader]:
     """Final scores, each service's when its key is set: BALLDONTLIE's leagues
     (BALLDONTLIE_API_KEY), the Premier League (#74) and the Champions League's knockout rounds
-    (#404, FOOTBALL_DATA_API_KEY), and the College Football Playoff (#461, CFBD_API_KEY)."""
+    (#404, FOOTBALL_DATA_API_KEY), and the College Football Playoff (#461) and the men's NCAA
+    basketball tournament (#464), two services with one key (CFBD_API_KEY)."""
     readers: list[ResultsReader] = []
     if key := os.environ.get("BALLDONTLIE_API_KEY"):
         readers.append(BallDontLie(key))
     if key := os.environ.get("FOOTBALL_DATA_API_KEY"):
         readers.append(FootballData(key))
     if key := os.environ.get("CFBD_API_KEY"):
-        readers.append(CollegeFootball(key))
+        readers += [CollegeFootball(key), CollegeBasketball(key)]
     return readers
 
 

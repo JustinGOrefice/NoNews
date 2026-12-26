@@ -190,6 +190,9 @@ describe('fetchResults', () => {
       );
     }
     expect(scoreCredit(score('college-football'))).toBe('Data provided by CollegeFootballData.com');
+    expect(scoreCredit(score('college-basketball'))).toBe(
+      'Data provided by CollegeBasketballData.com'
+    );
   });
 });
 

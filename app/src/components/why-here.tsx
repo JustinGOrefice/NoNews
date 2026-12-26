@@ -10,6 +10,7 @@ import {
   barNotes,
   categoryInfo,
   CHAMPIONS_LEAGUE,
+  COLLEGE_BASKETBALL,
   isResult,
   POLICY_LINKS,
   scoreCredit,
@@ -22,6 +23,9 @@ function chosenNote(article: Article, result: boolean): string {
   }
   if (article.source.league === CHAMPIONS_LEAGUE) {
     return 'A knockout final score. NoNews shows these to every reader, since its editorial policy counts international competitions as significant. It comes straight from the game data: no AI chose it or wrote it.';
+  }
+  if (article.source.league === COLLEGE_BASKETBALL) {
+    return 'A final score from the last four rounds of the men’s NCAA tournament. NoNews shows these to every reader, since its editorial policy counts postseason games as significant. It leaves out the earlier rounds, which have too many games to show everyone. It comes straight from the game data: no AI chose it or wrote it.';
   }
   return article.source.postseason
     ? 'A playoff final score. NoNews shows these to every reader, since its editorial policy counts every postseason game as significant. It comes straight from the game data: no AI chose it or wrote it.'

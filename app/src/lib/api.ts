@@ -456,6 +456,8 @@ export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba', 'premier-league'] a
 export const CHAMPIONS_LEAGUE = 'champions-league';
 /** The league of the College Football Playoff's scores (#461), for every reader too. */
 export const COLLEGE_FOOTBALL = 'college-football';
+/** The league of the men's NCAA basketball tournament's scores (#464), for every reader too. */
+export const COLLEGE_BASKETBALL = 'college-basketball';
 
 /** The most final scores the server sends in one answer (backend api.py MAX_RESULTS). */
 export const RESULTS_PAGE = 200;
@@ -523,7 +525,8 @@ export function isResult(article: Pick<Article, 'source'>): boolean {
 
 /**
  * Who a final score is from, credited as the service asks: football-data.org's terms (7.1)
- * require these words wherever its data is shown, and College Football Data's suggest its own.
+ * require these words wherever its data is shown, and College Football Data's and College
+ * Basketball Data's suggest their own.
  */
 export function scoreCredit(article: Pick<Article, 'source'>): string {
   switch (article.source.league) {
@@ -532,6 +535,8 @@ export function scoreCredit(article: Pick<Article, 'source'>): string {
       return 'Football data provided by the Football-Data.org API';
     case COLLEGE_FOOTBALL:
       return 'Data provided by CollegeFootballData.com';
+    case COLLEGE_BASKETBALL:
+      return 'Data provided by CollegeBasketballData.com';
     default:
       return 'BALLDONTLIE game data';
   }

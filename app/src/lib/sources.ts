@@ -4,6 +4,7 @@
  */
 import {
   CHAMPIONS_LEAGUE,
+  COLLEGE_BASKETBALL,
   COLLEGE_FOOTBALL,
   RESULTS_LEAGUES,
   scoreCredit,
@@ -37,6 +38,7 @@ export type SourceGroups = {
 const EVENTS: Record<string, string> = {
   [CHAMPIONS_LEAGUE]: 'Champions League',
   [COLLEGE_FOOTBALL]: 'College Football Playoff',
+  [COLLEGE_BASKETBALL]: 'NCAA men’s basketball tournament',
 };
 const SCORE_LEAGUES: readonly string[] = [...RESULTS_LEAGUES, ...Object.keys(EVENTS)];
 

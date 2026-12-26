@@ -133,3 +133,20 @@ it('lists the College Football Playoff by its own name and service (#461)', () =
     },
   ]);
 });
+
+it('lists the men’s NCAA basketball tournament by its own name and service (#464)', () => {
+  const madness = source('playoffs-college-basketball', {
+    kind: 'results',
+    league: 'college-basketball',
+    postseason: true,
+    homepage: 'https://collegebasketballdata.com/',
+  });
+  expect(groupSources([madness]).scores).toEqual([madness]);
+  expect(scoreServices([madness])).toEqual([
+    {
+      credit: 'Data provided by CollegeBasketballData.com',
+      homepage: 'https://collegebasketballdata.com/',
+      leagues: 'NCAA men’s basketball tournament',
+    },
+  ]);
+});

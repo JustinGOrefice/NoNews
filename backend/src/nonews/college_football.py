@@ -11,7 +11,8 @@ What to know about the service:
   The terms tie a key to a person and forbid a second account for more calls, so NoNews shares the
   owner's with SportsTools, whose script stops while 450 are left. One request every two hours
   (EVERY), failed ones included, in December and January only, is at most 372 a month. Each
-  answer is the season's whole playoff, 11 games.
+  answer is the season's whole playoff, 11 games. The basketball tournament's scores use the same
+  allowance, in March and April (college_basketball.py).
 - It doesn't say how soon a finished game gets its score, so each run looks back over LOOK_BACK.
   That costs nothing: the games are in the same answer.
 - Its terms (https://collegefootballdata.com/terms, read 2026-12-26) allow an app to show the data,
@@ -41,6 +42,7 @@ from .sources import Source
 log = logging.getLogger(__name__)
 
 API = "https://api.collegefootballdata.com"
+SERVICE = "College Football Data"
 HOMEPAGE = "https://collegefootballdata.com/"
 ATTRIBUTION = "Data provided by CollegeFootballData.com"  # the words its terms suggest
 LEAGUE = "college-football"
@@ -86,25 +88,35 @@ class CollegeFootball:
             return []
         first, last = min(days) - LOOK_BACK, max(days)
         out = []
-        for game in self._playoff(season(last)):
-            when = _when(game.get("startDate"))
+        params: dict[str, str | int] = {"year": season(last), "competition": COMPETITION}
+        for game in read_games(self.http, f"{API}/games", self.headers, params, SERVICE):
+            when = start_time(game.get("startDate"))
             if when and first <= when.date() <= last:
                 written = write_up(source, game)
                 if written:
                     out.append(written)
         return out
 
-    def _playoff(self, year: int) -> list[dict[str, Any]]:
-        params: dict[str, str | int] = {"year": year, "competition": COMPETITION}
-        resp = self.http.get(f"{API}/games", headers=self.headers, params=params)
-        resp.raise_for_status()
-        try:
-            body = resp.json()
-        except ValueError as e:
-            raise UnexpectedAnswerError("College Football Data answered no JSON") from e
-        if not isinstance(body, list):
-            raise UnexpectedAnswerError("College Football Data's answer isn't a list of games")
-        return [g for g in body if isinstance(g, dict)]
+
+def read_games(
+    http: httpx.Client,
+    url: str,
+    headers: dict[str, str],
+    params: dict[str, str | int],
+    service: str,
+) -> list[dict[str, Any]]:
+    """The games in the service's answer. College Basketball Data answers in the same way
+    (college_basketball.py). Raises httpx.HTTPError when the request fails, and
+    UnexpectedAnswerError for an answer that isn't a list."""
+    resp = http.get(url, headers=headers, params=params)
+    resp.raise_for_status()
+    try:
+        body = resp.json()
+    except ValueError as e:
+        raise UnexpectedAnswerError(f"{service} answered no JSON") from e
+    if not isinstance(body, list):
+        raise UnexpectedAnswerError(f"{service}'s answer isn't a list of games")
+    return [g for g in body if isinstance(g, dict)]
 
 
 def season(day: date) -> int:
@@ -125,14 +137,14 @@ def write_up(source: Source, game: dict[str, Any]) -> tuple[RawArticle, Verdict]
         return None
     home, away = clean_text(game.get("homeTeam"), 80), clean_text(game.get("awayTeam"), 80)
     home_points, away_points = game.get("homePoints"), game.get("awayPoints")
-    when = _when(game.get("startDate"))
+    when = start_time(game.get("startDate"))
     if not (home and away) or when is None:
         return None
     if not (isinstance(home_points, int) and isinstance(away_points, int)):
         return None
     if home_points == away_points:
         # Overtime goes on until someone wins, so the score isn't in yet: read again next run.
-        log.warning("College Football Data game %s is finished but its score is level", game["id"])
+        log.warning("%s game %s is finished but its score is level", SERVICE, game["id"])
         return None
     won_home = home_points > away_points
     winner, loser = (home, away) if won_home else (away, home)
@@ -168,7 +180,8 @@ def _bowl(raw: object) -> str | None:
     return f"{found[0]} Bowl" if len(found) == 1 else None
 
 
-def _when(raw: object) -> datetime | None:
+def start_time(raw: object) -> datetime | None:
+    """A game's start in UTC, or None when the service gives no readable one."""
     try:
         when = datetime.fromisoformat(str(raw or "").replace("Z", "+00:00"))
     except ValueError:

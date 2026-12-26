@@ -10,13 +10,13 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
-from . import college_football
+from . import college_basketball, college_football
 from .results import LEAGUES, SCHEDULE_OFFSET
 from .sources import ALL_SOURCES_BY_ID, CITY_SOURCES, REGULATION_SOURCES, STATE_SOURCES
 
 KNOWABLE = "knowable"
 # Leagues that list games by the date in North America, not the UTC day.
-AMERICAN_LEAGUES = frozenset({*LEAGUES, college_football.LEAGUE})
+AMERICAN_LEAGUES = frozenset({*LEAGUES, college_football.LEAGUE, college_basketball.LEAGUE})
 # Sources that send a date with no time as midnight where they are: a Federal Register issue in
 # Washington, and most of New Zealand's Department of Conservation releases, whose midnight is
 # still the day before in UTC.

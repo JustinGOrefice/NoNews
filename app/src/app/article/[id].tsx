@@ -24,6 +24,7 @@ import {
   type Article,
   categoryInfo,
   CHAMPIONS_LEAGUE,
+  COLLEGE_BASKETBALL,
   documentLabel,
   fetchArticle,
   formatDate,
@@ -387,10 +388,16 @@ function OtherVersions({ title, versions }: { title: string; versions: OtherVers
   );
 }
 
+/** What a score for every reader is from, when it isn't a league's playoffs. */
+const ROUNDS: Record<string, string> = {
+  [CHAMPIONS_LEAGUE]: 'knockout',
+  [COLLEGE_BASKETBALL]: 'tournament',
+};
+
 /** The link to the source and the note on how the summary was written. A final score has
  * neither a page to link to nor an AI summary. */
 function ReadTheOriginal({ article }: { article: Pick<Article, 'source' | 'url' | 'credit'> }) {
-  const round = article.source.league === CHAMPIONS_LEAGUE ? 'knockout' : 'playoff';
+  const round = ROUNDS[article.source.league ?? ''] ?? 'playoff';
   const shown = article.source.postseason
     ? `A ${round} final score, shown to every reader.`
     : 'A final score, shown because you follow one of the teams.';
