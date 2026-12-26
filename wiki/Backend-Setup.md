@@ -475,8 +475,10 @@ request (401 or 403: a block, or a token it won't take), since a source that say
 asked every 30 minutes; once the token is fixed or the block lifts, the city comes back within
 that interval, 6 hours for most
 ([#305](https://github.com/JustinGOrefice/NoNews/issues/305)). A source failing for 14 days or
-more is marked `!`: the source criteria drop a feed broken that long with no fix in sight. Two
-things don't count as a source failing:
+more is marked `!`: the source criteria drop a feed broken that long with no fix in sight. On a
+server with the mail settings, the worker also emails the editor about a source once it has failed
+for 3 days ([#467](https://github.com/JustinGOrefice/NoNews/issues/467), [[Hosting]]). Two things
+don't count as a source failing:
 - **A rate limit (429).** NoNews used up its own quota, so the error is in that run's report
   only.
 - **A source NoNews stopped asking**, for example after its city token or API key was removed.
