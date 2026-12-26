@@ -239,7 +239,7 @@ def test_a_veto_check_that_keeps_failing_is_emailed(store, alert, outbox, error)
     assert message["Subject"] == "NoNews: 1 city check has been failing for 3 days or more"
     text = body(message)
     assert "\nSeattle City Council (seattle-council veto check): since 2026-12-20\n    " in text
-    assert "a vetoed one can stay\nup as passed" in text
+    assert "works, a vetoed one can stay up as passed" in text
 
 
 def test_a_veto_check_by_history_that_keeps_failing_is_emailed(store, alert, outbox):
@@ -285,6 +285,40 @@ def test_a_check_that_fails_on_after_its_city_is_back_counts_from_then(store, al
     assert "(seattle-council veto check): since 2026-12-2" in body(outbox.sent[1])
 
 
+def test_a_checks_failure_from_the_start_of_an_outage_isnt_dated_back(store, alert, outbox):
+    """The outage reached the daily check before the next poll of the decisions, so the check's
+    first refusal was kept. One more, once the city is back, isn't 6 days of failing."""
+    store.mark_polled(f"legistar:{SEATTLE.id}", START - 3 * HOUR)
+    store.fetch_ok(SEATTLE.id, START - 3 * HOUR)
+    poll(store, City(down=answered(403)), START, START + 5 * DAY, alert)
+    assert [f["source_id"] for f in store.failing_sources()] == [f"veto:{SEATTLE.id}", SEATTLE.id]
+    assert "(seattle-council): since" in body(outbox.sent[0])
+    back = START + 6 * DAY  # when the check is next asked, a day after its last refusal
+    poll(store, City(error=answered(403)), START + 5 * DAY + HOUR / 2, back + 3 * DAY - HOUR, alert)
+    assert len(outbox.sent) == 1
+    poll(store, City(error=answered(403)), back + 3 * DAY - HOUR / 2, back + 4 * DAY, alert)
+    assert len(outbox.sent) == 2
+    assert "(seattle-council veto check): since 2026-12-26\n" in body(outbox.sent[1])
+
+
+def test_a_dropped_poll_of_the_city_doesnt_start_its_checks_days_again(store, alert, outbox):
+    poll(store, City(error=answered(403)), START, START + DAY, alert)
+    poll(store, City(down=answered(500)), START + 1.25 * DAY, START + 1.25 * DAY, alert)
+    assert store.failing_since(SEATTLE.id) is not None
+    poll(store, City(error=answered(403)), START + 1.25 * DAY + HOUR, START + 3 * DAY, alert)
+    assert "(seattle-council veto check): since 2026-12-20\n" in body(outbox.sent[0])
+
+
+def test_a_check_that_works_isnt_a_source_fetched(store):
+    """/health reads the newest successful fetch of a source."""
+    poll(store, City(), START, START)
+    for check in ("veto", "override"):
+        store.mark_polled(f"{check}:{SEATTLE.id}", START - DAY)
+    poll(store, City(), START + HOUR, START + HOUR)  # the decisions aren't due
+    assert store.last_polled(f"veto:{SEATTLE.id}") == START + HOUR
+    assert store.last_fetch() == START
+
+
 def test_a_failing_checks_city_that_goes_down_is_named_instead(store, alert, outbox):
     """The check failed first, and would reach 3 days just after its city went down."""
     poll(store, City(error=answered(403)), START, START + 3 * DAY - HOUR, alert)
@@ -292,6 +326,15 @@ def test_a_failing_checks_city_that_goes_down_is_named_instead(store, alert, out
     (message,) = outbox.sent
     assert "(seattle-council): since 2026-12-2" in body(message)
     assert "check)" not in body(message)
+
+
+def test_a_city_that_is_down_isnt_said_to_be_read_beside_anothers_check(store, alert, outbox):
+    fail(store, "boston-council", START, START + 3 * DAY)
+    fail(store, "veto:denver-council", START, START + 3 * DAY)
+    assert alert.check(START + 3 * DAY)
+    assert "Where only\na check is named above, the city's decisions are still read." in body(
+        outbox.sent[0]
+    )
 
 
 def test_sources_and_checks_share_an_email(store, alert, outbox):

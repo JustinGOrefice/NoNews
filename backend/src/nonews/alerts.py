@@ -10,7 +10,7 @@ Sources that keep failing (#467): /health only notices when no source at all is 
 that has moved or a key that is refused would show only in `nonews sources`. The worker names each
 source once it has failed for SOURCE_FAILING_FOR, once per failure, in at most one email a day. It
 names a city's veto or override check that keeps failing too: the city's decisions are still read,
-but one the mayor vetoed would stay up as passed.
+but one the mayor vetoed could stay up as passed, or one passed over the veto stay out.
 
 Both are off unless deploy/.env has the mail settings. They go through a mail service's SMTP
 server, over TLS only. DigitalOcean blocks outbound ports 25, 465 and 587 on droplets, so a server
@@ -180,10 +180,11 @@ def compose_failing(settings: MailSettings, failing: list[Failing], now: datetim
     if checks:
         lines += [
             "",
-            "Each city is asked once a day which decisions its mayor vetoed after the vote (the",
-            "veto check), and which of those the council then passed anyway (the override check).",
-            "Its decisions are still read. But until the veto check works, a vetoed one can stay",
-            "up as passed, and until the override check works, one passed anyway stays out.",
+            "Once a day, a city's veto check asks which decisions the mayor vetoed after the vote,",
+            "and its override check asks which of those the council then passed anyway. Where only",
+            "a check is named above, the city's decisions are still read. But until the veto check",
+            "works, a vetoed one can stay up as passed, and until the override check works, one",
+            "passed anyway stays out.",
         ]
     lines += [
         "",

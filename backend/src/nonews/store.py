@@ -1657,6 +1657,15 @@ class Store:
         since = row["failing_since"] if row else None
         return datetime.fromisoformat(since) if since else None
 
+    def last_failed(self, source_id: str) -> datetime | None:
+        """The latest failure kept for a source, or a check by its key; None while it works."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT last_failed FROM source_health WHERE source_id = ?", (source_id,)
+            ).fetchone()
+        at = row["last_failed"] if row else None
+        return datetime.fromisoformat(at) if at else None
+
     def fetch_failed(self, source_id: str, error: str, now: datetime) -> None:
         """Keeps the date it started failing; the date and error are the latest ones."""
         with self._conn() as conn:

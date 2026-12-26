@@ -343,6 +343,8 @@ def test_a_citys_failing_check_is_listed_by_itself(store):
     # Not asked for days: Boston's decisions fail too, and the city is listed for those.
     store.fetch_failed("override:boston-council", "HTTPError: 403", NOW - timedelta(days=5))
     store.fetch_failed("boston-council", "HTTPError: 403", NOW)
+    # Nor this one, of a city that has worked again since.
+    store.fetch_failed("override:denver-council", "HTTPError: 403", NOW - timedelta(days=5))
     r = report(store, NOW)
     assert [(f.source_id, f.check, f.broken) for f in r.failing] == [
         ("denver-council", "veto", False),  # the source itself isn't broken

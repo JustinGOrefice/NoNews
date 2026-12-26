@@ -226,8 +226,9 @@ def report(store: YieldStore, now: datetime, window: timedelta = WINDOW) -> Repo
 
 def failures(store: YieldStore, now: datetime) -> tuple[list[Failing], list[Failing]]:
     """Sources and cities' checks failing now, and the sources not asked since they failed.
-    Retired sources left out: they aren't fetched any more. So is a check of a city that is
-    itself failing, or was when the check was last kept: the city is listed instead."""
+    Retired sources left out: they aren't fetched any more. So is a check whose city is itself
+    failing, since the city is listed instead, and one with no failure kept within STILL_ASKED:
+    its city was failing since, or isn't asked any more."""
     failing: list[Failing] = []
     unasked: list[Failing] = []
     rows = store.failing_sources()

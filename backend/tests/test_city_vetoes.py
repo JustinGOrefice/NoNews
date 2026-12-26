@@ -487,6 +487,7 @@ def test_a_history_check_that_fails_part_way_keeps_what_it_read_and_waits_a_day(
     cities = Vetoes(in_history=["read"], history_error=error)
     pipeline.fetch_city_decisions(store, cities, report, NOW)
     assert list(report.source_errors) == [SEATTLE.id]
+    assert [f["source_id"] for f in store.failing_sources()] == [f"veto:{SEATTLE.id}"]
     assert report.vetoed == 1
     assert store.get("read")["state"] == "retracted"
     assert store.get("unread")["state"] == "published"

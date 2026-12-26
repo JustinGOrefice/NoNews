@@ -209,8 +209,9 @@ says that none is being read.
 It covers the sources under "Failing now" ([[Backend Setup]]), so not an API's rate limit, a paused
 source, or one NoNews hasn't asked for 2 days, for example because its key was removed. A city's
 daily check for vetoes, or for overrides, is counted by itself: if it fails for 3 days while the
-city's decisions are read, the email names the check. Until it works, a decision the mayor vetoed can
-stay up as passed. If the decisions can't be read either, only the city is named.
+city's decisions are read, the email names the check. Until the veto check works, a decision the
+mayor vetoed can stay up as passed. Until the override check works, one the council then passed over
+the veto stays out. If the city's decisions can't be read either, only the city is named.
 
 If a city's key is replaced within about a month of failing, no decision is lost: the city's next
 good poll reads back over the gap ([[Backend Setup]]). Decisions more than 3 days old by then keep

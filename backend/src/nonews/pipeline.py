@@ -57,6 +57,7 @@ from .sources import (
 from .states import TOO_MANY, OpenStates, Updates, daily_limit
 from .store import Store
 from .tagger import Format, Tagger, TaggerUnavailable, Tags, section_of
+from .yields import STILL_ASKED
 
 log = logging.getLogger(__name__)
 
@@ -121,8 +122,12 @@ def failed(  # noqa: PLR0913
     report.source_errors[source_id] = error
     if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
         return
-    if check and store.failing_since(source_id) is not None:
-        return
+    if check:
+        if store.failing_since(source_id) is not None:
+            return
+        kept = store.last_failed(check)
+        if kept is not None and now - kept > STILL_ASKED:
+            store.check_ok(check)  # kept before its city went down: this failure counts from now
     store.fetch_failed(check or source_id, error, now)
 
 
@@ -138,7 +143,8 @@ def unexpected(  # noqa: PLR0913
 ) -> None:
     """A state, city or scores source answered with something its reader didn't expect, such
     as a maintenance page in place of JSON or a broken minutes file (#164). It counts as that
-    source failing, and the run carries on. It is marked as asked, so it waits its usual
+    source failing, or as its `check` failing when one is given (see `failed`), and the run
+    carries on. It is marked as asked, so it waits its usual
     interval: a bad answer seldom fixes itself by the next run, and every look-back is longer
     than its interval, so nothing is missed. (A network error is retried next run instead.)"""
     failed(store, report, source_id, e, now, check=check)
@@ -369,8 +375,9 @@ def withdraw_vetoed_in_history(
 ) -> bool:
     """The same, by the history of each published story. If the city's service fails part-way,
     the vetoes read before that still count, and the rest are asked about the next day: from the
-    start every run, it would be many requests to a service that is failing. Returns whether
-    every history was read."""
+    start every run, it would be many requests to a service that is failing. Returns False if
+    the service failed, which an item or two whose history can't be read doesn't mean
+    (Legistar.vetoed_in_history)."""
     key = f"veto:{source.id}"
     stories = store.vetoable_stories(source.id, now - timedelta(days=VETO_LOOKBACK_DAYS))
     if not stories:
