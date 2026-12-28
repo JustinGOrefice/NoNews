@@ -29,7 +29,8 @@ CREDITS = {
     "eu-court": "Source: Court of Justice of the European Union.",
     "ecdc": "Source: European Centre for Disease Prevention and Control, © ECDC.",
     "doc-nz": "Source: Department of Conservation (NZ).",
-    "mesa-council": "Based on the Mesa City Council's minutes, by the City of Mesa.",
+    "mesa-council": "This story is based on the Mesa City Council's minutes, by the City of Mesa, "
+    "and is shared under the same licence.",
 }
 WRITER = "Lina Ma"
 NAMES_WRITER = {"global-voices", "scidev-net"}  # their licences ask for the writer's name
@@ -45,6 +46,16 @@ def article(source_id, author=None):
 @pytest.fixture
 def api(store):
     return TestClient(create_app(store))
+
+
+def test_a_share_alike_licence_is_passed_on():
+    """A summary may count as a "condensation" under Mesa's licence, which has to go out under the
+    same one, so the credit says it does (#404). The same goes for any share-alike licence."""
+    licences = {s.id: s.licence for s in SOURCES_BY_ID.values() if s.licence}
+    alike = {i: licence for i, licence in licences.items() if "-sa/" in licence.url}
+    assert "mesa-council" in alike
+    for licence in alike.values():
+        assert "shared under the same licence" in licence.credit
 
 
 def test_these_sources_ask_for_a_credit():

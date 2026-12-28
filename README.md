@@ -109,3 +109,8 @@ The AGPL covers what the project wrote, not text written outside it that the rep
 to test NoNews: the feeds, pages and API answers saved from their publishers under
 `backend/tests/fixtures/`, and the articles quoted in the classifier's eval cases and results
 (`backend/evals/` and `.claude/hillclimb/`). That text belongs to its publishers.
+
+NoNews's headlines and summaries of the Mesa City Council's minutes aren't under the AGPL either.
+The City of Mesa publishes the minutes under
+[CC BY-NC-SA 3.0 US](https://creativecommons.org/licenses/by-nc-sa/3.0/us/), which is share-alike,
+so those stories are shared under the same licence.

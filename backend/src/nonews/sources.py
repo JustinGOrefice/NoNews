@@ -546,12 +546,14 @@ CHICAGO_ROUTINE = (
 # Mesa's Policies & Disclaimer page (mesaaz.gov/Government/Policies-Disclaimer, read 2026-12-24):
 # "Content on City of Mesa websites and social media pages is governed by a Creative Commons
 # Attribution-Noncommercial-Share Alike 3.0 United States licensing." It gives no words for the
-# credit, so these follow the licence's (section 4(d)): the author, the work and that NoNews's
-# story is based on it. Its noncommercial and share-alike terms are the owner's call (#404).
+# credit, so these follow the licence's: the author, the work and that NoNews's story is based on
+# it (section 4(d)), and that the story is under the same licence (4(b), share-alike), which the
+# owner chose on 2026-12-28 (#404). It's noncommercial too: a paid feed can't carry these stories.
 MESA_LICENCE = Licence(
     name="Creative Commons Attribution-NonCommercial-ShareAlike 3.0 United States",
     url="https://creativecommons.org/licenses/by-nc-sa/3.0/us/",
-    credit="Based on the Mesa City Council's minutes, by the City of Mesa.",
+    credit="This story is based on the Mesa City Council's minutes, by the City of Mesa, and is "
+    "shared under the same licence.",
 )
 
 # Large cities whose records say what passed. Mesa's, Sacramento's and San José's Legistar have

@@ -159,7 +159,9 @@ The output is a neutral, sourced, sectioned stream of what actually changed. Tha
 useful to schools (civics and media literacy), libraries, newsletters, and other apps. Charging
 institutions for API access or bulk licensing keeps it free for individual readers. Before
 this, check each source's terms. Republishing summaries commercially may need permission, even
-though NoNews links to every original.
+though NoNews links to every original. Mesa's council stories would have to be left out, unless
+the city gives permission: they're under its noncommercial licence (CC BY-NC-SA 3.0 US,
+[#404](https://github.com/JustinGOrefice/NoNews/issues/404)).
 
 ## 4. Staged plan
 
