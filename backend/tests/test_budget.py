@@ -13,7 +13,7 @@ from nonews.costs import CACHE_WRITE_1H, CEILING, PRICES, Meter, Usage, cost, da
 from nonews.sources import SOURCES_BY_ID
 from nonews.tagger import Tagger, TaggerUnavailable
 from tests.conftest import NOW
-from tests.fakes import FakeBatchClient, FakeClient, verdict_json
+from tests.fakes import FakeBatchClient, FakeClient, published_at, verdict_json
 from tests.test_tagger import ARTICLE, NEWS, ErrorClient, FakeTagger
 
 NEWS_ONLY = (SOURCES_BY_ID["example-news"],)
@@ -86,7 +86,9 @@ def test_an_unpriced_model_still_trips_the_budget(store, raw_articles, monkeypat
 
 
 def _fetches(raw_articles, monkeypatch):
-    monkeypatch.setattr(pipeline, "fetch_source", lambda source, now: raw_articles)
+    monkeypatch.setattr(
+        pipeline, "fetch_source", lambda source, now: published_at(now, raw_articles)
+    )
 
 
 def test_over_budget_the_run_fetches_but_calls_no_one(store, raw_articles, monkeypatch):

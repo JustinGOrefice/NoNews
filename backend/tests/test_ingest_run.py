@@ -12,7 +12,7 @@ from nonews.classify import Classifier
 from nonews.fetch import RawArticle
 from nonews.sources import SOURCES_BY_ID
 from tests.conftest import NOW
-from tests.fakes import FakeClient
+from tests.fakes import FakeClient, published_at
 
 BROKEN = "federal-register-significant"  # a real one: the command reads the real list
 TWO_SOURCES = (SOURCES_BY_ID["example-news"], SOURCES_BY_ID[BROKEN])
@@ -22,7 +22,7 @@ def _fake_fetch(raw_articles):
     def fetch(source, now):
         if source.id == BROKEN:
             raise TimeoutError("feed timed out")
-        return raw_articles
+        return published_at(now, raw_articles)
 
     return fetch
 

@@ -1,6 +1,8 @@
 """A stand-in for anthropic.Anthropic that returns canned JSON, recording requests."""
 
 import json
+from dataclasses import replace
+from datetime import datetime
 from types import SimpleNamespace
 
 import anthropic
@@ -8,6 +10,14 @@ import httpx
 from anthropic.types import CacheCreation, Usage
 
 from nonews.classify import SYSTEM_PROMPT
+from nonews.fetch import RawArticle
+
+
+def published_at(when: datetime, articles: list[RawArticle]) -> list[RawArticle]:
+    """The articles as a feed would list them at `when`. A whole run reads the real clock and
+    tags only the last 30 days (pipeline.TAG_WINDOW), so a sample article with a fixed date
+    would stop being tagged a month after it."""
+    return [replace(a, published_at=when) for a in articles]
 
 
 def verdict_json(**overrides):
