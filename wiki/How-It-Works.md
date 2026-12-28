@@ -31,9 +31,11 @@
      all three under "Read the original", kept in saved copies too, and About names the licence
      beside the source, or in the City councils entry for Mesa. Mesa's site puts its content under
      CC BY-NC-SA 3.0 United States and gives no words for a credit, so its credit is worded from
-     the licence's terms ([#439](https://github.com/JustinGOrefice/NoNews/issues/439)); whether
-     NoNews meets its noncommercial and share-alike terms is still open
-     ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).
+     the licence's terms ([#439](https://github.com/JustinGOrefice/NoNews/issues/439)). The licence
+     is share-alike, so NoNews's headlines and summaries of Mesa's minutes are shared under it too,
+     and each story's credit says so (decided 2026-12-28,
+     [#404](https://github.com/JustinGOrefice/NoNews/issues/404)): anyone may reuse them for
+     noncommercial purposes, with a credit and under the same licence.
      Australia's credit includes the day NoNews got the text. Global Voices and SciDev.Net ask for
      the writer's name too, so it's stored for their stories only, and follows the feed if it
      changes there. A new source under a licence like these needs a `licence` before it's added
