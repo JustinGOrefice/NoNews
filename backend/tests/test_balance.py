@@ -3,6 +3,7 @@
 import sys
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,11 +45,20 @@ def verdict(category="decisions", include=True, regions=("us",), topics=()):
 
 
 def save(  # noqa: PLR0913
-    store, aid, v, *, days_ago=1, tagged=True, story_format=None, source="example-news", **tags
+    store,
+    aid,
+    v,
+    *,
+    now=NOW,
+    days_ago=1,
+    tagged=True,
+    story_format=None,
+    source="example-news",
+    **tags,
 ):
     """Store an article, its verdict and (unless tagged=False) the tagger's tags."""
-    published = NOW - timedelta(days=days_ago)
-    store.add_raw([RawArticle(aid, source, f"https://x.org/{aid}", aid, "", published)], NOW)
+    published = now - timedelta(days=days_ago)
+    store.add_raw([RawArticle(aid, source, f"https://x.org/{aid}", aid, "", published)], now)
     store.save_verdict(aid, v, "test", "test-model")
     if tagged:
         store.save_tags(aid, Tags(**{**NO_SIDE, **tags}), "tag-model", story_format)
@@ -258,17 +268,19 @@ def test_topic_rates_list_every_topic_by_name():
     assert rates[0].reject_rate == pytest.approx(2 / 3)
 
 
-def balanced_store(store):
-    """Enough national stories with a side for a verdict, one city story, and topics."""
+def balanced_store(store, now=NOW):
+    """Enough national stories with a side for a verdict, one city story, and topics. All are
+    from the day before `now`: the API counts back from the real clock, so its tests pass that."""
+    add = partial(save, store, now=now)
     for i in range(13):
-        save(store, f"l{i}", verdict(), decided_by="left", advances="left", body="legislature")
+        add(f"l{i}", verdict(), decided_by="left", advances="left", body="legislature")
     for i in range(7):
-        save(store, f"r{i}", verdict(regions=["gb"]), decided_by="right", body="government")
-    save(store, "c", verdict(), source="seattle-council", decided_by="left", body="legislature")
-    save(store, "x1", verdict(include=False), topics=["public-safety"])
-    save(store, "x2", verdict(include=False), topics=["public-safety", "economy"])
-    save(store, "x3", verdict(), topics=["economy"])
-    save(store, "g", verdict("good_news", regions=["fr"]))
+        add(f"r{i}", verdict(regions=["gb"]), decided_by="right", body="government")
+    add("c", verdict(), source="seattle-council", decided_by="left", body="legislature")
+    add("x1", verdict(include=False), topics=["public-safety"])
+    add("x2", verdict(include=False), topics=["public-safety", "economy"])
+    add("x3", verdict(), topics=["economy"])
+    add("g", verdict("good_news", regions=["fr"]))
 
 
 def test_public_counts_are_totals_and_rules_only(store):
@@ -305,7 +317,7 @@ def test_public_counts_are_totals_and_rules_only(store):
 
 
 def test_balance_route_is_off_until_the_editor_turns_it_on(store, monkeypatch):
-    balanced_store(store)
+    balanced_store(store, datetime.now(UTC))
     monkeypatch.delenv("NONEWS_PUBLISH_BALANCE", raising=False)
     off = TestClient(create_app(store)).get("/v1/balance")
     assert off.status_code == 404
