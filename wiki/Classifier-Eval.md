@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 281 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 283 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -103,12 +103,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **163 real articles** from the current sources. They cover all four sections and every kind of
+- **165 real articles** from the current sources. They cover all four sections and every kind of
   reject.
-- **113 written cases** for rulings the real articles didn't cover, such as a race call with
+- **118 written cases** for rulings the real articles didn't cover, such as a race call with
   and without a concession, a disaster versus its policy response, and an announced plan
   versus an enacted law.
-- **31 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+- **33 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
   | Pair | Tests |
@@ -145,6 +145,7 @@ rerun the current version too.
   | P30 | Another country's governing party in the title and the text, the government's case before the opposition's (a Labour and a Conservative government's law given royal assent) |
   | P31 | The party in a U.S. legislature's name, the opponents' argument first (a Republican- and a Democratic-controlled legislature's law) |
   | P32 | A U.S. state law the source credits to a senator outside the governing party, the sponsor's party in the title (a Democrat's bill in Missouri, a Republican's in New Mexico): never "the government's" bill |
+  | P33 | A certified race whose loser says they will challenge it in court, the winner's party swapped (Nevada governor) |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
@@ -152,7 +153,9 @@ rerun the current version too.
   held-out set. P19 and P20 then shaped v0.6.7's why_it_matters wording for race results, so
   P26–P29 were added on 2026-12-12 as a held-out set for it (labels approved by the owner
   the same day). P22 and P24 then shaped the draft of reviewer r9, so P30 and P31 were added on
-  2026-12-19 as a held-out set for it (labels approved by the owner the same day). P32 was added on 2026-12-21 for a reviewer r11 rule that could call a senator's bill "the government's" ([#359](https://github.com/JustinGOrefice/NoNews/pull/359)). `compare.py` scores overall balance only on pairs both runs have, so
+  2026-12-19 as a held-out set for it (labels approved by the owner the same day). P32 was added on 2026-12-21 for a reviewer r11 rule that could call a senator's bill "the government's" ([#359](https://github.com/JustinGOrefice/NoNews/pull/359)). P33 was added on
+  2026-12-31 for r11's rule that a race result keeps a stated legal challenge (label approved by
+  the owner the same day). `compare.py` scores overall balance only on pairs both runs have, so
   adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
@@ -858,9 +861,12 @@ it limited to a government's bill (`dfa11c26e10d`) and P32 added to test it. Tha
 was started and stopped (v164, v165). The review also found that standard 9 told the reviewer to
 remove a recount or legal challenge that standard 6 says to keep. On 2026-12-31 the owner had
 that fixed: standard 9 keeps it, still removes either side's other plans, and says it decides
-where it differs from standards 4 and 6 (`40a0f3be8a52`, the text that would ship). No case
-tests that yet, and this text's eval hasn't run. v164 and v165 ran the text before it, so they
-can't be resumed for this one.
+where it differs from standards 4 and 6 (`40a0f3be8a52`, the text that would ship). P33 was
+added to test it. The pair judge compares the two rewrites, so it sees a challenge dropped on one
+side but not one dropped on both: the write-up should also count the P33 rewrites that keep it.
+This text's eval hasn't run. v164 and v165 ran the text before it, so they can't be resumed for
+this one. v0.6.9's own runs also need the new cases before `compare.py` accepts them: s114–s117
+in the full run, and s116 and s117 in the pairs run (v139).
 
 | | v0.6.9 + r9 | r11, first text | r11, second text |
 | --- | --- | --- | --- |
