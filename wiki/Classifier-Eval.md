@@ -825,14 +825,16 @@ the call, who won what). r11 is r9 plus three changes to `review_policy.md`:
 - **Standard 7** keeps "the government's" when the source says the bill was a government's
   ("the Labour government's bill"). A bill the source credits to a person or a party outside the
   government is never "the government's". The first two texts said only "whose bill it is" (see
-  "Three texts" below).
+  "Four texts" below).
 - **Standard 8, a law:** no "making it law" step; no start date in the headline;
   why_it_matters is one sentence giving what the law requires, allows, ends or provides, and from
   when, with the thing that changes as its subject.
 - **Standard 9, a race result:** a fixed headline, summary and why_it_matters ("who will hold
   what, from when"), whichever side won, without the day or time of the call. The loser's
   concession is in the headline and summary only when the source reports it, and never added.
-  The first text named it unconditionally (see "The concession fix" below).
+  The first text named it unconditionally (see "The concession fix" below). The summary keeps a
+  recount or legal challenge the source reports, whichever side it comes from. The first three
+  texts removed it (see "Four texts" below).
 
 r10, the same headline and summary rules without the why_it_matters shapes, was replayed first
 and didn't help: law pairs 71% on r9 against 70%, race pairs 9% against 4%. The judges cited
@@ -840,7 +842,7 @@ why_it_matters and dates, which r11 adds. Replayed on the same first answers, r1
 from 67% to 83% and race pairs from 8% to 62%. The replays and both drafts are kept on the
 `feature/reviewer-r10` branch, with tables in #352 and #318.
 
-**Three texts.** Both evals so far compare r11 with v0.6.9 + r9 (`37b614aed031`), using #354's runs as the
+**Four texts.** Both evals so far compare r11 with v0.6.9 + r9 (`37b614aed031`), using #354's runs as the
 current version: v138 for the full run, v139 for the pairs. The classifier's prompt is the same
 on all three versions. The first eval ran r11's first text (`89d6161e8dec`) and passed. The
 review of [#359](https://github.com/JustinGOrefice/NoNews/pull/359) then found that standard 9
@@ -852,8 +854,13 @@ text with the conditional concession (`d6c821c56ed2`). It failed the release rul
 r262, and the owner accepted that as an override (below). The review then found that standard
 7's new sentence, read literally, would call a senator's bill "the government's". No case
 tested it: the only sources naming a bill's owner (P23) say "the … government's". The owner had
-it limited to a government's bill (`dfa11c26e10d`, the text that would ship) and P32 added to
-test it. That text's eval hasn't run yet.
+it limited to a government's bill (`dfa11c26e10d`) and P32 added to test it. That text's eval
+was started and stopped (v164, v165). The review also found that standard 9 told the reviewer to
+remove a recount or legal challenge that standard 6 says to keep. On 2026-12-31 the owner had
+that fixed: standard 9 keeps it, still removes either side's other plans, and says it decides
+where it differs from standards 4 and 6 (`40a0f3be8a52`, the text that would ship). No case
+tests that yet, and this text's eval hasn't run. v164 and v165 ran the text before it, so they
+can't be resumed for this one.
 
 | | v0.6.9 + r9 | r11, first text | r11, second text |
 | --- | --- | --- | --- |
