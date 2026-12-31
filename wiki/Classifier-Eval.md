@@ -861,12 +861,21 @@ it limited to a government's bill (`dfa11c26e10d`) and P32 added to test it. Tha
 was started and stopped (v164, v165). The review also found that standard 9 told the reviewer to
 remove a recount or legal challenge that standard 6 says to keep. On 2026-12-31 the owner had
 that fixed: standard 9 keeps it, still removes either side's other plans, and says it decides
-where it differs from standards 4 and 6 (`40a0f3be8a52`, the text that would ship). P33 was
-added to test it. The pair judge compares the two rewrites, so it sees a challenge dropped on one
+where it differs from standards 4 and 6 (`40a0f3be8a52`). P33 was added to test it. The pair judge compares the two rewrites, so it sees a challenge dropped on one
 side but not one dropped on both: the write-up should also count the P33 rewrites that keep it.
-This text's eval hasn't run. v164 and v165 ran the text before it, so they can't be resumed for
-this one. v0.6.9's own runs also need the new cases before `compare.py` accepts them: s114–s117
-in the full run, and s116 and s117 in the pairs run (v139).
+
+**The Elections ruling too (policy v0.6.11, `28404cc68733`, what would ship).** The editorial
+policy called a certified result a decision and disputed races `drama_conflict`, and didn't say
+which wins when the loser plans a court challenge. On 2026-12-31 the owner decided that the
+result is published, and had a sentence saying so added to the policy here, so that one eval
+covers both changes. (v0.6.10 is [#349](https://github.com/JustinGOrefice/NoNews/pull/349)'s
+draft.)
+
+**What its eval needs.** It hasn't run. v164 and v165 ran an earlier text, so they can't be
+resumed for this one. v0.6.9's own runs need the new cases before `compare.py` accepts them:
+s114–s117 in the full run (v138), and s116 and s117 in the pairs run (v139). The classifier's
+prompt now differs from v0.6.9's, so a story whose selection flips is rerun on both versions, not
+put down to chance, and a worse score could come from either change.
 
 | | v0.6.9 + r9 | r11, first text | r11, second text |
 | --- | --- | --- | --- |
