@@ -443,7 +443,7 @@ def test_a_country_s_acts_reach_only_readers_there(store):
     add(store, "ca1", "ca-parliament", "Canada creates a Commissioner for Modern Treaties")
     add(store, "ie1", "ie-oireachtas", "Ireland registers short-term lets", hours=1)
     add(store, "gb1", "gb-legislation", "UK caps tenancy deposits", hours=3)
-    add(store, "n1", "npr-politics", "Senate passes farm bill", hours=2)
+    add(store, "n1", "example-news", "Senate passes farm bill", hours=2)
     api = TestClient(create_app(store))
 
     def ids(**params):
@@ -470,6 +470,6 @@ def test_the_sources_report_groups_other_countries_apart():
     assert yields.group("ca-parliament") == "country"
     assert yields.group("oh-legislature") == "state"
     assert yields.group("seattle-council") == "city"
-    assert yields.group("npr-politics") == "national"
+    assert yields.group("example-news") == "national"
     assert all(s.kind == "primary" and not s.feed_url for s in NATIONAL_LAW_SOURCES)
     assert [s.scope for s in NATIONAL_LAW_SOURCES] == ["ca", "au", "ie", "gb"]

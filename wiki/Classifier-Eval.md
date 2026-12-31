@@ -20,7 +20,10 @@ A lower overall score or a section drop of more than 5 points isn't a failure on
 Sections are small, so one story moves them by 12–20 points. The stories that flipped are
 rerun 5 times on each version, about $0.25 per story with no judge calls. The change fails
 only if a story fails in most reruns on the new version and not on the current one (decided
-2026-12-03).
+2026-12-03). A story whose classifier call was the same on both versions (the same model,
+prompt and article, as when only the reviewer changed) flipped by chance, and isn't rerun
+([#361](https://github.com/JustinGOrefice/NoNews/issues/361)). `run_eval.py` stores a fingerprint of each call to tell; runs from before 2026-12-21
+have none, so their flips are rerun as before.
 
 `compare.py` applies the whole rule. It regrades selection from the current labels, prints the
 commands for what's still needed (a sitting of the judge, or reruns of a drop or a balance
@@ -285,6 +288,26 @@ The Opus, Sonnet and Haiku rows use the same Opus 5.5 judge. Earlier Opus runs u
 judge and aren't comparable. The v0.5.4 row is graded on today's labels with the judge on the
 subscription. Graded the same way, v0.5.1 scores 100% selection and 96% rewrites on the 84
 cases both runs share. The v0.5.8 rows are on the 106 cases before P16–P18 were added; their balance is in the sections below.
+
+### Short rejected answers: stop at the reject reason (shipped with #124, 2026-12-21)
+
+A rejected article's answer used to go on past its decision to a headline, summary, scores and
+tags that are stored and never shown. [#124](https://github.com/JustinGOrefice/NoNews/pull/124) adds one stop sequence per reject
+reason to the classify request, so the answer ends right after its reason. The model isn't told,
+and nothing else in the request changes, so the decision is the one it would have written. This
+differs from policy v0.6.5 (below), which asked for empty fields and moved borderline decisions.
+
+- **Live check** (10 rejected cases, one per reason, $0.11): the API takes stop sequences with
+  structured output on Opus 5.5. Every answer stopped right after its reason, and none needed
+  a second call.
+- **Selection run** v166-short against v138 (policy v0.6.9, no reviewer or judge, $1.96):
+  97.5% overall on both. Decisions went 97% → 96%, Deep Dives 95% → 100%, Good News
+  93% → 100%, Reject 99% → 98%, Sports 100% on both. It **passes** with no reruns. All 137
+  rejected answers stopped at their reason; none was asked again.
+- **The saving is smaller than first estimated.** Opus 5.5's thinking still counts as output,
+  so a rejected answer goes from about 206 output tokens to about 102, not to about 25. At the
+  volume measured in production (about 81 rejected articles a day), that's about $2.50 a month
+  ([[Monetization]]).
 
 ### Local models on the desktop GPU (2026-12-08)
 
@@ -1540,8 +1563,9 @@ What the eval has found:
 ## Open items
 
 - **A local keep/drop pre-filter:** gpt-oss:20b on the desktop GPU would skip about 62% of
-  the Opus calls on rejected articles (about $17 a month), but loses about 1 good story in 100.
-  Revisit once production has run, with the real reject share from `nonews costs` and a bigger
+  the Opus calls on rejected articles, but loses about 1 good story in 100. At the volume
+  measured in production (about 103 articles a day, 79% rejected, 18–21 December 2026) that's
+  about $6 a month, not the $17 estimated before launch. Revisit if volume grows, with a bigger
   sample of good stories. See
   [Local models on the desktop GPU](#local-models-on-the-desktop-gpu-2026-12-08).
 

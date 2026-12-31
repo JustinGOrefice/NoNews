@@ -1,5 +1,7 @@
-"""Regular-season final scores from BALLDONTLIE, for followers of the teams."""
+"""Final scores from BALLDONTLIE: the regular season for followers of the teams, the playoffs
+for everyone (#404)."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import httpx
@@ -8,14 +10,25 @@ from fastapi.testclient import TestClient
 
 from nonews import backends, pipeline
 from nonews.api import create_app
+from nonews.college_basketball import CollegeBasketball
+from nonews.college_football import CollegeFootball
 from nonews.fetch import RawArticle
+from nonews.football_data import COMPETITIONS, FootballData
 from nonews.merge import group_stories
-from nonews.results import LEAGUES, BallDontLie, is_final, write_up
-from nonews.sources import RESULTS_SOURCES, SOURCES_BY_ID
+from nonews.results import (
+    LEAGUES,
+    RESULTS_EVERY,
+    WHY_PLAYOFFS,
+    BallDontLie,
+    is_final,
+    write_up,
+)
+from nonews.sources import POSTSEASON_SOURCES, RESULTS_SOURCES, SOURCES_BY_ID
 from tests.conftest import NOW
 from tests.test_merge import add
 
 NBA = SOURCES_BY_ID["results-nba"]
+NBA_PLAYOFFS = SOURCES_BY_ID["playoffs-nba"]
 DAYS = [date(2026, 12, 1), date(2026, 12, 2)]
 
 
@@ -135,7 +148,7 @@ def test_each_league_reads_its_own_fields():
     }
     article, verdict = write_up(SOURCES_BY_ID["results-wnba"], "wnba", LEAGUES["wnba"], wnba)
     assert verdict.neutral_headline == "Las Vegas Aces and Seattle Storm tie 80-80"
-    assert article.published_at == datetime(2026, 8, 1, tzinfo=UTC)  # date only: midnight UTC
+    assert article.published_at == datetime(2026, 8, 1, 12, tzinfo=UTC)  # date only: noon UTC
 
 
 @pytest.mark.parametrize(
@@ -226,6 +239,11 @@ def test_requests_are_spaced_out():
 
 
 class FakeResults:
+    name = "balldontlie"
+    leagues = frozenset(LEAGUES)
+    every = RESULTS_EVERY
+    failures_wait = False
+
     def __init__(self, fail_on=(), status=500):
         self.fail_on, self.status, self.calls = set(fail_on), status, []
 
@@ -244,7 +262,7 @@ class FakeResults:
 def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     results = FakeResults(fail_on={"results-nfl"})
     report = pipeline.IngestReport()
-    pipeline.fetch_results(store, results, report, NOW)
+    pipeline.fetch_results(store, [results], report, NOW)
     assert (report.fetched, report.results) == (1, 1)
     assert list(report.source_errors) == ["results-nfl"]
     assert results.calls[0] == ("results-nba", [date(2026, 12, 1), date(2026, 12, 2)])
@@ -254,16 +272,16 @@ def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     assert store.stats() == {"included": 1}
 
     results.calls.clear()
-    pipeline.fetch_results(store, results, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW + timedelta(minutes=30))
     assert [c[0] for c in results.calls] == ["results-nfl"]  # only the failed league is due
 
     limited = FakeResults(fail_on={"results-nba"}, status=429)
-    later = NOW + pipeline.RESULTS_EVERY
+    later = NOW + RESULTS_EVERY
     again = pipeline.IngestReport()
-    pipeline.fetch_results(store, limited, again, later)
+    pipeline.fetch_results(store, [limited], again, later)
     assert [c[0] for c in limited.calls] == ["results-nba"]  # the limit stops the rest
     assert "results-nba" not in {f["source_id"] for f in store.failing_sources()}
-    pipeline.fetch_results(store, results, again, later + pipeline.RESULTS_EVERY)
+    pipeline.fetch_results(store, [results], again, later + RESULTS_EVERY)
     assert again.results == 0  # a game already stored is not stored twice
 
 
@@ -288,7 +306,8 @@ def test_results_reach_only_readers_who_ask_and_stay_out_of_everything_else(stor
     assert item["source"]["league"] == "nba"
     assert results(leagues=["mlb"], since=since).json()["items"] == []
     assert results(leagues=["nba"], since=(NOW + timedelta(hours=1)).isoformat()).json() == {
-        "items": []
+        "items": [],
+        "next_cursor": None,
     }
     assert results().status_code == 422  # leagues are required
     assert store.results(["curling"]) == []
@@ -299,6 +318,75 @@ def test_results_reach_only_readers_who_ask_and_stay_out_of_everything_else(stor
     assert [
         i.id for i in store.included_between(NOW - timedelta(days=1), NOW + timedelta(days=1))
     ] == ["s1"]
+
+
+def test_a_corrected_final_score_replaces_the_old_one_as_a_public_correction(store):
+    def poll(game, when):
+        return store.add_results([write_up(NBA, "nba", LEAGUES["nba"], game)], when, "balldontlie")
+
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, datetime=NOW.isoformat())
+    gid = write_up(NBA, "nba", LEAGUES["nba"], game)[0].id
+    assert poll(game, NOW) == 1
+    assert poll(game, NOW) == 0  # the next poll gives the same score: nothing changes
+    article, verdict = write_up(NBA, "nba", LEAGUES["nba"], game)
+    reworded = replace(article, description="The Celtics won.")  # new wording, same score
+    assert store.add_results([(reworded, verdict)], NOW, "balldontlie") == 0
+    assert store.get(gid)["corrections"] == []
+
+    later = NOW + timedelta(hours=1)
+    assert poll({**game, "visitor_team_score": 114}, later) == 0  # the service corrects it
+    item = store.get(gid)
+    assert item["headline"] == "New York Knicks beat Boston Celtics 114-112"
+    assert item["summary"].startswith("The New York Knicks beat the Boston Celtics 114-112")
+    [correction] = item["corrections"]
+    assert correction["kind"] == "source_correction"
+    assert correction["before"]["headline"] == "Boston Celtics beat New York Knicks 112-104"
+    assert store.stats() == {"included": 1}
+
+    # A score the editor retracted stays as it was.
+    store.retract(gid, "wrong game", later)
+    poll({**game, "visitor_team_score": 116}, later)
+    assert store.get(gid)["headline"] == "New York Knicks beat Boston Celtics 114-112"
+
+
+def test_a_busy_few_days_of_scores_can_all_be_read_page_by_page(store):
+    """A full page has a cursor for the games after it, so a followed team's game is never cut
+    off when the window holds more games than a page."""
+    teams = [("Boston Celtics", "New York Knicks"), ("Utah Jazz", "Denver Nuggets")]
+    games = [
+        nba_game(
+            n, *teams[n % 2], 100 + n, 90, datetime=(NOW - timedelta(hours=n // 2)).isoformat()
+        )
+        for n in range(1, 6)
+    ]  # games 2 and 3 share a time, as games 4 and 5 do
+    store.add_results([write_up(NBA, "nba", LEAGUES["nba"], g) for g in games], NOW, "balldontlie")
+    api = TestClient(create_app(store))
+    since = (NOW - timedelta(days=1)).isoformat()
+
+    seen, before, pages = [], None, 0
+    while True:
+        params = {"leagues": ["nba"], "since": since, "limit": 2}
+        if before:
+            params["before"] = before
+        page = api.get("/v1/feed/sports/results", params=params).json()
+        seen += [i["id"] for i in page["items"]]
+        pages += 1
+        before = page["next_cursor"]
+        if before is None:
+            break
+    everything = [i["id"] for i in store.results(["nba"], since=since)]
+    assert len(everything) == len(games)
+    assert seen == everything  # newest first, each game once
+    assert pages == 3  # 2, 2 and the last 1
+
+    # A bare time also works: the games before it.
+    earlier = (NOW - timedelta(minutes=30)).isoformat()
+    params = {"leagues": ["nba"], "since": since, "before": earlier}
+    assert [i["id"] for i in api.get("/v1/feed/sports/results", params=params).json()["items"]] == (
+        everything[1:]
+    )
+    params["before"] = "not a time"
+    assert api.get("/v1/feed/sports/results", params=params).status_code == 422
 
 
 def test_a_pending_result_is_never_classified(store):
@@ -316,15 +404,26 @@ def test_results_never_join_a_story(store):
 
 
 def test_results_sources_are_the_free_leagues():
-    assert [s.league for s in RESULTS_SOURCES] == ["nba", "nfl", "mlb", "wnba"]
-    assert set(LEAGUES) == {s.league for s in RESULTS_SOURCES}
+    assert [s.league for s in RESULTS_SOURCES] == ["nba", "nfl", "mlb", "wnba", "premier-league"]
+    read = {s.league for s in (*RESULTS_SOURCES, *POSTSEASON_SOURCES)}
+    college = CollegeFootball.leagues | CollegeBasketball.leagues
+    assert set(LEAGUES) | set(COMPETITIONS) | college == read
     assert all(s.scope is None and s.kind == "results" for s in RESULTS_SOURCES)
+    assert SOURCES_BY_ID["results-nba"].homepage == "https://www.balldontlie.io/"
+    assert SOURCES_BY_ID["results-premier-league"].homepage == "https://www.football-data.org/"
 
 
-def test_backends_build_the_results_fetcher_only_with_a_key(monkeypatch):
-    assert backends.make_results_fetcher() is None
+def test_backends_build_each_results_fetcher_only_with_its_key(monkeypatch):
+    assert backends.make_results_fetchers() == []
     monkeypatch.setenv("BALLDONTLIE_API_KEY", "k")
-    assert isinstance(backends.make_results_fetcher(), BallDontLie)
+    assert [type(r) for r in backends.make_results_fetchers()] == [BallDontLie]
+    monkeypatch.setenv("FOOTBALL_DATA_API_KEY", "t")
+    assert [type(r) for r in backends.make_results_fetchers()] == [BallDontLie, FootballData]
+    monkeypatch.delenv("BALLDONTLIE_API_KEY")
+    assert [type(r) for r in backends.make_results_fetchers()] == [FootballData]
+    monkeypatch.setenv("CFBD_API_KEY", "c")
+    college = [CollegeFootball, CollegeBasketball]  # one key for both
+    assert [type(r) for r in backends.make_results_fetchers()] == [FootballData, *college]
 
 
 def test_an_unexpected_answer_fails_that_league_only(store):
@@ -339,9 +438,193 @@ def test_an_unexpected_answer_fails_that_league_only(store):
 
     results = NotJson()
     report = pipeline.IngestReport()
-    pipeline.fetch_results(store, results, report, NOW)
+    pipeline.fetch_results(store, [results], report, NOW)
     assert report.results == 1  # the NBA game, beside the NFL failure
     assert list(report.source_errors) == ["results-nfl"]
     results.calls.clear()
-    pipeline.fetch_results(store, results, pipeline.IngestReport(), NOW + timedelta(minutes=30))
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW + timedelta(minutes=30))
     assert results.calls == []  # waits its usual hour
+
+
+# Playoff scores, for everyone (#404)
+
+
+def test_postseason_sources_are_the_playoffs_and_the_champions_league():
+    assert [s.id for s in POSTSEASON_SOURCES] == [
+        "playoffs-nba",
+        "playoffs-nfl",
+        "playoffs-mlb",
+        "playoffs-wnba",
+        "playoffs-champions-league",  # football-data.org's
+        "playoffs-college-football",  # College Football Data's
+        "playoffs-college-basketball",  # College Basketball Data's
+    ]
+    assert all(s.postseason and s.kind == "results" and s.scope is None for s in POSTSEASON_SOURCES)
+    assert not any(s.postseason for s in RESULTS_SOURCES)
+    assert {s.league for s in POSTSEASON_SOURCES} == {
+        *LEAGUES,
+        "champions-league",
+        "college-football",
+        "college-basketball",
+    }
+
+
+def test_a_playoff_game_is_written_up_for_everyone():
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, postseason=True)
+    article, verdict = write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game)
+    assert article.source_id == "playoffs-nba"
+    assert verdict.neutral_headline == "Boston Celtics beat New York Knicks 112-104"
+    assert verdict.summary == (
+        "The Boston Celtics beat the New York Knicks 112-104 at home on December 1. "
+        "NBA playoffs, final score."
+    )
+    assert verdict.why_it_matters == WHY_PLAYOFFS
+    # The same game from the regular-season source is skipped, and the other way round.
+    assert write_up(NBA, "nba", LEAGUES["nba"], game) is None
+    regular = nba_game(2, "Utah Jazz", "Denver Nuggets", 99, 120)
+    assert write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], regular) is None
+
+
+# One real answer to each league's playoff filter, read with NoNews's key on 2026-12-26 (#423), less
+# the fields nothing reads. Only MLB's games name a season_type. The NBA's answer covered the
+# play-in's days as well (April 14 to 17) and had no game before April 18.
+FINAL = {"postseason": True, "status_state": "final"}
+REAL_PLAYOFF_GAMES = {
+    "nba": {
+        **FINAL,
+        "id": 21681592,
+        "date": "2026-04-18",
+        "datetime": "2026-04-19T00:30:00.000Z",
+        "season": 2025,
+        "status": "Final",
+        "home_team": {"full_name": "Los Angeles Lakers"},
+        "visitor_team": {"full_name": "Houston Rockets"},
+        "home_team_score": 107,
+        "visitor_team_score": 98,
+    },
+    "nfl": {
+        **FINAL,
+        "id": 1256288,
+        "date": "2026-01-10T21:30:00.000Z",
+        "season": 2025,
+        "week": 1,
+        "status": "Final",
+        "home_team": {"full_name": "Carolina Panthers"},
+        "visitor_team": {"full_name": "Los Angeles Rams"},
+        "home_team_score": 31,
+        "visitor_team_score": 34,
+    },
+    "wnba": {
+        **FINAL,
+        "id": 1392662,
+        "date": "2026-09-27T18:00:00.000Z",
+        "season": 2026,
+        "status": "post",
+        "home_team": {"full_name": "Minnesota Lynx"},
+        "visitor_team": {"full_name": "New York Liberty"},
+        "home_score": 75,
+        "away_score": 91,
+    },
+    "mlb": {
+        **FINAL,
+        "id": 15457178,
+        "date": "2026-09-29T21:00:00.000Z",
+        "season": 2026,
+        "season_type": "postseason",
+        "status": "STATUS_FINAL",
+        "home_team": {"display_name": "Houston Astros"},
+        "away_team": {"display_name": "Chicago White Sox"},
+        "home_team_data": {"runs": 3},
+        "away_team_data": {"runs": 6},
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("league", "summary"),
+    [
+        ("nba", "The Los Angeles Lakers beat the Houston Rockets 107-98 at home on April 18. NBA"),
+        (
+            "nfl",
+            "The Los Angeles Rams beat the Carolina Panthers 34-31 on the road on January 10. NFL",
+        ),
+        (
+            "wnba",
+            "The New York Liberty beat the Minnesota Lynx 91-75 on the road on September 27. WNBA",
+        ),
+        (
+            "mlb",
+            "The Chicago White Sox beat the Houston Astros 6-3 on the road on September 29. MLB",
+        ),
+    ],
+)
+def test_a_playoff_game_as_the_service_gives_it(league, summary):
+    game = REAL_PLAYOFF_GAMES[league]
+    day = date.fromisoformat(game["date"][:10])
+    client, _ = balldontlie([[game]])
+    source = SOURCES_BY_ID[f"playoffs-{league}"]
+    [(article, verdict)] = client.finals(source, [day, day + timedelta(days=1)])
+    assert verdict.summary == f"{summary} playoffs, final score."
+    assert article.source_id == source.id
+    # The same game is never a regular-season score as well.
+    assert write_up(SOURCES_BY_ID[f"results-{league}"], league, LEAGUES[league], game) is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "kept"),
+    [("playoffs", True), ("postseason", True), (3, True), ("playin", False), ("ist", False)],
+)
+def test_a_playoff_source_keeps_only_postseason_games(kind, kept):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, season_type=kind)
+    del game["postseason"]
+    assert (write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is not None) is kept
+    # A game's type decides, even when it's also marked postseason.
+    game["postseason"] = True
+    assert (write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is not None) is kept
+
+
+def test_a_playoff_source_skips_a_game_marked_neither_way():
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104)
+    del game["postseason"]
+    assert write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game) is None
+
+
+@pytest.mark.parametrize(
+    ("league", "param", "value", "month"),
+    [
+        ("nba", "season_type", "playoffs", 5),
+        ("nfl", "season_types[]", "3", 1),
+        ("wnba", "season_type", "3", 9),
+        ("mlb", "season_type", "postseason", 10),
+    ],
+)
+def test_each_league_asks_for_its_playoffs_only_in_their_months(league, param, value, month):
+    source = SOURCES_BY_ID[f"playoffs-{league}"]
+    client, requests = balldontlie([[]])
+    assert client.finals(source, DAYS) == []  # December: no league's playoffs
+    assert requests == []
+    days = [date(2027, month, 1), date(2027, month, 2)]
+    client.finals(source, days)
+    assert requests[0].url.params.get_list(param) == [value]
+
+
+def test_playoff_scores_are_in_the_main_feed_for_everyone(store):
+    game = nba_game(1, "Boston Celtics", "New York Knicks", 112, 104, postseason=True)
+    game["datetime"] = NOW.isoformat()
+    store.add_results([write_up(NBA_PLAYOFFS, "nba", LEAGUES["nba"], game)], NOW, "balldontlie")
+    api = TestClient(create_app(store))
+    [item] = api.get("/v1/feed/sports").json()["items"]
+    assert item["headline"] == "Boston Celtics beat New York Knicks 112-104"
+    assert item["source"]["league"] == "nba"
+    assert item["source"]["postseason"] is True
+    # Not among the followers' scores, and never sent to the classifier or merged.
+    since = (NOW - timedelta(days=1)).isoformat()
+    params = {"leagues": ["nba"], "since": since}
+    assert api.get("/v1/feed/sports/results", params=params).json() == {
+        "items": [],
+        "next_cursor": None,
+    }
+    assert store.pending(10) == []
+    assert store.included_between(NOW - timedelta(days=1), NOW + timedelta(days=1)) == []
+    # Nor do they count as the newest story, which /health watches for a stalled classifier.
+    assert store.newest_listed(NOW) is None

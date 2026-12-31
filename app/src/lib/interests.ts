@@ -61,7 +61,11 @@ export const LEAGUE_LABELS: Record<string, string> = {
   'other-sports': 'Other sports',
 };
 
-/** Countries NoNews's sources cover, by ISO code. */
+/**
+ * Countries a reader can pick as their region, by ISO code. India and New Zealand have no
+ * source of their own for now (#226; RNZ is paused, #404): their readers get the stories shown
+ * to everyone.
+ */
 export const COUNTRIES: Record<string, string> = {
   us: 'United States',
   gb: 'United Kingdom',
@@ -246,6 +250,15 @@ export function interestsReady(): boolean {
   return ready;
 }
 
+/**
+ * The reader's region, once the stored interests are read. Throws if they can't be read, so a
+ * caller that depends on the region (the check-in's default, #421) waits rather than guesses.
+ */
+export async function storedRegion(): Promise<string | null> {
+  await load();
+  return current.region;
+}
+
 export function hasInterests(i: Interests): boolean {
   return i.follow.length > 0 || i.less.length > 0 || i.region !== null || i.prefer !== null;
 }
@@ -356,6 +369,30 @@ export function citiesIn(state: string): [string, string][] {
   return Object.entries(US_CITIES)
     .filter(([code]) => code.startsWith(`${state}-`))
     .sort(([, a], [, b]) => a.localeCompare(b));
+}
+
+/**
+ * The cities the picker shows in a state, by name: those offered (`offered`, null until the
+ * server's list is in), and the reader's own city even when it isn't, so their pick still shows.
+ */
+export function cityChoices(
+  state: string,
+  offered: ReadonlySet<string> | null,
+  region: string | null
+): [string, string][] {
+  return citiesIn(state).filter(([code]) => code === region || offered?.has(code) === true);
+}
+
+/**
+ * Said under Your city when the reader picked a city before NoNews stopped offering it, because
+ * it gets no decisions for now (#283, #81). Null otherwise, and while the list isn't in.
+ */
+export function cityOnHoldNote(
+  region: string | null,
+  offered: ReadonlySet<string> | null
+): string | null {
+  if (!region || !Object.hasOwn(US_CITIES, region) || !offered || offered.has(region)) return null;
+  return `No new decisions from ${US_CITIES[region]} for now: NoNews can’t get its council’s records at the moment.`;
 }
 
 /** The state part of a region code: "us-wa" for "us-wa-seattle" or "us-wa"; else null. */

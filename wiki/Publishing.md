@@ -28,6 +28,17 @@ both stores require for every upload: EAS keeps the number (`"appVersionSource":
 ([#190](https://github.com/JustinGOrefice/NoNews/issues/190)). The version readers see,
 `version` in `app/app.json`, is still raised by hand for each release.
 
+Each EAS build runs `app/scripts/eas-build-post-install.sh` after it installs the packages
+(package.json's `eas-build-post-install`, one of EAS's build lifecycle hooks). It writes the
+packages' licences list that About's **Open-source licences** screen shows, and builds in the
+commit the build is made from (EAS's `EAS_BUILD_GIT_COMMIT_HASH`) for About's **Source code**
+link, which then goes to that commit's code
+([#429](https://github.com/JustinGOrefice/NoNews/issues/429)). It hands the commit to Expo in
+`.env.production.local` on EAS's build machine, which Expo reads when it bundles the app's
+JavaScript for a release build. A build that has no commit, or bundles without that file, links
+to the repository's main page instead. Build from a clean, pushed commit, so that the link
+shows the code that's in the app.
+
 Apple asks of every iOS build whether it uses encryption that needs export papers. The answer is
 in `app/app.json`, so no build or upload stops to ask:
 `ios.infoPlist.ITSAppUsesNonExemptEncryption` is `false`
@@ -66,20 +77,23 @@ privacy forms below. The character limits are the stores' own, and each field is
 > proposals or predictions.
 > • Good News: people and communities doing constructive things with real results.
 > • Deep Dives: science, technology and ideas worth understanding.
-> • Sports: results, records and league decisions, without rumors or hot takes.
+> • Sports: final scores, of the playoffs, the Champions League's knockout rounds and the men's
+> NCAA basketball tournament from the Sweet 16 on for everyone, and of the regular season for the
+> teams you follow.
 >
 > What stays out: celebrities, feuds, outrage, horse-race politics, opinion pieces, rumors,
 > betting and clickbait.
 >
 > NO SIDES
-> Headlines and summaries are rewritten in plain, neutral language, using only facts from the
-> source. NoNews describes what was decided, not whether it was good. Every story links to the
-> original, and "Why is this here?" shows why it was chosen.
+> Headlines and summaries are rewritten by AI in plain, neutral language, using only facts from
+> the source, and each one is labelled "Summary by AI". NoNews describes what was decided, not
+> whether it was good. AI can get facts wrong, so every story links to the original, and "Why is
+> this here?" shows why it was chosen.
 >
 > TRUSTED SOURCES ONLY
 > Stories come from a short, published list of sources: primary documents such as the Federal
-> Register and court rulings, public broadcasters, and science outlets. The About tab lists
-> every one.
+> Register, court rulings and the laws legislatures pass, and a few news and science outlets.
+> The About tab lists every one.
 >
 > NEWS THAT ENDS
 > Each section ends with "You're caught up". There is no endless feed: quiet days are a
@@ -87,7 +101,7 @@ privacy forms below. The character limits are the stores' own, and each field is
 >
 > MADE FOR YOU, WITHOUT A BUBBLE
 > • Follow topics such as health, housing, courts or the environment, and teams in the NBA,
-> NFL, MLB and WNBA for their final scores.
+> NFL, MLB, WNBA and Premier League for their final scores.
 > • Pick your state for the laws it signs, and your city for its council's decisions, where
 > NoNews covers it.
 > • Prefer quick updates or long reads.
@@ -113,8 +127,8 @@ subtitle are counted anyway, so they're left out):
 | Field | Answer |
 | --- | --- |
 | Category | App Store: **News** (no secondary). Google Play: **News & Magazines**. |
-| Support URL (App Store, required) | `https://github.com/JustinGOrefice/NoNews/wiki`, or a page on `nonews.dev` once there is a site. It must name a way to reach the editor: `editor@nonews.dev`. |
-| Marketing URL (optional) | Leave empty until there is a site. |
+| Support URL (App Store, required) | `https://github.com/JustinGOrefice/NoNews/wiki`. It must name a way to reach the editor, and that page ([[Home]]) gives `editor@nonews.dev`: keep it there. |
+| Marketing URL (optional) | `https://nonews.dev`, the web version of the app. |
 | Contact email (Google Play, required, shown publicly) | `editor@nonews.dev` |
 | Privacy policy URL | See [the section below](#privacy-policy-and-the-stores-privacy-forms). |
 | Price | Free, no in-app purchases. |
@@ -161,16 +175,18 @@ Not made yet. They should show real stories, from the live server (started 2026-
 Both stores need a privacy policy URL and a privacy form before the first release
 ([#254](https://github.com/JustinGOrefice/NoNews/issues/254)). The policy is the [[Privacy]]
 page. Its public URL, for both stores, is `https://github.com/JustinGOrefice/NoNews/wiki/Privacy`,
-and the About tab links to it. That works for now; a page on `nonews.dev` would need a site
-there first. The answers below come from the same facts as the policy. Fill them in by hand in
-App Store Connect and the Play Console, and update them, the policy and this section together
-whenever the app starts sending or keeping something new.
+and the About tab links to it. That works for now: `nonews.dev` is the web version of the app and
+has no privacy page of its own. The answers below come from the same facts as the policy. Fill
+them in by hand in App Store Connect and the Play Console, and update them, the policy and this
+section together whenever the app starts sending or keeping something new.
 
 What decides the answers:
 
 - **Stored on the server, with nothing tying it to a reader:** story and section feedback
   (answer, reason, the see-less interest, time), problem reports (reason, optional note, time),
-  and the weekly check-in (week, yes or no).
+  and the weekly check-in (week, yes or no). Each row is deleted after 12 months, leaving only
+  weekly counts (#421). The check-in can be turned off on the About screen, and starts off for a
+  region in the UK or the EU.
 - **Sent and used, never tied to a reader:** the region in feed requests. For a region with
   local sources, the server stores that the region was asked for that day (scope and date only,
   for 30 days).
@@ -231,12 +247,13 @@ source sites and Ko-fi are opened by the reader.
 - **Is all of the user data collected by your app encrypted in transit?** Yes (HTTPS only).
 - **Account creation:** the app has no accounts.
 - **Do you provide a way for users to request that their data is deleted?** Yes: a problem
-  report's note is deleted on request to the editor ([[Privacy]], "Your choices"). The rest
-  can't be found per reader, because nothing ties it to one.
+  report is deleted whole on request to the editor ([[Privacy]], "Your choices and your
+  rights"). The rest can't be found per reader, because nothing ties it to one, and all of it is
+  deleted after 12 months anyway.
 
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes |
 | --- | --- | --- | --- | --- | --- |
-| App activity: **App interactions** | Yes | No | No | Required (the weekly check-in can't be turned off) | Analytics |
+| App activity: **App interactions** | Yes | No | No | Optional (feedback is sent only when the reader taps it, and the weekly check-in can be turned off on the About screen) | Analytics |
 | App activity: **Other user-generated content** | Yes | No | No | Optional | App functionality |
 | Location: **Approximate location** | Yes | No | No | Optional (only with a region set) | App functionality |
 

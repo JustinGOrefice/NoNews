@@ -3,6 +3,7 @@
 import sys
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,11 +45,20 @@ def verdict(category="decisions", include=True, regions=("us",), topics=()):
 
 
 def save(  # noqa: PLR0913
-    store, aid, v, *, days_ago=1, tagged=True, story_format=None, source="npr-politics", **tags
+    store,
+    aid,
+    v,
+    *,
+    now=NOW,
+    days_ago=1,
+    tagged=True,
+    story_format=None,
+    source="example-news",
+    **tags,
 ):
     """Store an article, its verdict and (unless tagged=False) the tagger's tags."""
-    published = NOW - timedelta(days=days_ago)
-    store.add_raw([RawArticle(aid, source, f"https://x.org/{aid}", aid, "", published)], NOW)
+    published = now - timedelta(days=days_ago)
+    store.add_raw([RawArticle(aid, source, f"https://x.org/{aid}", aid, "", published)], now)
     store.save_verdict(aid, v, "test", "test-model")
     if tagged:
         store.save_tags(aid, Tags(**{**NO_SIDE, **tags}), "tag-model", story_format)
@@ -126,15 +136,15 @@ def test_a_story_counts_once_and_only_if_the_feed_shows_it(store):
     # #166: one ruling carried by three outlets is one story in the feed, so one count, by
     # the version the feed leads with (a primary source first).
     save(store, "npr", verdict(), decided_by="right")
-    save(store, "bbc", verdict(), source="bbc-world", decided_by="right")
+    save(store, "pbs", verdict(), source="example-herald", decided_by="right")
     save(store, "fr", verdict(), source="federal-register-significant", decided_by="left")
-    for other in ("npr", "bbc"):
+    for other in ("npr", "pbs"):
         store.set_story(other, "fr")
     # Below the feed's bar: not shown, so not counted.
     thin = verdict().model_copy(update={"substance": 2})
     loud = verdict().model_copy(update={"sensationalism": 3, "category": "good_news"})
-    save(store, "thin", thin, source="pbs-newshour-politics", decided_by="right")
-    save(store, "loud", loud, source="pbs-newshour-politics", decided_by="right")
+    save(store, "thin", thin, source="example-herald", decided_by="right")
+    save(store, "loud", loud, source="example-herald", decided_by="right")
     r = report(store, NOW)
     assert r.stories == 1
     assert r.decided_by.counts == Counter(left=1)
@@ -224,7 +234,7 @@ def test_silent_gaps_use_the_taggers_topics_on_classifier_verdicts(store):
     save(store, "i1", verdict(topics=["economy"]), topics=["courts"])  # the tagger's topics
     save(store, "r1", verdict(include=False), topics=["courts"])
     save(store, "r2", verdict(include=False), tagged=False)  # waiting: left out
-    store.add_raw([RawArticle("p1", "npr-politics", "https://x.org/p1", "p1", "", NOW)], NOW)
+    store.add_raw([RawArticle("p1", "example-news", "https://x.org/p1", "p1", "", NOW)], NOW)
     store.reject_without_llm("p1", "trivial")  # free rules: never judged, left out
     rows = store.topic_rows(NOW - timedelta(days=30))
     assert sorted(rows, key=str) == [(False, ["courts"]), (True, ["courts"]), None]
@@ -241,7 +251,7 @@ def test_empty_report(store):
 
 def test_balance_command(store, monkeypatch, capsys):
     now = datetime.now(UTC)
-    store.add_raw([RawArticle("d1", "npr-politics", "https://x.org/d1", "d1", "", now)], now)
+    store.add_raw([RawArticle("d1", "example-news", "https://x.org/d1", "d1", "", now)], now)
     store.save_verdict("d1", verdict(), "test", "m")
     store.save_tags("d1", Tags(**{**NO_SIDE, "decided_by": "left"}), "m")
     monkeypatch.setattr(sys, "argv", ["nonews", "--db", store.path, "balance", "--days", "7"])
@@ -258,17 +268,19 @@ def test_topic_rates_list_every_topic_by_name():
     assert rates[0].reject_rate == pytest.approx(2 / 3)
 
 
-def balanced_store(store):
-    """Enough national stories with a side for a verdict, one city story, and topics."""
+def balanced_store(store, now=NOW):
+    """Enough national stories with a side for a verdict, one city story, and topics. All are
+    from the day before `now`: the API counts back from the real clock, so its tests pass that."""
+    add = partial(save, store, now=now)
     for i in range(13):
-        save(store, f"l{i}", verdict(), decided_by="left", advances="left", body="legislature")
+        add(f"l{i}", verdict(), decided_by="left", advances="left", body="legislature")
     for i in range(7):
-        save(store, f"r{i}", verdict(regions=["gb"]), decided_by="right", body="government")
-    save(store, "c", verdict(), source="seattle-council", decided_by="left", body="legislature")
-    save(store, "x1", verdict(include=False), topics=["public-safety"])
-    save(store, "x2", verdict(include=False), topics=["public-safety", "economy"])
-    save(store, "x3", verdict(), topics=["economy"])
-    save(store, "g", verdict("good_news", regions=["fr"]))
+        add(f"r{i}", verdict(regions=["gb"]), decided_by="right", body="government")
+    add("c", verdict(), source="seattle-council", decided_by="left", body="legislature")
+    add("x1", verdict(include=False), topics=["public-safety"])
+    add("x2", verdict(include=False), topics=["public-safety", "economy"])
+    add("x3", verdict(), topics=["economy"])
+    add("g", verdict("good_news", regions=["fr"]))
 
 
 def test_public_counts_are_totals_and_rules_only(store):
@@ -305,7 +317,7 @@ def test_public_counts_are_totals_and_rules_only(store):
 
 
 def test_balance_route_is_off_until_the_editor_turns_it_on(store, monkeypatch):
-    balanced_store(store)
+    balanced_store(store, datetime.now(UTC))
     monkeypatch.delenv("NONEWS_PUBLISH_BALANCE", raising=False)
     off = TestClient(create_app(store)).get("/v1/balance")
     assert off.status_code == 404
@@ -359,7 +371,7 @@ def test_sample_gives_each_side_an_equal_share(store):
 def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypatch, capsys):
     now = datetime.now(UTC)
     title, summary = "Senate passes farm bill", "The vote was 60 to 40."
-    store.add_raw([RawArticle("d1", "npr-politics", "https://x.org/d1", title, summary, now)], now)
+    store.add_raw([RawArticle("d1", "example-news", "https://x.org/d1", title, summary, now)], now)
     store.save_verdict("d1", verdict(), "test", "m")  # NoNews's rewrite: "h" and "s"
     tags = {**NO_SIDE, "decided_by": "right", "advances": "left", "body": "legislature"}
     store.save_tags("d1", Tags(**tags), "m")
@@ -373,7 +385,7 @@ def test_sample_command_shows_what_the_tagger_read_and_its_tags(store, monkeypat
     assert "backend/src/nonews/who_governs.md" in out
     assert "Tagged both sides\n" in out
     assert "Tagged left\n" not in out  # empty groups aren't listed
-    assert f"  d1  {now:%Y-%m-%d}  npr-politics  decisions" in out
+    assert f"  d1  {now:%Y-%m-%d}  example-news  decisions" in out
     assert "    decided by right, advances left, body legislature" in out
     assert f"    headline: {title}" in out
     assert f"    summary: {summary}" in out

@@ -56,6 +56,9 @@ updates:
 
   # The images' bases and uv (backend/Dockerfile, app/Dockerfile) and the deploy's images
   # (deploy/compose.yaml). CI's Deploy job builds both images and checks the compose file on each of these PRs.
+  # Each image is pinned by digest beside its tag (caddy:2@sha256:...), so the server runs the
+  # exact image CI tested (#427). Dependabot updates the two together: a new release under the
+  # same tag (caddy:2 moving to a new 2.x) is a PR that changes only the digest.
   - package-ecosystem: docker
     directory: /backend
     schedule:

@@ -3,14 +3,24 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SourceKindPill } from '@/components/article-card';
+import { CheckinSettings } from '@/components/checkin-settings';
 import { DigestSettings } from '@/components/digest-settings';
 import { ExternalLink } from '@/components/external-link';
+import { SourceList } from '@/components/source-list';
 import { SupportCard } from '@/components/support-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { EDITOR_EMAIL, fetchBalance, fetchSources, POLICY_LINKS, type Source } from '@/lib/api';
+import { usePageTitle } from '@/hooks/use-page-title';
+import {
+  EDITOR_EMAIL,
+  fetchBalance,
+  fetchSources,
+  LICENCES_FILE_URL,
+  POLICY_LINKS,
+  SOURCE_URL,
+  type Source,
+} from '@/lib/api';
 import { useSaved } from '@/lib/saved';
 
 const PRINCIPLES = [
@@ -24,15 +34,16 @@ const PRINCIPLES = [
   ],
   [
     'No sides',
-    'Headlines and summaries are rewritten in plain, neutral language using only facts from the source. We describe what was decided, not whether it was good.',
+    'Headlines and summaries are rewritten by AI in plain, neutral language using only facts from the source. We describe what was decided, not whether it was good.',
   ],
   [
     'Trusted sources only',
-    'Stories come only from the sources listed below: primary documents, public broadcasters, and science outlets. Every story links to the original.',
+    'Stories come only from the sources listed below: primary documents, public broadcasters, science outlets, nonprofit media, and score services. Every story except a final score links to the original.',
   ],
 ] as const;
 
 export default function AboutScreen() {
+  usePageTitle('About');
   const [sources, setSources] = useState<Source[] | null>(null);
   const [sourcesFailed, setSourcesFailed] = useState(false);
   // The link to the balance counts shows only once the editor has published them (#90).
@@ -103,6 +114,8 @@ export default function AboutScreen() {
 
           <DigestSettings />
 
+          <CheckinSettings />
+
           {PRINCIPLES.map(([title, body]) => (
             <View key={title} style={styles.section}>
               <ThemedText type="smallBold">{title}</ThemedText>
@@ -119,7 +132,8 @@ export default function AboutScreen() {
               a section had the right amount, and reported problems, never time spent in the app.
               Those counts are anonymous and never change which stories you see first. To count
               returning readers, once a week the app sends only whether it was also opened the week
-              before. The only notification is the daily digest, and only if you turn it on.
+              before, unless you turn that off above. The only notification is the daily digest, and
+              only if you turn it on.
             </ThemedText>
           </ThemedView>
 
@@ -152,6 +166,29 @@ export default function AboutScreen() {
             )}
           </View>
 
+          <View style={styles.section}>
+            <ThemedText type="smallBold">Open source</ThemedText>
+            <ThemedText type="small">
+              NoNews is free software, under the GNU Affero General Public License (AGPL-3.0).
+              Anyone may read, change and share its code.
+            </ThemedText>
+            <ExternalLink href={SOURCE_URL}>
+              <ThemedText type="linkPrimary">Source code</ThemedText>
+            </ExternalLink>
+            {/* The packages' licences: a file of the web build, a screen of the phone apps'. */}
+            {LICENCES_FILE_URL ? (
+              <ExternalLink href={LICENCES_FILE_URL}>
+                <ThemedText type="linkPrimary">Open-source licences</ThemedText>
+              </ExternalLink>
+            ) : (
+              <Link href="/licences" asChild>
+                <Pressable>
+                  <ThemedText type="linkPrimary">Open-source licences</ThemedText>
+                </Pressable>
+              </Link>
+            )}
+          </View>
+
           <SupportCard />
 
           <ThemedText type="smallBold" style={styles.sourcesHeading}>
@@ -172,20 +209,7 @@ export default function AboutScreen() {
               </Pressable>
             </View>
           )}
-          {sources?.map((s) => (
-            <ThemedView key={s.id} type="backgroundElement" style={styles.sourceRow}>
-              <View style={styles.flex}>
-                {s.homepage ? (
-                  <ExternalLink href={s.homepage as `${string}:${string}`}>
-                    <ThemedText type="linkPrimary">{s.name}</ThemedText>
-                  </ExternalLink>
-                ) : (
-                  <ThemedText type="small">{s.name}</ThemedText>
-                )}
-              </View>
-              <SourceKindPill kind={s.kind} />
-            </ThemedView>
-          ))}
+          {sources && <SourceList sources={sources} />}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -207,12 +231,4 @@ const styles = StyleSheet.create({
   commitment: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
   sourcesHeading: { marginTop: Spacing.two },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, alignItems: 'baseline' },
-  sourceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderRadius: Spacing.three,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
 });

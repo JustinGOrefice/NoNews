@@ -19,8 +19,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import balance
 from .env import flag, hours
-from .sources import ALL_SOURCES_BY_ID, RESULTS_LEAGUES, SOURCES
-from .store import CURSOR_SEP, Store, cursor_after, local_scopes
+from .ops import backup_folder, newest_backup
+from .sources import (
+    ALL_SOURCES_BY_ID,
+    HELD_SOURCE_IDS,
+    PAUSED_SOURCES,
+    RESULTS_LEAGUES,
+    SOURCES_BY_ID,
+    Source,
+)
+from .store import CURSOR_SEP, Store, cursor_after, local_scopes, results_cursor
+from .story_day import story_day
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +43,12 @@ NotForMe = Literal["see_less", "too_minor", "not_interesting"]
 SectionAmount = Literal["too_few", "about_right", "too_many"]
 FEEDBACK_PER_HOUR = 60
 CHECKINS_PER_HOUR = 30  # one per device a week; leaves room for shared networks
+# From every address together (#424). Feedback and check-ins are the editor's counts, and each
+# one is a row on the server's disk, so many addresses (an IPv6 /48 holds 65,536 /64s) must not
+# be able to inflate them or fill the disk. Sized well above real traffic: past them, the rest
+# are refused until the hour has moved on.
+FEEDBACK_PER_HOUR_IN_ALL = 2000
+CHECKINS_PER_HOUR_IN_ALL = 2000
 # How long a reader's device or browser may reuse a story or feed answer. Feeds change at most
 # once per ingest, but a correction or retraction should reach readers within a minute or two.
 FRESH_FOR_S = 60
@@ -42,9 +57,13 @@ BALANCE_FRESH_FOR_S = 3600  # 30-day totals: an hour old is as good as new
 # /health answers 503 when ingest looks stalled, so the uptime monitor emails (#256). Ingest runs
 # every 30 minutes: 3 hours without any source answering is several runs in a row. Quiet days
 # happen, and a day whose spend reaches NONEWS_DAILY_BUDGET early publishes nothing more until
-# the next UTC day, so stories get a day and a half.
+# the next UTC day. With the BBC and NPR paused (#389), a normal weekend went 47 hours without a
+# story, so they get four days: a holiday weekend. A day and a half was enough with both.
 FETCH_LIMIT_HOURS = 3.0
-PUBLISH_LIMIT_HOURS = 36.0
+PUBLISH_LIMIT_HOURS = 96.0
+# The worker backs up once a day and tries again after each ingest when that fails (#386). Two
+# days is one missed night and a day of failed tries.
+BACKUP_LIMIT_HOURS = 48.0
 
 
 class ProblemReport(BaseModel):
@@ -102,7 +121,8 @@ class RateLimit:
     together. Keys stay in memory for about an hour after their last call, and are never
     stored."""
 
-    MAX_KEYS = 20_000  # past this the oldest key is forgotten, so a flood can't use up memory
+    # Past this the least recently used key is forgotten, so a flood can't use up memory.
+    MAX_KEYS = 20_000
     SWEEP_EVERY_S = 300
 
     def __init__(self, limit: int, *, total: int | None = None) -> None:
@@ -120,15 +140,17 @@ class RateLimit:
                 self.sweep_at = now + self.SWEEP_EVERY_S
                 for idle in [k for k, c in self.calls.items() if not c or c[-1] < hour_ago]:
                     del self.calls[idle]
-            calls = self.calls.get(key) or deque()
+            # Taken out and put back last, so the keys run from least to most recently used.
+            calls = self.calls.pop(key, None) or deque()
             for recent in (calls, self.all_calls):
                 while recent and recent[0] < hour_ago:
                     recent.popleft()
-            if len(calls) >= self.limit:
+            full = self.total is not None and len(self.all_calls) >= self.total
+            if len(calls) >= self.limit or full:
+                if calls:
+                    self.calls[key] = calls
                 return False
-            if self.total is not None and len(self.all_calls) >= self.total:
-                return False
-            if key not in self.calls and len(self.calls) >= self.MAX_KEYS:
+            if len(self.calls) >= self.MAX_KEYS:
                 del self.calls[next(iter(self.calls))]
             self.calls[key] = calls
             calls.append(now)
@@ -172,23 +194,69 @@ class WantedScopes:
                     self.noted -= new
 
 
+def source_details(s: Source) -> dict[str, Any]:
+    return {
+        "id": s.id,
+        "name": s.name,
+        "kind": s.kind,
+        "homepage": s.homepage,
+        "scope": s.scope,
+        "league": s.league,
+        "postseason": s.postseason,  # playoff scores, shown to everyone (#404)
+        "outlet": s.outlet or s.name,  # the app counts outlets, not sources (#382)
+        "licence": {"name": s.licence.name, "url": s.licence.url} if s.licence else None,
+    }
+
+
+def credit(s: Source, fetched_at: str, author: str | None) -> str | None:
+    """The credit the source's licence asks for, with the day NoNews got the text (UTC) or the
+    writer's name where it asks for them."""
+    if s.licence is None:
+        return None
+    day = datetime.fromisoformat(fetched_at).astimezone(UTC)
+    return s.licence.credit.format(
+        date=f"{day.day} {day:%B %Y}", by=f" by {author}" if author else ""
+    )
+
+
 def with_source(article: dict[str, Any]) -> dict[str, Any]:
+    """The article with its source's details and, for a story, the day to show it on: `day` is
+    null when its published_at is a real time, to show in the reader's zone (story_day.py).
+    `credit` is what the source's licence asks to show with the text, or null (#404)."""
     s = ALL_SOURCES_BY_ID.get(article["source_id"])  # a retired source keeps its name
     article["source"] = (
-        {
-            "id": s.id,
-            "name": s.name,
-            "kind": s.kind,
-            "homepage": s.homepage,
-            "scope": s.scope,
-            "league": s.league,
-        }
+        source_details(s)
         if s
         else {"id": article["source_id"], "name": article["source_id"], "kind": "unknown"}
     )
+    author = article.pop("author", None)
+    if fetched_at := article.pop("fetched_at", None):  # not in a correction or another version
+        article["credit"] = credit(s, fetched_at, author) if s else None
+    if "published_at" in article:  # a correction has none
+        article["day"] = shown_day(article["source_id"], article["published_at"])
     for other in article.get("also", []):
         with_source(other)
     return article
+
+
+def shown_day(source_id: str, published_at: str) -> str | None:
+    day = story_day(source_id, datetime.fromisoformat(published_at))
+    return day.isoformat() if day else None
+
+
+def newest_story(store: Store, now: datetime) -> dict[str, str | None]:
+    """When the newest story in any section was listed, and the day to call it: null with no
+    story, and the day also when that's a real time, as for a local decision listed late."""
+    newest = store.newest_story(now)
+    if newest is None:
+        return {"newest_story_at": None, "newest_story_day": None}
+    listed, published = newest["listed_at"], newest["published_at"]
+    return {
+        "newest_story_at": listed,
+        "newest_story_day": shown_day(newest["source_id"], published)
+        if listed == published
+        else None,
+    }
 
 
 def client_key(request: Request) -> str:
@@ -233,21 +301,31 @@ def add_results_routes(app: FastAPI, store: Store) -> None:
         since: Annotated[
             datetime | None, Query(description="ISO timestamp: only games from then on")
         ] = None,
+        before: str | None = Query(
+            None,
+            max_length=100,
+            description="For the next page: the next_cursor of the page before. An ISO "
+            "timestamp also works, in any zone (none means UTC): the games before it.",
+        ),
         limit: int = Query(100, ge=1, le=MAX_RESULTS),
     ) -> dict[str, Any]:
-        """Regular-season final scores, for readers who follow one of the teams. The app asks
-        for whole leagues and keeps its own teams' games, so the server never learns which
-        teams a reader follows."""
+        """Regular-season final scores, for readers who follow one of the teams, newest first.
+        The app asks for whole leagues and keeps its own teams' games, so the server never
+        learns which teams a reader follows. A full page has a `next_cursor` for the games
+        after it, so a busy few days' games can all be read; otherwise it's null."""
         start = since or datetime.now(UTC) - timedelta(days=RESULTS_LOOKBACK_DAYS)
-        found = store.results(leagues, since=stored_time(start), limit=limit)
-        return {"items": [with_source(a) for a in found]}
+        until = stored_cursor(before) if before else None
+        found = store.results(leagues, since=stored_time(start), before=until, limit=limit)
+        items = [with_source(a) for a in found]
+        next_cursor = results_cursor(items[-1]) if len(items) == limit else None
+        return {"items": items, "next_cursor": next_cursor}
 
 
 def add_feedback_routes(app: FastAPI, store: Store) -> None:
     """Readers' feedback and weekly check-ins, counted for the editor (`nonews feedback`,
     `nonews metrics`). None of it ranks stories."""
-    feedback_limit = RateLimit(FEEDBACK_PER_HOUR)
-    checkin_limit = RateLimit(CHECKINS_PER_HOUR)
+    feedback_limit = RateLimit(FEEDBACK_PER_HOUR, total=FEEDBACK_PER_HOUR_IN_ALL)
+    checkin_limit = RateLimit(CHECKINS_PER_HOUR, total=CHECKINS_PER_HOUR_IN_ALL)
 
     @app.post("/v1/checkins", status_code=201)
     def checkin(body: Checkin, request: Request) -> dict[str, bool]:
@@ -327,24 +405,28 @@ def stored_cursor(before: str) -> str:
 
 @dataclass(frozen=True)
 class HealthLimits:
-    """How old the newest fetch and the newest story may be before /health answers 503."""
+    """How old the newest fetch, story and backup may be before /health answers 503."""
 
     fetch: timedelta
     publish: timedelta
+    backup: timedelta
 
     @classmethod
     def from_env(cls) -> HealthLimits:
         return cls(
             timedelta(hours=hours("NONEWS_HEALTH_FETCH_HOURS", default=FETCH_LIMIT_HOURS)),
             timedelta(hours=hours("NONEWS_HEALTH_PUBLISH_HOURS", default=PUBLISH_LIMIT_HOURS)),
+            timedelta(hours=hours("NONEWS_HEALTH_BACKUP_HOURS", default=BACKUP_LIMIT_HOURS)),
         )
 
 
 def ingest_health(
     store: Store, now: datetime, started: datetime, limits: HealthLimits
 ) -> dict[str, Any]:
-    """Whether ingest is still running: when a source last answered a poll and when the newest
-    story in the feed was listed, how long ago, and whether that's within its limit.
+    """Whether the worker still does its work: when a source last answered a poll, when the
+    newest story in the feed was listed and when the newest backup was started, how long ago,
+    and whether that's within its limit. /health is public, so a backup gives its time only,
+    never its name or folder.
 
     With none yet (a new database), the age counts from the API's start instead: a new server
     is healthy for a limit's length, which gives the worker time for its first ingest, and a
@@ -352,6 +434,7 @@ def ingest_health(
     checks = {
         "last_fetch": (store.last_fetch(), limits.fetch),
         "last_story": (store.newest_listed(now), limits.publish),
+        "last_backup": (newest_backup(backup_folder(store.path), now), limits.backup),
     }
     report: dict[str, Any] = {}
     for name, (at, limit) in checks.items():
@@ -370,9 +453,10 @@ def add_health_routes(app: FastAPI, store: Store, limits: HealthLimits) -> None:
 
     @app.get("/health")
     def health(response: Response) -> dict[str, Any]:
-        """For the uptime monitor: 503 when no source has answered or no story has been listed
-        for longer than the limits (HealthLimits), so a stalled worker is noticed. The daily
-        budget isn't checked: reaching it is intended, and `nonews costs` shows it."""
+        """For the uptime monitor: 503 when no source has answered, no story has been listed or
+        no backup has been written for longer than the limits (HealthLimits), so a stalled
+        worker and failing backups are noticed. The daily budget isn't checked: reaching it is
+        intended, and `nonews costs` shows it."""
         ingest = ingest_health(store, datetime.now(UTC), started, limits)
         ok = all(check["ok"] for check in ingest.values())
         if not ok:
@@ -435,7 +519,8 @@ def create_app(
         """A page of a section's stories, newest first. `newest_story_at` is the listed time of
         the newest story in any section (as /health's last_story), or null with none: the app
         says "No new stories since …" when it's days old, which a quiet section alone can't
-        tell (#270). It's the same for every reader, so the answer stays cacheable."""
+        tell (#270). It's the same for every reader, so the answer stays cacheable.
+        `newest_story_day` is the day to call it, like a story's `day`."""
         now = datetime.now(UTC)
         start = stored_time(since) if since else None
         until = stored_cursor(before) if before else None
@@ -445,16 +530,13 @@ def create_app(
             for a in store.feed(category, limit=limit, before=until, since=start, region=region)
         ]
         next_cursor = cursor_after(items[-1]) if len(items) == limit else None
-        newest = store.newest_listed(now)
-        return {
-            "items": items,
-            "next_cursor": next_cursor,
-            "newest_story_at": newest.isoformat() if newest else None,
-        }
+        return {"items": items, "next_cursor": next_cursor, **newest_story(store, now)}
 
     @app.get("/v1/articles/{article_id}", dependencies=[cache_for(FRESH_FOR_S)])
     def article(article_id: str) -> dict[str, Any]:
-        found = store.get(article_id)
+        """One story. A paused source's story answers with state "paused", its source, link and
+        date, and nothing NoNews wrote, so its page says why it's hidden (#422)."""
+        found = store.get(article_id) or store.paused(article_id)
         if not found:
             raise HTTPException(404, "article not found")
         return with_source(found)
@@ -480,8 +562,21 @@ def create_app(
 
     @app.get("/v1/sources", dependencies=[cache_for(SOURCES_FRESH_FOR_S)])
     def sources() -> list[dict[str, Any]]:
+        """Every source NoNews reads, local ones and scores included (#381). The app's About tab
+        groups them by `scope` and `league`, which say whose readers get each one. `offered` is
+        false for a city council that gets no decisions for now (sources.HELD_SOURCE_IDS): it
+        stays listed, since its stories still reach readers who picked it, but the app's city
+        picker doesn't offer it."""
         return [
-            {"id": s.id, "name": s.name, "kind": s.kind, "homepage": s.homepage} for s in SOURCES
+            {**source_details(s), "offered": s.id not in HELD_SOURCE_IDS}
+            for s in SOURCES_BY_ID.values()
         ]
+
+    @app.get("/v1/sources/paused", dependencies=[cache_for(SOURCES_FRESH_FOR_S)])
+    def paused_sources() -> list[str]:
+        """The ids of the sources paused for now (sources.PAUSED_SOURCES). The app shows only the
+        headline and link of a story a reader saved from one (#422). Not in /v1/sources, which
+        apps list in About as sources NoNews reads."""
+        return [s.id for s in PAUSED_SOURCES]
 
     return app

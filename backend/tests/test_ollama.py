@@ -53,7 +53,7 @@ def test_request_shape(raw_articles, source):
     assert req["messages"][0]["role"] == "system"
     assert "editorial filter for NoNews" in req["messages"][0]["content"]
     assert '"neutral_headline"' in req["messages"][0]["content"]  # schema is in the prompt
-    assert '"source": "NPR Politics"' in req["messages"][1]["content"]
+    assert '"source": "Example News"' in req["messages"][1]["content"]
 
 
 @pytest.mark.parametrize(

@@ -16,7 +16,6 @@ the bodies the council also sits as (the Successor Agency, the Financing Authori
 
 from __future__ import annotations
 
-import io
 import logging
 import re
 from dataclasses import dataclass
@@ -25,10 +24,16 @@ from itertools import pairwise
 from typing import Any
 
 import httpx
-from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from .fetch import RawArticle, article_id, clean_text, http_client
+from .fetch import (
+    LEGISTAR_USER_AGENT,
+    RawArticle,
+    article_id,
+    clean_text,
+    http_client,
+    pdf_pages,
+)
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
@@ -131,7 +136,9 @@ class Decision:
 
 class SanJoseMinutes:
     def __init__(self, http: httpx.Client | None = None) -> None:
-        self.http = http or http_client(HTTP_TIMEOUT_S, follow_redirects=True)
+        self.http = http or http_client(
+            HTTP_TIMEOUT_S, follow_redirects=True, user_agent=LEGISTAR_USER_AGENT
+        )
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions in the minutes of meetings held between `since` and today. Raises
@@ -216,7 +223,7 @@ def minutes_attachments(attachments: list[dict[str, Any]]) -> list[tuple[str, da
 def minutes_articles(
     source: Source, city: City, url: str, pdf: bytes, held: date
 ) -> list[RawArticle]:
-    pages = [page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages]
+    pages = pdf_pages(pdf, url)
     articles = []
     for d in decisions(pages):
         if any(kind not in city.types for kind, _ in d.numbers):

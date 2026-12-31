@@ -1,5 +1,6 @@
-"""The whole ingest, run against recorded responses from the real feeds and APIs, then the API
-on the database it produced. Re-record with: uv run python -m tests.integration.record
+"""The whole ingest, run against recorded responses from the real feeds and APIs, and a made-up
+news outlet's feed (scenario.OUTLET_STORIES), then the API on the database it produced.
+Re-record with: uv run python -m tests.integration.record
 
 The assertions are invariants, computed from the recording itself, so a new recording needs no
 new expectations.
@@ -7,7 +8,7 @@ new expectations.
 
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -17,7 +18,7 @@ from nonews import yields
 from nonews.api import create_app
 from nonews.sources import SOURCES_BY_ID, US_STATES
 from nonews.store import BAR, Store
-from tests.integration import record, scenario
+from tests.integration import record, recordings, scenario
 from tests.integration.recordings import DIR, Recordings
 
 CATEGORIES = ("decisions", "good_news", "deep_dives", "sports")
@@ -69,6 +70,11 @@ def test_every_source_was_read(run):
     assert run.report.source_errors == {}
     feeds = {SOURCES_BY_ID[s].feed_url for s in scenario.FEEDS}
     assert feeds <= set(run.rec.feeds)
+    with run.store._conn() as conn:
+        read = {r[0] for r in conn.execute("SELECT DISTINCT source_id FROM articles")}
+    assert {*scenario.FEEDS, scenario.OUTLET} <= read
+    # The outlet's feed is made up: no outlet's text is in the recording (#440).
+    assert SOURCES_BY_ID[scenario.OUTLET].feed_url not in run.rec.feeds
     laws = [r for r in run.requests if r.url.host == "v3.openstates.org"]
     asked = {r.url.params["jurisdiction"].split(":")[-1].split("/")[0] for r in laws}
     assert asked == set(scenario.STATES)
@@ -125,6 +131,7 @@ def test_feeds_keep_the_quality_bar_and_order(run):
 
 def test_merged_versions_show_on_one_story(run):
     assert run.report.merged == run.matcher.calls  # the scripted matcher always says "same"
+    assert run.report.merged >= 1, "the made-up outlet's last two stories should merge"
     stories = {i["id"]: i for items in run.every_feed().values() for i in items}
     versions = [a["id"] for i in stories.values() for a in i["also"]]
     assert len(versions) == run.report.merged
@@ -190,3 +197,26 @@ def test_recording_sees_the_responses_as_they_will_be_replayed():
     recorder.live = httpx.MockTransport(lambda req: httpx.Response(200, json={"to": "me@x.org"}))
     answer = httpx.Client(transport=recorder).get("https://api.example/x").json()
     assert answer == {"to": "[email removed]"} == next(iter(recorder.saved.values()))["json"]
+
+
+def test_a_new_recording_keeps_the_pages_saved_beside_it(tmp_path, monkeypatch):
+    """recorded/ also holds pages saved by hand (gazette/, for test_canada_gazette.py):
+    re-recording replaces only what it records."""
+    page = tmp_path / "gazette" / "year-2026.html"
+    page.parent.mkdir()
+    page.write_bytes(b"<p>saved by hand</p>")
+    old_feed = tmp_path / "feeds" / "000000000000.xml"
+    old_feed.parent.mkdir()
+    old_feed.write_bytes(b"<rss>last time</rss>")
+    url = "https://example.org/feed.xml"
+    exchange = {"status": 200, "json": {"ok": True}, "text": None}
+    now = datetime(2026, 12, 21, 12, tzinfo=UTC)
+
+    record.save(tmp_path, {"key": exchange}, {url: b"<rss>this time</rss>"}, now)
+
+    assert page.read_bytes() == b"<p>saved by hand</p>"
+    assert not old_feed.exists()  # a feed no longer recorded goes
+    monkeypatch.setattr(recordings, "DIR", tmp_path)
+    rec = Recordings.load()  # and the tests replay what was saved
+    assert (rec.now, rec.http) == (now.isoformat(), {"key": exchange})
+    assert rec.urlopen(url).read() == b"<rss>this time</rss>"

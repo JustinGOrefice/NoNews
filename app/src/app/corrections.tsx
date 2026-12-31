@@ -6,11 +6,13 @@ import { CorrectionNote } from '@/components/correction-note';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePageTitle } from '@/hooks/use-page-title';
 import { useTheme } from '@/hooks/use-theme';
 import { type CorrectionListing, fetchCorrections } from '@/lib/api';
 
 /** Every public correction and retraction, newest first (Philosophy 2.5). */
 export default function CorrectionsScreen() {
+  usePageTitle('Corrections');
   const theme = useTheme();
   const [items, setItems] = useState<CorrectionListing[] | null>(null);
   const [error, setError] = useState(false);
@@ -30,7 +32,8 @@ export default function CorrectionsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <ThemedText type="small" themeColor="textSecondary">
           When a source corrects a story, or NoNews gets something wrong, the change is listed here
-          with the earlier wording. Nothing is updated or removed silently.
+          with the earlier wording. Nothing is updated or removed silently. The headlines and
+          summaries are NoNews’s own, written by AI.
         </ThemedText>
         {error && <ThemedText type="small">Couldn’t load corrections.</ThemedText>}
         {!error && items === null && <ActivityIndicator color={theme.textSecondary} />}

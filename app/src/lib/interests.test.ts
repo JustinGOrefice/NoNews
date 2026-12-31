@@ -5,6 +5,8 @@ import { fresh } from '../../test/fresh';
 import type { Interests } from './interests';
 import {
   citiesIn,
+  cityChoices,
+  cityOnHoldNote,
   hasInterests,
   interestLabel,
   interestsSummary,
@@ -336,6 +338,32 @@ describe('labels', () => {
     expect(regionLabel('us-zz')).toBe('US-ZZ');
     expect(regionLabel('us-wa-seattle')).toBe('Seattle');
     expect(regionLabel('us-wa-tacoma')).toBe('US-WA-TACOMA');
+  });
+
+  it('offers only the cities the server lists, keeping a reader’s own pick (#283)', () => {
+    const offered = new Set(['us-pa-pittsburgh', 'us-il-chicago']);
+    expect(cityChoices('us-pa', offered, null)).toEqual([['us-pa-pittsburgh', 'Pittsburgh']]);
+    expect(cityChoices('us-pa', offered, 'us-pa-philadelphia')).toEqual([
+      ['us-pa-philadelphia', 'Philadelphia'],
+      ['us-pa-pittsburgh', 'Pittsburgh'],
+    ]);
+    expect(cityChoices('us-wa', offered, 'us-wa')).toEqual([]); // Seattle isn't offered
+    // Until the server's list is in, only the reader's own city shows.
+    expect(cityChoices('us-pa', null, 'us-pa-pittsburgh')).toEqual([
+      ['us-pa-pittsburgh', 'Pittsburgh'],
+    ]);
+    expect(cityChoices('us-pa', null, 'us-pa')).toEqual([]);
+  });
+
+  it('tells a reader whose city isn’t offered any more that it gets nothing for now', () => {
+    const offered = new Set(['us-il-chicago']);
+    expect(cityOnHoldNote('us-wa-seattle', offered)).toBe(
+      'No new decisions from Seattle for now: NoNews can’t get its council’s records at the moment.'
+    );
+    expect(cityOnHoldNote('us-il-chicago', offered)).toBeNull();
+    expect(cityOnHoldNote('us-wa', offered)).toBeNull(); // a state, not a city
+    expect(cityOnHoldNote(null, offered)).toBeNull();
+    expect(cityOnHoldNote('us-wa-seattle', null)).toBeNull(); // the list isn't in: unknown
   });
 
   it('lists a state’s covered cities by name, and finds the state of a region', () => {

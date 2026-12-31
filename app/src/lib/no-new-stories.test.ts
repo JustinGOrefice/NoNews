@@ -17,6 +17,13 @@ describe('noNewStories (#270)', () => {
     );
   });
 
+  it('names the day the server gives, not the time’s own (#380)', () => {
+    // 7 December's Federal Register: midnight in Washington, still the 6th further west.
+    expect(noNewStories('2026-12-07T05:00:00+00:00', NOW, '2026-12-07')).toBe(
+      'No new stories since Monday.'
+    );
+  });
+
   it('says nothing when the server didn’t say, or said nonsense', () => {
     expect(noNewStories(null, NOW)).toBeNull();
     expect(noNewStories('', NOW)).toBeNull();
@@ -43,9 +50,16 @@ describe('sinceDay', () => {
     expect(sinceDay(local(28, 9, 11, 2025), NOW)).toMatch(/Dec 28, 2025|28 Dec 2025/);
   });
 
-  it('names a date-only story’s own day, in any time zone (#167)', () => {
-    // Laws come with a date only, sent as midnight UTC: Tuesday, December 8.
-    expect(sinceDay('2026-12-08T00:00:00+00:00', NOW)).toBe('Tuesday');
-    expect(sinceDay('2026-12-03T00:00:00+00:00', NOW)).toMatch(/^(Dec 3|3 Dec)$/);
+  it('names a plain date’s own day, in any time zone (#380)', () => {
+    // The day the server names for a law: Tuesday, December 8.
+    expect(sinceDay('2026-12-08', NOW)).toBe('Tuesday');
+    expect(sinceDay('2026-12-03', NOW)).toMatch(/^(Dec 3|3 Dec)$/);
+  });
+
+  it('reads midnight UTC as a time like any other (#428)', () => {
+    const midnight = '2026-12-08T00:00:00+00:00';
+    expect(sinceDay(midnight, NOW)).toBe(
+      new Date(midnight).toLocaleDateString(undefined, { weekday: 'long' })
+    );
   });
 });

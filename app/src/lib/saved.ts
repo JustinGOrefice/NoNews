@@ -12,10 +12,22 @@ const KEY = 'nonews.saved.v1';
 
 export type SavedStory = Pick<
   Article,
-  'id' | 'source' | 'url' | 'published_at' | 'category' | 'headline' | 'summary' | 'why_it_matters'
+  | 'id'
+  | 'source'
+  | 'url'
+  | 'published_at'
+  | 'day'
+  | 'category'
+  | 'headline'
+  | 'summary'
+  | 'why_it_matters'
+  | 'credit'
 > & { saved_at: string };
 
 let saved: SavedStory[] = [];
+let stored: SavedStory[] = []; // what the device has: read from it, or the newest write that worked
+let writes = 0;
+let storedWrite = 0;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -25,13 +37,29 @@ function emit() {
 /** Read once. If the device can't be read, Saved shows nothing, and a change reads again. */
 const load = readOnce(async () => {
   saved = await readStored(KEY, (raw) => (raw ? (JSON.parse(raw) as SavedStory[]) : []));
+  stored = saved;
   emit();
 });
 
 async function persist(next: SavedStory[]) {
+  const write = ++writes;
   saved = next;
   emit();
-  await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  try {
+    await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  } catch (e) {
+    // Not saved: show what the device has, so a story never looks saved (or removed) when it
+    // isn't, and tapping again retries. A later change saves everything, this one included.
+    if (write === writes) {
+      saved = stored;
+      emit();
+    }
+    throw e;
+  }
+  if (write > storedWrite) {
+    stored = next;
+    storedWrite = write;
+  }
 }
 
 function subscribe(listener: () => void) {
@@ -64,16 +92,19 @@ export async function toggleSaved(article: Article): Promise<void> {
   if (isSaved(saved, article.id)) {
     return persist(saved.filter((s) => s.id !== article.id));
   }
-  const { id, source, url, published_at, category, headline, summary, why_it_matters } = article;
+  const { id, source, url, published_at, day, category, headline, summary } = article;
+  const { why_it_matters, credit } = article;
   const copy: SavedStory = {
     id,
     source,
     url,
     published_at,
+    day,
     category,
     headline,
     summary,
     why_it_matters,
+    credit,
     saved_at: new Date().toISOString(),
   };
   return persist([copy, ...saved]);

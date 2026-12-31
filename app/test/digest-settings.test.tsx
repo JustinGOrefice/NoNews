@@ -27,6 +27,13 @@ jest.mock('@/lib/digest', () => ({
 
 afterEach(() => jest.restoreAllMocks());
 
+it('tells screen readers which time is picked, as one of a group (#383)', async () => {
+  await render(<DigestSettings />);
+  expect(screen.getByLabelText('Daily digest').props.accessibilityRole).toBe('radiogroup');
+  expect(screen.getByRole('radio', { name: 'Off', checked: true })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: '8:00 AM', checked: false })).toBeTruthy();
+});
+
 it('says the change failed, and in development logs why', async () => {
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   await render(<DigestSettings />);

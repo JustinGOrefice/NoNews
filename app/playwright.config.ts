@@ -33,8 +33,8 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      // The web build, pointed at that API.
-      command: `npx expo export --platform web && npx expo serve --port ${WEB_PORT}`,
+      // The web build, with its licences file, pointed at that API.
+      command: `node scripts/write-licences.js && npx expo export --platform web && npx expo serve --port ${WEB_PORT}`,
       env: { ...process.env, EXPO_PUBLIC_API_URL: API_URL },
       url: `http://127.0.0.1:${WEB_PORT}`,
       reuseExistingServer: false,

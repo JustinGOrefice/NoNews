@@ -61,7 +61,8 @@ def test_cities_without_a_mayoral_veto_never_wait():
         ("richmond", "Resolution", False),
         ("philadelphia", "Bill", True),
         ("philadelphia", "Resolution", False),
-        ("milwaukee", "Resolution", True),  # every type goes to Milwaukee's mayor
+        ("milwaukee", "Resolution", True),
+        ("milwaukee", "Budget", False),  # the mayor vetoes lines of it, not the budget (#285)
         ("pittsburgh", "Resolution", True),
     ],
 )
@@ -77,8 +78,12 @@ def test_only_the_types_a_mayor_can_veto_wait(slug, kind, waits):
         ("Enacted", False),  # signed, or law without a signature
         ("Signed", False),  # Chicago
         ("Signed by the Mayor", False),
-        ("Returned Unsigned by Mayor", True),  # says nothing certain: the days still run
+        # The mayor has sent it back. Not a veto: cities with this have "vetoed" too (#285).
+        ("Returned Unsigned by Mayor", False),
+        ("Passed Unsigned by Mayor", False),  # Saint Paul
+        ("Passed Over the Mayor's Veto", False),
         ("Veto Overridden", False),  # the mayor has acted, and the council has answered
+        ("Passed with Line Item(s) Veto", False),  # Saint Paul: signed, less the struck lines
     ],
 )
 def test_a_status_that_says_the_mayor_acted_ends_the_wait(status, waits):
@@ -133,7 +138,7 @@ def test_the_day_reaches_the_feed_and_the_storys_page(store):
     ordinance, resolution = client.passed(SEATTLE, SINCE, TODAY)
     publish(store, ordinance)
     publish(store, resolution)
-    national = RawArticle("n1", "npr-politics", "https://example.org/n1", "Farm bill", "", NOW)
+    national = RawArticle("n1", "example-news", "https://example.org/n1", "Farm bill", "", NOW)
     publish(store, national)
     api = TestClient(create_app(store))
 

@@ -18,6 +18,7 @@ export type SourceKind =
   | 'public_broadcaster'
   | 'science'
   | 'solutions_journalism'
+  | 'nonprofit_media'
   | 'sports_media'
   | 'results';
 
@@ -30,20 +31,46 @@ export type Source = {
   scope?: string | null;
   /** Results sources only: the league of their final scores. */
   league?: string | null;
+  /**
+   * Results sources only: true for playoff, knockout and NCAA tournament scores, which
+   * everyone sees (#404, #464).
+   * Missing from an API before then.
+   */
+  postseason?: boolean;
+  /**
+   * The outlet it belongs to: "BBC" for BBC Sport, its own name when it's the outlet's only
+   * source. Missing from an API before #382, and from stories kept on the device before then.
+   */
+  outlet?: string;
+  /**
+   * The open licence its text is reused under, when that licence asks to be named. Null for the
+   * rest; missing from an API before #404, and from stories kept on the device before then.
+   */
+  licence?: { name: string; url: string } | null;
+  /**
+   * From /v1/sources only: false for a city council that gets no decisions for now (#283, #81),
+   * which the city picker doesn't offer. Missing from an API before then, which counts as offered.
+   */
+  offered?: boolean;
 };
 
-/** Another source's version of the same story, as merged by the backend (merge.py). */
+/**
+ * Another article on the same story, as merged by the backend (merge.py): another outlet's, or
+ * one more from the lead's own. otherVersions tells them apart.
+ */
 export type OtherVersion = {
   id: string;
   source_id: string;
   source: Source;
   url: string;
   published_at: string;
+  day?: string | null;
   headline: string;
 };
 
 export type DocumentKind =
   | 'federal_rule'
+  | 'federal_notice'
   | 'executive_order'
   | 'us_bill'
   | 'federal_court_ruling'
@@ -51,7 +78,10 @@ export type DocumentKind =
   | 'state_law'
   | 'national_act';
 
-/** The official document a Decisions story comes from (backend documents.py). */
+/**
+ * The official document a Decisions story comes from (backend documents.py). A newer backend can
+ * send a kind this build doesn't know: documentLabel reads it as a plain document.
+ */
 export type PrimaryDocument = {
   kind: DocumentKind;
   title: string;
@@ -62,6 +92,7 @@ export type PrimaryDocument = {
 
 export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   federal_rule: 'Read the rule',
+  federal_notice: 'Read the notice',
   executive_order: 'Read the executive order',
   us_bill: 'Read the bill',
   federal_court_ruling: 'Read the ruling',
@@ -69,6 +100,13 @@ export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   state_law: 'Read the law',
   national_act: 'Read the Act',
 };
+
+/** The link's label, for a kind this build knows, or a plain one for a kind added later. */
+export function documentLabel(kind: string): string {
+  return Object.hasOwn(DOCUMENT_LABEL, kind)
+    ? DOCUMENT_LABEL[kind as DocumentKind]
+    : 'Read the document';
+}
 
 /**
  * A change to a story NoNews published. `before` is the wording readers saw until then. A
@@ -128,9 +166,26 @@ export type BalanceReport = {
 
 /**
  * published: in the feed. retracted: withdrawn by the editor. updating: the source revised it
- * and it's being reclassified. removed: after a revision it no longer meets the policy.
+ * and it's being reclassified. removed: after a revision it no longer meets the policy. A paused
+ * source's story is a PausedStory, not an Article.
  */
 export type StoryState = 'published' | 'retracted' | 'updating' | 'removed';
+
+/**
+ * A story from a source paused while NoNews asks for its permission (#389, #404): hidden, not
+ * retracted. The server sends where it was published, when and in which section, and none of
+ * NoNews's rewrite, so its page can say why it's hidden (#422). A server before then answers 404.
+ */
+type PausedFields = 'id' | 'source_id' | 'source' | 'url' | 'published_at' | 'day' | 'category';
+export type PausedStory = Pick<Article, PausedFields> & {
+  state: 'paused';
+  /** Whether the editor had retracted it before its source was paused. */
+  retracted: boolean;
+};
+
+export function isPaused(story: Article | PausedStory): story is PausedStory {
+  return story.state === 'paused';
+}
 
 export type Format = 'quick' | 'long';
 
@@ -140,6 +195,12 @@ export type Article = {
   source: Source;
   url: string;
   published_at: string;
+  /**
+   * The day to show it on ("2026-12-21"), when its source gives a date and no time, and for a
+   * score the day its league lists the game on. Null when published_at is a real time. Missing
+   * from an API before #380, and from stories kept on the device before then.
+   */
+  day?: string | null;
   /**
    * Where it sits in the feed: published_at, or for a local decision NoNews got more than a day
    * late, when NoNews got it (#168). Missing from stories kept on the device before then.
@@ -154,6 +215,8 @@ export type Article = {
   headline: string;
   summary: string;
   why_it_matters: string;
+  /** What its source's licence asks to show with the text. Null, or missing, like the licence. */
+  credit?: string | null;
   substance: number;
   sensationalism: number;
   topics: string[];
@@ -190,6 +253,33 @@ export const POLICY_LINKS = {
   /** The privacy policy (wiki/Privacy.md), also the stores' privacy policy URL (#254). */
   privacy: `${REPO}/wiki/Privacy`,
 } as const;
+/** A commit id: 7 to 40 hexadecimal digits, as git abbreviates or writes it in full. */
+const COMMIT = /^[0-9a-f]{7,40}$/;
+
+/**
+ * Where to read the code of a build: the commit it was built from, or the repository's main page
+ * when that isn't known or isn't a commit id.
+ */
+export function sourceUrl(commit: string | undefined): `https://${string}` {
+  const id = commit?.trim().toLowerCase();
+  return id && COMMIT.test(id) ? `${REPO}/tree/${id}` : REPO;
+}
+
+/**
+ * NoNews's source code, which the AGPL asks a network service to offer its users (#429): the
+ * code this build runs. The web image is given its commit (deploy/compose.yaml), and an EAS build
+ * its own (scripts/eas-build-post-install.sh).
+ */
+export const SOURCE_URL = sourceUrl(process.env.EXPO_PUBLIC_SOURCE_COMMIT);
+
+/**
+ * The web version's licences file, written into its build by scripts/write-licences.js. The iOS
+ * and Android apps have none: they show the same list on a screen of their own (#429).
+ */
+export const LICENCES_FILE_URL =
+  process.env.EXPO_OS === 'web' && globalThis.location
+    ? (`${globalThis.location.origin}/licences.txt` as `${string}:${string}`)
+    : null;
 
 /**
  * The feed's quality bar, by section (backend store.BAR; a backend test keeps the two the same).
@@ -227,6 +317,8 @@ export type FeedPage = {
    * /health's last_story). Missing from an API before #270.
    */
   newest_story_at?: string | null;
+  /** The day to call it, like a story's `day`. Missing from an API before #380. */
+  newest_story_day?: string | null;
 };
 
 export type SectionInfo = { title: string; blurb: string };
@@ -246,7 +338,8 @@ export const CATEGORY_INFO: Record<Category, SectionInfo> = {
   },
   sports: {
     title: 'Sports',
-    blurb: 'Results, records, and real achievements. No rumors, hot takes, or drama.',
+    blurb:
+      'Final scores, from the playoffs, the Champions League’s knockout rounds, the last rounds of the men’s NCAA basketball tournament and the teams you follow. No rumors or hot takes.',
   },
 };
 
@@ -284,6 +377,7 @@ export const SOURCE_KIND_LABEL: Record<Source['kind'], string> = {
   public_broadcaster: 'Public broadcaster',
   science: 'Science & research',
   solutions_journalism: 'Solutions journalism',
+  nonprofit_media: 'Nonprofit media',
   sports_media: 'Sports media',
   results: 'Final score',
   unknown: 'Source',
@@ -353,20 +447,76 @@ export function fetchFeed(
   return getJson<FeedPage>(`/v1/feed/${category}?${params}`, options);
 }
 
-/** Leagues with regular-season final scores (backend results.py). */
-export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba'] as const;
+/** Leagues with final scores (backend results.py and football_data.py). */
+export const RESULTS_LEAGUES = ['nba', 'nfl', 'mlb', 'wnba', 'premier-league'] as const;
 
 /**
- * Regular-season final scores since `since`, in every results league. The app keeps only the
- * games of teams the reader follows, so the server never learns which teams those are.
+ * The league of the Champions League's knockout scores. They're for every reader, like playoff
+ * scores, so nobody asks for them by league, and stories about it are tagged as club soccer.
  */
-export function fetchResults(
+export const CHAMPIONS_LEAGUE = 'champions-league';
+/** The league of the College Football Playoff's scores (#461), for every reader too. */
+export const COLLEGE_FOOTBALL = 'college-football';
+/** The league of the men's NCAA basketball tournament's scores (#464), for every reader too. */
+export const COLLEGE_BASKETBALL = 'college-basketball';
+
+/** The most final scores the server sends in one answer (backend api.py MAX_RESULTS). */
+export const RESULTS_PAGE = 200;
+/** Far more pages than any few days' games need, so a broken answer can't keep the app asking. */
+const RESULTS_MAX_PAGES = 5;
+
+type ResultsPage = {
+  items: Article[];
+  /** For the games after a full page. An API from before it pages sends none. */
+  next_cursor?: string | null;
+};
+
+/**
+ * Regular-season final scores since `since`, in every results league, newest first. Playoff
+ * scores are in the main Sports feed, for every reader (#404). The app keeps only the games of
+ * teams the reader follows, so the server never learns which teams those are. A busy few days can
+ * hold more games than one answer, so a full page is followed by the next, from its cursor:
+ * otherwise a followed team's oldest games would drop out with no sign.
+ */
+export async function fetchResults(
   since: string,
   options?: RequestOptions
 ): Promise<{ items: Article[] }> {
-  const params = new URLSearchParams({ since });
-  for (const league of RESULTS_LEAGUES) params.append('leagues', league);
-  return getJson<{ items: Article[] }>(`/v1/feed/sports/results?${params}`, options);
+  const items: Article[] = [];
+  let before: string | null = null;
+  for (let page = 0; page < RESULTS_MAX_PAGES; page++) {
+    const params = new URLSearchParams({ since, limit: String(RESULTS_PAGE) });
+    for (const league of RESULTS_LEAGUES) params.append('leagues', league);
+    if (before) params.set('before', before);
+    const answer = await getJson<ResultsPage>(`/v1/feed/sports/results?${params}`, options);
+    items.push(...answer.items);
+    before = answer.next_cursor ?? null;
+    if (!before) break;
+  }
+  return { items };
+}
+
+/** The outlet a source belongs to, or its own name from an API or a kept story before #382. */
+export function outletName(source: Source): string {
+  return source.outlet ?? source.name;
+}
+
+/**
+ * A story's other versions: those `elsewhere`, from other `outlets` (each counted once), and more
+ * articles from the `same` outlet, which don't mean anyone else reported the story (#382).
+ */
+export function otherVersions({ source, also }: Pick<Article, 'source' | 'also'>): {
+  elsewhere: OtherVersion[];
+  outlets: number;
+  same: OtherVersion[];
+} {
+  const own = outletName(source);
+  const elsewhere = also.filter((v) => outletName(v.source) !== own);
+  return {
+    elsewhere,
+    outlets: new Set(elsewhere.map((v) => outletName(v.source))).size,
+    same: also.filter((v) => outletName(v.source) === own),
+  };
 }
 
 /** A final score from the scores service: no AI chose it or wrote it. */
@@ -374,8 +524,27 @@ export function isResult(article: Pick<Article, 'source'>): boolean {
   return article.source.kind === 'results';
 }
 
-export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article> {
-  return getJson<Article>(`/v1/articles/${encodeURIComponent(id)}`, { signal });
+/**
+ * Who a final score is from, credited as the service asks: football-data.org's terms (7.1)
+ * require these words wherever its data is shown, and College Football Data's and College
+ * Basketball Data's suggest their own.
+ */
+export function scoreCredit(article: Pick<Article, 'source'>): string {
+  switch (article.source.league) {
+    case 'premier-league':
+    case CHAMPIONS_LEAGUE:
+      return 'Football data provided by the Football-Data.org API';
+    case COLLEGE_FOOTBALL:
+      return 'Data provided by CollegeFootballData.com';
+    case COLLEGE_BASKETBALL:
+      return 'Data provided by CollegeBasketballData.com';
+    default:
+      return 'BALLDONTLIE game data';
+  }
+}
+
+export function fetchArticle(id: string, signal?: AbortSignal): Promise<Article | PausedStory> {
+  return getJson<Article | PausedStory>(`/v1/articles/${encodeURIComponent(id)}`, { signal });
 }
 
 export type ReportReason =
@@ -460,6 +629,11 @@ export function fetchSources(signal?: AbortSignal): Promise<Source[]> {
   return getJson<Source[]>('/v1/sources', { signal });
 }
 
+/** The ids of the sources paused for now (#422). A server before then answers 404. */
+export function fetchPausedSources(signal?: AbortSignal): Promise<string[]> {
+  return getJson<string[]>('/v1/sources/paused', { signal });
+}
+
 /** The balance counts, or null while the editor hasn't published them yet (the server's 404). */
 export async function fetchBalance(signal?: AbortSignal): Promise<BalanceReport | null> {
   try {
@@ -471,18 +645,29 @@ export async function fetchBalance(signal?: AbortSignal): Promise<BalanceReport 
 }
 
 /**
- * The day a story is from. Laws, council decisions and some scores come with a date only, which
- * the backend sends as midnight UTC: shown in the reader's time zone, that is the day before in
- * the Americas (#167). So a time of exactly midnight UTC is shown as the date it names.
+ * The day a story is from: the one the server names (story_day.py), else its time's date in the
+ * reader's time zone. Only the server knows how each source writes a date with no time, or that a
+ * game at midnight UTC was played the evening before in New York (#380).
+ */
+export function storyDate(story: Pick<Article, 'published_at' | 'day'>, zone?: string): string {
+  return formatDate(story.day ?? story.published_at, zone);
+}
+
+/** A date with no time, as the server sends a story's day: "2026-12-21". */
+export const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A time's date in the reader's time zone, or a plain date ("2026-12-21") as it is. A time of
+ * exactly midnight UTC is a real time like any other: the server names the day of a story whose
+ * source sends a date only (story_day.py, #428). Stories kept on the device before #380 have no
+ * day, so a law among them can show the day before in the Americas.
  * `zone` is the reader's time zone: the device's unless given.
  */
 export function formatDate(iso: string, zone?: string): string {
-  const d = new Date(iso);
-  const dateOnly = d.getTime() % (24 * 3600 * 1000) === 0;
-  return d.toLocaleDateString(undefined, {
+  return new Date(iso).toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    timeZone: dateOnly ? 'UTC' : zone,
+    timeZone: PLAIN_DATE.test(iso) ? 'UTC' : zone,
   });
 }

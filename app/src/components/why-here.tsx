@@ -5,7 +5,32 @@ import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { type Article, barNotes, categoryInfo, isResult, POLICY_LINKS } from '@/lib/api';
+import {
+  type Article,
+  barNotes,
+  categoryInfo,
+  CHAMPIONS_LEAGUE,
+  COLLEGE_BASKETBALL,
+  isResult,
+  POLICY_LINKS,
+  scoreCredit,
+} from '@/lib/api';
+
+/** How the story was chosen: by the editorial policy, or as a final score (#404 for playoffs). */
+function chosenNote(article: Article, result: boolean): string {
+  if (!result) {
+    return 'An AI model applies NoNews’s public editorial policy to every story from the allowlisted sources. It chose this one and wrote the neutral summary from the source’s own text.';
+  }
+  if (article.source.league === CHAMPIONS_LEAGUE) {
+    return 'A knockout final score. NoNews shows these to every reader, since its editorial policy counts international competitions as significant. It comes straight from the game data: no AI chose it or wrote it.';
+  }
+  if (article.source.league === COLLEGE_BASKETBALL) {
+    return 'A final score from the last four rounds of the men’s NCAA tournament. NoNews shows these to every reader, since its editorial policy counts postseason games as significant. It leaves out the earlier rounds, which have too many games to show everyone. It comes straight from the game data: no AI chose it or wrote it.';
+  }
+  return article.source.postseason
+    ? 'A playoff final score. NoNews shows these to every reader, since its editorial policy counts every postseason game as significant. It comes straight from the game data: no AI chose it or wrote it.'
+    : 'A regular-season final score. NoNews shows these only to readers who follow one of the teams, so the Sports section stays short for everyone else. It comes straight from the game data: no AI chose it or wrote it.';
+}
 
 /** "Why is this here?": how NoNews chose this story, so readers can check it (Philosophy 2.5). */
 export function WhyHere({ article }: { article: Article }) {
@@ -17,7 +42,7 @@ export function WhyHere({ article }: { article: Article }) {
   const bar = barNotes(article.category);
   const result = isResult(article);
   const rows: [string, string][] = result
-    ? [...sectionRow, ['Score from', 'BALLDONTLIE game data']]
+    ? [...sectionRow, ['Score from', scoreCredit(article)]]
     : [
         ...sectionRow,
         ['Substance', `${article.substance} of 5.${bar.substance}`],
@@ -38,16 +63,15 @@ export function WhyHere({ article }: { article: Article }) {
 
   return (
     <ThemedView type="backgroundElement" style={styles.box}>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button">
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}>
         <ThemedText type="smallBold">{open ? '▾' : '▸'} Why is this here?</ThemedText>
       </Pressable>
       {open && (
         <View style={styles.body}>
-          <ThemedText type="small">
-            {result
-              ? 'A regular-season final score. NoNews shows these only to readers who follow one of the teams, so the Sports section stays short for everyone else. It comes straight from the game data: no AI chose it or wrote it.'
-              : 'An AI model applies NoNews’s public editorial policy to every story from the allowlisted sources. It chose this one and wrote the neutral summary from the source’s own text.'}
-          </ThemedText>
+          <ThemedText type="small">{chosenNote(article, result)}</ThemedText>
           {rows.map(([label, value]) => (
             <View key={label} style={styles.row}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.label}>

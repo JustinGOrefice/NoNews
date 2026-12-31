@@ -46,6 +46,18 @@ describe('opened stories', () => {
     expect(result.current).toEqual([true, true]);
   });
 
+  it('undoes a mark it could not write: a story never looks opened when it isn’t', async () => {
+    const { mod, storage } = load();
+    const { result } = await renderHook(() => [mod.useOpened('a'), mod.useOpened('b')]);
+    await act(() => mod.markOpened('a'));
+    jest.spyOn(storage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+    await act(() => expect(mod.markOpened('b')).rejects.toThrow('disk full'));
+    expect(result.current).toEqual([true, false]);
+    await act(() => mod.markOpened('b'));
+    expect(result.current).toEqual([true, true]);
+    expect(Object.keys(JSON.parse((await storage.getItem(KEY))!))).toEqual(['a', 'b']);
+  });
+
   it('marks a story opened when its page opens', async () => {
     const { mod, storage } = load();
     await renderHook(() => mod.useMarkOpened('page'));

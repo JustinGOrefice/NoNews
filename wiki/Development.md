@@ -6,6 +6,7 @@
 uv tool install pre-commit
 pre-commit install                 # runs checks on every commit and push
 cd app && npm run typegen          # Expo route types (fresh clones only)
+npm run licences                   # the packages' licences list (again after npm install)
 ```
 
 The app's pre-commit checks run `npm`, so Node 26 must be on the `PATH` where you commit. With
@@ -20,7 +21,7 @@ profile may not find it.
 | Formatting | `uv run ruff format` | `npm run format` |
 | Types | `uv run mypy` | `npm run typecheck` |
 | Tests (80% coverage floor) | `uv run pytest` | `npm test` |
-| Vulnerable dependencies | `uv run pip-audit` | `npm run audit` |
+| Vulnerable dependencies | `uv run pip-audit` | `npm run audit` (the app's own), `npm run audit:all` (with the build and test tools, which run in the web image's build) |
 | Everything | | `npm run check` |
 
 `pre-commit run --all-files` runs every hook across the repo.
@@ -35,6 +36,10 @@ classify, merge, document links), then checks the API on the database it produce
   email addresses in responses are replaced with `[email removed]` before saving: the
   fixtures are public, and a document can quote a private person's address. A test fails if
   one gets in.
+- **The news outlet is made up:** its feed is written in `tests/integration/scenario.py`
+  (`OUTLET_STORIES`), not recorded, so no outlet's articles are kept in the repository. The
+  one recorded feed is the Federal Register's. The made-up stories' document lookups are real
+  requests, recorded like the rest.
 - **Claude is scripted:** the classifier, screen, matcher and document finder get stand-ins
   that decide from a hash of the headline. No paid calls, and the same answer every time.
 - **The clock is frozen** at the recording time, so date windows match the recorded requests.
@@ -50,7 +55,9 @@ classify, merge, document links), then checks the API on the database it produce
 
   It needs `OPENSTATES_API_KEY`, `CONGRESS_API_KEY` and `COURTLISTENER_TOKEN` in `backend/.env`,
   takes about 2 minutes, and uses about 12 of Open States' 250 daily requests. It refuses to
-  save if a key appears in a response or a service failed. Recordings are byte-exact: the
+  save if a key appears in a response or a service failed. It replaces `http.json.gz`,
+  `meta.json` and `feeds/`, and leaves the rest of the folder alone: `gazette/` holds the Canada
+  Gazette pages saved by hand for `tests/test_canada_gazette.py`. Recordings are byte-exact: the
   whitespace hooks skip them.
 
 ## End-to-end tests
@@ -65,7 +72,8 @@ cd app && npm run e2e
 - **First time:** `npx playwright install chromium`, and on Linux or WSL its system libraries:
   `sudo env "PATH=$PATH" npx playwright install-deps chromium` (the `env` keeps nvm's Node).
 - **Navigate by tapping** tabs, cards and links: `expo serve` answers only `/`, not a
-  screen's own address (the live site answers both, `app/Caddyfile`).
+  screen's own address (the live site answers both, `app/Caddyfile`). To test a screen opened
+  by its address, use the `visit` helper.
 - **Match visible text only** (the `shown` helper): the web stack keeps earlier screens in the
   page, hidden.
 - **Stories** are in `app/e2e/stories.ts` and must match the seed. A backend test checks the

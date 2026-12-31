@@ -55,6 +55,20 @@ def test_checkins_are_rate_limited_per_address(client):
     assert client.post("/v1/feed/sports/feedback", json={"amount": "too_few"}).status_code == 201
 
 
+def test_checkins_have_a_ceiling_across_addresses(store, monkeypatch):
+    """#424: many addresses mustn't inflate the weekly count of returning readers."""
+    monkeypatch.setattr(api_module, "CHECKINS_PER_HOUR_IN_ALL", 3)
+    app = create_app(store)
+    answers = [
+        TestClient(app, client=(f"203.0.113.{n}", 50000))
+        .post("/v1/checkins", json={"returning": True})
+        .status_code
+        for n in range(4)
+    ]
+    assert answers == [201, 201, 201, 429]
+    assert len(checkins(store)) == 3
+
+
 def test_weekly_metrics(store, monkeypatch, capsys):
     this_week = NOW  # Wednesday 2026-12-02
     last_week = NOW - timedelta(weeks=1)
@@ -62,8 +76,8 @@ def test_weekly_metrics(store, monkeypatch, capsys):
         store.add_checkin(returning, last_week)
     for returning in (True, True, False):
         store.add_checkin(returning, this_week)
-    add(store, "a1", "npr-politics", "Council adopts water budget")  # published NOW
-    add(store, "a2", "npr-politics", "Board sets bus fares", hours=-24 * 7)
+    add(store, "a1", "example-news", "Council adopts water budget")  # published NOW
+    add(store, "a2", "example-news", "Board sets bus fares", hours=-24 * 7)
     store.add_feedback("useful", "decisions", this_week, article_id="a1")
     store.add_feedback("not_for_me", "decisions", this_week, article_id="a1", reason="too_minor")
     store.add_feedback("section", "decisions", this_week, reason="about_right")
@@ -98,12 +112,12 @@ def test_metrics_command(store, monkeypatch, capsys):
 
 def test_stories_published_are_counted_as_the_feed_shows_them(store):
     # #166: three outlets' versions of one decision are one story; one below the bar is none.
-    add(store, "a1", "npr-politics", "Council adopts water budget")
-    add(store, "a2", "bbc-world", "Council adopts water budget")
-    add(store, "a3", "pbs-newshour-politics", "Council adopts water budget")
+    add(store, "a1", "example-news", "Council adopts water budget")
+    add(store, "a2", "example-journal", "Council adopts water budget")
+    add(store, "a3", "example-herald", "Council adopts water budget")
     for other in ("a2", "a3"):
         store.set_story(other, "a1")
-    add(store, "thin", "npr-politics", "Board meets", substance=2)
+    add(store, "thin", "example-news", "Board meets", substance=2)
     since = NOW - timedelta(days=1)
     assert store.report_rate(since) == (0, 1)
     assert store.feedback_summary(since)["published"] == {"decisions": 1}

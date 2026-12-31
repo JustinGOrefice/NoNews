@@ -11,7 +11,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from nonews import backends, pipeline
+from nonews import backends, pipeline, sources
 from nonews.api import create_app
 from nonews.cities import MINUTES, Councils, Elms, Legistar, LegistarError
 from nonews.fetch import RawArticle
@@ -20,7 +20,8 @@ from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT, HaikuScreen, 
 from nonews.mesa import MesaMinutes
 from nonews.sacramento import SacramentoMinutes
 from nonews.sanjose import SanJoseMinutes
-from nonews.sources import CITIES, CITY_SOURCES, SOURCES_BY_ID, US_STATES
+from nonews.sources import CITIES, CITIES_BY_SLUG, CITY_SOURCES, SOURCES_BY_ID, US_STATES
+from nonews.store import BACKLOG, local_scopes
 from tests.conftest import NOW
 from tests.test_merge import FakeMessagesClient, add
 
@@ -283,7 +284,7 @@ def test_city_readers_get_their_city_and_state(store):
     add(store, "sea1", "seattle-council", "Seattle caps app-based delivery fees")
     add(store, "wa1", "wa-legislature", "Washington expands paid leave", hours=1)
     add(store, "oak1", "oakland-council", "Oakland declares a homelessness emergency", hours=2)
-    add(store, "n1", "npr-politics", "Senate passes farm bill", hours=3)
+    add(store, "n1", "example-news", "Senate passes farm bill", hours=3)
     api = TestClient(create_app(store))
 
     def ids(**params):
@@ -316,6 +317,55 @@ def test_the_app_lists_the_same_cities():
     block = app.read_text().split("export const US_CITIES")[1].split("};")[0]
     listed = dict(re.findall(r"'(us-[a-z]{2}-[a-z]+)': '([^']+)'", block))
     assert listed == {c.scope: c.name for c in CITIES}
+
+
+def test_a_city_is_on_hold_while_its_service_refuses_or_it_has_no_token(monkeypatch):
+    """#283, #81: readers aren't offered a city that gets no decisions for now."""
+    monkeypatch.setattr(sources, "SERVICES_ON_HOLD", frozenset({"legistar"}))
+    monkeypatch.setattr(sources, "TOKENS_NOT_SET", frozenset({"philadelphia"}))
+    offered = {c.slug for c in CITIES if not sources.on_hold(c)}
+    assert offered == {"chicago", "houston", "mesa"}  # read from the cities' own sites
+    monkeypatch.setattr(sources, "SERVICES_ON_HOLD", frozenset())  # Legistar answers again
+    assert {c.slug for c in CITIES if sources.on_hold(c)} == {"philadelphia"}  # still no token
+    monkeypatch.setattr(sources, "TOKENS_NOT_SET", frozenset())  # and its token is set
+    assert not any(sources.on_hold(c) for c in CITIES)
+
+
+def test_a_city_waits_for_the_service_its_records_come_from():
+    """Sacramento's and San José's minutes are read through Legistar's Web API, so they wait
+    for it like its own cities (#283)."""
+    from nonews import cities, houston, mesa, sacramento, sanjose
+
+    read_from = {
+        "legistar": cities.API,
+        "elms": cities.ELMS_API,
+        "houston": houston.SITE,
+        "mesa": mesa.SITE,
+        "sacramento": sacramento.API,
+        "sanjose": sanjose.API,
+    }
+    for city in CITIES:
+        through_legistar = read_from[city.system].startswith(cities.API)
+        assert (city.service == "legistar") is through_legistar, city.slug
+    assert CITIES_BY_SLUG["sanjose"].service == "legistar"
+    assert CITIES_BY_SLUG["chicago"].service == "elms"
+
+
+def test_the_app_is_offered_only_the_cities_not_on_hold(store, monkeypatch):
+    """The app's city picker offers the councils /v1/sources marks as offered. A city on hold is
+    still listed (About says stories come only from the list) and still fetched, and its stories
+    still reach the readers who picked it before."""
+    assert {f"{c.slug}-council" for c in CITIES if sources.on_hold(c)} == sources.HELD_SOURCE_IDS
+    monkeypatch.setattr("nonews.api.HELD_SOURCE_IDS", frozenset({"seattle-council"}))
+    add(store, "sea1", "seattle-council", "Seattle caps app-based delivery fees")
+    api = TestClient(create_app(store))
+    listed = {s["id"]: s["offered"] for s in api.get("/v1/sources").json()}
+    assert {s.id for s in CITY_SOURCES} <= set(listed)
+    assert {i for i, offered in listed.items() if not offered} == {"seattle-council"}
+    assert "seattle-council" in SOURCES_BY_ID  # what ingest fetches and feeds show
+    feed = api.get("/v1/feed/decisions", params={"region": "us-wa-seattle"}).json()
+    assert [i["id"] for i in feed["items"]] == ["sea1"]
+    assert api.get("/v1/articles/sea1").json()["source"]["name"] == "Seattle City Council"
 
 
 def test_backends_pass_only_the_tokens_that_are_set(monkeypatch):
@@ -426,7 +476,7 @@ def test_chicago_reads_every_page_up_to_a_limit(monkeypatch):
 
     monkeypatch.setattr("nonews.cities.ELMS_MAX_PAGES", 1)
     client, requests = elms([[elms_matter(n) for n in range(3)], [elms_matter(3)]])
-    assert len(client.passed(CHICAGO, SINCE, TODAY)) == 3  # the rest wait for the next poll
+    assert len(client.passed(CHICAGO, SINCE, TODAY)) == 3  # the oldest aren't read
     assert len(requests) == 1
 
 
@@ -546,3 +596,181 @@ def test_a_failed_first_poll_checked_nothing(store):
     with store._conn() as conn:
         [listed] = conn.execute("SELECT listed_at FROM articles WHERE id = 'backlog'").fetchone()
     assert listed == (NOW - timedelta(days=40)).isoformat()
+
+
+# --- After an outage: the look-back counts from the city's last answer (#283) --------------------
+
+DAY = timedelta(days=1)
+
+
+class OneCity:
+    """One city's council, answering with those of its decisions (id: when) passed in the days
+    asked about, or refusing every request. No other city."""
+
+    def __init__(self, decisions=None, source=SEATTLE):
+        self.decisions, self.source = decisions or {}, source
+        self.refusing = False
+        self.asked = []  # the first day of each poll
+
+    def ready(self, source):
+        return source is self.source
+
+    def passed(self, source, since, today):
+        self.asked.append(since)
+        if self.refusing:
+            request = httpx.Request("GET", "https://webapi.legistar.com/v1/x/matters")
+            response = httpx.Response(403, request=request)
+            raise LegistarError("Legistar x answered 403", request=request, response=response)
+        return [
+            RawArticle(aid, source.id, f"https://example.org/{aid}", aid, "", when)
+            for aid, when in self.decisions.items()
+            if since <= when.date() <= today
+        ]
+
+    def vetoed(self, source, since, today):
+        return []
+
+
+def poll(store, city, when):
+    pipeline.fetch_city_decisions(store, city, pipeline.IngestReport(), when)
+
+
+def listed(store):
+    """Every stored article's id, and where it sits in the feed."""
+    with store._conn() as conn:
+        return dict(conn.execute("SELECT id, listed_at FROM articles").fetchall())
+
+
+def refuse_until(store, city, start, end):
+    """The city refuses every poll, one a day, from `start` until just before `end`."""
+    city.refusing = True
+    when = start
+    while when < end:
+        poll(store, city, when)
+        when += DAY
+    city.refusing = False
+
+
+def test_a_first_run_and_a_normal_run_look_back_the_usual_time(store):
+    city = OneCity()
+    poll(store, city, NOW)
+    poll(store, city, NOW + timedelta(hours=6))
+    usual = (NOW - pipeline.CITY_LOOKBACK).date()
+    assert city.asked == [usual, usual]  # counted from now, then from six hours before
+    poll(store, city, NOW + timedelta(hours=30))
+    assert city.asked[-1] == usual  # at most a day more than the look-back from now
+
+
+def test_decisions_passed_in_a_long_outage_are_read_once_it_ends(store):
+    back = NOW + 40 * DAY
+    city = OneCity(
+        {
+            "early": NOW + 2 * DAY,  # 38 days old when the city answers again
+            "recent": back - 3 * DAY,
+            "older": NOW - 30 * DAY,  # before any look-back
+        }
+    )
+    poll(store, city, NOW)
+    assert listed(store) == {}
+    refuse_until(store, city, NOW + DAY, back)
+    poll(store, city, back)
+    assert city.asked[-1] == (NOW - pipeline.CITY_LOOKBACK).date()
+    assert set(listed(store)) == {"early", "recent"}
+    # It has answered, so the next poll is a normal one again.
+    poll(store, city, back + DAY)
+    assert city.asked[-1] == (back - pipeline.CITY_LOOKBACK).date()
+
+
+def test_a_city_that_never_answered_counts_from_when_it_was_first_asked(store):
+    """Legistar was already refusing every request when the server first started."""
+    back = NOW + 40 * DAY
+    city = OneCity({"early": NOW - 5 * DAY, "later": NOW + 20 * DAY})
+    refuse_until(store, city, NOW, back)
+    assert store.last_ok(SEATTLE.id) is None
+    poll(store, city, back)
+    assert city.asked[-1] == (NOW - pipeline.CITY_LOOKBACK).date()
+    # A backlog, not news: each keeps its own time in the feed (#168).
+    assert listed(store) == {
+        "early": (NOW - 5 * DAY).isoformat(),
+        "later": (NOW + 20 * DAY).isoformat(),
+    }
+
+
+@pytest.mark.parametrize("source", [SEATTLE, SOURCES_BY_ID["sanjose-council"]])
+def test_the_look_back_after_an_outage_has_a_limit(store, source):
+    city = OneCity(source=source)
+    poll(store, city, NOW)
+    back = NOW + pipeline.CITY_GAP_MAX + 30 * DAY
+    refuse_until(store, city, back - 3 * DAY, back)
+    poll(store, city, back)
+    lookback = next(c for c in CITIES if source.id == f"{c.slug}-council").lookback
+    usual = lookback or pipeline.CITY_LOOKBACK  # San José's 45 days, for its late minutes
+    assert city.asked[-1] == (back - pipeline.CITY_GAP_MAX - usual).date()
+
+
+def test_after_an_outage_only_what_was_posted_late_is_listed_as_new(store):
+    """#168's rule, over a long gap. Minutes for a meeting before the outage, posted during it,
+    are late; what the council passed during it keeps its own time."""
+    back = NOW + 60 * DAY
+    city = OneCity(source=SOURCES_BY_ID["sanjose-council"])
+    poll(store, city, NOW)
+    refuse_until(store, city, NOW + DAY, back)
+    city.decisions = {"posted-late": NOW - 14 * DAY, "during": NOW + 7 * DAY}
+    poll(store, city, back)
+    assert listed(store) == {
+        "posted-late": back.isoformat(),
+        "during": (NOW + 7 * DAY).isoformat(),
+    }
+
+
+def test_an_outages_backlog_costs_calls_only_for_a_city_someone_reads(store):
+    """The whole outage is stored. Only a wanted city's last BACKLOG days are classified."""
+    back = NOW + 60 * DAY
+    city = OneCity({"old": back - BACKLOG - DAY, "recent": back - BACKLOG + DAY})
+    refuse_until(store, city, NOW, back)
+    poll(store, city, back)
+    assert set(listed(store)) == {"old", "recent"}
+    assert store.pending(50, back) == []
+    store.want(local_scopes("us-wa-seattle"), back)
+    assert [a.id for a in store.pending(50, back)] == ["recent"]
+
+
+def dated_legistar(matters):
+    """A Legistar client whose API answers with the `matters` in the filter's dates, newest
+    first, as many as asked for. Also each request's last day and page size."""
+    asked = []
+
+    def handler(request):
+        params = request.url.params
+        first, last = re.findall(r"datetime'([\d-]+)'", params["$filter"])
+        asked.append(last)
+        within = [m for m in matters if first <= m["MatterPassedDate"][:10] <= last]
+        within.sort(key=lambda m: m["MatterPassedDate"], reverse=True)
+        return httpx.Response(200, json=within[: int(params["$top"])])
+
+    return Legistar(None, httpx.Client(transport=httpx.MockTransport(handler))), asked
+
+
+def test_a_long_look_back_reads_every_legistar_page(monkeypatch, caplog):
+    monkeypatch.setattr("nonews.cities.TOP", 3)
+    days = ["2026-12-01", "2026-11-30", "2026-11-28", "2026-11-28", "2026-11-26", "2026-11-25"]
+    items = [matter(n, passed=day) for n, day in enumerate(days, 1)]
+    client, asked = dated_legistar(items)
+    files = [a.title.split(":")[0] for a in client.passed(SEATTLE, SINCE, TODAY)]
+    assert files == [f"Seattle CB {n}" for n in range(1, 7)]  # each once
+    assert asked == ["2026-12-02", "2026-11-28", "2026-11-26"]
+    assert caplog.text == ""
+
+    monkeypatch.setattr("nonews.cities.MAX_PAGES", 1)
+    client, asked = dated_legistar(items)
+    assert len(client.passed(SEATTLE, SINCE, TODAY)) == 3
+    assert len(asked) == 1
+    assert "seattle: items passed before 2026-11-28 weren't all read" in caplog.text
+
+
+def test_a_full_legistar_page_of_one_day_ends_the_read(monkeypatch, caplog):
+    monkeypatch.setattr("nonews.cities.TOP", 2)
+    client, asked = dated_legistar([matter(n, passed="2026-12-01") for n in range(1, 4)])
+    assert len(client.passed(SEATTLE, SINCE, TODAY)) == 2
+    assert asked == ["2026-12-02", "2026-12-01"]  # not the same request again and again
+    assert "weren't all read" in caplog.text

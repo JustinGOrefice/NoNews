@@ -7,6 +7,8 @@ from typing import Literal, get_args
 
 from .cities import Councils, Legistar
 from .classify import Classifier, VerdictClassifier
+from .college_basketball import CollegeBasketball
+from .college_football import CollegeFootball
 from .costs import Meter
 from .documents import (
     Congress,
@@ -17,12 +19,15 @@ from .documents import (
     Resolver,
     StoredNationalActs,
     StoredStateLaws,
+    SupremeCourt,
 )
+from .football_data import FootballData
 from .local_screen import HaikuScreen, LocalScreen
 from .merge import ClaudeMatcher, Matcher
 from .national_laws import NationalLaws
 from .ollama import OllamaClassifier
-from .results import BallDontLie
+from .regulations import Regulations
+from .results import BallDontLie, ResultsReader
 from .sources import CITIES
 from .states import OpenStates
 from .tagger import Tagger
@@ -62,8 +67,12 @@ def make_document_finder(
         resolvers.append(StoredNationalActs(store))
     if key := os.environ.get("CONGRESS_API_KEY"):
         resolvers.append(Congress(key))
-    if token := os.environ.get("COURTLISTENER_TOKEN"):
-        resolvers.append(CourtListener(token))
+    token = os.environ.get("COURTLISTENER_TOKEN")
+    courtlistener = CourtListener(token) if token else None
+    # Before CourtListener: the Supreme Court's own lists take its rulings, with no key.
+    resolvers.append(SupremeCourt(courtlistener))
+    if courtlistener:
+        resolvers.append(courtlistener)
     return DocumentFinder(resolvers, meter=meter)
 
 
@@ -92,10 +101,24 @@ def make_national_law_fetcher() -> NationalLaws:
     return NationalLaws()
 
 
-def make_results_fetcher() -> BallDontLie | None:
-    """Regular-season final scores for followers of the teams, when BALLDONTLIE_API_KEY is set."""
-    key = os.environ.get("BALLDONTLIE_API_KEY")
-    return BallDontLie(key) if key else None
+def make_regulation_fetcher() -> Regulations:
+    """New regulations in Canada and Australia (#289). Their services need no key."""
+    return Regulations()
+
+
+def make_results_fetchers() -> list[ResultsReader]:
+    """Final scores, each service's when its key is set: BALLDONTLIE's leagues
+    (BALLDONTLIE_API_KEY), the Premier League (#74) and the Champions League's knockout rounds
+    (#404, FOOTBALL_DATA_API_KEY), and the College Football Playoff (#461) and the men's NCAA
+    basketball tournament (#464), two services with one key (CFBD_API_KEY)."""
+    readers: list[ResultsReader] = []
+    if key := os.environ.get("BALLDONTLIE_API_KEY"):
+        readers.append(BallDontLie(key))
+    if key := os.environ.get("FOOTBALL_DATA_API_KEY"):
+        readers.append(FootballData(key))
+    if key := os.environ.get("CFBD_API_KEY"):
+        readers += [CollegeFootball(key), CollegeBasketball(key)]
+    return readers
 
 
 def make_local_screen(meter: Meter | None = None) -> LocalScreen | None:

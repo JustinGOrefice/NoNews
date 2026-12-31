@@ -9,7 +9,6 @@ readings, tagged (delayed) items and motions don't.
 
 from __future__ import annotations
 
-import io
 import logging
 import re
 from dataclasses import dataclass
@@ -17,16 +16,17 @@ from datetime import UTC, date, datetime
 from itertools import pairwise
 
 import httpx
-from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from .fetch import RawArticle, article_id, clean_text, http_client
+from .fetch import RawArticle, article_id, clean_text, http_client, own_link, pdf_pages
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
 
 SITE = "https://www.houstontx.gov"
-INDEX = f"{SITE}/citysec/agenda/agendaindex.html"
+# The archive page. Since 2026-12-24 the old address, agendaindex.html, answers a redirect to this
+# one over plain HTTP, which NoNews doesn't follow (#425), so it asks for this one directly (#449).
+INDEX = f"{SITE}/citysec/agenda/agendaindex"
 HTTP_TIMEOUT_S = 60
 DESCRIPTION_CHARS = 1200
 HEADLINE_CHARS = 200
@@ -94,7 +94,7 @@ class HoustonMinutes:
                 pdf = self._get(url).content
                 found = minutes_articles(source, city, url, pdf, began)
             except (httpx.HTTPError, PdfReadError) as e:
-                log.warning("%s: minutes %s skipped: %s", city.slug, began, type(e).__name__)
+                log.warning("%s: minutes %s skipped: %s: %s", city.slug, began, type(e).__name__, e)
                 continue
             if not found:
                 log.info("%s: no adopted ordinances or resolutions in %s", city.slug, url)
@@ -105,7 +105,8 @@ class HoustonMinutes:
         try:
             resp = self.http.get(url)
         except httpx.HTTPError as e:
-            raise httpx.TransportError(f"Houston City Secretary: {type(e).__name__}") from None
+            # The error's own text says what failed, such as the address a redirect was refused for.
+            raise httpx.TransportError(f"Houston City Secretary: {type(e).__name__}: {e}") from None
         if resp.is_error:
             raise httpx.HTTPStatusError(
                 f"Houston City Secretary answered {resp.status_code}",
@@ -123,14 +124,16 @@ def minutes_links(index: str) -> list[tuple[str, date]]:
             began = date(int(stamp[:4]), int(stamp[4:6]), int(stamp[6:]))
         except ValueError:
             continue
-        found[href if href.startswith("http") else f"{SITE}{href}"] = began
+        link = own_link(href, SITE) if href.startswith("http") else f"{SITE}{href}"
+        if link:
+            found[link] = began
     return sorted(found.items(), key=lambda item: item[1], reverse=True)
 
 
 def minutes_articles(
     source: Source, city: City, url: str, pdf: bytes, began: date
 ) -> list[RawArticle]:
-    pages = [page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages]
+    pages = pdf_pages(pdf, url)
     voted = session_end(pages[0] if pages else "") or began
     articles = []
     for d in decisions(pages):
