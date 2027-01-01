@@ -536,7 +536,8 @@ def with_summaries(
 # which covers evening games in the Americas that end after midnight UTC, and after an outage for
 # the days it missed too (_results_days). One request a source, up to results.MAX_PAGES, though
 # two days of a league's games fit in one: to BALLDONTLIE, 4 an hour, 5 in a month with one
-# league's playoffs and 6 in September and October (the WNBA's and MLB's), and 1 to
+# league's playoffs and 6 in September and October (the WNBA's and MLB's), plus 3 for the NFL's
+# schedule while one of its finished games is among those days (results.own_stadiums), and 1 to
 # football-data.org, 2 from February to June (the Champions League's knockout rounds).
 # College Football Data and College Basketball Data share an allowance by the month, so they're
 # asked less often (college_football.py, college_basketball.py).

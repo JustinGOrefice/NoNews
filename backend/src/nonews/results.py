@@ -23,7 +23,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
-from collections.abc import Callable
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
@@ -41,8 +42,8 @@ API = "https://api.balldontlie.io"
 HOMEPAGE = "https://www.balldontlie.io/"
 HTTP_TIMEOUT_S = 30
 PER_PAGE = 100  # the most the API returns at once
-# Per league per run. A full NBA or MLB slate over two days fits in one, and the longest catch-up
-# after an outage (pipeline.RESULTS_GAP_MAX) in two.
+# Per list of games asked for. A full NBA or MLB slate over two days fits in one, the longest
+# catch-up after an outage (pipeline.RESULTS_GAP_MAX) in two, and an NFL season (272) in three.
 MAX_PAGES = 3
 # 5 requests a minute on the free tier. A 429 waits once, then fails until the next run.
 REQUEST_GAP_S = 13.0
@@ -98,6 +99,10 @@ class LeagueApi:
     # The playoff rounds normally played at one of the two teams' own stadiums, by the game's
     # `week`, in a league whose others aren't (#486). None: all of them are.
     home_weeks: frozenset[int] | None = None
+    # The request filter for one season's games, in a league that plays some away from the home
+    # team's own stadium, such as the NFL's games abroad (#486). The season's schedule shows which.
+    # None: every game is taken to be at the home team's.
+    season: str | None = None
 
 
 LEAGUES: dict[str, LeagueApi] = {
@@ -122,11 +127,13 @@ LEAGUES: dict[str, LeagueApi] = {
         ("season_types[]", 2),  # 1 preseason, 2 regular season, 3 postseason
         ("season_types[]", 3),
         frozenset({1, 2}),  # wild card weekend to the Super Bowl
-        # The wild card round (week 1 in a real answer, #423), the divisional round and the
-        # conference championships. The Super Bowl comes after them, at a stadium picked years
-        # ahead, whichever teams play. The service has no field that says a site is neutral (its
-        # published definition, read 2027-01-01).
+        # The wild card round, the divisional round and the conference championships. The Super
+        # Bowl comes after them (week 5 in February 2026's real answer), at a stadium picked years
+        # ahead. That can turn out to be the listed home team's own, so the week decides, not the
+        # stadium. The service has no field that says a site is neutral (its published definition,
+        # read 2027-01-01).
         home_weeks=frozenset({1, 2, 3}),
+        season="seasons[]",
     ),
     "wnba": LeagueApi(
         "/wnba/v1/games",
@@ -172,6 +179,7 @@ class BallDontLie:
         self.headers = {"Authorization": api_key}
         self.gap_s, self.sleep = gap_s, sleep
         self.last: float | None = None  # monotonic time of the last request
+        self.stadiums: dict[tuple[str, int], dict[str, str]] = {}  # by league and season
 
     def _get(self, path: str, params: httpx.QueryParams) -> dict[str, Any]:
         for attempt in range(2):
@@ -197,23 +205,61 @@ class BallDontLie:
         if source.postseason and not any(d.month in api.playoff_months for d in days):
             return games
         kind = api.playoffs if source.postseason else api.regular
+        for game in self._games(api, *(("dates[]", d.isoformat()) for d in days), kind):
+            neutral = is_final(game) and self._neutral(source, league, api, game)
+            written = write_up(source, league, api, game, neutral=neutral)
+            if written:
+                games.append(written)
+        return games
+
+    def _games(self, api: LeagueApi, *filters: tuple[str, str | int]) -> Iterator[dict[str, Any]]:
+        """The league's games that match, page by page."""
         cursor: Any = None
         for _ in range(MAX_PAGES):
-            params: list[tuple[str, str | int | float | bool | None]] = [
-                ("dates[]", d.isoformat()) for d in days
-            ]
-            params += [kind, ("per_page", PER_PAGE)]
+            params: list[tuple[str, str | int | float | bool | None]] = [*filters]
+            params.append(("per_page", PER_PAGE))
             if cursor is not None:
                 params.append(("cursor", cursor))
             body = self._get(api.path, httpx.QueryParams(params))
-            for game in body.get("data", []):
-                written = write_up(source, league, api, game)
-                if written:
-                    games.append(written)
+            yield from body.get("data", [])
             cursor = (body.get("meta") or {}).get("next_cursor")
             if cursor is None:
                 break
-        return games
+
+    def _neutral(self, source: Source, league: str, api: LeagueApi, game: dict[str, Any]) -> bool:
+        """Whether a game wasn't at the home team's own stadium, or that can't be told (#486): the
+        Super Bowl, the NFL's games abroad, and one moved by a storm or a fire."""
+        if source.postseason and api.home_weeks and game.get("week") not in api.home_weeks:
+            return True
+        if api.season is None:
+            return False
+        season: int | None = game.get("season")
+        venue: str | None = game.get("venue")
+        if season is None or not venue:
+            return True
+        if (league, season) not in self.stadiums:  # asked once a run: the reader is made for it
+            self.stadiums[league, season] = {}
+            try:
+                schedule = self._games(api, (api.season, season), api.regular)
+                self.stadiums[league, season] = own_stadiums(api, schedule)
+            except httpx.HTTPError as e:  # the scores matter more than who was at home
+                log.warning("%s scores written without home or road: no schedule: %s", league, e)
+        return self.stadiums[league, season].get(_dig(game, (api.home, api.name))) != venue
+
+
+def own_stadiums(api: LeagueApi, schedule: Iterable[dict[str, Any]]) -> dict[str, str]:
+    """Each team's own stadium: where the season's schedule puts more than half of its home games.
+    Told from the schedule, since stadiums change their names and teams their stadiums. In 2026's
+    this left out the nine games abroad and no other (read 2027-01-01, #486)."""
+    at: defaultdict[str, Counter[str | None]] = defaultdict(Counter)
+    for game in schedule:
+        at[_dig(game, (api.home, api.name))][game.get("venue")] += 1
+    own = {}
+    for team, venues in at.items():
+        venue, games = venues.most_common(1)[0]
+        if venue and games * 2 > venues.total():
+            own[team] = venue
+    return own
 
 
 def is_final(game: dict[str, Any]) -> bool:
@@ -276,8 +322,8 @@ NFL_CLUBS = frozenset(name for name, _, _ in TEAMS["nfl"])
 
 
 def _between_clubs(source: Source, league: str, home: str, away: str) -> bool:
-    """False for an NFL playoff game whose sides aren't both clubs: the Pro Bowl, if the service's
-    playoff filter lets it through (#486). Nobody has seen whether it does."""
+    """False for an NFL playoff game whose sides aren't both clubs: the Pro Bowl, should the
+    service's playoff filter ever let it through (#486). It didn't in February 2026."""
     if not source.postseason or league != "nfl" or {home, away} <= NFL_CLUBS:
         return True
     log.warning("NFL playoff game skipped: %s and %s aren't both clubs", away, home)
@@ -285,11 +331,12 @@ def _between_clubs(source: Source, league: str, home: str, away: str) -> bool:
 
 
 def write_up(
-    source: Source, league: str, api: LeagueApi, game: dict[str, Any]
+    source: Source, league: str, api: LeagueApi, game: dict[str, Any], *, neutral: bool = False
 ) -> tuple[RawArticle, Verdict] | None:
     """A finished game as an article and its verdict, or None to skip it: a regular-season
     game for a results source, a playoff game for a postseason one. The request asks for that
-    kind only; a game that says it's of another type is skipped all the same."""
+    kind only; a game that says it's of another type is skipped all the same. One at a `neutral`
+    site is written without "at home" or "on the road"."""
     if not is_final(game):
         return None
     if source.postseason:
@@ -316,9 +363,7 @@ def write_up(
         winner, loser = (home, away) if won_home else (away, home)
         high, low = max(home_score, away_score), min(home_score, away_score)
         headline = f"{winner} beat {loser} {high}-{low}"
-        where = " at home" if won_home else " on the road"
-        if source.postseason and api.home_weeks and game.get("week") not in api.home_weeks:
-            where = ""  # at a neutral site, or it can't be told
+        where = "" if neutral else " at home" if won_home else " on the road"
         summary = f"The {winner} beat the {loser} {high}-{low}{where} on {day}."
     summary += f" {label} {'playoffs' if source.postseason else 'regular season'}, final score."
     return scored(
