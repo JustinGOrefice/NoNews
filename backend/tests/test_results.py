@@ -424,6 +424,9 @@ def test_a_corrected_final_score_replaces_the_old_one_as_a_public_correction(sto
     reworded = replace(article, description="The Celtics won.")  # new wording, same score
     assert store.add_results([(reworded, verdict)], NOW, "balldontlie") == 0
     assert store.get(gid)["corrections"] == []
+    other = nba_game(2, "Utah Jazz", "Denver Nuggets", 99, 120, datetime=NOW.isoformat())
+    assert poll(other, NOW) == 1
+    assert [g["corrected"] for g in store.results(["nba"])] == [False, False]
 
     later = NOW + timedelta(hours=1)
     assert poll({**game, "visitor_team_score": 114}, later) == 0  # the service corrects it
@@ -433,7 +436,14 @@ def test_a_corrected_final_score_replaces_the_old_one_as_a_public_correction(sto
     [correction] = item["corrections"]
     assert correction["kind"] == "source_correction"
     assert correction["before"]["headline"] == "Boston Celtics beat New York Knicks 112-104"
-    assert store.stats() == {"included": 1}
+    assert store.stats() == {"included": 2}
+    # Its card says "Corrected" among the followers' scores too (#488).
+    params = {"leagues": ["nba"], "since": NOW.isoformat()}
+    answer = TestClient(create_app(store)).get("/v1/feed/sports/results", params=params).json()
+    assert {g["id"]: g["corrected"] for g in answer["items"]} == {
+        gid: True,
+        write_up(NBA, "nba", LEAGUES["nba"], other)[0].id: False,
+    }
 
     # A score the editor retracted stays as it was.
     store.retract(gid, "wrong game", later)
