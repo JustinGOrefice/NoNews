@@ -180,7 +180,10 @@ Playoff scores are their own sources (`playoffs-nba` and so on, `POSTSEASON_SOUR
 playoffs can have games: the NFL in January and February, the NBA April to June, the WNBA
 September and October, MLB September to November. That adds at most one request an hour per
 league in those months. They're written up like the other scores, with no AI call, and shown in
-the main Sports feed. The NBA's play-in and NBA Cup final aren't included. All four filters were
+the main Sports feed. The NBA's play-in and NBA Cup final aren't included, nor is an NFL playoff
+game whose sides aren't both NFL clubs, such as the Pro Bowl. The Super Bowl is written up without
+"at home" or "on the road", since its stadium is picked years ahead, whichever teams play
+([#486](https://github.com/JustinGOrefice/NoNews/issues/486)). All four filters were
 checked with real answers on 2026-12-26, and the NBA's left out the play-in's days
 ([#423](https://github.com/JustinGOrefice/NoNews/issues/423)). The Champions League's knockout
 rounds are a postseason source too, from football-data.org. So are the College Football Playoff,

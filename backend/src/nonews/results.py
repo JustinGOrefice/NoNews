@@ -33,6 +33,7 @@ import httpx
 from .classify import Verdict
 from .fetch import RawArticle, clean_text, http_client
 from .sources import RESULTS_LEAGUES, Source
+from .teams import TEAMS
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +95,9 @@ class LeagueApi:
     # postseason can have games in. No request is made when none of the days asked about is in them.
     playoffs: tuple[str, str | int]
     playoff_months: frozenset[int]
+    # The playoff rounds normally played at one of the two teams' own stadiums, by the game's
+    # `week`, in a league whose others aren't (#486). None: all of them are.
+    home_weeks: frozenset[int] | None = None
 
 
 LEAGUES: dict[str, LeagueApi] = {
@@ -118,6 +122,11 @@ LEAGUES: dict[str, LeagueApi] = {
         ("season_types[]", 2),  # 1 preseason, 2 regular season, 3 postseason
         ("season_types[]", 3),
         frozenset({1, 2}),  # wild card weekend to the Super Bowl
+        # The wild card round (week 1 in a real answer, #423), the divisional round and the
+        # conference championships. The Super Bowl comes after them, at a stadium picked years
+        # ahead, whichever teams play. The service has no field that says a site is neutral (its
+        # published definition, read 2027-01-01).
+        home_weeks=frozenset({1, 2, 3}),
     ),
     "wnba": LeagueApi(
         "/wnba/v1/games",
@@ -263,6 +272,18 @@ def game_day(game: dict[str, Any], when: datetime) -> date:
         return (when - SCHEDULE_OFFSET).date()
 
 
+NFL_CLUBS = frozenset(name for name, _, _ in TEAMS["nfl"])
+
+
+def _between_clubs(source: Source, league: str, home: str, away: str) -> bool:
+    """False for an NFL playoff game whose sides aren't both clubs: the Pro Bowl, if the service's
+    playoff filter lets it through (#486). Nobody has seen whether it does."""
+    if not source.postseason or league != "nfl" or {home, away} <= NFL_CLUBS:
+        return True
+    log.warning("NFL playoff game skipped: %s and %s aren't both clubs", away, home)
+    return False
+
+
 def write_up(
     source: Source, league: str, api: LeagueApi, game: dict[str, Any]
 ) -> tuple[RawArticle, Verdict] | None:
@@ -282,7 +303,7 @@ def write_up(
     when = _when(game)
     if not (home and away and isinstance(home_score, int) and isinstance(away_score, int)):
         return None
-    if when is None or game.get("id") is None:
+    if when is None or game.get("id") is None or not _between_clubs(source, league, home, away):
         return None
     label = RESULTS_LEAGUES[league]
     played = game_day(game, when)
@@ -295,8 +316,10 @@ def write_up(
         winner, loser = (home, away) if won_home else (away, home)
         high, low = max(home_score, away_score), min(home_score, away_score)
         headline = f"{winner} beat {loser} {high}-{low}"
-        where = "at home" if won_home else "on the road"
-        summary = f"The {winner} beat the {loser} {high}-{low} {where} on {day}."
+        where = " at home" if won_home else " on the road"
+        if source.postseason and api.home_weeks and game.get("week") not in api.home_weeks:
+            where = ""  # at a neutral site, or it can't be told
+        summary = f"The {winner} beat the {loser} {high}-{low}{where} on {day}."
     summary += f" {label} {'playoffs' if source.postseason else 'regular season'}, final score."
     return scored(
         source,
