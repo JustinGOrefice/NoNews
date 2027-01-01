@@ -782,7 +782,8 @@ class Store:
         params.append(limit)
         with self._conn() as conn:
             rows = conn.execute(sql, params).fetchall()
-        return [{**_public(r), "corrected": False, "also": []} for r in rows]
+            corrected = self._corrected(conn, [r["id"] for r in rows])
+        return [{**_public(r), "corrected": r["id"] in corrected, "also": []} for r in rows]
 
     def unseen(self, ids: list[str]) -> set[str]:
         """The ids among these that no stored article has."""
@@ -985,11 +986,7 @@ class Store:
             leads = self._leads(conn, page, limit)
             stories = [a["story"] for a in leads]
             also = self._versions(conn, stories, min_rank=2)
-            corrected = {
-                h["article_id"]
-                for h in self._history(conn, [a["id"] for a in leads] or [""])
-                if h["kind"] in PUBLIC_KINDS
-            }
+            corrected = self._corrected(conn, [a["id"] for a in leads])
         by_story: dict[str, list[dict[str, Any]]] = {}
         for o in also:
             by_story.setdefault(o.pop("story"), []).append(o)
@@ -1907,6 +1904,11 @@ class Store:
             ids,
         ).fetchall()
         return [{**dict(r), "before": json.loads(r["before"])} for r in rows]
+
+    def _corrected(self, conn: sqlite3.Connection, ids: list[str]) -> set[str]:
+        """Which of these articles have a public correction: their cards say "Corrected"."""
+        history = self._history(conn, ids or [""])
+        return {h["article_id"] for h in history if h["kind"] in PUBLIC_KINDS}
 
     @staticmethod
     def _leads(conn: sqlite3.Connection, page: _Page, limit: int) -> list[dict[str, Any]]:
