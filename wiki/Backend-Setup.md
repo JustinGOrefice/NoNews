@@ -500,7 +500,10 @@ decisions are read. If they fail too, only the city is listed. A check whose lat
 days old, because the city was down or its token was removed, isn't listed until it fails again.
 Two things don't count as a source failing:
 - **An API's rate limit (429).** NoNews used up its own quota, so the error is in that run's report
-  only. A feed that answers 429 does count: NoNews has no quota there, so it's being turned away.
+  only. A feed or a city that answers 429 does count: NoNews has no quota there, so it's being
+  turned away. The run then asks nothing more of that city's service, and goes on to the cities on
+  other services. The next run asks again, unlike after a 401 or 403, and starts with the cities
+  that weren't failing ([#489](https://github.com/JustinGOrefice/NoNews/issues/489)).
 - **A source NoNews stopped asking**, for example after its city token or API key was removed.
   When its latest failure is more than two days old, it's listed apart, under "Not asked since
   failing", and never marked.
