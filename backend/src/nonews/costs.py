@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
@@ -19,17 +21,55 @@ import httpx
 
 log = logging.getLogger(__name__)
 
+
+class OutOfCreditError(anthropic.BadRequestError):
+    """The account has no credit left, or reached a spend limit set in the Console (#510)."""
+
+
+# How the API's message starts then. It answers with the same 400 as for a request it can't use,
+# and no error code, so only the message tells them apart. The SDK advises against matching on
+# it, since the wording can change: then a refusal counts against the article again, as any other
+# 400 does. Treating every 400 as the account's would be worse, as one article that is always
+# refused would stop every run. Anthropic documents the two limits' wording
+# (https://platform.claude.com/docs/en/api/rate-limits) but not the first, which is from the
+# answers we got on 2026-12-26 (#510).
+OUT_OF_CREDIT = (
+    "Your credit balance is too low",
+    "You have reached your specified API usage limits",
+    "You have reached your specified workspace API usage limits",
+)
+
 # Errors about the account rather than the request: a bad or revoked key (401), billing or a
-# linked organization's spend limit (402), a key without access (403), an organization on hold.
-# Every call fails the same way until someone fixes it, so they stop the run and leave articles
-# pending, never count as an article's failed attempt. (Spend caps answered with 429 are
-# RateLimitErrors, which already stop the run.)
+# linked organization's spend limit (402), a key without access (403), an organization on hold,
+# no credit left or a spend limit set in the Console reached (400, by claude_call). Every call
+# fails the same way until someone fixes it or the limit resets, so they stop the run and leave
+# articles pending, never count as an article's failed attempt. (The spend cap of the account's
+# tier is answered with 429, a RateLimitError. That stops the run too, unless it is a single
+# review call that is refused: then the story is kept as classified.)
 ACCOUNT_ERRORS: tuple[type[anthropic.APIStatusError], ...] = (
     anthropic.AuthenticationError,
     anthropic.PaymentRequiredError,
     anthropic.PermissionDeniedError,
     anthropic.OrganizationOnHoldError,
+    OutOfCreditError,
 )
+
+
+def out_of_credit(message: str | None) -> bool:
+    """Whether the API's error message says the account can't pay for the call."""
+    return message is not None and message.startswith(OUT_OF_CREDIT)
+
+
+@contextmanager
+def claude_call() -> Iterator[None]:
+    """Goes around each call to Claude, so that a refusal for lack of credit is raised as
+    OutOfCreditError, one of ACCOUNT_ERRORS, and not as an ordinary BadRequestError."""
+    try:
+        yield
+    except anthropic.BadRequestError as e:
+        if not out_of_credit(e.api_message):
+            raise
+        raise OutOfCreditError(e.message, response=e.response, body=e.body) from None
 
 
 def server_down(e: anthropic.APIError) -> bool:
@@ -44,8 +84,10 @@ def server_down(e: anthropic.APIError) -> bool:
 
 
 def account_problem(e: anthropic.APIStatusError) -> str:
-    """A log line for an account error, without the response body."""
-    return f"Claude API refused the account ({e.status_code} {type(e).__name__})"
+    """A log line for an account error, without the response body. For lack of credit, with the
+    API's message: it says whether credit or a limit ran out, and when a limit resets."""
+    problem = f"Claude API refused the account ({e.status_code} {type(e).__name__})"
+    return f"{problem}: {e.api_message}" if isinstance(e, OutOfCreditError) else problem
 
 
 def daily_budget() -> float | None:

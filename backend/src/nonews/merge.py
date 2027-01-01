@@ -22,7 +22,7 @@ from typing import Protocol
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import ACCOUNT_ERRORS, Meter, account_problem, server_down
+from .costs import ACCOUNT_ERRORS, Meter, account_problem, claude_call, server_down
 from .sources import SOURCES_BY_ID
 
 log = logging.getLogger(__name__)
@@ -121,16 +121,17 @@ class ClaudeMatcher:
             "new_article": item.brief(),
             "candidates": {str(i + 1): c.brief() for i, c in enumerate(candidates)},
         }
-        message = self.client.messages.create(
-            model=self.model,
-            max_tokens=1000,
-            system=MATCH_PROMPT,
-            output_config={
-                "effort": "low",
-                "format": {"type": "json_schema", "schema": Match.model_json_schema()},
-            },
-            messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
-        )
+        with claude_call():
+            message = self.client.messages.create(
+                model=self.model,
+                max_tokens=1000,
+                system=MATCH_PROMPT,
+                output_config={
+                    "effort": "low",
+                    "format": {"type": "json_schema", "schema": Match.model_json_schema()},
+                },
+                messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+            )
         if self.meter is not None:
             self.meter.record("match", self.model, message)
         text = next((b.text for b in message.content if b.type == "text"), None)

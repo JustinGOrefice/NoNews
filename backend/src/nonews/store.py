@@ -7,7 +7,7 @@ import re
 import shutil
 import sqlite3
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS source_health (
 CREATE TABLE IF NOT EXISTS batches (
     id            TEXT PRIMARY KEY,  -- the Message Batches API's id
     task          TEXT NOT NULL,     -- classify or review
-    custom_ids    TEXT NOT NULL,     -- JSON list of the article ids in it
+    custom_ids    TEXT NOT NULL,     -- JSON list of the article ids it still answers for
     submitted_at  TEXT NOT NULL,
     collected     INTEGER NOT NULL DEFAULT 0,  -- 1 once its results were read and costed
     sent          TEXT  -- JSON: article id -> fingerprint of the request (classify.sent_digest)
@@ -1745,9 +1745,15 @@ class Store:
         with self._conn() as conn:
             conn.execute("UPDATE batches SET collected = 1 WHERE id = ?", (batch_id,))
 
-    def clear_batches(self) -> None:
+    def forget_answers(self, task: str, *, keep: Collection[str] = ()) -> None:
         with self._conn() as conn:
-            conn.execute("DELETE FROM batches")
+            rows = conn.execute("SELECT id, custom_ids FROM batches WHERE task = ?", (task,))
+            kept = [
+                (json.dumps([i for i in json.loads(r["custom_ids"]) if i in keep]), r["id"])
+                for r in rows
+            ]
+            conn.executemany("UPDATE batches SET custom_ids = ? WHERE id = ?", kept)
+            conn.execute("DELETE FROM batches WHERE custom_ids = '[]'")
 
     # --- private cost tracking (costs.py) ------------------------------------------------------
 
