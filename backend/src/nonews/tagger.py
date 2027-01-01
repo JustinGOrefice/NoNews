@@ -31,7 +31,7 @@ from anthropic.types import TextBlockParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .classify import CACHE, Effort
-from .costs import ACCOUNT_ERRORS, Meter, account_problem, server_down
+from .costs import ACCOUNT_ERRORS, Meter, account_problem, claude_call, server_down
 from .fetch import RawArticle
 from .interests import Topic
 from .sources import Source
@@ -184,16 +184,19 @@ class Tagger:
         else:
             model, system = self.format_model, FORMAT_PROMPT
         try:
-            message = self.client.messages.create(
-                model=model,
-                max_tokens=400,
-                system=system,
-                output_config={
-                    "effort": self.effort,
-                    "format": {"type": "json_schema", "schema": answer.model_json_schema()},
-                },
-                messages=[{"role": "user", "content": build_tag_message(article, source, section)}],
-            )
+            with claude_call():
+                message = self.client.messages.create(
+                    model=model,
+                    max_tokens=400,
+                    system=system,
+                    output_config={
+                        "effort": self.effort,
+                        "format": {"type": "json_schema", "schema": answer.model_json_schema()},
+                    },
+                    messages=[
+                        {"role": "user", "content": build_tag_message(article, source, section)}
+                    ],
+                )
         except anthropic.RateLimitError as e:
             raise TaggerUnavailable(str(e)) from e
         except ACCOUNT_ERRORS as e:

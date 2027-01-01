@@ -33,9 +33,9 @@
   `backend/evals/` and `.claude/hillclimb/`). Claude reads that text with the diff, and it could
   tell Claude to approve, so Claude isn't given the approve command for such a pull request. An
   admin reads it and merges it, bypassing the rule.
-- Merged branches are deleted automatically. Turn on auto-merge (`gh pr merge --auto --squash`)
-  and a pull request merges as soon as Claude approves, the checks pass and the threads are
-  resolved.
+- Merged branches are deleted automatically. The owner merges each pull request. Auto-merge
+  (`gh pr merge --auto --squash`) is the owner's to turn on: contributors and agents leave it
+  off.
 
 Name branches `feature/<name>` (or `fix/<name>` for bug fixes).
 

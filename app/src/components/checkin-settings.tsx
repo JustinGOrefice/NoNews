@@ -8,10 +8,10 @@ import { setCheckins, useCheckins } from '@/lib/checkin';
 
 /**
  * The weekly check-in's switch on the About screen (#421). Until the reader chooses, it is off
- * in the UK and the EU and on elsewhere.
+ * in the UK and the EU and with no region picked (#493), and on elsewhere.
  */
 export function CheckinSettings() {
-  const { on, chosen } = useCheckins();
+  const { on, chosen, hasRegion } = useCheckins();
   const [error, setError] = useState(false);
 
   const choose = (next: boolean) => {
@@ -29,7 +29,9 @@ export function CheckinSettings() {
       </ThemedText>
       {!chosen && !on && (
         <ThemedText type="small" themeColor="textSecondary">
-          It starts off for readers in the UK and the EU.
+          {hasRegion
+            ? 'It starts off for readers in the UK and the EU.'
+            : 'It stays off until you pick a region. It then turns on, unless the region is in the UK or the EU.'}
         </ThemedText>
       )}
       <View

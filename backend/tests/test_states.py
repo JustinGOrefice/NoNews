@@ -115,10 +115,18 @@ class FakeStates:
                 "https://legislation.nysenate.gov/api/3/bills/2025-2026/A10411?summary=&detail=",
                 "http://www.nysenate.gov/legislation/bills/2025/A10411",
             ],
-            "http://www.nysenate.gov/legislation/bills/2025/A10411",
+            "https://www.nysenate.gov/legislation/bills/2025/A10411",  # moved to HTTPS (#495)
         ),
         (  # only API addresses: Open States' own page instead
             ["https://search-prod.lis.state.oh.us/api/v2/general_assembly_136/legislation/hb96/"],
+            "https://openstates.org/oh/bills/136/HB96/",
+        ),
+        (  # links no reader can use are passed over for the next one
+            ["javascript:alert(1)", "/bills/hb96", "https://legislature.ohio.gov/HB96"],
+            "https://legislature.ohio.gov/HB96",
+        ),
+        (  # and with none left, Open States' own page
+            ["ftp://legislature.ohio.gov/HB96", "https://[legislature.ohio.gov/HB96"],
             "https://openstates.org/oh/bills/136/HB96/",
         ),
     ],
@@ -132,6 +140,12 @@ def test_a_law_links_to_a_page_not_an_api(sources, expected):
     client = OpenStates("k", httpx.Client(transport=httpx.MockTransport(handler)), gap_s=0)
     [law] = client.enacted(OHIO, SINCE, today=date(2026, 12, 4)).laws
     assert law.url == expected
+
+
+def test_a_law_with_no_https_page_is_left_out():
+    unusable = {"sources": [], "openstates_url": "javascript:alert(1)"}
+    client, _ = open_states([[bill("HB 96", "Caps copays", [signed("2026-12-02")], **unusable)]])
+    assert client.enacted(OHIO, SINCE, today=date(2026, 12, 4)).laws == []
 
 
 def test_fetch_skips_a_failing_state_and_stops_at_the_rate_limit(store):

@@ -25,7 +25,7 @@ import anthropic
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import ACCOUNT_ERRORS, Meter, account_problem
+from .costs import ACCOUNT_ERRORS, Meter, account_problem, claude_call
 from .fetch import http_client
 from .merge import Item
 from .sources import SOURCES_BY_ID, US_STATES
@@ -838,16 +838,17 @@ class DocumentFinder:
         return next((r for r in self.resolvers if ref.kind in r.kinds and _covers(r, ref)), None)
 
     def _ask(self, system: str, payload: dict[str, Any], schema: type[BaseModel]) -> Any:
-        message = self.client.messages.create(
-            model=self.model,
-            max_tokens=1000,
-            system=system,
-            output_config={
-                "effort": "low",
-                "format": {"type": "json_schema", "schema": schema.model_json_schema()},
-            },
-            messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
-        )
+        with claude_call():
+            message = self.client.messages.create(
+                model=self.model,
+                max_tokens=1000,
+                system=system,
+                output_config={
+                    "effort": "low",
+                    "format": {"type": "json_schema", "schema": schema.model_json_schema()},
+                },
+                messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+            )
         if self.meter is not None:
             self.meter.record("document", self.model, message)
         text = next((b.text for b in message.content if b.type == "text"), None)
