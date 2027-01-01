@@ -17,6 +17,8 @@ from nonews.football_data import COMPETITIONS, FootballData
 from nonews.merge import group_stories
 from nonews.results import (
     LEAGUES,
+    MAX_PAGES,
+    PER_PAGE,
     RESULTS_EVERY,
     WHY_PLAYOFFS,
     BallDontLie,
@@ -243,6 +245,7 @@ class FakeResults:
     leagues = frozenset(LEAGUES)
     every = RESULTS_EVERY
     failures_wait = False
+    catches_up = True
 
     def __init__(self, fail_on=(), status=500):
         self.fail_on, self.status, self.calls = set(fail_on), status, []
@@ -283,6 +286,95 @@ def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     assert "results-nba" not in {f["source_id"] for f in store.failing_sources()}
     pipeline.fetch_results(store, [results], again, later + RESULTS_EVERY)
     assert again.results == 0  # a game already stored is not stored twice
+
+
+class ByDate(FakeResults):
+    """Answers as the service does: with the finished games listed on the days asked for. One
+    game a day, an evening one in the Americas, so it ends at 3:30 UTC the day after."""
+
+    def __init__(self, first, days):
+        super().__init__()
+        self.now, self.games = NOW, []
+        for n in range(days):
+            played = first + timedelta(days=n)
+            start = datetime.combine(played + timedelta(days=1), datetime.min.time(), UTC)
+            self.games.append(
+                nba_game(
+                    n, "Boston Celtics", "New York Knicks", 100 + n, 90,
+                    date=played.isoformat(), datetime=(start + timedelta(minutes=30)).isoformat(),
+                )
+            )  # fmt: skip
+
+    def finals(self, source, days):
+        self.calls.append((source.id, days))
+        if source.id in self.fail_on:
+            raise httpx.ConnectError("down")
+        if source.id != "results-nba":
+            return []
+        asked = {d.isoformat() for d in days}
+        over = (self.now - timedelta(hours=3)).isoformat()
+        games = [g for g in self.games if g["date"] in asked and g["datetime"] <= over]
+        return [write_up(source, "nba", LEAGUES["nba"], g) for g in games]
+
+    def poll(self, store, now):
+        self.now, report = now, pipeline.IngestReport()
+        pipeline.fetch_results(store, [self], report, now)
+        return report.results
+
+
+def asked_days(results, source="results-nba"):
+    return [days for s, days in results.calls if s == source][-1]
+
+
+@pytest.mark.parametrize("down", ["service", "worker"])
+def test_scores_missed_in_an_outage_are_read_afterwards(store, down):
+    """#487: a league was only ever asked for yesterday and today."""
+    results = ByDate(date(2026, 11, 30), 6)
+    start = NOW + timedelta(hours=4)  # 4:00 UTC on December 2: December 1's game is over
+    assert results.poll(store, start) == 1
+
+    if down == "service":
+        results.fail_on = {"results-nba"}
+        for hours in range(6, 73, 6):
+            assert results.poll(store, start + timedelta(hours=hours)) == 0
+        results.fail_on = set()
+    back = start + timedelta(hours=73)
+    assert results.poll(store, back) == 3  # the games of December 2, 3 and 4
+    assert asked_days(results) == [date(2026, 12, d) for d in range(1, 6)]
+
+    # Then yesterday and today again.
+    assert results.poll(store, back + RESULTS_EVERY) == 0
+    assert asked_days(results) == [date(2026, 12, 4), date(2026, 12, 5)]
+
+
+def test_a_catch_up_goes_back_a_week_at_most(store):
+    results = FakeResults()
+    store.fetch_ok("results-nba", NOW - timedelta(days=30))
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW)
+    days = asked_days(results)
+    assert (days[0], days[-1], len(days)) == (date(2026, 11, 25), date(2026, 12, 2), 8)
+    # MLB plays at most 15 games a day, and a few more when it makes up postponed ones.
+    assert len(days) * 20 <= MAX_PAGES * PER_PAGE
+
+
+def test_a_reader_that_looks_back_by_itself_is_asked_as_usual(store):
+    """The college readers' answers hold the whole season, and share a monthly allowance."""
+    results = FakeResults()
+    results.catches_up = False
+    store.fetch_ok("results-nba", NOW - timedelta(days=5))
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW)
+    assert asked_days(results) == [date(2026, 12, 1), date(2026, 12, 2)]
+    assert not CollegeFootball.catches_up
+    assert not CollegeBasketball.catches_up
+
+
+def test_a_league_that_never_answered_counts_from_its_first_failure(store):
+    results = FakeResults(fail_on={"results-nba"})
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW)
+    assert asked_days(results) == [date(2026, 12, 1), date(2026, 12, 2)]  # never asked before
+    results.fail_on.clear()
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW + timedelta(days=3))
+    assert asked_days(results) == [date(2026, 12, d) for d in range(1, 6)]
 
 
 def test_results_reach_only_readers_who_ask_and_stay_out_of_everything_else(store):
