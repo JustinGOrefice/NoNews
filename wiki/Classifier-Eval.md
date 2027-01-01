@@ -162,7 +162,8 @@ rerun the current version too.
 Until then, 129 cases held real headlines and descriptions from the feeds of 15 outlets, most of which
 the project has no permission to use. The owner decided to replace all of them. Each has a made-up
 item that tests the same ruling, with the same id, source, date, tags and label. The owner
-approved all 129 the same day. What that changes:
+approved all 129 the same day, and the 3 that replaced outlets' items in the document finder's own
+cases. What that changes:
 
 - **Scores on either side of the change aren't the same test.** `compare.py` leaves out a case
   whose text changed since a run, so it compares an older run with a newer one on the other 150
