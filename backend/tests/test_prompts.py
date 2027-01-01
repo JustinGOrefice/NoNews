@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from nonews.classify import REVIEW_PROMPT, SYSTEM_PROMPT
+from nonews import classify
 from nonews.documents import IDENTIFY_PROMPT, PICK_PROMPT
 from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT
 from nonews.merge import MATCH_PROMPT
@@ -12,9 +12,9 @@ from nonews.ollama import LOCAL_SYSTEM_PROMPT
 from nonews.tagger import FORMAT_PROMPT, TAG_PROMPT
 
 PROMPTS = {
-    "classifier": SYSTEM_PROMPT,
+    "classifier": classify.SYSTEM_PROMPT,
     "local classifier": LOCAL_SYSTEM_PROMPT,
-    "reviewer": REVIEW_PROMPT,
+    "reviewer": classify.REVIEW_PROMPT,
     "tagger": TAG_PROMPT,
     "format": FORMAT_PROMPT,
     "same event": MATCH_PROMPT,
