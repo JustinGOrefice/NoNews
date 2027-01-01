@@ -161,8 +161,8 @@ rerun the current version too.
 **No outlet's text since 2027-01-01 ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).**
 Until then, 129 cases held real headlines and descriptions from the feeds of 15 outlets, most of which
 the project has no permission to use. The owner decided to replace all of them. Each has a made-up
-item that tests the same ruling, with the same id, source, date, tags and label, so the labels
-approved before still stand. What that changes:
+item that tests the same ruling, with the same id, source, date, tags and label. The owner
+approved all 129 the same day. What that changes:
 
 - **Scores on either side of the change aren't the same test.** `compare.py` leaves out a case
   whose text changed since a run, so it compares an older run with a newer one on the other 150
@@ -183,8 +183,9 @@ drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r2
 hypothesis "appears solved") became a reject, `unverified_claims`, with policy v0.6.6
 ([#263](https://github.com/JustinGOrefice/NoNews/issues/263)). The cases added and relabelled
 for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-shipped-2026-12-12). The
-owner approved them on 2026-12-10, except the real midterm cases r236–r247, added later that
-day, which await the owner's check. On
+owner approved them on 2026-12-10, except the midterm cases r236–r247, added later that
+day. The owner approved those on 2027-01-01, with the made-up stories they hold now, and r265
+and r266 with them. On
 2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
 League panel's advisory view on a red card (trivial), NASA announcing its own AI model with
 only a possible benefit (insufficient information), and a nuclear-blast simulation framed as
