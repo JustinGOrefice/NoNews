@@ -183,18 +183,23 @@ def pdf_pages(pdf: bytes, what: str) -> list[str]:
 
 def https_link(url: str) -> str | None:
     """An article's link as readers get it: HTTPS, with a plain HTTP link moved to HTTPS, and
-    None for any other scheme (javascript:, data:, a relative link), which no reader gets."""
-    parts = urlsplit(url.strip())
+    None for any other scheme (javascript:, data:, a relative link) or an address that can't be
+    read, which no reader gets."""
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:  # "https://[example.org/"
+        return None
     if parts.scheme.lower() == "http" and parts.netloc:
         return urlunsplit(("https", *parts[1:]))
     return url if parts.scheme.lower() == "https" and parts.netloc else None
 
 
 def own_link(href: str, site: str) -> str | None:
-    """A full link from a city's own archive page, if it's on the city's own site: moved to
-    HTTPS, and None for a link to anywhere else (#425)."""
+    """A full link to a city's file, if it's on the city's own site: moved to HTTPS, and None for
+    a link to anywhere else (#425). The whole address part has to match, not only the host name
+    read from it: browsers open "https://evil.example\\@www.houstontx.gov/" at evil.example."""
     link = https_link(href)
-    return link if link and urlsplit(link).hostname == urlsplit(site).hostname else None
+    return link if link and urlsplit(link).netloc.lower() == urlsplit(site).netloc else None
 
 
 class FeedError(Exception):

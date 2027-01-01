@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from itertools import pairwise
+from urllib.parse import urljoin
 
 import httpx
 from pypdf.errors import PdfReadError
@@ -124,7 +125,10 @@ def minutes_links(index: str) -> list[tuple[str, date]]:
             began = date(int(stamp[:4]), int(stamp[4:6]), int(stamp[6:]))
         except ValueError:
             continue
-        link = own_link(href, SITE) if href.startswith("http") else f"{SITE}{href}"
+        try:
+            link = own_link(urljoin(INDEX, href), SITE)
+        except ValueError:  # an address urljoin can't read, like "//[x/20261108.pdf"
+            continue
         if link:
             found[link] = began
     return sorted(found.items(), key=lambda item: item[1], reverse=True)

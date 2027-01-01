@@ -523,6 +523,10 @@ def test_city_archive_links_stay_on_the_citys_own_site():
         "https://www.houstontx.gov/a/20261110.pdf"
     )
     assert own_link("https://evil.example/20261110.pdf", site) is None
+    assert own_link("https://[www.houstontx.gov/a/20261110.pdf", site) is None  # unreadable
+    assert own_link("https://WWW.houstontx.gov/a/20261110.pdf", site)
+    # A browser reads the backslash as a slash and opens evil.example.
+    assert own_link("https://evil.example\\@www.houstontx.gov/20261110.pdf", site) is None
 
 
 def test_a_long_pdf_is_read_up_to_the_page_cap(monkeypatch, caplog):
