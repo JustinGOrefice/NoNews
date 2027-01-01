@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from nonews import pipeline
-from nonews.classify import REVIEW_PROMPT, Classifier, ClassifierUnavailable
+from nonews.classify import Classifier, ClassifierUnavailable
 from nonews.costs import ACCOUNT_ERRORS, OutOfCreditError, account_problem, claude_call
 from nonews.documents import DocumentFinder, link_documents
 from nonews.fetch import RawArticle
@@ -85,16 +85,12 @@ def stop_in_review(store, client):
     stopped = classifier(client)
 
     def stop(_):
-        if sum(is_review(batch) for batch in client.batches):
+        if store.saved_batches("review"):
             raise RestartedError
 
     stopped.sleep = stop
     with pytest.raises(RestartedError):
         pipeline.classify_pending(store, stopped, 50, pipeline.IngestReport())
-
-
-def is_review(batch):
-    return batch[0]["params"]["system"][0]["text"] == REVIEW_PROMPT
 
 
 def column(store, name, aid):
