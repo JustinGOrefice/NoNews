@@ -201,8 +201,8 @@ requests 13 seconds apart and asks each source at most once an hour, for yesterd
 November), and 6 in September and October, when the WNBA's and MLB's overlap. While a finished NFL
 game is among those two days', it's 3 more an hour, for the season's schedule (above). A list of
 games can take up to three pages (`MAX_PAGES` in `results.py`): two days of any league's games fit
-in one, and the NFL's schedule needs all three. Its terms allow commercial use on the free plan, with no attribution required. Other leagues
-cost $9.99 a month each (the NWSL isn't covered).
+in one, and the NFL's schedule needs all three. Its terms allow commercial use on the free plan,
+with no attribution required. Other leagues cost $9.99 a month each (the NWSL isn't covered).
 
 After an outage, the service's or the worker's, a source is asked from the day before it last
 answered, up to 7 days back (`RESULTS_GAP_MAX` in `pipeline.py`), so the scores in between still
