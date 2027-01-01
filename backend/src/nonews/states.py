@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 
-from .fetch import RawArticle, article_id, clean_text, http_client
+from .fetch import RawArticle, article_id, clean_text, http_client, https_link
 from .sources import US_STATES, Source
 
 log = logging.getLogger(__name__)
@@ -266,9 +266,15 @@ def _article(
     abstracts = [clean_text(a.get("abstract")) for a in bill.get("abstracts", [])]
     # The legislature's own page for readers: not one of its API addresses, which some states
     # list first ("legislation.nysenate.gov/api/3/bills/...", "search-prod.lis.state.oh.us/api/").
+    # Open States lists some as plain HTTP; readers get only HTTPS (#495).
     official = [
-        url for s in bill.get("sources", []) if (url := s.get("url")) and not _API_URL.search(url)
+        https_link(url)
+        for s in bill.get("sources", [])
+        if (url := s.get("url")) and not _API_URL.search(url)
     ]
+    link = next(filter(None, official), None) or https_link(page)
+    if link is None:
+        return None
     # The state and bill number make the title unique: many bills share a generic title.
     title = clean_text(f"{US_STATES[code]} {bill.get('identifier', '')}: {bill.get('title', '')}")
     description = " ".join(
@@ -283,7 +289,7 @@ def _article(
     return RawArticle(
         id=article_id(page),
         source_id=source.id,
-        url=official[0] if official else page,
+        url=link,
         title=title[:300],
         description=description,
         published_at=datetime(when.year, when.month, when.day, tzinfo=UTC),

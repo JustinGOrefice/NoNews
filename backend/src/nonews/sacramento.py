@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from pypdf.errors import PdfReadError
@@ -29,13 +30,18 @@ from .fetch import (
     article_id,
     clean_text,
     http_client,
+    own_link,
     pdf_pages,
 )
+from .national_laws import UnexpectedAnswerError
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
 
 API = "https://webapi.legistar.com/v1"
+# Where Legistar keeps the city's files (seen 2026-12-06, #122). Minutes are read from nowhere
+# else (#495).
+FILE_SITE = "https://sacramento.legistar1.com"
 HTTP_TIMEOUT_S = 60
 DESCRIPTION_CHARS = 1200
 HEADLINE_CHARS = 200
@@ -124,7 +130,8 @@ class SacramentoMinutes:
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions from meetings between `since` and today. Raises httpx.HTTPError when
-        Legistar fails; a minutes file that fails is skipped."""
+        Legistar fails, and UnexpectedAnswerError when it lists minutes on another site than
+        FILE_SITE; a minutes file that fails is skipped."""
         today = today or datetime.now(UTC).date()
         city = CITIES_BY_SLUG[source.id.removesuffix("-council")]
         articles: dict[str, RawArticle] = {}
@@ -184,7 +191,8 @@ def is_council_minutes(title: str) -> bool:
 
 def minutes_pdfs(attachments: list[dict[str, Any]], since: date) -> list[str]:
     """The item's minutes: its staff report PDF, unless it last changed before `since` (then
-    every meeting in it is older)."""
+    every meeting in it is older). One on another site raises UnexpectedAnswerError: skipped,
+    it would look like a council with nothing new if Legistar moved its files (#495)."""
     urls = []
     for a in attachments:
         url = str(a.get("MatterAttachmentHyperlink") or "")
@@ -194,7 +202,13 @@ def minutes_pdfs(attachments: list[dict[str, Any]], since: date) -> list[str]:
             continue
         if changed and changed < since.isoformat():
             continue
-        urls.append(url)
+        link = own_link(url, FILE_SITE)
+        if link is None:
+            at = urlsplit(url)
+            raise UnexpectedAnswerError(
+                f"Sacramento minutes: a file is at {at.scheme}://{at.hostname}, not {FILE_SITE}"
+            )
+        urls.append(link)
     return urls
 
 

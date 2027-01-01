@@ -11,6 +11,7 @@ from pypdf import PdfReader
 
 from nonews import pipeline
 from nonews.cities import Councils, Legistar
+from nonews.national_laws import UnexpectedAnswerError
 from nonews.sanjose import SanJoseMinutes, decisions, minutes_attachments
 from nonews.sources import SOURCES_BY_ID
 from tests.conftest import NOW
@@ -312,6 +313,50 @@ def test_sanjose_decisions_become_articles(caplog):
     # The same decision in other minutes keeps its id.
     again, _ = sanjose({**LEGISTAR, NOV10: 404, NOV10_FIRST: make_pdf(FIRST), NOV03: 404})
     assert again.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2))[0].id == free.id
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/sanjose/attachments/fc3e34f0.pdf",
+        "http://evil.example/fc3e34f0.pdf",
+        "https://legistar.granicus.com.evil.example/fc3e34f0.pdf",
+        "ftp://legistar.granicus.com/fc3e34f0.pdf",
+    ],
+)
+def test_minutes_on_another_site_are_an_unexpected_answer(url):
+    """#495: read, the file could be anyone's; skipped, the council would look quiet."""
+    client, requests = sanjose(
+        {
+            f"{API}/matters": [{"MatterId": 16491}],
+            f"{API}/matters/16491/attachments": [
+                attachment("(a) 11/10/2026 CC Minutes", NOV10),
+                attachment("(b) 11/03/2026 CC Minutes", url),
+            ],
+            NOV10: make_pdf(REVISED),
+            url: make_pdf(REVISED),
+        }
+    )
+    with pytest.raises(UnexpectedAnswerError, match=r"not https://legistar\.granicus\.com$"):
+        client.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2))
+    assert {r.url.host for r in requests} == {"webapi.legistar.com"}  # no file was fetched
+
+
+def test_only_minutes_that_would_be_read_are_checked():
+    elsewhere = "https://evil.example/file.pdf"
+    client, _ = sanjose(
+        {
+            f"{API}/matters": [{"MatterId": 16491}],
+            f"{API}/matters/16491/attachments": [
+                attachment("(a) 11/10/2026 CC Minutes", NOV10.replace("https://", "http://")),
+                attachment("(b) 10/06/2026 CC Minutes", elsewhere),  # before the look-back
+                attachment("Letter from the Public", elsewhere),
+            ],
+            NOV10: make_pdf(REVISED),
+        }
+    )
+    articles = client.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2))
+    assert [a.url for a in articles] == [f"{NOV10}#page=1", f"{NOV10}#page=2"]  # over HTTPS
 
 
 def test_sanjose_failures(caplog):
