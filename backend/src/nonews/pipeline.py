@@ -519,7 +519,7 @@ def with_summaries(
 #
 # The furthest back a scores source is asked after an outage. An older score is hardly news: the
 # app's Sports shows the last three days, and only a playoff's under "Show earlier stories". Eight
-# days of the busiest league's games (MLB's, about 16 a day) fit well within results.MAX_PAGES.
+# days of the busiest league's games (MLB's, 15 on a full day) fit well within results.MAX_PAGES.
 RESULTS_GAP_MAX = timedelta(days=7)
 
 
@@ -529,8 +529,9 @@ def _results_days(store: Store, reader: ResultsReader, source: Source, now: date
     answers again (#487). On a normal run that's yesterday and today, and for the first poll after
     midnight UTC the day before too.
 
-    A source that has never answered counts from its first failure, and one never asked before
-    from now, as cities do (_city_since). So does one whose reader looks back by itself."""
+    A source that has never answered counts from its first failure (a rate limit isn't kept as
+    one, see `failed`), and one never asked before from now. So does one whose reader looks back
+    by itself."""
     answered = now
     if reader.catches_up:
         answered = store.last_ok(source.id) or store.failing_since(source.id) or now

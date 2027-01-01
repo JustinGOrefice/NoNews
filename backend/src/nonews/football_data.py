@@ -13,7 +13,8 @@ What to know about the service:
   10 requests a minute with a key from a free registration, sent as X-Auth-Token. One request a
   run for each: the Premier League's finished matches from two days back to today, and in the
   knockout rounds' months the Champions League's whole season, since a second leg can't be told
-  without the first.
+  without the first. After an outage, both look back over it, up to a week more
+  (pipeline._results_days).
 - A score's fullTime counts a shootout's goals too: the 2026 final, 1-1 and 4-3 on penalties, is
   given as 5-4 (read with NoNews's key, 2026-12-26).
 - Its terms (on the registration page, 2018): an app that shows the data must credit it with
@@ -62,8 +63,9 @@ KNOCKOUT_STAGES = {
     "SEMI_FINALS": "semi-final",
     "FINAL": "final",
 }
-# The months (UTC) those can be played in. Outside them no request is made: the league phase ends
-# in January, and the qualifying rounds, with play-offs of their own, are in July and August.
+# The months (UTC) those can be played in. No request is made when none of the days asked about is
+# in them: the league phase ends in January, and the qualifying rounds, with play-offs of their own,
+# are in July and August.
 KNOCKOUT_MONTHS = frozenset({2, 3, 4, 5, 6})
 LEGS = 2  # every knockout tie but the final is played home and away
 

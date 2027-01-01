@@ -91,7 +91,7 @@ class LeagueApi:
     # way. Without it MLB returns spring training, and the NBA its play-in and NBA Cup final.
     regular: tuple[str, str | int]
     # The request filter for postseason games only (#404), and the months (UTC) the league's
-    # postseason can have games in. Outside them no request is made.
+    # postseason can have games in. No request is made when none of the days asked about is in them.
     playoffs: tuple[str, str | int]
     playoff_months: frozenset[int]
 

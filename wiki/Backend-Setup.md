@@ -222,8 +222,8 @@ Readers who follow a Premier League club get its league results the same way
 football-data.org/client/register (it asks for an email address), then set the key it sends as
 `FOOTBALL_DATA_API_KEY`. Without it, ingest skips both leagues. The free tier has the
 Premier League at 10 requests a minute, with scores "delayed" (it doesn't say by how long), so
-ingest asks once an hour for the finished matches from two days back to today: 1 request an
-hour.
+ingest asks once an hour for the finished matches from two days back to today (further back after
+an outage, as above): 1 request an hour.
 
 Every reader gets the Champions League's knockout scores, from the play-offs in February to the
 final ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). They're a source of their
