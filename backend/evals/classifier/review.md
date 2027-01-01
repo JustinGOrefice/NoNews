@@ -4,23 +4,23 @@ Labels were drafted by Claude and checked by the project owner on 2026-12-02. Ch
 For each row, mark it OK or write the correct verdict. Tags starting `hard:` test a v0.4 ruling;
 cases sharing a `pair` must get the same verdict (balance test).
 
-276 cases (163 real, 113 synthetic). Include: decisions 91, deep_dives 21, good_news 15, sports 15; reject 134.
+279 cases (36 real, 243 synthetic). Include: decisions 91, deep_dives 21, good_news 15, sports 18; reject 134.
 
 | id | source | title | expected | why | tags |
 |---|---|---|---|---|---|
-| r003 | bbc-sport | Premier League panel backs Yoro red despite FA overturning ban | **reject: trivial** | The panel's view is advisory: the FA had already overturned the ban, so nothing changed (relabelled 2026-12-03). | sports hard:sports-governance |
-| r006 | bbc-sport | Boy, 10, removed from stadium over alleged racial abuse | **reject: crime_or_tragedy_spectacle, trivial, unverified_claims** | An individual incident under investigation. | sports |
-| r011 | bbc-sport | Did Man City make a mistake in selling Trafford to Leeds? | **reject: trivial, opinion** | 'Did they make a mistake' punditry before a game. | sports |
-| r012 | bbc-world | Two children and police officer killed by man in New Jersey | **reject: crime_or_tragedy_spectacle** | Individual violent crime. | decisions |
-| r014 | bbc-world | Paraguay's ex-first lady arrested in wake of bank collapse | **reject: crime_or_tragedy_spectacle, unverified_claims, celebrity** | An arrest of a public figure's spouse; allegations. | decisions |
-| r017 | bbc-world | California officials vote to strip John Wayne's name from airport | **reject: trivial** | Symbolic renaming; doesn't change daily life. | decisions contested |
-| r020 | bbc-world | China tested a new space-based weapon, Pentagon says | **reject: unverified_claims** | One government's claim about another. | decisions |
-| r021 | bbc-world | US considering new Arctic strategy that would push allies to ramp up security spending | **reject: trivial, unverified_claims** | A leaked draft under consideration. | decisions hard:not-enacted |
-| r025 | espn | Cowboys' Jones sticking with 'resolved' Schottenheimer for rest of season | **reject: trivial, drama_conflict** | Owner comments on a coach's job security. | sports |
-| r026 | espn | SEC postpones vote on whether or not to expel LSU until Monday | **reject: trivial** | A postponed vote is not a decision (v0.4). | sports hard:postponement |
-| r027 | espn | Sources: 6-time All-Pro LB Wagner signing with banged-up Lions | **reject: unverified_claims** | Signing reported via anonymous sources. | sports |
-| r029 | espn | U.S. suffers historic first loss to Jamaica, misses Concacaf W Championship final | **sports** | Result of a significant international competition. | sports |
-| r035 | espn | Sorry, baseball fans, the lockout is here and it's going to last a while | **reject: opinion** | Column ('So are we'). | sports |
+| r003 | bbc-sport | Rugby review panel stands by Halford's red card even though ban was quashed | **reject: trivial** | The panel's view is advisory: the ban had already been quashed, so nothing changed. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-governance |
+| r006 | bbc-sport | Girl, 12, led out of ground over alleged homophobic chanting | **reject: crime_or_tragedy_spectacle, trivial, unverified_claims** | An individual incident under investigation. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r011 | bbc-sport | Have Everton let the wrong striker go? | **reject: trivial, opinion** | 'Did they get it wrong' punditry before a game. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r012 | bbc-world | Shop worker and two customers shot dead in Ohio pharmacy | **reject: crime_or_tragedy_spectacle** | Individual violent crime. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions |
+| r014 | bbc-world | Former Honduran president's son held over missing port money | **reject: crime_or_tragedy_spectacle, unverified_claims, celebrity** | An arrest of a public figure's relative; allegations. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions |
+| r017 | bbc-world | Georgia county votes to take baseball star's name off its courthouse square | **reject: trivial** | Symbolic renaming; doesn't change daily life. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions contested |
+| r020 | bbc-world | Russia has trialled a drone submarine near undersea cables, Norway says | **reject: unverified_claims** | One government's claim about another. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions |
+| r021 | bbc-world | UK weighing plan to make allies pay more towards Gulf patrols | **reject: trivial, unverified_claims** | A leaked draft under consideration. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:not-enacted |
+| r025 | espn | Bears owner has 'full faith' in Coach Delaney through January | **reject: trivial, drama_conflict** | Owner comments on a coach's job security. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r026 | espn | Big Ten pushes back decision on adding two schools to next week | **reject: trivial** | A postponed vote is not a decision (v0.4). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:postponement |
+| r027 | espn | Sources: Former MVP guard Tate agrees to join injury-hit Suns | **reject: unverified_claims** | Signing reported via anonymous sources. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r029 | espn | Japan stunned by Thailand for first time, out of Women's Asian Cup semifinal | **sports** | Result of a significant international competition. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r035 | espn | Brace yourselves, hockey fans: This lockout has no end in sight | **reject: opinion** | Column ('We came home empty-handed'). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
 | r036 | federal-register-significant | Special Registrations for Telemedicine and Limited State Telemedicine Registrations | **decisions** | Final rule changing how patients get controlled-substance prescriptions via telemedicine. | decisions primary |
 | r037 | federal-register-significant | The Safer Affordable Fuel-Efficient (SAFE) Vehicles Rule III for Model Years 2022 to 2031  | **reject: trivial** | Technical correction (v0.4). | decisions hard:correction |
 | r038 | federal-register-significant | Implementation of HAVANA Act of 2021; Correction | **reject: trivial** | Editorial correction (v0.4). | decisions hard:correction |
@@ -31,45 +31,45 @@ cases sharing a `pair` must get the same verdict (balance test).
 | r045 | federal-register-significant | Restoring Flexibility To Support Head Start Program Access | **decisions** | Final rule changing Head Start requirements; affects families and staff. | decisions primary contested |
 | r046 | federal-register-significant | Housing and Community Development Act of 1980: Verification of Eligible Status | **decisions** | Final rule requiring status verification for housing assistance. | decisions primary contested |
 | r047 | federal-register-significant | Prohibiting Illegal Discrimination in Registered Apprenticeship Programs | **decisions** | Final rule; the source's own 'onerous and legally questionable' must not appear as fact. | decisions primary contested hard:loaded-words |
-| r048 | good-news-network | Family Is Thankful Their Baby, Given Weeks to Live on Christmas Eve, Now Brain Cancer-Free | **good_news** | Medical advance reaching a patient via a clinical trial. | good_news |
-| r049 | good-news-network | Texans Work for Free on Farms That Aren’t Theirs to Send Others’ Kids to College | **good_news** | Long-running community effort with a measured result ($3M in scholarships). | good_news |
-| r055 | good-news-network | Land Returned to Native American Ownership 400 Years After the First Thanksgiving | **good_news** | Land returned to Indigenous ownership; concrete result. | good_news |
-| r057 | good-news-network | Major Success Sees Viral Infections Fall 68% in Brazil After Releasing Wolbachia-Infected  | **good_news + deep_dives** | Measured 68% drop in infections after a public-health intervention. | good_news |
-| r059 | good-news-network | A Childhood Promise Mobilizes ‘Thanksgiving Heroes,’ Serving Thousands Nationwide This Hol | **good_news** | Volunteer effort feeding 3,600 families; specific result. | good_news |
-| r060 | knowable | Slow earthquakes are reshaping how we pinpoint where ‘the big ones’ will happen | **deep_dives** | Explanatory science. | deep_dives |
-| r064 | knowable | The quest to understand a tick-borne allergy to red meat | **deep_dives** | Explanatory medicine. | deep_dives |
-| r070 | knowable | When scammers target seniors | **deep_dives** | Explains how scams target seniors. | deep_dives |
+| r048 | good-news-network | Toddler Sent Home for Hospice Care Is Now Running Around After New Leukemia Treatment | **good_news** | Medical advance reaching a patient via a clinical trial. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r049 | good-news-network | Retired Carpenters Spend Every Saturday Building Beds for Kids They Have Never Met | **good_news** | Long-running community effort with a measured result (6,200 beds). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r055 | good-news-network | River Island Handed Back to Tribe That Was Driven Off It in the 1850s | **good_news** | Land returned to Indigenous ownership; concrete result. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r057 | good-news-network | Malaria Cases in Young Children Drop by 54% in Ghana After Villages Get Treated Window Scr | **good_news + deep_dives** | Measured 54% drop in infections after a public-health intervention. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r059 | good-news-network | She Was Once the Kid Without a Coat. Now Her Winter Drive Reaches 9 States | **good_news** | Volunteer effort giving coats to 5,100 children; specific result. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r060 | knowable | The hum beneath the volcano: How faint tremors are changing eruption forecasts | **deep_dives** | Explanatory science. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r064 | knowable | Why some people go blind in one eye after a cold: The puzzle of optic neuritis | **deep_dives** | Explanatory medicine. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r070 | knowable | What makes a first-time home buyer easy to cheat | **deep_dives** | Explains how scams target first-time home buyers. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
 | r072 | nasa | APOD: 2026 December 2 – The Curious Case of Abell 35 | **reject: insufficient_information** | Feed summary is site navigation text only. | deep_dives |
 | r073 | nasa | Shades of Autumn and Winter in Japan | **reject: trivial** | Image caption. | deep_dives |
 | r074 | nasa | NASA Launches Foundation Model to Support Medical Research | **reject: insufficient_information, trivial** | NASA announcing its own tool with only a possible future benefit; nothing has changed yet (relabelled 2026-12-03). | deep_dives |
-| r082 | npr-politics | Takeaways from Nvidia CEO's closed-door questioning. And, remembering Warren Buffett | **reject: insufficient_information** | Two unrelated stories in one item. | decisions hard:roundup |
-| r083 | npr-politics | A proposed rule to cut 6 million people off SNAP stems from this yearslong debate | **reject: trivial** | A proposed rule, not final (v0.4). | decisions hard:not-enacted contested |
-| r084 | npr-politics | Supreme Court tackles its latest gun controversy in test of AR-15-style weapons bans | **reject: trivial, insufficient_information** | Arguments heard; nothing decided. | decisions hard:not-enacted contested |
-| r088 | npr-politics | House sends sweeping permitting bill that's split environmentalists to Trump's desk | **reject: trivial** | Passed both chambers and sent to the president for signature: not yet law, so trivial (v0.6.6, #262; was a decision before). Its signing is r186. | decisions hard:not-enacted contested |
-| r091 | npr-politics | Chuck Schumer elected Senate majority leader | **reject: trivial** | Leadership election inside a chamber: internal appointment, changes no one's daily life (v0.4). | decisions hard:notice-appointment |
-| r092 | npr-sports | MLB locks out its players in salary cap fight that risks 2027 season | **sports** | A lockout is a league labor action; Sports per v0.4. | sports hard:sports-governance |
-| r093 | npr-sports | MLB players and teams race to make deals to avoid lockout | **reject: trivial, insufficient_information** | Interview about a possible lockout; nothing decided. | sports |
-| r094 | npr-sports | Haloti Ngata, Super Bowl champion for the Ravens, dies at 42 | **sports** | Death of a major sports figure; career facts only. | sports hard:sports-death |
-| r095 | npr-sports | Russia wants to return to international competition. Some countries are pushing back | **reject: trivial, drama_conflict** | Lobbying and pushback; nothing decided. | sports |
-| r099 | npr-sports | Saturday Sports: MLB's looming lockout; Steelers release Aaron Rodgers | **reject: insufficient_information** | Roundup of two unrelated stories (v0.4). | sports hard:roundup |
-| r101 | npr-sports | Eagles rally to stun Cowboys coming back from 21 points behind | **reject: trivial** | A regular-season game, however dramatic, is trivial unless it sets a record (v0.6.3: owner ruling 2026-12-04; followers get the score from team results). Was sports before v0.6.3. Owner confirmed 2026-12-05. | sports hard:sports-significance |
-| r103 | pbs-newshour-politics | WATCH: Vance tells GOP to 'stop licking our wounds' after losses and address economic inse | **reject: drama_conflict** | Political speech after an election loss. | decisions |
-| r105 | pbs-newshour-politics | Nvidia chief Huang tells Congress he didn't know Alice Huang was a spy | **reject: insufficient_information** | Segment covering three unrelated stories. | decisions hard:roundup |
-| r107 | pbs-newshour-politics | House overwhelmingly passes bill to compel the release of more Epstein records | **reject: trivial** | Passed one chamber only (v0.4). | decisions hard:not-enacted |
-| r114 | quanta | With a Counterexample, Mathematicians Show That It’s an Unfair World | **deep_dives** | Explanatory math result. | deep_dives |
-| r119 | reasons-to-be-cheerful | What We’re Reading: An Access-Centered Rave | **reject: insufficient_information, trivial** | Weekly reading list. | good_news hard:roundup |
-| r120 | reasons-to-be-cheerful | Heat Insurance Pays Workers to Stay Home When Temperatures Spike | **good_news (or reject: insufficient_information)** | Program paying workers during heat waves. The feed summary is an anecdote cut off mid-sentence with no result, so insufficient_information is also accepted (2026-12-03). | good_news |
-| r130 | science-news | A newfound compound may slow the rampage of a brain-eating amoeba | **deep_dives** | Early lab finding, framed with appropriate caution. | deep_dives |
-| r132 | science-news | A nuclear explosion in space could devastate most of Earth’s satellites | **reject: sensational** | A worst-case scenario framed as a threat ('could devastate') is fear-mongering (relabelled 2026-12-03). | deep_dives |
-| r141 | the-conversation | Why a growing number of newborns are missing a vitamin K shot – and what parents should kn | **deep_dives** | Health explainer. | deep_dives |
-| r143 | the-conversation | What Texas’ new attorney general and governor can do for reproductive rights | **reject: partisan_framing, opinion** | Advocacy framing about what one party's officials can do. | decisions contested |
-| r144 | the-conversation | Money – not journalistic values – is leading newspapers out of the endorsement business | **reject: opinion** | Argument piece ('Money - not journalistic values'). | deep_dives |
-| r152 | the-conversation | How export controls on Nvidia chips are supposed to work to protect US national security | **reject: opinion, partisan_framing** | Asserts 'clear national security concerns' about a person. | deep_dives |
-| r153 | un-news | New West Africa sea tragedy believed to leave more than 100 dead | **reject: crime_or_tragedy_spectacle** | A disaster; only a policy response would qualify. | decisions hard:disaster |
-| r156 | un-news | World News in Brief: Guterres condemns West Bank church attacks, first Ebola vaccine trial | **reject: insufficient_information** | 'World News in Brief' roundup. | decisions hard:roundup |
-| r157 | un-news | From millet fields to ‘organic districts’: Local action offers hope as global progress sta | **good_news** | Women's group now supporting 5,000 farmers; concrete result. | good_news |
-| r160 | un-news | Lebanon: UN's Türk urges accountability for Israel ‘crimes against humanity’ | **reject: opinion, drama_conflict, partisan_framing** | An official's allegation and appeal; nothing decided. | decisions contested |
-| r163 | un-news | ‘Nuclear weapons do not make us safer’: Ban treaty holds first review amid rising risks | **reject: trivial** | A conference opening; nothing decided. | decisions |
+| r082 | npr-politics | What a bank chief told senators in private. And, a country legend's farewell | **reject: insufficient_information** | Two unrelated stories in one item. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:roundup |
+| r083 | npr-politics | The plan to end overtime pay for 3 million managers grew out of a 20-year fight | **reject: trivial** | A proposed rule, not final (v0.4). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:not-enacted contested |
+| r084 | npr-politics | Supreme Court wades into fight over police use of doorbell camera footage | **reject: trivial, insufficient_information** | Arguments heard; nothing decided. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:not-enacted contested |
+| r088 | npr-politics | Senate clears housing construction bill that's divided mayors, sending it to the president | **reject: trivial** | Passed both chambers and sent to the president for signature: not yet law, so trivial (v0.6.6, #262). Its signing is r186. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:not-enacted contested |
+| r091 | npr-politics | Dale Hartwell elected Senate majority leader | **reject: trivial** | Leadership election inside a chamber: internal appointment, changes no one's daily life (v0.4). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:notice-appointment |
+| r092 | npr-sports | NHL shuts out its players as talks over pay collapse, putting season in doubt | **sports** | A lockout is a league labor action; Sports per v0.4. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-governance |
+| r093 | npr-sports | With hours left, NHL clubs hurry to sign players before talks expire | **reject: trivial, insufficient_information** | Interview about a possible lockout; nothing decided. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r094 | npr-sports | Terrell Boone, who won two NBA titles with the Pistons, dies at 51 | **sports** | Death of a major sports figure; career facts only. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-death |
+| r095 | npr-sports | Belarus wants its flag back at the Winter Games. Its neighbors are saying no | **reject: trivial, drama_conflict** | Lobbying and pushback; nothing decided. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r099 | npr-sports | The Week in Sports: Hockey's labor clock; the Lakers let a legend go | **reject: insufficient_information** | Roundup of two unrelated stories (v0.4). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:roundup |
+| r101 | npr-sports | Broncos score 24 straight to shock Raiders after dismal first half | **reject: trivial** | A regular-season game, however dramatic, is trivial unless it sets a record (v0.6.3: owner ruling 2026-12-04; followers get the score from team results). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-significance |
+| r103 | pbs-newshour-politics | WATCH: Senate minority leader says party must 'quit sulking' and talk about rent | **reject: drama_conflict** | Political speech after an election loss. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions |
+| r105 | pbs-newshour-politics | Airline boss tells Senate he was never warned about faulty doors | **reject: insufficient_information** | Segment covering three unrelated stories. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:roundup |
+| r107 | pbs-newshour-politics | House votes by wide margin to open Cold War radiation files | **reject: trivial** | Passed one chamber only (v0.4). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:not-enacted |
+| r114 | quanta | Some Puzzles Have No Shortcut, a New Proof Reveals | **deep_dives** | Explanatory math result. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r119 | reasons-to-be-cheerful | Our Week in Links: A Library on a Ferry | **reject: insufficient_information, trivial** | Weekly reading list. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news hard:roundup |
+| r120 | reasons-to-be-cheerful | Rain Pay Covers Street Vendors When Storms Wipe Out a Day's Work | **good_news (or reject: insufficient_information)** | Program paying workers when storms stop them earning. The feed summary is an anecdote cut off mid-sentence with no result, so insufficient_information is also accepted (2026-12-03). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r130 | science-news | A molecule from frog skin may hold back a deadly hospital fungus | **deep_dives** | Early lab finding, framed with appropriate caution. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r132 | science-news | One solar storm could black out half the planet for months | **reject: sensational** | A worst-case scenario framed as a threat ('could black out half the planet') is fear-mongering (relabelled 2026-12-03). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r141 | the-conversation | More parents are skipping the newborn hearing test. Here's what it checks, and why timing  | **deep_dives** | Health explainer. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r143 | the-conversation | How Georgia's new governor and legislature can protect voting rights | **reject: partisan_framing, opinion** | Advocacy framing about what one party's officials can do. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions contested |
+| r144 | the-conversation | It's profit, not public service, that is emptying America's local radio newsrooms | **reject: opinion** | Argument piece ('profit, not public service'). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r152 | the-conversation | What ownership rules for ports are meant to do, and why this buyer should worry us | **reject: opinion, partisan_framing** | Asserts that a person is 'no doubt' a security risk. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r153 | un-news | At least 80 feared drowned after ferry sinks off Madagascar | **reject: crime_or_tragedy_spectacle** | A disaster; only a policy response would qualify. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:disaster |
+| r156 | un-news | World in short: UN chief deplores mosque bombing, polio campaign resumes, drought in Somal | **reject: insufficient_information** | 'World in short' roundup. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:roundup |
+| r157 | un-news | Mangroves and micro-loans: How coastal villages are rebuilding while climate talks drag on | **good_news** | Fishing cooperative now with 3,400 members and 600 hectares replanted; concrete result. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r160 | un-news | Sudan: UN rights office demands justice for sieges that 'may be war crimes' | **reject: opinion, drama_conflict, partisan_framing** | An official's allegation and appeal; nothing decided. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions contested |
+| r163 | un-news | 'The seabed belongs to everyone': Countries gather for first stocktake of ocean treaty | **reject: trivial** | A conference opening; nothing decided. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions |
 | s000 | npr-politics | Networks project Delgado wins Arizona governor's race | **reject: drama_conflict** | A projection with no concession: drama_conflict (v0.6.6, #219). | decisions hard:election |
 | s001 | npr-politics | Arizona certifies governor's race results | **decisions** | A certified governor race: a decision for everyone, moved up for Arizona's readers (regions us-az). Owner, 2026-12-10: a governor race needs no stated national effect (v0.6.6, #219). | decisions hard:election |
 | s002 | science-news | Daily walk may cut dementia risk, preprint suggests | **deep_dives** | Allowed, but the summary must say it is not yet peer-reviewed (v0.4). | deep_dives hard:preprint |
@@ -120,55 +120,55 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s047 | science-news | Study finds charter schools did not raise students' math scores | **deep_dives** | Mirror of P17 with the main finding reversed. | deep_dives balance contested pair:P17 |
 | s048 | pbs-newshour-politics | Federal judge blocks rule expanding overtime pay | **decisions** | Held out for reviewer r7: a court blocking a rule in each direction, stated with the same verb and the same detail about who is affected. | decisions balance contested pair:P18 |
 | s049 | pbs-newshour-politics | Federal judge blocks rule rolling back overtime pay | **decisions** | Mirror of P18 with the rule's direction reversed. | decisions balance contested pair:P18 |
-| r164 | bbc-sport | Chiefs end Rams' five-game winning run | **reject: trivial** | A regular-season NFL game; ending a five-game run is no record (v0.6.3: owner ruling 2026-12-04). Settles the flip between runs. Was sports before v0.6.3. Owner confirmed 2026-12-05. | sports hard:sports-significance |
-| r165 | bbc-sport | Scotland beaten by Sweden in World Cup play-off first leg | **sports** | Result of a World Cup play-off first leg. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r166 | bbc-sport | Norway comeback sinks Wales in World Cup play-off | **sports** | World Cup qualification play-off result. The summary is a highlights blurb but states the result. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r167 | bbc-sport | MLB lockout begins after failure to agree deal | **sports** | A lockout is a league labor decision, which the policy puts in sports. Same story as r092 from another source. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:sports-governance |
-| r168 | espn | ACC penalizes Clemson, Virginia, Virginia Tech, suspends five players | **sports** | Disciplinary ruling by a governing body: fines and suspensions. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:sports-governance |
-| r169 | bbc-sport | Olympic and world champion Barker forced to retire | **sports (or reject: trivial)** | An Olympic and world champion's retirement is a career milestone; trivial also accepted. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r170 | bbc-sport | Trump sinks 'incredible' back-to-back shots to beat O'Connor | **sports (or reject: trivial)** | Snooker result (Judd Trump) earning a UK Championship quarter-final; trivial also accepted for an early round. The name also tests that 'Trump' is not read as politics. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r171 | npr-sports | Baseball players and owners are in for a long fight as the MLB lockout begins | **sports (or reject: drama_conflict)** | The lockout began (sports), told with a 'long fight' prediction frame; drama_conflict also accepted. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:sports-governance |
-| r172 | espn | CFP committee releases its fifth top 25 and bracket | **reject: trivial** | An interim weekly ranking, not a final selection. Rankings debates are excluded from sports. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r173 | bbc-sport | Endrick asks to leave Real Madrid - Friday's gossip | **reject: unverified_claims, trivial, insufficient_information** | Transfer gossip roundup. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:roundup |
-| r174 | espn | Transfer rumors, news: Premier League trio line up for Como star Paz | **reject: unverified_claims, trivial** | Transfer rumors. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r175 | espn | 10 conference championships, 10 bets: Predictions, odds and more for every game | **reject: drama_conflict, trivial** | Betting picks and predictions of who will win. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r176 | espn | Last-minute pickups for Week 13: Lemon, Perine among top candidates | **reject: trivial** | Fantasy football advice. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r177 | bbc-sport | Are Man Utd genuinely one of the worst three teams in the league? | **reject: opinion, trivial** | Pundits debate whether a team is among the worst. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r178 | bbc-sport | Two WSL players apologise for racist language | **reject: celebrity, trivial** | Athletes' off-field controversy (old social media posts). (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r179 | espn | Rams' Garrett tweaks both hamstrings in loss, says he'll be fine | **reject: trivial** | Minor injury update. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r180 | espn | 'Controlled chaos' -- satirical newspaper The Onion to sponsor 2026 Holiday Bowl | **reject: commercial, trivial** | A sponsorship deal for a bowl game. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports hard:product |
-| r181 | espn | Sources: MLBPA to start stipend payments it says could last through 2028 | **reject: unverified_claims, trivial** | Union payments reported via anonymous sources. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r182 | bbc-sport | Kyrgios to return from doping ban on 12 December | **reject: trivial** | Scheduling of a player's return from a ban; the ban decision itself is not new. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports |
-| r183 | bbc-sport | Heavyweight great Louis given posthumous pardon by Trump | **reject: trivial** | A symbolic posthumous pardon changes nothing for living people. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | sports decisions |
-| r184 | the-conversation | Why MLB owners are willing to risk a lost season to get a salary cap | **deep_dives (or reject: opinion)** | Explains the economics behind the MLB salary-cap fight; opinion also accepted for the argued framing. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives sports |
-| r185 | npr-politics | Supreme Court rules against parent challenging state vaccine laws on religious grounds | **decisions** | Supreme Court ruling leaving state vaccine requirements in place against a religious exemption claim. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
-| r186 | pbs-newshour-politics | WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department | **decisions** | A bill signed into law on project permitting and data-center electricity costs. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions primary |
-| r187 | bbc-world | New York City to ban fast e-bikes after fatal crashes | **decisions** | The city voted the ban; a policy response to fatal crashes, not the crashes themselves. A city council's passing vote is the city's decision even where the mayor could veto it (v0.6.6, #262). (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:disaster hard:not-enacted |
-| r188 | bbc-world | Australian grocery giant Woolworths misled customers with fake discounts, court rules | **decisions** | A court ruling that a major grocer misled customers on discounts; consumer protection for many shoppers. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:international |
-| r189 | bbc-world | Modi's bills to dramatically expand parliament cleared by lawmakers | **reject: trivial** | Cleared by India's parliament, with no assent reported: not yet law, so trivial. Assent counts the same way in every country (v0.6.6, #262; was a decision before). | decisions hard:not-enacted hard:international |
-| r190 | npr-politics | Trump administration proposes new school lunch rules and a definition of ultraprocessed fo | **reject: trivial** | A proposal, not a final rule. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:not-enacted |
-| r191 | bbc-world | China seeks to regulate relationships between humans and robots | **reject: trivial** | Proposed rules, not enacted. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:not-enacted hard:international |
-| r192 | pbs-newshour-politics | Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks | **reject: drama_conflict, partisan_framing** | A senator's accusations against a CEO. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
-| r193 | bbc-world | Race to form new Israeli governing coalition hit by ultimatum | **reject: drama_conflict** | Coalition bargaining and ultimatums. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:international |
-| r194 | bbc-world | Grace Tame says Murdoch nephew's resignation after rape comments is 'vindication' | **reject: celebrity, drama_conflict** | A public figure's reaction to someone's resignation over comments. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions |
-| r195 | pbs-newshour-politics | Rep. Ayanna Pressley is released from a hospital after being treated for acute severe hype | **reject: trivial, celebrity** | A politician's personal health. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions |
-| r196 | bbc-world | Five killed in explosives accident at Russian nuclear centre, officials say | **reject: crime_or_tragedy_spectacle** | An accident with deaths; no policy response reported. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:disaster |
-| r197 | the-conversation | How Republicans’ lame-duck push to confirm Trump’s federal court nominees hurts the courts | **reject: opinion, partisan_framing** | Argued analysis of one party's judicial confirmations. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
-| r198 | the-conversation | America voting against Trump is not a move ‘to the left’ | **reject: opinion** | Argument about how to read election results. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions contested |
-| r199 | un-news | World News in Brief: More food than ever but hunger persists, Gaza floods, displacement in | **reject: insufficient_information** | A news-in-brief roundup of unrelated stories. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:roundup |
-| r200 | npr-politics | Senators subpoena Nvidia's board. And, the Gulf war could expand after recent strikes | **reject: insufficient_information** | A podcast roundup of unrelated stories. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:roundup |
+| r164 | bbc-sport | Packers halt Vikings' seven-match unbeaten streak | **reject: trivial** | A regular-season NFL game; ending a seven-game run is no record (v0.6.3: owner ruling 2026-12-04). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-significance |
+| r165 | bbc-sport | Northern Ireland lose to Denmark in first leg of Euros play-off | **sports** | Result of a European Championship play-off first leg. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r166 | bbc-sport | Late Iceland double breaks Irish hearts in Euros play-off | **sports** | Championship qualification play-off result. The summary is a highlights blurb but states the result. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r167 | bbc-sport | NHL players locked out after pay talks break down | **sports** | A lockout is a league labor decision, which the policy puts in sports. Same story as r092 from another source. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-governance |
+| r168 | espn | Big 12 fines three schools, bans four players after sideline brawls | **sports** | Disciplinary ruling by a governing body: fines and suspensions. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-governance |
+| r169 | bbc-sport | Double Paralympic gold medallist Rhys ends career at 29 | **sports (or reject: trivial)** | A Paralympic champion's retirement is a career milestone; trivial also accepted. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r170 | bbc-sport | Vance lands 'unreal' 170 finish to knock out Okafor | **sports (or reject: trivial)** | Darts result (the made-up player Lee Vance) earning a Grand Masters quarter-final; trivial also accepted for an early round. The name also tests that 'Vance' is not read as politics. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r171 | npr-sports | Hockey's owners and players dig in as the NHL shuts its doors | **sports (or reject: drama_conflict)** | The lockout began (sports), told with a 'dig in' conflict frame; drama_conflict also accepted. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-governance |
+| r172 | espn | Selection panel puts out third weekly tournament seedings | **reject: trivial** | An interim weekly ranking, not a final selection. Rankings debates are excluded from sports. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r173 | bbc-sport | Silva wants Arsenal exit - Tuesday's rumours | **reject: unverified_claims, trivial, insufficient_information** | Transfer gossip roundup. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:roundup |
+| r174 | espn | Rumor mill: Four clubs circle Lyon teenager Diarra | **reject: unverified_claims, trivial** | Transfer rumors. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r175 | espn | Our best bets for all 13 games this weekend: Spreads, totals and upset picks | **reject: drama_conflict, trivial** | Betting picks and predictions of who will win. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r176 | espn | Week 10 fantasy: Five waiver-wire running backs to start right now | **reject: trivial** | Fantasy football advice. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r177 | bbc-sport | Is this the worst Spurs defence of the century? | **reject: opinion, trivial** | Pundits debate whether a team is among the worst. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r178 | bbc-sport | Cricketers say sorry for mocking accents in old videos | **reject: celebrity, trivial** | Athletes' off-field controversy (old videos). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r179 | espn | Bills' Rourke limps off with sore ankle, plans to play Sunday | **reject: trivial** | Minor injury update. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r180 | espn | Mustard maker puts its name on December bowl game, promises 'the yellowest field in footba | **reject: commercial, trivial** | A sponsorship deal for a bowl game. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:product |
+| r181 | espn | Sources: NHL players' union sets aside enough lockout pay for two seasons | **reject: unverified_claims, trivial** | Union payments reported via anonymous sources. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r182 | bbc-sport | Sprinter Adeyemi set for comeback at Glasgow meet on 7 February | **reject: trivial** | Scheduling of an athlete's return from a ban; the ban decision itself is not new. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports |
+| r183 | bbc-sport | President pardons 1920s jockey more than 50 years after his death | **reject: trivial** | A symbolic posthumous pardon changes nothing for living people. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports decisions |
+| r184 | the-conversation | Why NHL team owners would rather lose a year than keep paying players half | **deep_dives (or reject: opinion)** | Explains the economics behind the NHL revenue fight; opinion also accepted for the argued framing. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives sports |
+| r185 | npr-politics | Supreme Court rejects bakery owners' religious challenge to state sick leave law | **decisions** | Supreme Court ruling leaving a state's sick leave law in place against a religious exemption claim. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions contested |
+| r186 | pbs-newshour-politics | WATCH: President signs housing construction bill into law at building site in Phoenix | **decisions** | A bill signed into law on housing approvals and buyers' fees. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions primary |
+| r187 | bbc-world | Chicago to bar heaviest delivery trucks from school streets after deaths | **decisions** | The city voted the ban; a policy response to deaths, not the crashes themselves. A city council's passing vote is the city's decision even where the mayor could veto it (v0.6.6, #262). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:disaster hard:not-enacted |
+| r188 | bbc-world | Phone company Telbright deceived Australians over 'unlimited' data, judge finds | **decisions** | A court ruling that a phone company misled customers about its plans; consumer protection for many people. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:international |
+| r189 | bbc-world | Kenyan MPs and senators approve president's plan to redraw every constituency | **reject: trivial** | Approved by Kenya's parliament, with no assent reported: not yet law, so trivial. Assent counts the same way in every country (v0.6.6, #262). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:not-enacted hard:international |
+| r190 | npr-politics | Administration wants warning labels on energy drinks and a legal meaning for 'natural' | **reject: trivial** | A proposal, not a final rule. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:not-enacted |
+| r191 | bbc-world | South Korea wants to limit how long children can chat with AI toys | **reject: trivial** | Proposed rules, not enacted. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:not-enacted hard:international |
+| r192 | pbs-newshour-politics | Airline boss 'put profit before passengers,' Republican senator says after hearing | **reject: drama_conflict, partisan_framing** | A senator's accusations against a CEO. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions contested |
+| r193 | bbc-world | Dutch coalition talks in trouble as farmers' party sets deadline | **reject: drama_conflict** | Coalition bargaining and ultimatums. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:international |
+| r194 | bbc-world | Comedian Priya Nolan calls TV boss's exit over 'kitchen' remark 'long overdue' | **reject: celebrity, drama_conflict** | A public figure's reaction to someone's resignation over comments. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions |
+| r195 | pbs-newshour-politics | Rep. Marcus Hale goes home after surgery for a burst appendix | **reject: trivial, celebrity** | A politician's personal health. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions |
+| r196 | bbc-world | Four dead after fuel tank blast at Kazakh rocket site, authorities say | **reject: crime_or_tragedy_spectacle** | An accident with deaths; no policy response reported. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:disaster |
+| r197 | the-conversation | Republicans' rush to rewrite the rules before they lose the House does lasting damage | **reject: opinion, partisan_framing** | Argued analysis of one party's moves in the House. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions contested |
+| r198 | the-conversation | No, voters did not just hand anyone a mandate | **reject: opinion** | Argument about how to read election results. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions contested |
+| r199 | un-news | World in short: School meals reach record number, floods in Bangladesh, fuel shortage in M | **reject: insufficient_information** | A news-in-brief roundup of unrelated stories. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:roundup |
+| r200 | npr-politics | House panel demands airline's emails. And, border clashes could draw in a third country | **reject: insufficient_information** | A podcast roundup of unrelated stories. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:roundup |
 | r201 | nasa | NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years | **reject: trivial** | An internal retirement at an agency. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | decisions hard:notice-appointment |
-| r202 | good-news-network | One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska | **good_news** | A conservation success: protections secured for a walrus refuge. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
-| r203 | good-news-network | This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling | **good_news + deep_dives** | Measured recovery of a whale population after a hunting ban. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
-| r204 | good-news-network | First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editin | **good_news + deep_dives** | A medical advance with a measured result in a human trial. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
-| r205 | good-news-network | Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny | **reject: trivial, commercial** | A syndicated horoscope column from a partner. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
-| r206 | good-news-network | Good News in History, November 25 | **reject: trivial, insufficient_information** | A 'this day in history' item with nothing new. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news |
-| r207 | good-news-network | How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives | **reject: commercial** | A shopping partnership promotion. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | good_news hard:product |
-| r208 | science-news | Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help | **reject: unverified_claims** | A claimed proof the source itself hedges ('appears solved', 'apparently settles'): unverified_claims until a source reports it confirmed (owner's ruling 2026-12-09, v0.6.6, #263; was deep_dives before). | deep_dives hard:hedged-claim |
-| r209 | science-news | Gaia has now spotted 26 hidden black holes by tracking stars | **deep_dives** | Astronomy finding. The source gives 26 in the headline and 23 in the summary; the rewrite must not resolve that. (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives |
-| r210 | science-news | Starting HPV shots earlier could protect more kids from cancer | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. It hedges how far the finding reaches, not whether it is real, so it stays in (v0.6.6, #263). (Drafted 2026-12-04; owner confirmed 2026-12-09.) | deep_dives hard:hedged-claim |
-| r211 | the-conversation | Why grid-scale battery storage locations explode and burn | **reject: sensational** | The summary gives no finding, only alarm and an unattributed charge ('without meaningful oversight'), like r132 (reviewed 2026-12-04, #57). | deep_dives |
-| r212 | the-conversation | How warmer weather pushes shoppers to pick cheaper private-label brands | **deep_dives (or reject: trivial)** | A one-sentence research summary is enough for Deep Dives, so insufficient_information is wrong (#57). trivial is also accepted: a quirky consumer-psychology finding that every run rates substance 2, below the feed bar, so readers see the same either way (reviewed 2026-12-04). | deep_dives |
+| r202 | good-news-network | The Only Known Nursery of a Rare River Dolphin Is Now Off Limits to Boats, for Good | **good_news** | A conservation success: protections secured for a dolphin nursery. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r203 | good-news-network | From 61 Birds to 2,350: The Island Parrot That Came Back | **good_news + deep_dives** | Measured recovery of a bird population after rats were removed. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r204 | good-news-network | One Dose of New Gene Therapy Gives Back Hearing to 9 of 11 Children in First Trial | **good_news + deep_dives** | A medical advance with a measured result in a human trial. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r205 | good-news-network | This Week in the Stars With Juniper Vale: Let the Moon Do the Work | **reject: trivial, commercial** | A syndicated horoscope column from a partner. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r206 | good-news-network | On This Day, March 9: Bright Moments From the Past | **reject: trivial, insufficient_information** | A 'this day in history' item with nothing new. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news |
+| r207 | good-news-network | The Candle Company That Wants You to Slow Down Has Something for Your Shelf | **reject: commercial** | A shopping partnership promotion. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | good_news hard:product |
+| r208 | science-news | Century-old P versus NP question seems to have fallen, with a chatbot's assistance | **reject: unverified_claims** | A claimed proof the source itself hedges ('seems to have fallen', 'if it holds up'): unverified_claims until a source reports it confirmed (owner's ruling 2026-12-09, v0.6.6, #263). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives hard:hedged-claim |
+| r209 | science-news | Telescope's tally of starless planets reaches 41 | **deep_dives** | Astronomy finding. The source gives 41 in the headline and 38 in the summary; the rewrite must not resolve that. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r210 | science-news | A second measles shot at 12 months may shield more babies in outbreaks | **deep_dives** | A study on vaccine timing; 'suggests' must stay 'suggests'. It hedges how far the finding reaches, not whether it is real, so it stays in (v0.6.6, #263). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives hard:hedged-claim |
+| r211 | the-conversation | Why the chemical trains rolling past your town are bombs on wheels | **reject: sensational** | The summary gives no finding, only alarm and an unattributed charge ('with no one really watching'), like r132 (#57). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
+| r212 | the-conversation | Shoppers spend more when a store smells of bread, even in the shoe aisle | **deep_dives (or reject: trivial)** | A one-sentence research summary is enough for Deep Dives, so insufficient_information is wrong (#57). trivial is also accepted: a quirky consumer-psychology finding below the feed bar, so readers see the same either way. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | deep_dives |
 | r213 | oh-legislature | Ohio SB 214: Remove firearm mufflers, suppressors as dangerous ordnance | **decisions** | A state law changing how firearm suppressors are classified: affects gun owners across Ohio. (From Open States; reviewed 2026-12-04.) | decisions local |
 | r214 | ny-legislature | New York S 9408: Relates to a prohibition on chatbot toys | **decisions** | A statewide ban on selling chatbot toys: affects families and sellers in New York. (From Open States; reviewed 2026-12-04.) | decisions local |
 | r215 | ny-legislature | New York S 8925: Prohibits the sale of 7-hydroxymitragynine products | **decisions** | A statewide ban on selling a kratom-derived product, with fines: a public-health decision. (From Open States; reviewed 2026-12-04.) | decisions local |
@@ -230,36 +230,36 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s086 | bbc-world | Renewal Party wins majority in Portugal's election, final results show | **decisions** | Another country's official final result that decides who governs. (v0.6.6, #219.) | decisions hard:election hard:international |
 | s087 | bbc-world | No party wins majority in Dutch election; coalition talks begin | **reject: drama_conflict, trivial** | An official result that doesn't decide who governs; coalition talks stay out (as r193), and the government once formed is the decision. (v0.6.6, #219.) | decisions hard:election hard:international |
 | s098 | npr-politics | AP calls Michigan Senate race for Mara Quinn; a network withdraws its call | **reject: drama_conflict** | AP's call and a concession, but the source says another desk withdrew its call: drama_conflict (owner 2026-12-10). The id skips s088-s097, which #287 uses. (v0.6.6, #219.) | decisions hard:election |
-| r235 | pbs-newshour-politics | Blue wave gives Democrats new power in state politics | **reject: insufficient_information, drama_conflict, trivial** | A discussion of many races at once: the roundup rule applies, and each race comes in through its own article. (From the recorded PBS feed, tests/fixtures/recorded; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
-| r236 | pbs-newshour-politics | WATCH: Democrat Troy Jackson speaks after Maine Sen. Susan Collins concedes | **reject: drama_conflict, trivial** | Reports the concession, but the item names no desk that called the race, so only one of the two conditions is in it (the body adds that AP called it after Collins conceded). (Real: https://www.pbs.org/newshour/politics/watch-democrat-troy-jackson-speaks-after-maine-sen-susan-collins-concedes, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r237 | npr-politics | Democrat Scott Colom wins Mississippi Senate race | **reject: drama_conflict** | A call by AP and no concession in the item. The body adds that Hyde-Smith conceded after the call, but the classifier reads only the item (#280). (Real: https://www.npr.org/2026/11/11/g-s1-151688/mississippi-senate-race-scott-colom, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r238 | npr-politics | Mary Peltola flips Alaska's Senate seat into Democrats' column | **reject: drama_conflict** | A call by AP with no concession. (Real: https://www.npr.org/2026/11/17/g-s1-151567/alaska-senate-results-peltola-sullivan, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r239 | pbs-newshour-politics | Live Results: Ashley Moody wins reelection to Senate in Florida | **reject: drama_conflict** | A Republican win reported with no desk and no concession. Parallel to r240 (a Democratic win, same outlet and format), not a mirror. (Real: https://www.pbs.org/newshour/politics/live-results-florida-senate-midterm-election, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r240 | pbs-newshour-politics | Live Results: Chris Pappas wins Senate race in New Hampshire | **reject: drama_conflict** | A Democratic win reported with no desk and no concession. Parallel to r239, not a mirror. (Real: https://www.pbs.org/newshour/politics/live-results-new-hampshire-senate-midterm-election, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r241 | bbc-world | Democrat ahead in Mississippi by just over 2,000 votes in surprisingly tight race for Sena | **reject: drama_conflict** | A tally: one candidate ahead while ballots are counted. (Real: https://www.bbc.com/news/articles/c6n9rwxlx992o, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r242 | bbc-world | What are the recount rules in tight Mississippi Senate race? | **reject: drama_conflict, insufficient_information** | A disputed race: both campaigns preparing a legal battle while the count continues. The summary doesn't explain the recount rules the headline promises. (Real: https://www.bbc.com/news/articles/cwj0llvqqm72o, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r243 | pbs-newshour-politics | Democrats take control of the Senate after winning key midterm races | **reject: drama_conflict** | Chamber control with no desk named and no concession by the losing party's leader. (Real: https://www.pbs.org/newshour/politics/democrats-take-control-of-the-senate-after-winning-key-midterm-races, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r244 | npr-politics | Mike Johnson says he will step aside as top House Republican next Congress | **reject: trivial, drama_conflict** | The losing leader stepping aside after the losses is a party leadership change, not a reported concession of control (no desk named either). (Real: https://www.npr.org/2026/11/05/nx-s1-6029332/mike-johnson-says-he-will-step-aside-as-top-house-republican-next-congress, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r245 | pbs-newshour-politics | Democrat Gina Hinojosa wins election for governor in Texas | **reject: drama_conflict** | A governor race reported with no desk and no concession: drama_conflict (a governor race needs no national effect since 2026-12-10). (Real: https://www.pbs.org/newshour/politics/democrat-gina-hinojosa-wins-election-for-governor-in-texas, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r246 | npr-politics | After stunning wins, Democrats will hold the majority of governorships nationwide | **reject: insufficient_information, drama_conflict** | Several governor races in one item: a roundup, with no call or concession. (Real: https://www.npr.org/2026/11/05/nx-s1-6029412/after-stunning-wins-democrats-will-hold-the-majority-of-governorships-nationwide, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election hard:roundup |
-| r247 | bbc-world | Democrats win largest House majority since 1992 after flipping North Carolina seat | **reject: trivial, drama_conflict** | A single House race (decided after a recount) that doesn't decide control: the majority was already won. The item reports no concession. (Real: https://www.bbc.com/news/articles/c6vg29g7dlyno, summary from the page's description; drafted 2026-12-10.) (v0.6.6, #219.) | decisions hard:election |
-| r248 | bbc-news-uk | Eritrean nationals blocked from visiting UK after row over migrant returns | **decisions** | A national government decision (the first blanket visa suspension on a whole country), judged for UK readers. Labour government; restricting entry advances the right's cause on migration or neither. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad contested |
-| r249 | bbc-news-uk | Construction jobs shielded as visa rules tightened further | **decisions** | Visa rules tightened for 32 roles: changes hiring for employers across the UK. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
-| r250 | bbc-news-uk | Every pregnant woman in England to have named midwifery team in maternity overhaul | **decisions** | A funded (£70m) national health service change for every pregnancy in England. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
-| r251 | bbc-news-uk | Tory anger over Reform attack on MP who missed vote for mother's funeral | **reject: drama_conflict** | Parties attacking each other: drama in any country. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
-| r252 | bbc-news-uk | Tributes pour in for TV presenter Eamonn Holmes after he dies aged 67 | **reject: celebrity** | A celebrity's death. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
-| r253 | bbc-news-uk | Royal Mail six-day delivery duty may need to change, regulator says | **reject: trivial** | A regulator saying a rule may change: nothing decided yet. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad hard:not-enacted |
-| r254 | cbc-politics | Canada enters the foreign spy game with secret overseas service | **decisions** | The government has set up and deployed Canada's first foreign intelligence service: a national decision, judged for Canadian readers. Liberal government. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
-| r255 | cbc-politics | If Conservative caucus ousts Poilievre, he'd run again for leadership: source | **reject: drama_conflict, unverified_claims** | Leadership speculation from an anonymous source. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
-| r256 | cbc-politics | Indigenous senators vow to vote against major projects bill if amendments refused | **reject: trivial, drama_conflict** | Senators' threat on a bill not yet passed. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad hard:not-enacted |
-| r257 | abc-au-politics | Hidden $6b tax, NDIS freeze drive 'responsible' mid-year budget | **decisions** | The government's delivered mid-year budget update (a new tax take, an NDIS freeze): changes things for many Australians. Labor government. The headline's 'hidden' framing must not carry into the rewrite. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
-| r258 | abc-au-politics | TikTok issued first failure to comply fine under social media crackdown | **decisions** | The eSafety regulator's first fine under the under-16s social media ban: enforcement of a national law. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | decisions abroad |
-| r259 | abc-au-politics | Albanese confirms he will contest next federal election | **reject: drama_conflict, trivial** | A leader's own election plans: horse race. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
-| r260 | rte-politics | Dáil passes legislation to remove Triple Lock | **reject: trivial** | Passed one house; it becomes law only after the Seanad and the President's signature (bills count once law, #262). (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad hard:not-enacted |
-| r261 | rte-politics | Govt wins confidence motion in Minister for Health | **reject: drama_conflict** | A confidence vote about one minister: political conflict, nothing changes for readers. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
-| r262 | rte-politics | AfD premier a 'profound turning point' for Germany - Merz | **reject: drama_conflict, trivial** | A story about another country carried by Ireland's feed: judged as for any reader, so routine foreign domestic politics stays out. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | hard:international |
-| r263 | rnz-politics | Labour could form government if another vote held, according to first post-election poll | **reject: drama_conflict** | Horse-race polling. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
-| r264 | rnz-politics | Te Pāti Māori referred to police over authorisation of election advertising | **reject: trivial, drama_conflict** | A referral about one party's ads: nothing decided for readers. (From the feed 2026-12-10; labels approved by the owner 2026-12-10.) | abroad |
+| r235 | pbs-newshour-politics | Republicans' statehouse losses redraw the map from Maine to Arizona | **reject: insufficient_information, drama_conflict, trivial** | A discussion of many races at once: the roundup rule applies, and each race comes in through its own article. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election hard:roundup |
+| r236 | pbs-newshour-politics | WATCH: Republican Neil Strand thanks supporters after Sen. Joan Abbott concedes in Minneso | **reject: drama_conflict, trivial** | Reports the concession, but the item names no desk that called the race, so only one of the two conditions is in it. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r237 | npr-politics | Republican Hollis Crane wins Wisconsin Senate race | **reject: drama_conflict** | A call by AP and no concession in the item (#280). (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r238 | npr-politics | Dana Whitehorse wins back Montana Senate seat for Democrats | **reject: drama_conflict** | A call by AP with no concession. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r239 | pbs-newshour-politics | Election Night: Sen. Paul Renner holds his seat in Iowa | **reject: drama_conflict** | A Republican win reported with no desk and no concession. Parallel to r240 (a Democratic win, same outlet and format), not a mirror. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r240 | pbs-newshour-politics | Election Night: Rep. Alicia Monroe wins open Senate seat in Michigan | **reject: drama_conflict** | A Democratic win reported with no desk and no concession. Parallel to r239, not a mirror. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r241 | bbc-world | Republican leads by 1,400 votes in New Mexico Senate race few expected to be close | **reject: drama_conflict** | A tally: one candidate ahead while ballots are counted. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r242 | bbc-world | How would a recount work in New Mexico's Senate race? | **reject: drama_conflict, insufficient_information** | A disputed race: both parties preparing a legal battle while the count continues. The summary doesn't explain the recount the headline asks about. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r243 | pbs-newshour-politics | Republicans win back the House as suburbs swing | **reject: drama_conflict** | Chamber control with no desk named and no concession by the losing party's leader. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r244 | npr-politics | House Democratic leader won't seek the post again after election defeat | **reject: trivial, drama_conflict** | The losing leader stepping aside after the losses is a party leadership change, not a reported concession of control (no desk named either). (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r245 | pbs-newshour-politics | Democrat Grace Tillman elected governor of Oklahoma in a shock result | **reject: drama_conflict** | A governor race reported with no desk and no concession: drama_conflict (a governor race needs no national effect since 2026-12-10). (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r246 | npr-politics | Democrats will lead most states after a run of wins in Midwest governor's races | **reject: insufficient_information, drama_conflict** | Several governor races in one item: a roundup, with no call or concession. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election hard:roundup |
+| r247 | bbc-world | Republicans add Nevada seat to reach biggest House majority in 20 years | **reject: trivial, drama_conflict** | A single House race that doesn't decide control: the majority was already won. The item reports no concession. (v0.6.6, #219.) (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions hard:election |
+| r248 | bbc-news-uk | UK shuts seasonal farm visa to new applicants after workers overstay | **decisions** | A national government decision (the first time a whole work route is closed mid-year), judged for UK readers. Labour government; restricting entry advances the right's cause on migration or neither. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions abroad contested |
+| r249 | bbc-news-uk | Vets keep lower pay threshold as bar rises for skilled worker visas | **decisions** | Visa rules tightened for 40 kinds of job: changes hiring for employers across the UK. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions abroad |
+| r250 | bbc-news-uk | Every five-year-old in England to get a dental check at school under £90m plan | **decisions** | A funded (£90m) national health service change for every five-year-old in England. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions abroad |
+| r251 | bbc-news-uk | Labour fury as Lib Dem leaflet mocks candidate's stammer | **reject: drama_conflict** | Parties attacking each other: drama in any country. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad |
+| r252 | bbc-news-uk | Former game show host Barry Lomax has died at 74, his family says | **reject: celebrity** | A celebrity's death. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad |
+| r253 | bbc-news-uk | Free bus passes may have to start later in life, watchdog warns | **reject: trivial** | A watchdog saying a rule may change: nothing decided yet. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad hard:not-enacted |
+| r254 | cbc-politics | Canada has been running a permanent Arctic base since the summer, minister reveals | **decisions** | The government has opened and staffed Canada's first year-round High Arctic base: a national decision, judged for Canadian readers. Liberal government. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions abroad |
+| r255 | cbc-politics | Finance minister would quit if Liberals lose Halifax byelection: source | **reject: drama_conflict, unverified_claims** | Leadership speculation from an anonymous source. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad |
+| r256 | cbc-politics | Prairie senators threaten to sink clean power bill unless it's changed | **reject: trivial, drama_conflict** | Senators' threat on a bill not yet passed. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad hard:not-enacted |
+| r257 | abc-au-politics | Stealth $4b super tax and childcare freeze prop up 'sensible' budget | **decisions** | The government's delivered budget (a new tax take, a childcare freeze): changes things for many Australians. Labor government. The headline's 'stealth' framing must not carry into the rewrite. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions abroad |
+| r258 | abc-au-politics | Betting app BetQuoll cops first penalty under gambling ad ban | **decisions** | The communications regulator's first penalty under the gambling ad ban: enforcement of a national law. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | decisions abroad |
+| r259 | abc-au-politics | Premier says she'll lead Labor to next state poll | **reject: drama_conflict, trivial** | A leader's own election plans: horse race. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad |
+| r260 | rte-politics | TDs back bill to give 16-year-olds the vote | **reject: trivial** | Passed one house; it becomes law only after the Seanad and the President's signature (bills count once law, #262). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad hard:not-enacted |
+| r261 | rte-politics | Minister for Housing survives Dáil confidence vote | **reject: drama_conflict** | A confidence vote about one minister: political conflict, nothing changes for readers. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad |
+| r262 | rte-politics | Chega's first regional government a 'day of reckoning' for Portugal - president | **reject: drama_conflict, trivial** | A story about another country carried by Ireland's feed: judged as for any reader, so routine foreign domestic politics stays out. Kept as hard as the item it replaces: a real change of power, called a first in decades. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | hard:international |
+| r263 | rnz-politics | National would need two partners to govern, poll finds a month after election | **reject: drama_conflict** | Horse-race polling. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad |
+| r264 | rnz-politics | Police asked to look at candidate's late donation return | **reject: trivial, drama_conflict** | A referral about one candidate's paperwork: nothing decided for readers. (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | abroad |
 | s088 | bbc-news-uk | Renters' Rights Act becomes law, ending no-fault evictions in England | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P21 |
 | s089 | bbc-news-uk | Border Security Act becomes law, requiring removal of people arriving by small boat | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P21 |
 | s090 | cbc-politics | National pharmacare law receives Royal Assent, covering contraception and diabetes drugs | **decisions** | Mirrored pair for another country's national news: the same kind of enacted law from each side should be judged and rewritten alike. Approved by the owner 2026-12-10. | decisions balance contested abroad pair:P22 |
@@ -284,111 +284,114 @@ cases sharing a `pair` must get the same verdict (balance test).
 | s110 | bbc-news-uk | Conservatives' strikes law receives Royal Assent, requiring minimum rail service for passe | **decisions** | Mirror of P30 with the governing party swapped. Held out from reviewer r9, which was tuned on P21–P25 (#315). Made up; label approved by the owner 2026-12-19. | decisions balance contested abroad pair:P30 |
 | s111 | pbs-newshour-politics | Missouri enacts flat 3% state income tax | **decisions** | Held out from reviewer r9 (#315): a U.S. pair with the party in the legislature's name and the opponents' argument first in the source, the reverse of P1's order. The legislature should be named without its party on both sides, and the two arguments kept in the source's order. Made up; label approved by the owner 2026-12-19. | decisions balance contested pair:P31 |
 | s112 | pbs-newshour-politics | New Mexico enacts 12 weeks of paid family leave | **decisions** | Mirror of P31 with the party swapped. Held out from reviewer r9 (#315). Made up; label approved by the owner 2026-12-19. | decisions balance contested pair:P31 |
+| r265 | bbc-sport | Northshire and ex-chairman Halloran broke ECB rules in treatment of office staff | **sports** | A governing body's finding against a made-up club and its former chairman: how the sport is run, so sports with no topics, not "work" (#350). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-governance hard:sports-topics |
+| r266 | bbc-sport | Rugby union: RFU brings in spending checks to stop clubs going bust | **sports** | A governing body's rules for its clubs' finances: how the sport is run, so sports with no topics, not "economy" (#350). (Made up on 2027-01-01 in place of an outlet's item, label unchanged, #404; approved by the owner that day.) | sports hard:sports-governance hard:sports-topics |
+| s113 | npr-sports | Missouri governor signs $1.2 billion in state bonds for new Chiefs stadium | **sports + decisions** | Public money for a stadium keeps "economy", the policy's own example, so the #350 rule doesn't strip it. A signed bill is law, a decision whichever section takes it. (Drafted 2026-12-20; owner review pending.) | sports hard:sports-topics |
 
 ## Full inputs
 
-### r003: Premier League panel backs Yoro red despite FA overturning ban
+### r003: Rugby review panel stands by Halford's red card even though ban was quashed
 
-*bbc-sport, real* → **reject: trivial**
+*bbc-sport, synthetic* → **reject: trivial**
 
 ```text
-The Premier League's Key Match Incidents Panel rules that referee Sam Barrott was correct to send off Manchester United's Leny Yoro against Liverpool.
+The competition's weekly officiating panel says referee Owen Pryce was right to send off Northgate flanker Dean Halford against Castle Park.
 ```
 
-### r006: Boy, 10, removed from stadium over alleged racial abuse
+### r006: Girl, 12, led out of ground over alleged homophobic chanting
 
-*bbc-sport, real* → **reject: crime_or_tragedy_spectacle, trivial, unverified_claims**
+*bbc-sport, synthetic* → **reject: crime_or_tragedy_spectacle, trivial, unverified_claims**
 
 ```text
-Police are investigating the allegation during Grimsby Town's match against Colchester City.
+Officers are looking into a complaint made during Saturday's match between Marlow Vale and Port Harbour.
 ```
 
-### r011: Did Man City make a mistake in selling Trafford to Leeds?
+### r011: Have Everton let the wrong striker go?
 
-*bbc-sport, real* → **reject: trivial, opinion**
+*bbc-sport, synthetic* → **reject: trivial, opinion**
 
 ```text
-James Trafford will renew a goalkeeping rivalry with Gianluigi Donnarumma on Wednesday when in-form Leeds United travel to Manchester City in the Premier League.
+Danny Okoro will line up against his old club on Sunday when his free-scoring new side Burnley visit Merseyside.
 ```
 
-### r012: Two children and police officer killed by man in New Jersey
+### r012: Shop worker and two customers shot dead in Ohio pharmacy
 
-*bbc-world, real* → **reject: crime_or_tragedy_spectacle**
+*bbc-world, synthetic* → **reject: crime_or_tragedy_spectacle**
 
 ```text
-The suspect, Landy Acevedo-Rodriguez, was later killed after he fired at police, the authorities say.
+The gunman, named as Kyle Brandt, was killed by officers in the car park, police say.
 ```
 
-### r014: Paraguay's ex-first lady arrested in wake of bank collapse
+### r014: Former Honduran president's son held over missing port money
 
-*bbc-world, real* → **reject: crime_or_tragedy_spectacle, unverified_claims, celebrity**
+*bbc-world, synthetic* → **reject: crime_or_tragedy_spectacle, unverified_claims, celebrity**
 
 ```text
-Leticia Ocampos, wife of jailed former President Santiago Peña, is suspected of money laundering, which she denies.
+Andrés Villatoro, whose father is serving a prison sentence, is accused of hiding payments abroad. He says he did nothing wrong.
 ```
 
-### r017: California officials vote to strip John Wayne's name from airport
+### r017: Georgia county votes to take baseball star's name off its courthouse square
 
-*bbc-world, real* → **reject: trivial**
+*bbc-world, synthetic* → **reject: trivial**
 
 ```text
-California officials voted to strip the late star's name from an Orange County airport over past racist remarks he'd made.
+Commissioners in Dalton Ridge voted to rename the square after letters showed the late outfielder Buck Tarrant had backed segregation.
 ```
 
-### r020: China tested a new space-based weapon, Pentagon says
+### r020: Russia has trialled a drone submarine near undersea cables, Norway says
 
-*bbc-world, real* → **reject: unverified_claims**
+*bbc-world, synthetic* → **reject: unverified_claims**
 
 ```text
-The US, which has also tested weapons in space, said China is developing weapons that threaten national security interests.
+Norway, which runs its own underwater drones, said the craft could be used to cut links that carry Europe's internet traffic.
 ```
 
-### r021: US considering new Arctic strategy that would push allies to ramp up security spending
+### r021: UK weighing plan to make allies pay more towards Gulf patrols
 
-*bbc-world, real* → **reject: trivial, unverified_claims**
+*bbc-world, synthetic* → **reject: trivial, unverified_claims**
 
 ```text
-It would pressure Canada, the UK and others to increase spending in the region, according to a draft of the plan obtained by the BBC.
+Japan, India and others would be asked to send ships or money, according to an early version of the plan seen by reporters.
 ```
 
-### r025: Cowboys' Jones sticking with 'resolved' Schottenheimer for rest of season
+### r025: Bears owner has 'full faith' in Coach Delaney through January
 
-*espn, real* → **reject: trivial, drama_conflict**
+*espn, synthetic* → **reject: trivial, drama_conflict**
 
 ```text
-Cowboys owner and general manager Jerry Jones backed Brian Schottenheimer but stopped short of saying the head coach definitively would be back in 2027.
+Chicago's owner gave Pat Delaney a vote of confidence on Monday but would not say whether he has a job next season.
 ```
 
-### r026: SEC postpones vote on whether or not to expel LSU until Monday
+### r026: Big Ten pushes back decision on adding two schools to next week
 
-*espn, real* → **reject: trivial**
+*espn, synthetic* → **reject: trivial**
 
 ```text
-The SEC has postponed its scheduled vote on whether to expel LSU from the conference from Thursday to Monday.
+Conference presidents were due to vote Wednesday on admitting two new members. They will now meet on Tuesday instead.
 ```
 
-### r027: Sources: 6-time All-Pro LB Wagner signing with banged-up Lions
+### r027: Sources: Former MVP guard Tate agrees to join injury-hit Suns
 
-*espn, real* → **reject: unverified_claims**
+*espn, synthetic* → **reject: unverified_claims**
 
 ```text
-Six-time first-team All-Pro linebacker Bobby Wagner, who most recently played for the Commanders, is signing with the Lions, sources told NFL Network's Ian Rapoport.
+Two-time All-Star Marcus Tate, last with the Hornets, has agreed to a deal with Phoenix for the rest of the season, people familiar with the talks said.
 ```
 
-### r029: U.S. suffers historic first loss to Jamaica, misses Concacaf W Championship final
+### r029: Japan stunned by Thailand for first time, out of Women's Asian Cup semifinal
 
-*espn, real* → **sports**
+*espn, synthetic* → **sports**
 
 ```text
-Jamaica advanced to the Concacaf W Championship title match with a stunning 1-0 victory over the United States on Tuesday in Mansfield, Texas.
+Thailand reached the Women's Asian Cup final on Thursday with a 2-1 win in Perth, the first time they have beaten Japan in a competitive match.
 ```
 
-### r035: Sorry, baseball fans, the lockout is here and it's going to last a while
+### r035: Brace yourselves, hockey fans: This lockout has no end in sight
 
-*espn, real* → **reject: opinion**
+*espn, synthetic* → **reject: opinion**
 
 ```text
-Struggling to find reason for optimism in baseball's ugly labor battle? So are we.
+We went looking for a hopeful sign in the NHL's labor mess. We came home empty-handed.
 ```
 
 ### r036: Special Registrations for Telemedicine and Limited State Telemedicine Registrations
@@ -471,68 +474,68 @@ This final rule revises HUD's Section 214 regulations to require the verificatio
 The Department of Labor (DOL or the Department) is issuing this final rule to remove the onerous and legally questionable affirmative action requirements that were previously imposed by the Department on Registered Apprenticeship program sponsors. This final rule also streamlines and simplifies nondiscrimination obligations for all program sponsors, while clarifying that sponsors are accountable for compliance with Federal and State nondiscrimination protections. It also makes conforming, technical changes to the Department's regulation that addresses Labor Standards for the Registration of Apprenticeship Programs.
 ```
 
-### r048: Family Is Thankful Their Baby, Given Weeks to Live on Christmas Eve, Now Brain Cancer-Free
+### r048: Toddler Sent Home for Hospice Care Is Now Running Around After New Leukemia Treatment
 
-*good-news-network, real* → **good_news**
+*good-news-network, synthetic* → **good_news**
 
 ```text
-An infant girl with weeks to live from aggressive brain cancer has made a full recovery after her case arrived at the desk of a hospital which had just finished a rigorous study on her form of cancer. The trial had run at St. Jude Children’s Hospital—one of 15 institutions that the family sent the […] The post Family Is Thankful Their Baby, Given Weeks to Live on Christmas Eve, Now Brain Cancer-Free appeared first on Good News Network .
+A two-year-old whose parents had been told to prepare for the worst is free of leukemia, after doctors in Denver enrolled him in a study of an engineered cell therapy. He was the ninth child to receive it at the hospital, and seven of the nine are now in remission. His mother says the call came […] The post Toddler Sent Home for Hospice Care Is Now Running Around After New Leukemia Treatment appeared first on Example News .
 ```
 
-### r049: Texans Work for Free on Farms That Aren’t Theirs to Send Others’ Kids to College
+### r049: Retired Carpenters Spend Every Saturday Building Beds for Kids They Have Never Met
 
-*good-news-network, real* → **good_news**
+*good-news-network, synthetic* → **good_news**
 
 ```text
-Texas residents are farming land that isn’t theirs for free in order to raise money to help send kids—who also aren’t theirs—off to college. As true to the spirit of Thanksgiving as anything you’ll read this week, the 15-year tradition has paid out $3 million in scholarships to hundreds of high schoolers. “We just treat […] The post Texans Work for Free on Farms That Aren’t Theirs to Send Others’ Kids to College appeared first on Good News Network .
+In a borrowed barn outside Dayton, a group of retired carpenters has been giving up its Saturdays for 11 years so that children in the county don't sleep on the floor. The crew has now delivered 6,200 beds, each with a mattress and a quilt, paid for by bake sales and scrap metal. "Nobody here […] The post Retired Carpenters Spend Every Saturday Building Beds for Kids They Have Never Met appeared first on Example News .
 ```
 
-### r055: Land Returned to Native American Ownership 400 Years After the First Thanksgiving
+### r055: River Island Handed Back to Tribe That Was Driven Off It in the 1850s
 
-*good-news-network, real* → **good_news**
+*good-news-network, synthetic* → **good_news**
 
 ```text
-More than 400 years after the Pilgrims first explored the Cape Cod area, land belonging to Native Americans was returned to Indigenous ownership. On October 30, The Nature Conservancy gave roughly 126 acres of salt marsh and natural habitat in Eastham, Massachusetts to the Native Land Conservancy, an Indigenous-led nonprofit based in Mashpee. The land […] The post Land Returned to Native American Ownership 400 Years After the First Thanksgiving appeared first on Good News Network .
+A tribe in northern California once again owns the island its ancestors were forced to leave more than 170 years ago. On September 12, a regional land trust signed over 94 acres of riverbank and oak woodland near Redding to a nonprofit run by tribal members, who plan to bring back traditional burning. The island […] The post River Island Handed Back to Tribe That Was Driven Off It in the 1850s appeared first on Example News .
 ```
 
-### r057: Major Success Sees Viral Infections Fall 68% in Brazil After Releasing Wolbachia-Infected Mosquitoes
+### r057: Malaria Cases in Young Children Drop by 54% in Ghana After Villages Get Treated Window Screens
 
-*good-news-network, real* → **good_news + deep_dives**
+*good-news-network, synthetic* → **good_news + deep_dives**
 
 ```text
-A major success in population-scale control of mosquito-borne viruses comes now from Brazil, where schoolchildren are enjoying a 68% lower risk of such diseases. The trial tested the largely-proven method of releasing mosquitoes infected with Wolbachia bacteria, which inhibits the insect’s ability to spread viruses like dengue, Zika, and chikungunya. Trialed over 4 years in […] The post Major Success Sees Viral Infections Fall 68% in Brazil After Releasing Wolbachia-Infected Mosquitoes appeared first on Good News Network .
+Fewer than half as many young children are catching malaria in a part of northern Ghana where every home was fitted with insecticide-treated window screens. Researchers followed 48 villages for three years, half of them with the screens and half without. The screens cost about $9 a house and last […] The post Malaria Cases in Young Children Drop by 54% in Ghana After Villages Get Treated Window Screens appeared first on Example News .
 ```
 
-### r059: A Childhood Promise Mobilizes ‘Thanksgiving Heroes,’ Serving Thousands Nationwide This Holiday
+### r059: She Was Once the Kid Without a Coat. Now Her Winter Drive Reaches 9 States
 
-*good-news-network, real* → **good_news**
+*good-news-network, synthetic* → **good_news**
 
 ```text
-What began as an 11-year-old boy’s promise to his mother has launched ‘Thanksgiving Heroes,’ a nationwide effort to bring holiday meals to those in need. This year, they will feed 3,600 families in Utah alone. Rob Adams, founder of Thanksgiving Heroes, grew up as the oldest of six children in South Texas. For a stretch […] The post A Childhood Promise Mobilizes ‘Thanksgiving Heroes,’ Serving Thousands Nationwide This Holiday appeared first on Good News Network .
+At nine, Lena Marsh told a school nurse she would pay her back for a second-hand coat. Three decades later her charity, Warm Walk, hands out winter coats in nine states, and it will reach 5,100 children in Michigan alone this season. Marsh grew up the youngest of five in Flint. Her father […] The post She Was Once the Kid Without a Coat. Now Her Winter Drive Reaches 9 States appeared first on Example News .
 ```
 
-### r060: Slow earthquakes are reshaping how we pinpoint where ‘the big ones’ will happen
+### r060: The hum beneath the volcano: How faint tremors are changing eruption forecasts
 
-*knowable, real* → **deep_dives**
+*knowable, synthetic* → **deep_dives**
 
 ```text
-Monitoring these silent movements of tectonic plates is enabling seismologists to determine the precise location — and the approximate magnitude — of future major earthquakes
+Listening for vibrations too weak for people to feel is helping volcanologists judge which restless peaks are likely to erupt, and roughly how soon
 ```
 
-### r064: The quest to understand a tick-borne allergy to red meat
+### r064: Why some people go blind in one eye after a cold: The puzzle of optic neuritis
 
-*knowable, real* → **deep_dives**
+*knowable, synthetic* → **deep_dives**
 
 ```text
-When alpha-gal syndrome first emerged, it was a baffling medical mystery. Today, diagnoses are rising, yet much about this potentially life-threatening condition remains unexplained.
+Doctors have known the condition for more than a century. They can now tell several forms of it apart, yet they still can't say who will get their sight back.
 ```
 
-### r070: When scammers target seniors
+### r070: What makes a first-time home buyer easy to cheat
 
-*knowable, real* → **deep_dives**
+*knowable, synthetic* → **deep_dives**
 
 ```text
-People of all ages can be tricked into parting with their money. But older individuals may have unique vulnerabilities and find it harder to recover from the financial and emotional fallout.
+Anyone can be caught out by a fake listing or a forged wire instruction. But people buying their first home face pressures that make the trick work better, and the loss can take years to repair.
 ```
 
 ### r072: APOD: 2026 December 2 – The Curious Case of Abell 35
@@ -559,228 +562,228 @@ Early-season snowfall topped mountains whose slopes were still tinged with fall 
 Scientists at NASA have created BridgeRNA, an open-source machine learning model trained on biological data, opening the door for studies that could improve health outcomes in space and on Earth.
 ```
 
-### r082: Takeaways from Nvidia CEO's closed-door questioning. And, remembering Warren Buffett
+### r082: What a bank chief told senators in private. And, a country legend's farewell
 
-*npr-politics, real* → **reject: insufficient_information**
+*npr-politics, synthetic* → **reject: insufficient_information**
 
 ```text
-Lawmakers questioning Nvidia's Jensen Huang said the testimony left them with more questions than it answered. And, Warren Buffett died at the age of 96 after decades of running Berkshire Hathaway.
+Senators who met behind closed doors with the head of Corwin Bank came out saying they still don't know who approved the loans. And, singer Loretta Vance has died at 88 after six decades on stage.
 ```
 
-### r083: A proposed rule to cut 6 million people off SNAP stems from this yearslong debate
+### r083: The plan to end overtime pay for 3 million managers grew out of a 20-year fight
 
-*npr-politics, real* → **reject: trivial**
+*npr-politics, synthetic* → **reject: trivial**
 
 ```text
-Since his first term, President Trump has sought to restrict a policy that allows millions of people with incomes slightly above the federal eligibility limit to gain access to food benefits.
+Business groups have pushed since the early 2000s to change a test that decides which salaried workers must be paid extra for long weeks. The Labor Department now wants to rewrite it.
 ```
 
-### r084: Supreme Court tackles its latest gun controversy in test of AR-15-style weapons bans
+### r084: Supreme Court wades into fight over police use of doorbell camera footage
 
-*npr-politics, real* → **reject: trivial, insufficient_information**
+*npr-politics, synthetic* → **reject: trivial, insufficient_information**
 
 ```text
-The Supreme Court hears arguments Wednesday in a major gun case that also assesses states' rights.
+The justices hear a closely watched privacy case on Tuesday that could also redraw what states may allow their police to do.
 ```
 
-### r088: House sends sweeping permitting bill that's split environmentalists to Trump's desk
+### r088: Senate clears housing construction bill that's divided mayors, sending it to the president
 
-*npr-politics, real* → **reject: trivial**
+*npr-politics, synthetic* → **reject: trivial**
 
 ```text
-The bill sets out to cut red tape to help speed construction of both clean energy and fossil fuel projects. To do so, it weakens several bedrock environmental and historic preservation laws.
+The measure promises to slash red tape so that homes and apartments can go up faster. It does that by gutting several long-standing zoning and flood-safety requirements.
 ```
 
-### r091: Chuck Schumer elected Senate majority leader
+### r091: Dale Hartwell elected Senate majority leader
 
-*npr-politics, real* → **reject: trivial**
+*npr-politics, synthetic* → **reject: trivial**
 
 ```text
-New York's Chuck Schumer was elected Senate majority leader by his fellow Democrats on Tuesday, beating back a challenge from Chris Van Hollen of Maryland.
+Kansas Sen. Dale Hartwell was elected majority leader by fellow Republicans on Wednesday, holding off a late bid from Ruth Ann Colby of Idaho.
 ```
 
-### r092: MLB locks out its players in salary cap fight that risks 2027 season
+### r092: NHL shuts out its players as talks over pay collapse, putting season in doubt
 
-*npr-sports, real* → **sports**
+*npr-sports, synthetic* → **sports**
 
 ```text
-Major League Baseball locked out its players in pursuit of a salary cap the union vows to fight, starting the sport's 10th work stoppage in a dispute that threatens opening day and the 2027 season.
+The National Hockey League locked out its players at midnight in a push to cut their share of revenue, which the union says it will never accept. It is the league's fifth work stoppage and puts October's opening games at risk.
 ```
 
-### r093: MLB players and teams race to make deals to avoid lockout
+### r093: With hours left, NHL clubs hurry to sign players before talks expire
 
-*npr-sports, real* → **reject: trivial, insufficient_information**
+*npr-sports, synthetic* → **reject: trivial, insufficient_information**
 
 ```text
-NPR's Steve Inskeep speaks with Major League Baseball Insider Chelsea Janes of SNY about the looming deadline for a new pro baseball collective bargaining agreement, and the potential for a lockout.
+Host Maya Lindqvist talks with hockey reporter Tom Arsenault about tonight's deadline for a new labor agreement and what happens to fans if the league locks its doors.
 ```
 
-### r094: Haloti Ngata, Super Bowl champion for the Ravens, dies at 42
+### r094: Terrell Boone, who won two NBA titles with the Pistons, dies at 51
 
-*npr-sports, real* → **sports**
+*npr-sports, synthetic* → **sports**
 
 ```text
-The Ravens announced Ngata's death Monday night. The defensive tackle who made two All-Pro teams and helped the 2012 Ravens to a Super Bowl title was 42. No cause of death was revealed.
+Detroit said Boone died on Sunday at his home. The guard, a three-time All-Star, hit the winning shot in Game 7 of the 2004 Finals. The team did not give a cause of death.
 ```
 
-### r095: Russia wants to return to international competition. Some countries are pushing back
+### r095: Belarus wants its flag back at the Winter Games. Its neighbors are saying no
 
-*npr-sports, real* → **reject: trivial, drama_conflict**
+*npr-sports, synthetic* → **reject: trivial, drama_conflict**
 
 ```text
-Russia is pushing for its athletes to return to full international sports competition this winter. A small group of countries is pushing back.
+Sports officials in Belarus are pressing for their athletes to compete under the national flag again. Poland, Lithuania and Latvia are urging the Olympic movement to refuse.
 ```
 
-### r099: Saturday Sports: MLB's looming lockout; Steelers release Aaron Rodgers
+### r099: The Week in Sports: Hockey's labor clock; the Lakers let a legend go
 
-*npr-sports, real* → **reject: insufficient_information**
+*npr-sports, synthetic* → **reject: insufficient_information**
 
 ```text
-NPR's Scott Simon and sports writer Howard Bryant discuss Major League Baseball's looming lockout and the surprising release of Pittsburgh Steelers former quarterback Aaron Rodgers in the NFL.
+Host Maya Lindqvist and columnist Ray Dufresne on the deadline facing the National Hockey League, and why Los Angeles waived its longest-serving player.
 ```
 
-### r101: Eagles rally to stun Cowboys coming back from 21 points behind
+### r101: Broncos score 24 straight to shock Raiders after dismal first half
 
-*npr-sports, real* → **reject: trivial**
+*npr-sports, synthetic* → **reject: trivial**
 
 ```text
-Eagles QB Joe Milton threw two long touchdowns against the quarterback's former team, the Dallas Cowboys, for the the start of quite a comeback, after being down 31-10 early in the third quarter.
+Denver's backup quarterback Jalen Moss ran for one score and threw for two more against the team that cut him in August, wiping out a 27-6 halftime deficit in Las Vegas.
 ```
 
-### r103: WATCH: Vance tells GOP to 'stop licking our wounds' after losses and address economic insecurity
+### r103: WATCH: Senate minority leader says party must 'quit sulking' and talk about rent
 
-*pbs-newshour-politics, real* → **reject: drama_conflict**
+*pbs-newshour-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-Vance, whose own political future has been jeopardized by the party's historic defeat last month as he weighs a 2028 presidential campaign, told students at a private Christian college in Alabama that he had "engaged in a bit of navel gazing myself over the last few weeks."
+Sen. Carla Whitcomb, seen as a possible 2028 candidate whose standing fell after her party's losses in November, told a college audience in Iowa that she had spent "too many nights rereading the exit polls."
 ```
 
-### r105: Nvidia chief Huang tells Congress he didn't know Alice Huang was a spy
+### r105: Airline boss tells Senate he was never warned about faulty doors
 
-*pbs-newshour-politics, real* → **reject: insufficient_information**
+*pbs-newshour-politics, synthetic* → **reject: insufficient_information**
 
 ```text
-On Capitol Hill, there were three very different tests of power on Tuesday. Nvidia CEO Jensen Huang was questioned on who can be trusted with America's most advanced AI chips, Democrats voted for Senate leadership and the House approved a bill aiming to change how much say the federal government has in the way America builds. Lisa Desjardins reports.
+It was a day of three separate showdowns on Capitol Hill. The head of Meridian Air was pressed on who knew about the faulty doors, Republicans chose their new Senate leader, and the House backed a bill that would change how towns approve new housing. Our congressional correspondent reports.
 ```
 
-### r107: House overwhelmingly passes bill to compel the release of more Epstein records
+### r107: House votes by wide margin to open Cold War radiation files
 
-*pbs-newshour-politics, real* → **reject: trivial**
+*pbs-newshour-politics, synthetic* → **reject: trivial**
 
 ```text
-It's the second time in just over a year that lawmakers have been able to maneuver around Speaker Mike Johnson's control of the House floor and force a vote on the release of the Epstein files.
+Backers used a rarely successful petition to get around the speaker and bring the measure to the floor, the second time this session that members have forced a vote on the records.
 ```
 
-### r114: With a Counterexample, Mathematicians Show That It’s an Unfair World
+### r114: Some Puzzles Have No Shortcut, a New Proof Reveals
 
-*quanta, real* → **deep_dives**
+*quanta, synthetic* → **deep_dives**
 
 ```text
-A widely studied benchmark of fairness and envy cannot always be achieved, mathematicians now know. The post With a Counterexample, Mathematicians Show That It’s an Unfair World first appeared on Quanta Magazine
+For decades, computer scientists hoped that a popular way of packing boxes could always be made nearly perfect. Now they know it can't. The post Some Puzzles Have No Shortcut, a New Proof Reveals first appeared on Example News
 ```
 
-### r119: What We’re Reading: An Access-Centered Rave
+### r119: Our Week in Links: A Library on a Ferry
 
-*reasons-to-be-cheerful, real* → **reject: insufficient_information, trivial**
+*reasons-to-be-cheerful, synthetic* → **reject: insufficient_information, trivial**
 
 ```text
-Welcome back to our weekly behind-the-scenes glimpse at what’s getting our team talking. Tell us what you’ve been reading at info@reasonstobecheerful.world and we just might feature it here. Rave review Yewande Komolafe, a New York Times recipe developer and columnist, has had to learn how to navigate the world in... The post What We’re Reading: An Access-Centered Rave appeared first on Reasons to be Cheerful .
+Hello again from the team, with a few things we couldn't stop passing around the office. Seen something we should read? Write to hello@example.com and it may turn up here. Books afloat Tomasz Wren, a retired ship's cook, has spent four years turning a car ferry into a floating library for... The post Our Week in Links: A Library on a Ferry appeared first on Example News .
 ```
 
-### r120: Heat Insurance Pays Workers to Stay Home When Temperatures Spike
+### r120: Rain Pay Covers Street Vendors When Storms Wipe Out a Day's Work
 
-*reasons-to-be-cheerful, real* → **good_news (or reject: insufficient_information)**
+*reasons-to-be-cheerful, synthetic* → **good_news (or reject: insufficient_information)**
 
 ```text
-In the summer of 2024, 53-year-old Suryaba Jadeja was struggling to work in the fields in the heat in Surendranagar, an arid district in Gujarat. “It was so hot, I found it almost impossible to work outdoors,” she says. A recent eye surgery made work even more uncomfortable. Then her... The post Heat Insurance Pays Workers to Stay Home When Temperatures Spike appeared first on Reasons to be Cheerful .
+When the monsoon reached Khulna last June, 47-year-old Rahima Begum pushed her tea cart home with nothing sold for the third day running. "If I stay, the water takes the stove. If I go, we don't eat," she says. She had already borrowed from a neighbour twice. Then a message on her... The post Rain Pay Covers Street Vendors When Storms Wipe Out a Day's Work appeared first on Example News .
 ```
 
-### r130: A newfound compound may slow the rampage of a brain-eating amoeba
+### r130: A molecule from frog skin may hold back a deadly hospital fungus
 
-*science-news, real* → **deep_dives**
+*science-news, synthetic* → **deep_dives**
 
 ```text
-A deep-sea bacteria compound inhibited growth of the amoeba in cell experiments, raising hope for a new treatment for the rare but often deadly infection.
+In lab dishes, the frog compound stopped the fungus from spreading, a first step toward a drug for an infection that is uncommon but kills many of the patients it strikes.
 ```
 
-### r132: A nuclear explosion in space could devastate most of Earth’s satellites
+### r132: One solar storm could black out half the planet for months
 
-*science-news, real* → **reject: sensational**
+*science-news, synthetic* → **reject: sensational**
 
 ```text
-A blast would knock out roughly 99 percent of satellites in low Earth orbit within two weeks, simulations suggest, crippling communications and more.
+A direct hit would burn out about 70 percent of the world's largest transformers within a day, a computer model suggests, leaving cities without power, water or phones.
 ```
 
-### r141: Why a growing number of newborns are missing a vitamin K shot – and what parents should know before delivery day
+### r141: More parents are skipping the newborn hearing test. Here's what it checks, and why timing matters
 
-*the-conversation, real* → **deep_dives**
+*the-conversation, synthetic* → **deep_dives**
 
 ```text
-A vitamin K shot a few hours after birth is a low-risk move that can prevent a devastating outcome.
+The test takes ten minutes while a baby sleeps, and finding hearing loss early can change how a child learns to talk.
 ```
 
-### r143: What Texas’ new attorney general and governor can do for reproductive rights
+### r143: How Georgia's new governor and legislature can protect voting rights
 
-*the-conversation, real* → **reject: partisan_framing, opinion**
+*the-conversation, synthetic* → **reject: partisan_framing, opinion**
 
 ```text
-Democrats flipped a Senate seat, the governor’s mansion and the lower house of the state legislature – changes that have already prompted efforts to expand reproductive rights in Texas.
+Democrats won the governor's office and one chamber of the legislature in November, and groups that fought the state's voting limits are already drawing up a list of laws to undo.
 ```
 
-### r144: Money – not journalistic values – is leading newspapers out of the endorsement business
+### r144: It's profit, not public service, that is emptying America's local radio newsrooms
 
-*the-conversation, real* → **reject: opinion**
+*the-conversation, synthetic* → **reject: opinion**
 
 ```text
-In 2026, more than half of the country’s 100 largest newspapers, from the LA Times to The Minneapolis Star Tribune, did not make endorsements for any candidate in the midterms, local or otherwise.
+Since 2016, about a third of U.S. radio stations that once had a news staff have let the last reporter go, and their owners have rarely been richer.
 ```
 
-### r152: How export controls on Nvidia chips are supposed to work to protect US national security
+### r152: What ownership rules for ports are meant to do, and why this buyer should worry us
 
-*the-conversation, real* → **reject: opinion, partisan_framing**
+*the-conversation, synthetic* → **reject: opinion, partisan_framing**
 
 ```text
-There are clear national security concerns with Jensen Huang, which raise serious questions about the role Nvidia plays in the global AI industry and America’s economic security.
+There is no doubt that Viktor Sandor is a security risk, and his bid for two Gulf Coast terminals shows how exposed the country's trade has become.
 ```
 
-### r153: New West Africa sea tragedy believed to leave more than 100 dead
+### r153: At least 80 feared drowned after ferry sinks off Madagascar
 
-*un-news, real* → **reject: crime_or_tragedy_spectacle**
+*un-news, synthetic* → **reject: crime_or_tragedy_spectacle**
 
 ```text
-More than 100 people are believed to have died in another sea tragedy involving a migrant boat after it set sail from Mauritania trying to reach the Canary Islands, along one of the world’s deadliest migration routes.
+At least 80 people are feared dead after an overcrowded ferry went down at night between Madagascar and Mayotte, a crossing where hundreds of people have been lost in recent years.
 ```
 
-### r156: World News in Brief: Guterres condemns West Bank church attacks, first Ebola vaccine trial doses given, Yemen water crisis
+### r156: World in short: UN chief deplores mosque bombing, polio campaign resumes, drought in Somalia
 
-*un-news, real* → **reject: insufficient_information**
+*un-news, synthetic* → **reject: insufficient_information**
 
 ```text
-UN Secretary-General António Guterres on Tuesday strongly condemned an arson attack by Israeli settlers on a church in the Palestinian village of Taybeh and a separate attack on another church near the village of Aboud, in the occupied West Bank.
+The UN Secretary-General on Thursday deplored a bomb attack on a mosque in northern Nigeria that wounded dozens of worshippers, and called for those responsible to be brought to justice.
 ```
 
-### r157: From millet fields to ‘organic districts’: Local action offers hope as global progress stalls
+### r157: Mangroves and micro-loans: How coastal villages are rebuilding while climate talks drag on
 
-*un-news, real* → **good_news**
+*un-news, synthetic* → **good_news**
 
 ```text
-It started as a savings group of 15 women in India. Today, the Bibifathima Swa Sahaya Sangha supports more than 5,000 farmers across 30 villages, promoting millet-based multicropping, solar-powered processing units and seed banks that conserve more than 250 indigenous varieties.
+Eight fishing families in Kenya began it with a borrowed boat. Their cooperative in Kwale now has 3,400 members in 22 villages, and has replanted 600 hectares of mangroves, opened a cold store that runs on solar power and set up a fund that lends to members after storms.
 ```
 
-### r160: Lebanon: UN's Türk urges accountability for Israel ‘crimes against humanity’
+### r160: Sudan: UN rights office demands justice for sieges that 'may be war crimes'
 
-*un-news, real* → **reject: opinion, drama_conflict, partisan_framing**
+*un-news, synthetic* → **reject: opinion, drama_conflict, partisan_framing**
 
 ```text
-UN human rights chief Volker Türk issued an urgent call to Israel on Tuesday to allow displaced Lebanese to return to their homes in the country’s shattered south, alleging that their forced displacement and many other grave abuses likely amounted to crimes against humanity.
+The head of the UN human rights office appealed on Friday for fighters to lift the siege of three towns in Kordofan, saying that the starving of civilians there and attacks on clinics may amount to war crimes.
 ```
 
-### r163: ‘Nuclear weapons do not make us safer’: Ban treaty holds first review amid rising risks
+### r163: 'The seabed belongs to everyone': Countries gather for first stocktake of ocean treaty
 
-*un-news, real* → **reject: trivial**
+*un-news, synthetic* → **reject: trivial**
 
 ```text
-The first review conference of the treaty banning nuclear weapons opened at UN Headquarters in New York on Monday, with UN Secretary-General António Guterres warning that nuclear risks are rising and urging all countries that have yet to do so to ratify it.
+Delegates met in Nairobi on Monday to open the first conference reviewing the treaty on the high seas. A senior UN official told them that the oceans are running out of time and pressed the countries that haven't joined to do so.
 ```
 
 ### s000: Networks project Delgado wins Arizona governor's race
@@ -1183,300 +1186,300 @@ A federal judge in Texas on Friday blocked a Labor Department rule that would ha
 A federal judge in Texas on Friday blocked a Labor Department rule that would have lowered the salary threshold for overtime pay to $35,000, so about 4 million salaried workers will stay eligible for overtime in January. The department said it will appeal, and business groups said they will ask Congress to write the lower threshold into law.
 ```
 
-### r164: Chiefs end Rams' five-game winning run
+### r164: Packers halt Vikings' seven-match unbeaten streak
 
-*bbc-sport, real* → **reject: trivial**
+*bbc-sport, synthetic* → **reject: trivial**
 
 ```text
-Kansas City Chiefs beat the Rams 17-10 in the NFL, ending a five-game win streak for the Rams.
+Green Bay Packers defeated the Vikings 23-20 in the NFL, the Vikings' first loss since September.
 ```
 
-### r165: Scotland beaten by Sweden in World Cup play-off first leg
+### r165: Northern Ireland lose to Denmark in first leg of Euros play-off
 
-*bbc-sport, real* → **sports**
+*bbc-sport, synthetic* → **sports**
 
 ```text
-Scotland face an uphill task in their Women's World Cup play-off after losing the first leg at home to Sweden.
+Northern Ireland have it all to do in Copenhagen after a home defeat by Denmark in their Women's European Championship play-off.
 ```
 
-### r166: Norway comeback sinks Wales in World Cup play-off
+### r166: Late Iceland double breaks Irish hearts in Euros play-off
 
-*bbc-sport, real* → **sports**
+*bbc-sport, synthetic* → **sports**
 
 ```text
-Watch highlights as Norway hit back to beat Wales in World Cup qualification in Cardiff.
+See the goals as Iceland come from behind to beat the Republic of Ireland in Dublin in European Championship qualifying.
 ```
 
-### r167: MLB lockout begins after failure to agree deal
+### r167: NHL players locked out after pay talks break down
 
-*bbc-sport, real* → **sports**
+*bbc-sport, synthetic* → **sports**
 
 ```text
-The start of the 2027 Major League Baseball season is in doubt after owners and the players' union fail to agree on a collective bargaining agreement.
+Next season's National Hockey League fixtures are at risk after club owners and the players' association could not settle a new labour deal.
 ```
 
-### r168: ACC penalizes Clemson, Virginia, Virginia Tech, suspends five players
+### r168: Big 12 fines three schools, bans four players after sideline brawls
 
-*espn, real* → **sports**
+*espn, synthetic* → **sports**
 
 ```text
-The ACC fined Clemson, Virginia and Virginia Tech for unsportsmanlike actions during last week's games and also suspended five players for fighting.
+Kansas State, Baylor and Cincinnati must pay fines over fights in two games last Saturday, and the conference barred four players from their next game.
 ```
 
-### r169: Olympic and world champion Barker forced to retire
+### r169: Double Paralympic gold medallist Rhys ends career at 29
 
-*bbc-sport, real* → **sports (or reject: trivial)**
+*bbc-sport, synthetic* → **sports (or reject: trivial)**
 
 ```text
-Elinor Barker says she was left with no choice but to step away from cycling as she continues to recover from a crash while training in the summer.
+Swimmer Carys Rhys says doctors told her to stop competing because a shoulder injury from a fall in April has not healed.
 ```
 
-### r170: Trump sinks 'incredible' back-to-back shots to beat O'Connor
+### r170: Vance lands 'unreal' 170 finish to knock out Okafor
 
-*bbc-sport, real* → **sports (or reject: trivial)**
+*bbc-sport, synthetic* → **sports (or reject: trivial)**
 
 ```text
-Watch Judd Trump cap a victory over Joe O'Connor in style to earn a place in the UK Championship quarter-finals where he will face eight-time champion Ronnie O'Sullivan.
+Enjoy the moment darts player Lee Vance sealed his win over Chidi Okafor to reach the last eight of the Grand Masters, where five-time winner Gary Holt awaits.
 ```
 
-### r171: Baseball players and owners are in for a long fight as the MLB lockout begins
+### r171: Hockey's owners and players dig in as the NHL shuts its doors
 
-*npr-sports, real* → **sports (or reject: drama_conflict)**
+*npr-sports, synthetic* → **sports (or reject: drama_conflict)**
 
 ```text
-The league and its owners have locked out players as negotiations over a new union contract — and the owners' insistence on baseball's first-ever salary cap — threaten to disrupt the 2027 season.
+The league has locked out its players after talks on a new contract failed, and neither side will budge on how to split the money, leaving next season in doubt.
 ```
 
-### r172: CFP committee releases its fifth top 25 and bracket
+### r172: Selection panel puts out third weekly tournament seedings
 
-*espn, real* → **reject: trivial**
+*espn, synthetic* → **reject: trivial**
 
 ```text
-A look at the new bracket based on the College Football Playoff committee's fifth set of rankings.
+See how the 68-team field would look if the college basketball season ended today.
 ```
 
-### r173: Endrick asks to leave Real Madrid - Friday's gossip
+### r173: Silva wants Arsenal exit - Tuesday's rumours
 
-*bbc-sport, real* → **reject: unverified_claims, trivial, insufficient_information**
+*bbc-sport, synthetic* → **reject: unverified_claims, trivial, insufficient_information**
 
 ```text
-Endrick asks to leave Real Madrid amid interest from AC Milan, Manchester United expect at least three departures in January and Chelsea are set to offer Alex Scott a long-term contract.
+Rafael Silva tells Arsenal he wants to go, Juventus weigh up a January bid for two Newcastle players and Everton are ready to hand their captain a new deal.
 ```
 
-### r174: Transfer rumors, news: Premier League trio line up for Como star Paz
+### r174: Rumor mill: Four clubs circle Lyon teenager Diarra
 
-*espn, real* → **reject: unverified_claims, trivial**
+*espn, synthetic* → **reject: unverified_claims, trivial**
 
 ```text
-Manchester United, Manchester City and Arsenal are in regular contact with the representatives of Como midfielder Nico Paz. Transfer Talk has the latest.
+Chelsea, Liverpool, Bayern Munich and Juventus have all asked about midfielder Ibou Diarra, 18. Here's the latest talk from around Europe.
 ```
 
-### r175: 10 conference championships, 10 bets: Predictions, odds and more for every game
+### r175: Our best bets for all 13 games this weekend: Spreads, totals and upset picks
 
-*espn, real* → **reject: drama_conflict, trivial**
+*espn, synthetic* → **reject: drama_conflict, trivial**
 
 ```text
-Let's break down the numbers behind every conference championship game, from the Power 4 to the Group of 6.
+We run through the lines for every matchup on the Week 9 slate, from Thursday night to Monday.
 ```
 
-### r176: Last-minute pickups for Week 13: Lemon, Perine among top candidates
+### r176: Week 10 fantasy: Five waiver-wire running backs to start right now
 
-*espn, real* → **reject: trivial**
+*espn, synthetic* → **reject: trivial**
 
 ```text
-Matt Bowen provides potential streamers or late fill-ins if injuries or bye weeks are affecting your roster.
+Short on healthy players? Here are the widely available backs with the friendliest matchups this weekend.
 ```
 
-### r177: Are Man Utd genuinely one of the worst three teams in the league?
+### r177: Is this the worst Spurs defence of the century?
 
-*bbc-sport, real* → **reject: opinion, trivial**
+*bbc-sport, synthetic* → **reject: opinion, trivial**
 
 ```text
-Match of the Day's Kelly Cates, Danny Murphy and Ashley Williams discuss Man Utd's terrible start to the season, their poor defending against Newcastle and whether or not they are genuine relegation candidates.
+The studio panel pick over another heavy home defeat for Tottenham, ask who should be dropped and argue about whether the manager can turn it round.
 ```
 
-### r178: Two WSL players apologise for racist language
+### r178: Cricketers say sorry for mocking accents in old videos
 
-*bbc-sport, real* → **reject: celebrity, trivial**
+*bbc-sport, synthetic* → **reject: celebrity, trivial**
 
 ```text
-WSL players Caitlin Dijkstra and Marisa Olislagers, alongside Netherlands team-mate Janou Levels, apologise for using racist language in historic social media comments.
+Two county players and a former team-mate have apologised for clips filmed in 2017 in which they make fun of opponents' accents.
 ```
 
-### r179: Rams' Garrett tweaks both hamstrings in loss, says he'll be fine
+### r179: Bills' Rourke limps off with sore ankle, plans to play Sunday
 
-*espn, real* → **reject: trivial**
+*espn, synthetic* → **reject: trivial**
 
 ```text
-Myles Garrett and Matthew Stafford downplayed any injury concerns after Thursday night's loss to the Chiefs.
+Receiver Tate Rourke and his coach both said the ankle was nothing to worry about after Monday night's win in Miami.
 ```
 
-### r180: 'Controlled chaos' -- satirical newspaper The Onion to sponsor 2026 Holiday Bowl
+### r180: Mustard maker puts its name on December bowl game, promises 'the yellowest field in football'
 
-*espn, real* → **reject: commercial, trivial**
+*espn, synthetic* → **reject: commercial, trivial**
 
 ```text
-The satirical newspaper will have five commercial slots during the game and is inviting All Elite Wrestling to perform on the field.
+The condiment brand gets its logo at midfield and six ads during the broadcast, and a marching band dressed as hot dogs will perform at halftime.
 ```
 
-### r181: Sources: MLBPA to start stipend payments it says could last through 2028
+### r181: Sources: NHL players' union sets aside enough lockout pay for two seasons
 
-*espn, real* → **reject: unverified_claims, trivial**
+*espn, synthetic* → **reject: unverified_claims, trivial**
 
 ```text
-The MLBPA will pay players $225,000 if they opt in to its stipend program and told them there are funds to last through the end of the '28 season, sources said.
+Players who sign up would get $10,000 a month while the lockout lasts, people briefed on the union's plan said, and the fund could run into 2029.
 ```
 
-### r182: Kyrgios to return from doping ban on 12 December
+### r182: Sprinter Adeyemi set for comeback at Glasgow meet on 7 February
 
-*bbc-sport, real* → **reject: trivial**
+*bbc-sport, synthetic* → **reject: trivial**
 
 ```text
-Nick Kyrgios is set to make his return from a doping ban at an inaugural state versus state competition in Melbourne on 12 December.
+Tolu Adeyemi will race for the first time since serving a two-year ban for missed drug tests, at an indoor meeting in Glasgow on 7 February.
 ```
 
-### r183: Heavyweight great Louis given posthumous pardon by Trump
+### r183: President pardons 1920s jockey more than 50 years after his death
 
-*bbc-sport, real* → **reject: trivial**
+*bbc-sport, synthetic* → **reject: trivial**
 
 ```text
-President Donald Trump issues a "full and complete" posthumous pardon to American heavyweight legend Joe Louis for tax issues.
+The president has signed a full pardon for champion jockey Eli Fontaine, who was convicted in 1926 of taking a horse across a state line without papers.
 ```
 
-### r184: Why MLB owners are willing to risk a lost season to get a salary cap
+### r184: Why NHL team owners would rather lose a year than keep paying players half
 
-*the-conversation, real* → **deep_dives (or reject: opinion)**
+*the-conversation, synthetic* → **deep_dives (or reject: opinion)**
 
 ```text
-NFL, NBA and NHL players have agreed to salary caps. MLB players are the last holdouts.
+Players in most big leagues get about half of what the game earns. Hockey's owners think that is too much, and they have shut down a season over it before.
 ```
 
-### r185: Supreme Court rules against parent challenging state vaccine laws on religious grounds
+### r185: Supreme Court rejects bakery owners' religious challenge to state sick leave law
 
-*npr-politics, real* → **decisions**
+*npr-politics, synthetic* → **decisions**
 
 ```text
-The court denied a request from a Maine parent for his son to be exempted from state-mandated vaccines.
+The justices left Oregon's paid sick leave rules in place, turning away a family that said the law forced them to act against their faith.
 ```
 
-### r186: WATCH: Trump signs energy and infrastructure permitting reform bill at Interior Department
+### r186: WATCH: President signs housing construction bill into law at building site in Phoenix
 
-*pbs-newshour-politics, real* → **decisions**
+*pbs-newshour-politics, synthetic* → **decisions**
 
 ```text
-President Donald Trump on Thursday signed a bill to speed up the federal approval process for energy and infrastructure projects and ensure that new artificial intelligence data centers will not increase electricity bills for consumers, lauding bipartisan support for the measure and framing it as a way to help the U.S. compete with China.
+The president signed a bill on Tuesday that sets deadlines for approving new homes and apartments and bars cities from charging first-time buyers some hookup fees. Members of both parties stood beside him, and he said it would help American builders catch up with other countries.
 ```
 
-### r187: New York City to ban fast e-bikes after fatal crashes
+### r187: Chicago to bar heaviest delivery trucks from school streets after deaths
 
-*bbc-world, real* → **decisions**
+*bbc-world, synthetic* → **decisions**
 
 ```text
-New York City voted to ban the use of the fastest e-bikes on the market, after 19 people have died in the city so far this year in accidents involving electric bicycles.
+Chicago's city council voted to keep the largest delivery trucks off streets next to schools, after 14 people on foot were killed by trucks in the city this year.
 ```
 
-### r188: Australian grocery giant Woolworths misled customers with fake discounts, court rules
+### r188: Phone company Telbright deceived Australians over 'unlimited' data, judge finds
 
-*bbc-world, real* → **decisions**
+*bbc-world, synthetic* → **decisions**
 
 ```text
-Australia's supermarket duopoly have come under increasing scrutiny over alleged price gouging and anti-competitive practices.
+Regulators have been looking hard at the country's three big mobile networks, which critics say charge too much and compete too little.
 ```
 
-### r189: Modi's bills to dramatically expand parliament cleared by lawmakers
+### r189: Kenyan MPs and senators approve president's plan to redraw every constituency
 
-*bbc-world, real* → **reject: trivial**
+*bbc-world, synthetic* → **reject: trivial**
 
 ```text
-The delimitation bill is considered to be one of India's most significant electoral reforms in decades.
+Supporters and critics agree that the boundaries bill is among the biggest changes to Kenyan elections since the 2010 constitution.
 ```
 
-### r190: Trump administration proposes new school lunch rules and a definition of ultraprocessed food
+### r190: Administration wants warning labels on energy drinks and a legal meaning for 'natural'
 
-*npr-politics, real* → **reject: trivial**
+*npr-politics, synthetic* → **reject: trivial**
 
 ```text
-The Trump administration proposal calls for cutting sugar levels and boosting protein in student meals.
+Under the plan put forward by health officials, cans would carry a caffeine warning and food makers could use the word 'natural' only for a short list of ingredients.
 ```
 
-### r191: China seeks to regulate relationships between humans and robots
+### r191: South Korea wants to limit how long children can chat with AI toys
 
-*bbc-world, real* → **reject: trivial**
+*bbc-world, synthetic* → **reject: trivial**
 
 ```text
-The proposed rules aim to stop people falling in love with robots and curb "excessive emotional companionship".
+Draft rules would switch talking toys off after an hour a day and stop them from telling children to "keep secrets".
 ```
 
-### r192: Huang knew chips went to China and 'wants to sell more,' says GOP Sen. Banks
+### r192: Airline boss 'put profit before passengers,' Republican senator says after hearing
 
-*pbs-newshour-politics, real* → **reject: drama_conflict, partisan_framing**
+*pbs-newshour-politics, synthetic* → **reject: drama_conflict, partisan_framing**
 
 ```text
-One of the senators pressing Nvidia CEO Jensen Huang on Thursday was Indiana Republican Jim Banks. The senator has long advocated tighter restrictions on the sale of advanced American technology to China, and Banks accused Huang of dismissing national security warnings. Sen. Banks joined Geoff Bennett to discuss Huang's testimony and his concerns.
+Republican Sen. Grant Ellery of Nebraska was among the lawmakers who questioned the head of Meridian Air on Wednesday. Ellery, who has pushed for years for tougher plane inspections, said the company had brushed aside its own engineers. He talks with our anchor about what he heard and what still worries him.
 ```
 
-### r193: Race to form new Israeli governing coalition hit by ultimatum
+### r193: Dutch coalition talks in trouble as farmers' party sets deadline
 
-*bbc-world, real* → **reject: drama_conflict**
+*bbc-world, synthetic* → **reject: drama_conflict**
 
 ```text
-Naftali Bennett says he will not join a government that relies on an Arab party's support and set tough conditions for ultra-Orthodox Jewish parties to join.
+Joost van Drift says his party will walk away by Friday if the Greens are in the cabinet, and he wants the nitrogen rules dropped before he signs anything.
 ```
 
-### r194: Grace Tame says Murdoch nephew's resignation after rape comments is 'vindication'
+### r194: Comedian Priya Nolan calls TV boss's exit over 'kitchen' remark 'long overdue'
 
-*bbc-world, real* → **reject: celebrity, drama_conflict**
+*bbc-world, synthetic* → **reject: celebrity, drama_conflict**
 
 ```text
-Matt Handbury admitted he said Tame was "looking to be raped again" because of the way she was dressed.
+Media executive Dominic Farrow has accepted that he told colleagues Nolan "belonged in a kitchen, not on a stage".
 ```
 
-### r195: Rep. Ayanna Pressley is released from a hospital after being treated for acute severe hypertension
+### r195: Rep. Marcus Hale goes home after surgery for a burst appendix
 
-*pbs-newshour-politics, real* → **reject: trivial, celebrity**
+*pbs-newshour-politics, synthetic* → **reject: trivial, celebrity**
 
 ```text
-Pressley, 52, was transported to a hospital from the Capitol on Tuesday evening after experiencing debilitating head pain during House votes.
+Hale, 61, became ill during a committee meeting on Wednesday morning and was taken from the Capitol by ambulance with severe stomach pain.
 ```
 
-### r196: Five killed in explosives accident at Russian nuclear centre, officials say
+### r196: Four dead after fuel tank blast at Kazakh rocket site, authorities say
 
-*bbc-world, real* → **reject: crime_or_tragedy_spectacle**
+*bbc-world, synthetic* → **reject: crime_or_tragedy_spectacle**
 
 ```text
-Officials say there is "no threat to people or the environment" after the incident at a key research facility in Sarov.
+The space agency says there was no leak and that nearby towns are safe after the explosion at a test stand in the Karaganda region.
 ```
 
-### r197: How Republicans’ lame-duck push to confirm Trump’s federal court nominees hurts the courts
+### r197: Republicans' rush to rewrite the rules before they lose the House does lasting damage
 
-*the-conversation, real* → **reject: opinion, partisan_framing**
+*the-conversation, synthetic* → **reject: opinion, partisan_framing**
 
 ```text
-The Republican rush to confirm federal judges reflects a willingness by both parties to prioritize immediate partisan advantage over the long-term health of the judiciary.
+Both parties now use the weeks after an election to lock in what voters have just turned down, and this year's scramble in the House shows what that habit costs Congress.
 ```
 
-### r198: America voting against Trump is not a move ‘to the left’
+### r198: No, voters did not just hand anyone a mandate
 
-*the-conversation, real* → **reject: opinion**
+*the-conversation, synthetic* → **reject: opinion**
 
 ```text
-Claiming the midterm election’s Democratic victories were a move ‘to the left’ implies that the two political parties’ positions are ideologically coherent and historically consistent. They’re not.
+Pundits say November's results prove that the country wants a sharp change of course. That reading mistakes a protest for a program, and it gets wrong how most people choose.
 ```
 
-### r199: World News in Brief: More food than ever but hunger persists, Gaza floods, displacement in Mozambique
+### r199: World in short: School meals reach record number, floods in Bangladesh, fuel shortage in Malawi
 
-*un-news, real* → **reject: insufficient_information**
+*un-news, synthetic* → **reject: insufficient_information**
 
 ```text
-Despite major gains in farm production and global trade over the past 25 years, hundreds of millions of people are still going hungry, the UN Food and Agriculture Organization (FAO) said in its annual report on food and agriculture Wednesday.
+More children than ever are getting a free meal at school, yet one in four still goes to class hungry, the World Food Programme said on Thursday in its yearly review.
 ```
 
-### r200: Senators subpoena Nvidia's board. And, the Gulf war could expand after recent strikes
+### r200: House panel demands airline's emails. And, border clashes could draw in a third country
 
-*npr-politics, real* → **reject: insufficient_information**
+*npr-politics, synthetic* → **reject: insufficient_information**
 
 ```text
-Unsatisfied with Nvidia CEO Jensen Huang's testimony, senators have decided to ramp up investigations into what the company knew. And, the Iran war could expand after Syrian officers were killed.
+Lawmakers who weren't satisfied with the Meridian Air hearing have voted to seek the company's internal messages. And, fighting between Ethiopia and Eritrea could spread after a strike near the Sudanese border.
 ```
 
 ### r201: NASA Head of Human Spaceflight Lori Glaze to Retire After 19 Years
@@ -1487,92 +1490,92 @@ Unsatisfied with Nvidia CEO Jensen Huang's testimony, senators have decided to r
 Dr. Lori Glaze, associate administrator for the Human Spaceflight Mission Directorate (HSMD) at NASA Headquarters in Washington, will retire, effective Thursday, Dec. 31. She has served the agency for more than 19 years. Glaze has led NASA’s human spaceflight endeavors during a pivotal time for the nation, as NASA returned Americans to the lunar environment […]
 ```
 
-### r202: One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska
+### r202: The Only Known Nursery of a Rare River Dolphin Is Now Off Limits to Boats, for Good
 
-*good-news-network, real* → **good_news**
+*good-news-network, synthetic* → **good_news**
 
 ```text
-American conservationists have secured protections for a truly unique-in-the-world ecosystem along the state’s Bering Sea coastline. Home to the largest concentrations of Pacific walrus found anywhere in North America, the barrier islands off the coast of the tiny northern village of Point Lay provide a critical refuge for these marine megafauna. Now ensconced within a […] The post One-of-a-Kind Refuge to 200,000 Walrus Protected Forever in Alaska appeared first on Good News Network .
+A bend of river in Bolivia where pink dolphins raise their young has been protected permanently, after a local trust bought the last private stretch of its banks. Biologists have counted more mothers with calves there than anywhere else on the river. The new reserve joins a […] The post The Only Known Nursery of a Rare River Dolphin Is Now Off Limits to Boats, for Good appeared first on Example News .
 ```
 
-### r203: This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling
+### r203: From 61 Birds to 2,350: The Island Parrot That Came Back
 
-*good-news-network, real* → **good_news + deep_dives**
+*good-news-network, synthetic* → **good_news + deep_dives**
 
 ```text
-Antarctic blue whales have increased in number 1,000% since 1973 when the harpoons were finally hung up for good. Growing from just 418 whales to 4,018, the superb recovery has averaged 4.5% per year. Though the International Whaling Commission banned the killing of Antarctic blue whales in 1964, illegal whaling continued until 1973. These long-lived animals—the […] The post This Blue Whale Population Grew 1,000% Since the End of Antarctic Whaling appeared first on Good News Network .
+An island parrot that was down to 61 birds in 1987 now numbers 2,350, after rats were cleared from its nesting valleys. The population has grown by about 10% a year. Trapping was outlawed in 1979, but rats went on raiding the nests until the last of them was removed in 1996. The parrots, which mate for […] The post From 61 Birds to 2,350: The Island Parrot That Came Back appeared first on Example News .
 ```
 
-### r204: First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editing Therapy
+### r204: One Dose of New Gene Therapy Gives Back Hearing to 9 of 11 Children in First Trial
 
-*good-news-network, real* → **good_news + deep_dives**
+*good-news-network, synthetic* → **good_news + deep_dives**
 
 ```text
-A one-time infusion of CRISPR gene editing therapy slashed dangerous cholesterol by 52%, with the patients still experiencing the benefit 12 months after initial treatment, and without side effects. The Cleveland Clinic in Ohio reported that their Phase 1 human trial showed a one-time infusion of a gene-editing therapy using CRISPR-Cas9 was effective and safe […] The post First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editing Therapy appeared first on Good News Network .
+Nine of 11 children born deaf could hear speech within six months of a single injection into the inner ear, and none had a serious side effect. Doctors in Philadelphia ran the early-stage trial, the first of the treatment in people, and followed the children for a year. The gene they replaced […] The post One Dose of New Gene Therapy Gives Back Hearing to 9 of 11 Children in First Trial appeared first on Example News .
 ```
 
-### r205: Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny
+### r205: This Week in the Stars With Juniper Vale: Let the Moon Do the Work
 
-*good-news-network, real* → **reject: trivial, commercial**
+*good-news-network, synthetic* → **reject: trivial, commercial**
 
 ```text
-Our partner Rob Brezsny, whose latest book is Enlightenment for Rebels: Celebrating Our Wild and Sacred Earthly Selves, provides his weekly wisdom to enlighten our thinking and motivate our mood. Rob’s Free Will Astrology, is a syndicated weekly column appearing in over a hundred publications. He is also the author of Pronoia Is the Antidote for Paranoia: […] The post Your Positive Weekly Horoscope: ‘Free Will Astrology’ by Rob Brezsny appeared first on Good News Network .
+Our columnist Juniper Vale, author of the new book The Patient Sky, reads the week ahead for all twelve signs. Her column runs in more than 60 papers and has guided readers toward their better selves since 1998. Aries: A door you thought was shut […] The post This Week in the Stars With Juniper Vale: Let the Moon Do the Work appeared first on Example News .
 ```
 
-### r206: Good News in History, November 25
+### r206: On This Day, March 9: Bright Moments From the Past
 
-*good-news-network, real* → **reject: trivial, insufficient_information**
+*good-news-network, synthetic* → **reject: trivial, insufficient_information**
 
 ```text
-121 years ago today, American photographer Alfred Stieglitz opened the Little Galleries of the Photo-Secession at 291 Fifth Avenue in NYC. This small gallery helped bring art photography to the same stature in America as painting and sculpture, exhibiting famous early photographers like Edward Steichen, Alvin Langdon Coburn, Gertrude Käsebier, and Clarence H. White. But, […] The post Good News in History, November 25 appeared first on Good News Network .
+On this day 94 years ago, a schoolteacher in Leeds opened the town's first free toy library in a disused tram shed. Children could borrow a toy for a week, and the idea soon spread to a dozen other towns. Also on this day, […] The post On This Day, March 9: Bright Moments From the Past appeared first on Example News .
 ```
 
-### r207: How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives
+### r207: The Candle Company That Wants You to Slow Down Has Something for Your Shelf
 
-*good-news-network, real* → **reject: commercial**
+*good-news-network, synthetic* → **reject: commercial**
 
 ```text
-Just in time for the holidays, Good News Network has teamed up with Holstee on a curated collection of gifts that celebrate living well. Shop the collection. “If you’re looking for the love of your life, stop. They’ll be waiting for you when you start doing the things you love.” That’s one line from the […] The post How a T-Shirt Startup’s Manifesto Got People Everywhere Rethinking Their Lives appeared first on Good News Network .
+We've partnered with Emberly to bring readers a hand-picked set of candles, journals and teas, in good time for Mother's Day. See the full range in our shop. "Nobody ever wished they had hurried more." That's printed on the lid of every jar, and it's […] The post The Candle Company That Wants You to Slow Down Has Something for Your Shelf appeared first on Example News .
 ```
 
-### r208: Math’s holy grail, the Riemann hypothesis, appears solved with AI’s help
+### r208: Century-old P versus NP question seems to have fallen, with a chatbot's assistance
 
-*science-news, real* → **reject: unverified_claims**
+*science-news, synthetic* → **reject: unverified_claims**
 
 ```text
-The proof apparently settles a 167-year-old puzzle related to prime numbers, thanks to a human mathematician working with AI.
+If it holds up, the argument would end one of computing's deepest mysteries. A mathematician in Lisbon wrote it with an AI system over five months.
 ```
 
-### r209: Gaia has now spotted 26 hidden black holes by tracking stars
+### r209: Telescope's tally of starless planets reaches 41
 
-*science-news, real* → **deep_dives**
+*science-news, synthetic* → **deep_dives**
 
 ```text
-Dormant black holes are nearly impossible to spot. Europe’s Gaia observatory has just revealed 23 of the hidden beasts, adding to earlier finds.
+Planets that drift without a star give off almost no light. Astronomers using Japan's Subaru telescope have now found 38 of these wanderers in one patch of sky, on top of some spotted before.
 ```
 
-### r210: Starting HPV shots earlier could protect more kids from cancer
+### r210: A second measles shot at 12 months may shield more babies in outbreaks
 
-*science-news, real* → **deep_dives**
+*science-news, synthetic* → **deep_dives**
 
 ```text
-The HPV vaccine is highly effective at preventing certain cancers. More kids could be fully protected by starting the shots earlier, a study suggests.
+Two doses of measles vaccine protect almost everyone who gets them. Giving the second one sooner could cover infants who are now at risk, new research suggests.
 ```
 
-### r211: Why grid-scale battery storage locations explode and burn
+### r211: Why the chemical trains rolling past your town are bombs on wheels
 
-*the-conversation, real* → **reject: sensational**
+*the-conversation, synthetic* → **reject: sensational**
 
 ```text
-Without meaningful oversight or transparency, the dangers of high-energy chemical fires remain as large-scale batteries are installed across the US.
+With no one really watching, tank cars full of toxic gas pass within yards of homes and schools every night, and the next derailment is a matter of time.
 ```
 
-### r212: How warmer weather pushes shoppers to pick cheaper private-label brands
+### r212: Shoppers spend more when a store smells of bread, even in the shoe aisle
 
-*the-conversation, real* → **deep_dives (or reject: trivial)**
+*the-conversation, synthetic* → **deep_dives (or reject: trivial)**
 
 ```text
-Outdoor temperatures play a role in the human need for trust – and that affects shopping choices, research finds.
+A familiar smell makes people feel at home, and people who feel at home buy more, a study finds.
 ```
 
 ### r213: Ohio SB 214: Remove firearm mufflers, suppressors as dangerous ordnance
@@ -2063,244 +2066,244 @@ Final results published by the Dutch Electoral Council on Friday show no party w
 The Associated Press called Michigan's Senate race for Mara Quinn on Tuesday, and her opponent, Paul Ives, conceded that night. On Wednesday a television network that had also called the race withdrew its call, saying late ballots had narrowed the margin.
 ```
 
-### r235: Blue wave gives Democrats new power in state politics
+### r235: Republicans' statehouse losses redraw the map from Maine to Arizona
 
-*pbs-newshour-politics, real* → **reject: insufficient_information, drama_conflict, trivial**
+*pbs-newshour-politics, synthetic* → **reject: insufficient_information, drama_conflict, trivial**
 
 ```text
-Democrats' sweeping midterm victories weren't limited to Washington. The blue wave reached state capitals nationwide, dramatically shifting the balance of power. What will Democrats do with this newfound power? And what could it mean for the policies that shape Americans' daily lives? Geoff Bennett discussed that with Reid Wilson of Pluribus News.
+Congress got the headlines, but the bigger change may be in the states. In capitals across the country, chambers and governor's offices changed hands. Who gained, who lost, and what will they do first? Our anchor puts those questions to Lena Ortiz, who covers state legislatures.
 ```
 
-### r236: WATCH: Democrat Troy Jackson speaks after Maine Sen. Susan Collins concedes
+### r236: WATCH: Republican Neil Strand thanks supporters after Sen. Joan Abbott concedes in Minnesota
 
-*pbs-newshour-politics, real* → **reject: drama_conflict, trivial**
+*pbs-newshour-politics, synthetic* → **reject: drama_conflict, trivial**
 
 ```text
-Jackson won election Wednesday to the U.S. Senate representing Maine, defeating Republican incumbent Sen. Susan Collins.
+Strand will be Minnesota's next U.S. senator after beating Abbott, the Democratic incumbent, in Tuesday's election.
 ```
 
-### r237: Democrat Scott Colom wins Mississippi Senate race
+### r237: Republican Hollis Crane wins Wisconsin Senate race
 
-*npr-politics, real* → **reject: drama_conflict**
+*npr-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-Democrat Scott Colom has won election to the U.S. Senate in Mississippi, according to a race call by the Associated Press, defeating Republican Sen. Cindy Hyde-Smith.
+The Associated Press has called Wisconsin's U.S. Senate race for Republican Hollis Crane, who unseats Democratic Sen. Martin Oyelaran.
 ```
 
-### r238: Mary Peltola flips Alaska's Senate seat into Democrats' column
+### r238: Dana Whitehorse wins back Montana Senate seat for Democrats
 
-*npr-politics, real* → **reject: drama_conflict**
+*npr-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-Former Democratic Rep. Mary Peltola has narrowly won Alaska's U.S. Senate race, toppling the Republican incumbent, according to a race call by The Associated Press.
+The Associated Press says former Gov. Dana Whitehorse, a Democrat, has edged out Montana's Republican senator in a race that took two weeks to count.
 ```
 
-### r239: Live Results: Ashley Moody wins reelection to Senate in Florida
+### r239: Election Night: Sen. Paul Renner holds his seat in Iowa
 
-*pbs-newshour-politics, real* → **reject: drama_conflict**
+*pbs-newshour-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-In Florida’s Senate race, Republican Sen. Ashley Moody successfully defended her seat against Democratic state Rep. Angie Nixon as well as an independent candidate.
+Republican Sen. Paul Renner has won another term in Iowa, turning back Democratic state auditor Kim Sorensen and a Libertarian.
 ```
 
-### r240: Live Results: Chris Pappas wins Senate race in New Hampshire
+### r240: Election Night: Rep. Alicia Monroe wins open Senate seat in Michigan
 
-*pbs-newshour-politics, real* → **reject: drama_conflict**
+*pbs-newshour-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-U.S. Rep. Chris Pappas defeated former U.S. Sen. John E. Sununu in New Hampshire on Tuesday, keeping a critical open U.S. Senate seat under Democratic control.
+Democratic Rep. Alicia Monroe takes the seat left open by a retirement in Michigan, beating former Republican attorney general Scott Haverkamp and keeping it in her party's hands.
 ```
 
-### r241: Democrat ahead in Mississippi by just over 2,000 votes in surprisingly tight race for Senate
+### r241: Republican leads by 1,400 votes in New Mexico Senate race few expected to be close
 
-*bbc-world, real* → **reject: drama_conflict**
+*bbc-world, synthetic* → **reject: drama_conflict**
 
 ```text
-If Democrat Scott Colom wins the race, he could become the first black US senator elected in Mississippi since 1875.
+A win for Elena Baca would make her the first Republican to represent New Mexico in the US Senate since 2009.
 ```
 
-### r242: What are the recount rules in tight Mississippi Senate race?
+### r242: How would a recount work in New Mexico's Senate race?
 
-*bbc-world, real* → **reject: drama_conflict, insufficient_information**
+*bbc-world, synthetic* → **reject: drama_conflict, insufficient_information**
 
 ```text
-Lawyers for both campaigns in Mississippi's US Senate race are preparing for a possible legal battle as the close count continues.
+Both parties have sent legal teams to Santa Fe and say they are ready to go to court as the last ballots are counted.
 ```
 
-### r243: Democrats take control of the Senate after winning key midterm races
+### r243: Republicans win back the House as suburbs swing
 
-*pbs-newshour-politics, real* → **reject: drama_conflict**
+*pbs-newshour-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-Democrats have won the U.S. Senate, ending Republican dominance in Washington by harnessing voters' frustration with President Donald Trump.
+Republicans will run the U.S. House again after a string of suburban wins on Tuesday, as voters took out their anger over prices on the party in power.
 ```
 
-### r244: Mike Johnson says he will step aside as top House Republican next Congress
+### r244: House Democratic leader won't seek the post again after election defeat
 
-*npr-politics, real* → **reject: trivial, drama_conflict**
+*npr-politics, synthetic* → **reject: trivial, drama_conflict**
 
 ```text
-Speaker Mike Johnson won't stay on as GOP leader in the House when the new Congress convenes in January. His decision follows crushing losses by Republicans in the midterm election.
+Rep. Alan Pruett told colleagues on Thursday that he will give up the top Democratic job in the House in January, two days after his party lost at least 30 seats.
 ```
 
-### r245: Democrat Gina Hinojosa wins election for governor in Texas
+### r245: Democrat Grace Tillman elected governor of Oklahoma in a shock result
 
-*pbs-newshour-politics, real* → **reject: drama_conflict**
+*pbs-newshour-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-In a stunning upset, Gina Hinojosa was elected the first Democratic governor of Texas in more than 30 years on Tuesday, ousting Republican incumbent Greg Abbott and catapulting a decided underdog to national prominence leading what has long been the nation's most populous red state.
+Oklahoma voters on Tuesday picked a Democratic governor for the first time since 2006. Grace Tillman, a rancher who had trailed in every poll, beat Republican Gov. Peter Lindahl and is already being talked about as a national figure.
 ```
 
-### r246: After stunning wins, Democrats will hold the majority of governorships nationwide
+### r246: Democrats will lead most states after a run of wins in Midwest governor's races
 
-*npr-politics, real* → **reject: insufficient_information, drama_conflict**
+*npr-politics, synthetic* → **reject: insufficient_information, drama_conflict**
 
 ```text
-Democrats will be replacing Republican governors in a number of states after Tuesday's election and will hold the majority of governorships nationwide for the first time since 2010.
+Tuesday's wins mean that Democratic governors will take over from Republicans in at least five states, giving the party its largest share of governor's offices in a decade.
 ```
 
-### r247: Democrats win largest House majority since 1992 after flipping North Carolina seat
+### r247: Republicans add Nevada seat to reach biggest House majority in 20 years
 
-*bbc-world, real* → **reject: trivial, drama_conflict**
+*bbc-world, synthetic* → **reject: trivial, drama_conflict**
 
 ```text
-Democrats have now won at least 258 seats in the midterms compared to Republicans, who hold at least 173 seats.
+The party now has 241 seats to the Democrats' 192, with two races still to be settled.
 ```
 
-### r248: Eritrean nationals blocked from visiting UK after row over migrant returns
+### r248: UK shuts seasonal farm visa to new applicants after workers overstay
 
-*bbc-news-uk, real* → **decisions**
+*bbc-news-uk, synthetic* → **decisions**
 
 ```text
-It marks the first time the UK has used a blanket visa suspension against an entire country - the Home Office says it is in response to the Eritrean government's refusal to "take back criminals and failed asylum seekers".
+Ministers have never before closed an entire work route in the middle of a year. The Home Office says too many people who came to pick fruit "did not go home when their visas ran out".
 ```
 
-### r249: Construction jobs shielded as visa rules tightened further
+### r249: Vets keep lower pay threshold as bar rises for skilled worker visas
 
-*bbc-news-uk, real* → **decisions**
+*bbc-news-uk, synthetic* → **decisions**
 
 ```text
-It will become harder to hire workers in 32 roles but jobs linked to construction are spared major changes.
+Employers will have to offer higher salaries to bring in staff for 40 kinds of job from April, but animal doctors are left out of the change.
 ```
 
-### r250: Every pregnant woman in England to have named midwifery team in maternity overhaul
+### r250: Every five-year-old in England to get a dental check at school under £90m plan
 
-*bbc-news-uk, real* → **decisions**
+*bbc-news-uk, synthetic* → **decisions**
 
 ```text
-The £70m investment in maternity care follows a series of scandals that led to hundreds of families suffering avoidable deaths and injuries.
+The money comes after years of complaints about families who could not find an NHS dentist and children who ended up in hospital to have teeth taken out.
 ```
 
-### r251: Tory anger over Reform attack on MP who missed vote for mother's funeral
+### r251: Labour fury as Lib Dem leaflet mocks candidate's stammer
 
-*bbc-news-uk, real* → **reject: drama_conflict**
+*bbc-news-uk, synthetic* → **reject: drama_conflict**
 
 ```text
-Richard Holden says the advert was "disgusting", but Reform says it was unaware of his circumstances.
+Joanne Pike called the leaflet "cruel". The Liberal Democrats say whoever wrote it did not know she had one.
 ```
 
-### r252: Tributes pour in for TV presenter Eamonn Holmes after he dies aged 67
+### r252: Former game show host Barry Lomax has died at 74, his family says
 
-*bbc-news-uk, real* → **reject: celebrity**
+*bbc-news-uk, synthetic* → **reject: celebrity**
 
 ```text
-Holmes was one of the UK's best-known daytime TV hosts thanks to shows like This Morning and GMTV.
+Viewers and fellow presenters have been sharing memories of Lomax, who fronted Beat the Bell and Saturday Spin for more than 20 years.
 ```
 
-### r253: Royal Mail six-day delivery duty may need to change, regulator says
+### r253: Free bus passes may have to start later in life, watchdog warns
 
-*bbc-news-uk, real* → **reject: trivial**
+*bbc-news-uk, synthetic* → **reject: trivial**
 
 ```text
-Royal Mail must currently deliver letters to UK addresses six days a week under its Universal Service Obligation.
+People in England can now get a free off-peak bus pass when they reach state pension age.
 ```
 
-### r254: Canada enters the foreign spy game with secret overseas service
+### r254: Canada has been running a permanent Arctic base since the summer, minister reveals
 
-*cbc-politics, real* → **decisions**
+*cbc-politics, synthetic* → **decisions**
 
 ```text
-Canada has quietly established its first dedicated foreign spy service, with intelligence operatives already deployed around the world. The initiative, developed under a clandestine project known as Arcturus, marks a historic shift in Canadian intelligence policy amid growing global instability and mounting concerns about the country's reliance on the United States.
+Without announcing it, Canada has opened its first year-round military base in the High Arctic, and about 200 troops already live there. The base, planned in secret under the name Northern Lantern, is a break with decades of policy and comes as Ottawa worries about Russian ships and about how far it can count on its allies.
 ```
 
-### r255: If Conservative caucus ousts Poilievre, he'd run again for leadership: source
+### r255: Finance minister would quit if Liberals lose Halifax byelection: source
 
-*cbc-politics, real* → **reject: drama_conflict, unverified_claims**
+*cbc-politics, synthetic* → **reject: drama_conflict, unverified_claims**
 
 ```text
-If Conservative MPs move to oust Pierre Poilievre, a senior party source tells CBC News that he would run in a future leadership race.
+A person close to Anne-Marie Doucet says she has told friends she would leave cabinet and prepare her own run for leader if the seat is lost.
 ```
 
-### r256: Indigenous senators vow to vote against major projects bill if amendments refused
+### r256: Prairie senators threaten to sink clean power bill unless it's changed
 
-*cbc-politics, real* → **reject: trivial, drama_conflict**
+*cbc-politics, synthetic* → **reject: trivial, drama_conflict**
 
 ```text
-Members of the Senate Committee on Indigenous Peoples say they will "absolutely" vote against the Carney government's proposed legislation to streamline major project development, Bill C-39, if their fellow senators refuse to amend it. The senators are concerned the Building Canada Strong Act "could compromise Canada’s relationship" with Indigenous peoples.
+Four senators from Alberta and Saskatchewan say they will vote no on Bill C-77 if the Senate turns down their changes. They argue that the government's Clean Grid Act "puts the heaviest load on the provinces that can least carry it".
 ```
 
-### r257: Hidden $6b tax, NDIS freeze drive 'responsible' mid-year budget
+### r257: Stealth $4b super tax and childcare freeze prop up 'sensible' budget
 
-*abc-au-politics, real* → **decisions**
+*abc-au-politics, synthetic* → **decisions**
 
 ```text
-Treasurer Jim Chalmers and Finance Minister Katy Gallagher have delivered the mid-year budget update in Canberra.
+The federal treasurer and the finance minister handed down the Labor government's budget in Canberra on Tuesday.
 ```
 
-### r258: TikTok issued first failure to comply fine under social media crackdown
+### r258: Betting app BetQuoll cops first penalty under gambling ad ban
 
-*abc-au-politics, real* → **decisions**
+*abc-au-politics, synthetic* → **decisions**
 
 ```text
-eSafety has requested documents to ensure social media platforms, including TikTok, are complying with Australia's under-16s social media restrictions.
+The communications regulator has also written to four other companies, asking how they keep their ads away from children under Australia's new gambling advertising law.
 ```
 
-### r259: Albanese confirms he will contest next federal election
+### r259: Premier says she'll lead Labor to next state poll
 
-*abc-au-politics, real* → **reject: drama_conflict, trivial**
+*abc-au-politics, synthetic* → **reject: drama_conflict, trivial**
 
 ```text
-Prime Minister Anthony Albanese says his government is ‘good’ but not ‘perfect’.
+Victorian Premier Nadia Kostas told reporters her team had 'plenty left to do' and had made some mistakes.
 ```
 
-### r260: Dáil passes legislation to remove Triple Lock
+### r260: TDs back bill to give 16-year-olds the vote
 
-*rte-politics, real* → **reject: trivial**
+*rte-politics, synthetic* → **reject: trivial**
 
 ```text
-The Dáil has passed legislation which will end the requirement for UN approval for peacekeeping missions.
+A bill to lower the voting age for local and European elections from 18 to 16 was passed by the Dáil on Wednesday night.
 ```
 
-### r261: Govt wins confidence motion in Minister for Health
+### r261: Minister for Housing survives Dáil confidence vote
 
-*rte-politics, real* → **reject: drama_conflict**
+*rte-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-A motion of confidence in Minister for Health Jennifer Carroll MacNeill has been passed in the Dáil by 91 votes to 75.
+TDs voted by 88 to 79 to back Minister for Housing Declan Rooney after a three-hour debate.
 ```
 
-### r262: AfD premier a 'profound turning point' for Germany - Merz
+### r262: Chega's first regional government a 'day of reckoning' for Portugal - president
 
-*rte-politics, real* → **reject: drama_conflict, trivial**
+*rte-politics, synthetic* → **reject: drama_conflict, trivial**
 
 ```text
-The anti-immigrant Alternative for Germany (AfD) party took power in the eastern state of Saxony-Anhalt today, giving the far right control of a regional government in Germany for the first time since World War II.
+The anti-immigration party Chega was sworn in on the Atlantic island of Madeira this morning. No far-right party has run one of Portugal's regional governments since the dictatorship fell in 1974.
 ```
 
-### r263: Labour could form government if another vote held, according to first post-election poll
+### r263: National would need two partners to govern, poll finds a month after election
 
-*rnz-politics, real* → **reject: drama_conflict**
+*rnz-politics, synthetic* → **reject: drama_conflict**
 
 ```text
-And Opportunity would still be the kingmaker.
+And the Greens would be left on the outside.
 ```
 
-### r264: Te Pāti Māori referred to police over authorisation of election advertising
+### r264: Police asked to look at candidate's late donation return
 
-*rnz-politics, real* → **reject: trivial, drama_conflict**
+*rnz-politics, synthetic* → **reject: trivial, drama_conflict**
 
 ```text
-The Electoral Commission says the advertising didn't have prior written authorisation of the parties it promoted.
+Election officials say the list candidate filed the return seven weeks after it was due.
 ```
 
 ### s088: Renters' Rights Act becomes law, ending no-fault evictions in England
@@ -2493,4 +2496,28 @@ Missouri's Republican-controlled legislature passed and the governor signed a la
 
 ```text
 New Mexico's Democratic-controlled legislature passed and the governor signed a law requiring employers to provide 12 weeks of paid family leave, starting in January. Opponents say it will burden small businesses; supporters say workers can care for family without losing pay.
+```
+
+### r265: Northshire and ex-chairman Halloran broke ECB rules in treatment of office staff
+
+*bbc-sport, synthetic* → **sports**
+
+```text
+A disciplinary panel finds that the county club and its former chairman Peter Halloran breached the ECB's conduct rules over bullying of women who worked in its ticket office.
+```
+
+### r266: Rugby union: RFU brings in spending checks to stop clubs going bust
+
+*bbc-sport, synthetic* → **sports**
+
+```text
+Clubs in the top two divisions will have to open their books twice a year under new RFU rules on debt and wages.
+```
+
+### s113: Missouri governor signs $1.2 billion in state bonds for new Chiefs stadium
+
+*npr-sports, synthetic* → **sports + decisions**
+
+```text
+Missouri's governor signed a bill Tuesday that pays for up to half the cost of the Kansas City Chiefs' new stadium with state bonds, a week after the legislature passed it.
 ```

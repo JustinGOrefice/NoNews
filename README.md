@@ -107,8 +107,10 @@ show them on an Open-source licences screen built into the app, which works offl
 
 The AGPL covers what the project wrote, not text written outside it that the repository keeps
 to test NoNews: the feeds, pages and API answers saved from their publishers under
-`backend/tests/fixtures/`, and the articles quoted in the classifier's eval cases and results
-(`backend/evals/` and `.claude/hillclimb/`). That text belongs to its publishers.
+`backend/tests/fixtures/`, and the official records quoted in the classifier's eval cases and
+results (`backend/evals/` and `.claude/hillclimb/`). That text belongs to its publishers. The news
+stories in the eval cases are made up, though each names a real outlet as its source, as the
+classifier sees one.
 
 NoNews's headlines and summaries of the Mesa City Council's minutes aren't under the AGPL either.
 The City of Mesa publishes the minutes under

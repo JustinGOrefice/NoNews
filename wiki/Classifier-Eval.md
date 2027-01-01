@@ -103,11 +103,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **163 real articles** from the current sources. They cover all four sections and every kind of
-  reject.
-- **113 written cases** for rulings the real articles didn't cover, such as a race call with
-  and without a concession, a disaster versus its policy response, and an announced plan
-  versus an enacted law.
+- **36 real items** from official records: the Federal Register, state legislatures, city
+  councils and NASA.
+- **243 written cases.** 114 were written for rulings the real articles didn't cover, such as a
+  race call with and without a concession, a disaster versus its policy response, and an
+  announced plan versus an enacted law. The other 129 replaced real items from news outlets on
+  2027-01-01 (below).
 - **31 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
@@ -157,13 +158,35 @@ rerun the current version too.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
   the [[Philosophy]] hard-cases table.
 
+**No outlet's text since 2027-01-01 ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).**
+Until then, 129 cases held real headlines and descriptions from the feeds of 15 outlets, most of which
+the project has no permission to use. The owner decided to replace all of them. Each has a made-up
+item that tests the same ruling, with the same id, source, date, tags and label. The owner
+approved all 129 the same day, and the 3 that replaced outlets' items in the document finder's own
+cases. What that changes:
+
+- **Scores on either side of the change aren't the same test.** `compare.py` leaves out a case
+  whose text changed since a run, so it compares an older run with a newer one on the other 150
+  cases. To compare on all 279, run the current version once more on the 129 (`--ids`).
+- **The mirrored pairs are as they were.** All of them were already written, so the balance
+  check compares with older runs as before.
+- **Stored results** keep the verdicts and grades for the 129. The outlets' text was taken out of
+  them: the `prompt`, and any rewrite or note that repeated 7 or more words of it in a row, now
+  says it was removed. `--rejudge` skips those rows, because there's no longer a text to grade
+  the rewrite against.
+- **The tagger's and the document finder's evals** use some of these cases too (20 of 85, and 9
+  of 46). They don't notice a changed text, so don't compare their runs from before and after.
+- **The notes further down this page** about a case with an `r` number, from before that date,
+  are about the item it held then. For example, r120 was a story about heat insurance.
+
 Claude drafted the labels and the project owner checked every one on 2026-12-02. The 46 cases
 drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r208 (the Riemann
 hypothesis "appears solved") became a reject, `unverified_claims`, with policy v0.6.6
 ([#263](https://github.com/JustinGOrefice/NoNews/issues/263)). The cases added and relabelled
 for v0.6.6 are listed under [Policy v0.6.6](#policy-v066-finality-rulings-shipped-2026-12-12). The
-owner approved them on 2026-12-10, except the real midterm cases r236–r247, added later that
-day, which await the owner's check. On
+owner approved them on 2026-12-10, except the midterm cases r236–r247, added later that
+day. The owner approved those on 2027-01-01, with the made-up stories they hold now, and r265
+and r266 with them. On
 2026-12-03 three were relabelled to reject after Opus rejected them in every run: a Premier
 League panel's advisory view on a red card (trivial), NASA announcing its own AI model with
 only a possible benefit (insufficient information), and a nuclear-blast simulation framed as

@@ -966,7 +966,11 @@ def main() -> None:
         src_rows = [
             r
             for r in load_rows(src_dir / "results.jsonl")
-            if r["prompt_id"] in by_id and (r["prompt_id"], r["rep"]) not in done
+            if r["prompt_id"] in by_id
+            and (r["prompt_id"], r["rep"]) not in done
+            # A rewrite can't be graded against another text than the one it was written from.
+            and r["prompt"]
+            == f"{by_id[r['prompt_id']]['title']}\n\n{by_id[r['prompt_id']]['description']}"
         ]
         if not src_rows and not done:
             p.error(f"{args.rejudge} has no stored results to re-judge")
