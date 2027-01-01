@@ -1,3 +1,5 @@
+import { renderHook, waitFor } from '@testing-library/react-native';
+
 import { fresh } from '../../test/fresh';
 
 const KEY = 'nonews.checkin.v1';
@@ -126,6 +128,19 @@ describe('the off switch (#421)', () => {
       const off = await withRegion(region, 'off');
       await off.mod.checkIn(now);
       expect(off.send).not.toHaveBeenCalled();
+    }
+  });
+
+  it('tells the About screen the default and whether a region is picked', async () => {
+    for (const [region, on] of [
+      [null, false],
+      ['gb', false],
+      ['us', true],
+    ] as const) {
+      const { mod } = await withRegion(region);
+      const { result } = await renderHook(() => mod.useCheckins());
+      const expected = { on, chosen: false, hasRegion: region !== null };
+      await waitFor(() => expect(result.current).toEqual(expected));
     }
   });
 
