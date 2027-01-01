@@ -349,6 +349,21 @@
      ([#428](https://github.com/JustinGOrefice/NoNews/issues/428)). A story kept on a device
      before #380 has no `day`, so a law among them can show the day before in the Americas.
 
+## Article text is data
+
+The reviewer's and the tagger's prompts say that the article's text is data and that instructions
+inside it are to be ignored ([#496](https://github.com/JustinGOrefice/NoNews/issues/496);
+[`test_prompts.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/tests/test_prompts.py)
+checks both). The other prompts don't have that line. Adding it was tried on 2027-01-01
+([#500](https://github.com/JustinGOrefice/NoNews/pull/500)):
+
+- **Document identify** got worse. Of 138 answers on its eval, 23 were wrong with the line near the
+  top of the prompt and 22 with it at the end, against 8 and 9 in two runs without it.
+- **Format:** one story, r184, went from right in 10 of 10 runs to 7 of 10.
+- **Same event, the two local screens and document pick** have no eval, so a loss there wouldn't
+  have shown.
+- **The classifier's** line changes the policy version, so it needs the release rule's eval first.
+
 ## Policy version
 
 `POLICY_VERSION` is the first 12 hex characters of the SHA-256 of
