@@ -77,6 +77,7 @@ class FootballData:
     leagues = frozenset(COMPETITIONS)
     every = RESULTS_EVERY
     failures_wait = False
+    catches_up = True
 
     def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
         self.http = http or http_client(HTTP_TIMEOUT_S)

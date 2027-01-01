@@ -196,6 +196,11 @@ up to three pages (`MAX_PAGES` in `results.py`), but two days of any league's ga
 Its terms allow commercial use on the free plan, with no attribution required. Other leagues
 cost $9.99 a month each (the NWSL isn't covered).
 
+After an outage, the service's or the worker's, a source is asked from the day before it last
+answered, up to 7 days back (`RESULTS_GAP_MAX` in `pipeline.py`), so the scores in between still
+come in ([#487](https://github.com/JustinGOrefice/NoNews/issues/487)). So are football-data.org's
+sources (below). The two college services' readers look back a week on every run instead.
+
 Scores are written from the game data with no AI call, so they add nothing to the Claude bill.
 Each regular-season request asks for the regular season only, since by default MLB's includes
 spring training. The NBA's would also include its play-in and the NBA Cup final. A game marked as
