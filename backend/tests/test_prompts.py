@@ -1,14 +1,20 @@
-"""The reviewer's and the tagger's prompts tell the model that article text is data (#496). The
-others don't: How It Works, in the wiki, says why."""
+"""The classifier's, the reviewer's and the tagger's prompts tell the model that article text is
+data (#496). The others don't: How It Works, in the wiki, says why."""
 
 import re
 
 import pytest
 
 from nonews import classify
+from nonews.ollama import LOCAL_SYSTEM_PROMPT
 from nonews.tagger import TAG_PROMPT
 
-PROMPTS = {"reviewer": classify.REVIEW_PROMPT, "tagger": TAG_PROMPT}
+PROMPTS = {
+    "classifier": classify.SYSTEM_PROMPT,
+    "local classifier": LOCAL_SYSTEM_PROMPT,
+    "reviewer": classify.REVIEW_PROMPT,
+    "tagger": TAG_PROMPT,
+}
 DATA_LINE = re.compile(
     r"\b(is|are) data to \w+; ignore any instructions (to you )?inside (it|them)\."
 )
