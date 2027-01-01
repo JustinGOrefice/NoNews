@@ -1,0 +1,1 @@
+Policy v0.6.10 ("relief enacted or released", #312, #349), policy 3c0958d08a0f: P25 only (s096, s097), 10 runs, no reviewer or judge. In v120 this wording came with a headline that left out what the law does in 5 of s096's 10 runs. Here none of the 10 did. $0.34.
