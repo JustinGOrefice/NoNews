@@ -594,14 +594,19 @@ The on/off settings (`NONEWS_BATCH`, `NONEWS_WARM_CACHE`, `NONEWS_REVIEW`,
 Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
 start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
 
-If the API refuses the account itself (a bad or revoked key, no credit left, a billing problem or
-spend limit, a key without access, an organization on hold), `ingest` stops calling Claude for
-that run and reports `classifier_error`. No article is marked failed for it, and no story is
-published without its review, so nothing is lost once the account is fixed. For lack of credit or
-a spend limit set in the Console, the API answers with the same 400 error as for a request it
-can't use, so NoNews tells it by how the message starts (`OUT_OF_CREDIT` in `costs.py`,
-[#510](https://github.com/JustinGOrefice/NoNews/issues/510)). If Anthropic changes that wording,
-update it there: until then, the refusals count against articles again.
+If the API refuses the account itself (a bad or revoked key, no credit left, a billing problem, a
+spend limit set in the Console, a key without access, an organization on hold), each step of
+`ingest` stops calling Claude for that run. The classifier reports it as `classifier_error`; the
+other steps only log it. No article is marked failed for it, and no story is published without its
+review, so nothing is lost once the account is fixed.
+
+- **Lack of credit, or a limit set in the Console,** gets the same 400 error as a request the API
+  can't use, so NoNews tells it by how the message starts (`OUT_OF_CREDIT` in `costs.py`,
+  [#510](https://github.com/JustinGOrefice/NoNews/issues/510)). If Anthropic changes that wording,
+  update it there: until then, the refusals count against articles again.
+- **The monthly spend cap of the account's tier** gets a 429, as a rate limit does. That stops the
+  classifier too, without a `classifier_error`. But if it comes at a review sent as a single call
+  (`NONEWS_BATCH=0`, or a story Claude declined in a batch), the story is published without it.
 
 ## Classifying with a local model (Ollama)
 

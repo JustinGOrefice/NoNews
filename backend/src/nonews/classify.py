@@ -13,7 +13,7 @@ import logging
 import os
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -233,9 +233,21 @@ class BatchUnreadable(Exception):  # noqa: N818 - reads naturally at raise sites
     network error, a 5xx). It stays saved, so the next run collects it without paying again."""
 
 
-# In a batch's answers: a request the API accepted in the batch and then refused because the
-# account can't pay for it (#510). Its article waits, as if it hadn't been sent.
-UNPAID = object()
+@dataclass(frozen=True)
+class Refused:
+    """In a batch's answers: a request refused for the account's sake, not its own (#510). Its
+    article waits, as if it hadn't been sent."""
+
+    reason: str
+
+
+# One that the API took in a batch, and then refused because the account can't pay for it.
+UNPAID = Refused("Claude API refused a batch's requests (out of credit)")
+
+# How long a saved batch's results are counted on. The API keeps them for 29 days after the batch
+# was created, then still lists the batch.
+# https://platform.claude.com/docs/en/build-with-claude/batch-processing
+RESULTS_KEPT = timedelta(days=28)
 
 
 class VerdictClassifier(Protocol):
@@ -293,8 +305,9 @@ class BatchLedger(Protocol):
     def mark_batch_collected(self, batch_id: str) -> None:
         """Note that a batch's results were read and their cost recorded."""
 
-    def clear_batches(self) -> None:
-        """Forget every saved batch: their verdicts are about to be stored."""
+    def clear_batches(self, keep: Collection[str] = ()) -> None:
+        """Forget every saved batch, as its verdicts are stored, but for the classify answers of
+        the articles in `keep`."""
 
 
 @runtime_checkable
@@ -500,7 +513,8 @@ class Classifier:
         With a ledger, each batch is saved as it is submitted and cleared only after the last
         verdict was handed over. An ingest stopped on the way (a deploy) finds the saved batches
         on its next run and collects them for the articles still pending, rather than paying
-        for the same requests again.
+        for the same requests again. So does one that couldn't finish an article, because the
+        account was refused.
         """
         try:
             return self._classify_batch(items, ledger, on_verdict)
@@ -524,10 +538,11 @@ class Classifier:
         answers = self._run_batch(
             "classify", {a.id: self._classify_params(a, s) for a, s in items}, ledger
         )
+        refusals = [m.reason for m in answers.values() if isinstance(m, Refused)]
         to_review: dict[str, Verdict] = {}
         single: dict[str, bool | None] = {}  # sent again as a single call: its `short`
         for aid, message in answers.items():
-            if message is UNPAID:
+            if isinstance(message, Refused):
                 continue
             verdict = self._verdict_from(by_id[aid][0], message) if message is not None else None
             stop = getattr(message, "stop_reason", None)
@@ -537,47 +552,59 @@ class Classifier:
                 to_review[aid] = verdict
             else:
                 final(aid, verdict)
-        for aid, short in single.items():
-            final(aid, self.classify(*by_id[aid], short=short))  # includes the review
-        reviewed = self._review_batch(to_review, by_id, ledger)
-        for aid, verdict in reviewed.items():
-            final(aid, verdict)
-        unpaid = UNPAID in answers.values() or len(reviewed) < len(to_review)
-        self._finish_batches(ledger, unpaid=unpaid)
+        held = self._ask_again(single, by_id, final)
+        held |= self._review_batch(to_review, by_id, ledger, final)
+        # Every other verdict is stored by now, so only the held articles' answers are still
+        # needed. Anything else kept would be read again: a refusal as if it were new, rather than
+        # its request sent again, or a failed request counted twice.
+        if ledger is not None:
+            ledger.clear_batches(keep=held)
+        # Raised only here: a refusal doesn't keep answers already paid for from being used.
+        if reason := next(iter([*refusals, *held.values()]), None):
+            raise ClassifierUnavailable(reason)
         return out
 
-    @staticmethod
-    def _finish_batches(ledger: BatchLedger | None, *, unpaid: bool) -> None:
-        """Every verdict is stored by now, so the saved batches go. So does one this run didn't
-        need (its articles were stored or dropped since), and one with `unpaid` requests: kept,
-        its refusals would be read again rather than the requests sent again."""
-        if ledger is not None:
-            ledger.clear_batches()
-        if unpaid:
-            raise ClassifierUnavailable("Claude API refused a batch's requests (out of credit)")
+    def _ask_again(
+        self,
+        single: dict[str, bool | None],
+        by_id: dict[str, tuple[RawArticle, Source]],
+        final: OnVerdict,
+    ) -> dict[str, str]:
+        """Send each article as a single call, review included, with its `short`. Once the account
+        is refused, returns them with the reason: a later run sends those that are still pending."""
+        try:
+            for aid, short in single.items():
+                final(aid, self.classify(*by_id[aid], short=short))
+        except ClassifierUnavailable as e:
+            return dict.fromkeys(single, str(e))
+        return {}
 
     def _review_batch(
         self,
         rewrites: dict[str, Verdict],
         by_id: dict[str, tuple[RawArticle, Source]],
         ledger: BatchLedger | None,
-    ) -> dict[str, Verdict]:
-        """The included rewrites after the slant reviewer. One whose review failed is kept as
-        classified. One whose review the account couldn't pay for is left out: it's never
-        published without it, and the article is classified again on a later run."""
+        final: OnVerdict,
+    ) -> dict[str, str]:
+        """Hand over the included rewrites after the slant reviewer. One whose review failed is
+        kept as classified. One whose review was refused for the account's sake is held back, as
+        it's never published without it: returned with the reason, to be reviewed by a later
+        run."""
         reviews = self._run_batch(
             "review",
             {aid: self._review_params(*by_id[aid], v) for aid, v in rewrites.items()},
             ledger,
         )
-        out = {}
+        held = {}
         for aid, classified in rewrites.items():
             message = reviews.get(aid)  # none: the review batch failed
-            if message is None:
-                out[aid] = classified
-            elif message is not UNPAID:
-                out[aid] = self._apply_review(by_id[aid][0], classified, message)
-        return out
+            if isinstance(message, Refused):
+                held[aid] = message.reason
+            elif message is None:
+                final(aid, classified)
+            else:
+                final(aid, self._apply_review(by_id[aid][0], classified, message))
+        return held
 
     def _run_batch(
         self, task: Task, requests: dict[str, dict[str, Any]], ledger: BatchLedger | None
@@ -585,16 +612,17 @@ class Classifier:
         """Answer one task's requests through batches: first any batch an earlier run saved
         that answers some of them, then a new batch for the rest. A saved answer counts only
         for the request it was given to: an article the source revised since is asked again,
-        from its new text. Returns each succeeded request's message, UNPAID for one refused
-        for lack of credit, or None for one that errored otherwise or expired; ids missing
-        from the result weren't run."""
+        from its new text. Returns each succeeded request's message, Refused for one the account
+        was refused for, or None for one that errored otherwise or expired; ids missing from
+        the result weren't run. When the new batch is refused, the saved ones are still read."""
         if not requests:
             return {}
         # Which requests each saved batch answers. A batch that holds only answers to old
         # text is still collected, so its cost is recorded.
         saved: list[tuple[SavedBatch, set[str]]] = []
+        oldest = datetime.now(UTC) - RESULTS_KEPT
         for b in ledger.saved_batches(task) if ledger is not None else []:
-            if not requests.keys().isdisjoint(b.custom_ids):
+            if b.submitted_at > oldest and not requests.keys().isdisjoint(b.custom_ids):
                 saved.append((b, {i for i, p in requests.items() if b.answers(i, p)}))
         covered = {i for _, ids in saved for i in ids}
         rest = {i: p for i, p in requests.items() if i not in covered}
@@ -603,12 +631,15 @@ class Classifier:
             log.info("%d saved %s answer(s) are for text revised since; asking again", stale, task)
         if saved:
             log.info("resuming %d %s batch(es) from an earlier run", len(saved), task)
-        out = self._warm_up(task, rest)
-        rest = {i: p for i, p in rest.items() if i not in out}
-        if rest:
-            new = self._submit(task, rest, ledger)
+        out: dict[str, Any] = {}
+        try:
+            out = self._warm_up(task, rest)
+            rest = {i: p for i, p in rest.items() if i not in out}
+            new = self._submit(task, rest, ledger) if rest else None
             if new is not None:
                 saved.append((new, set(rest)))
+        except ACCOUNT_ERRORS as e:
+            out.update(dict.fromkeys(rest, Refused(account_problem(e))))
         for batch, ids in saved:
             answers = self._collect(batch, ledger)
             out.update((i, m) for i, m in answers.items() if i in ids)
@@ -638,7 +669,7 @@ class Classifier:
         except anthropic.RateLimitError:
             raise
         except ACCOUNT_ERRORS:
-            raise  # classify_batch stops the run
+            raise  # _run_batch marks the requests refused
         except anthropic.APIError as e:
             log.warning("warming the cache for the %s batch failed: %s", task, e)
             return {}
@@ -674,7 +705,7 @@ class Classifier:
         except anthropic.RateLimitError:
             raise
         except ACCOUNT_ERRORS:
-            raise  # classify_batch stops the run
+            raise  # _run_batch marks the requests refused
         except anthropic.APIError as e:
             log.warning("batch create failed: %s", e)
             return None

@@ -7,7 +7,7 @@ import re
 import shutil
 import sqlite3
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -1745,9 +1745,17 @@ class Store:
         with self._conn() as conn:
             conn.execute("UPDATE batches SET collected = 1 WHERE id = ?", (batch_id,))
 
-    def clear_batches(self) -> None:
+    def clear_batches(self, keep: Collection[str] = ()) -> None:
         with self._conn() as conn:
-            conn.execute("DELETE FROM batches")
+            kept = {
+                r["id"]: [i for i in json.loads(r["custom_ids"]) if i in keep]
+                for r in conn.execute("SELECT id, custom_ids FROM batches WHERE task = 'classify'")
+            }
+            conn.executemany(
+                "UPDATE batches SET custom_ids = ? WHERE id = ?",
+                [(json.dumps(ids), batch_id) for batch_id, ids in kept.items()],
+            )
+            conn.execute("DELETE FROM batches WHERE task != 'classify' OR custom_ids = '[]'")
 
     # --- private cost tracking (costs.py) ------------------------------------------------------
 

@@ -40,10 +40,11 @@ OUT_OF_CREDIT = (
 
 # Errors about the account rather than the request: a bad or revoked key (401), billing or a
 # linked organization's spend limit (402), a key without access (403), an organization on hold,
-# no credit left or a spend limit reached (400, by claude_call). Every call fails the same way
-# until someone fixes it, so they stop the run and leave articles pending, never count as an
-# article's failed attempt. (Spend caps answered with 429 are RateLimitErrors, which already stop
-# the run.)
+# no credit left or a spend limit set in the Console reached (400, by claude_call). Every call
+# fails the same way until someone fixes it or the limit resets, so they stop the run and leave
+# articles pending, never count as an article's failed attempt. (The spend cap of the account's
+# tier is answered with 429, a RateLimitError. That stops the run too, unless it is a single
+# review call that is refused: then the story is kept as classified.)
 ACCOUNT_ERRORS: tuple[type[anthropic.APIStatusError], ...] = (
     anthropic.AuthenticationError,
     anthropic.PaymentRequiredError,
