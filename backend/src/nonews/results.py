@@ -89,8 +89,8 @@ class LeagueApi:
     # postseason can have games in. Outside them no request is made.
     playoffs: tuple[str, str | int]
     playoff_months: frozenset[int]
-    # The playoff rounds played at one of the two teams' own stadiums, by the game's `week`, in a
-    # league whose others aren't (#486). None: all of them are.
+    # The playoff rounds normally played at one of the two teams' own stadiums, by the game's
+    # `week`, in a league whose others aren't (#486). None: all of them are.
     home_weeks: frozenset[int] | None = None
 
 
@@ -117,8 +117,9 @@ LEAGUES: dict[str, LeagueApi] = {
         ("season_types[]", 3),
         frozenset({1, 2}),  # wild card weekend to the Super Bowl
         # The wild card round (week 1 in a real answer, #423), the divisional round and the
-        # conference championships. The Super Bowl comes after them, at a neutral site. The
-        # service has no field that says so (its published definition, read 2027-01-01).
+        # conference championships. The Super Bowl comes after them, at a stadium picked years
+        # ahead, whichever teams play. The service has no field that says a site is neutral (its
+        # published definition, read 2027-01-01).
         home_weeks=frozenset({1, 2, 3}),
     ),
     "wnba": LeagueApi(

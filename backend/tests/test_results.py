@@ -577,9 +577,9 @@ NFL_PLAYOFFS = SOURCES_BY_ID["playoffs-nfl"]
     ("week", "where"),
     [(1, " on the road"), (2, " on the road"), (3, " on the road"), (4, ""), (5, ""), (None, "")],
 )
-def test_the_super_bowl_is_at_neither_teams_home(week, where):
-    """#486: every reader gets it. Which week the service gives it isn't known, only that it
-    comes after the three rounds that have a home team."""
+def test_the_super_bowl_is_written_without_home_or_road(week, where):
+    """#486: every reader gets it. No real answer has shown its week. An example in the service's
+    published definition has a postseason week 5, which would be it."""
     game = {**REAL_PLAYOFF_GAMES["nfl"], "week": week, "date": "2027-02-14T23:30:00.000Z"}
     _, verdict = write_up(NFL_PLAYOFFS, "nfl", LEAGUES["nfl"], game)
     assert verdict.summary == (
