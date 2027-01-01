@@ -7,9 +7,22 @@ const INTERESTS = 'nonews.interests.v1';
 function load(send = jest.fn<Promise<void>, [boolean]>(async () => {})) {
   const loaded = fresh(() => {
     jest.doMock('@/lib/api', () => ({ sendCheckin: send }));
-    return require('./checkin') as typeof import('./checkin');
+    const { setRegion } = require('./interests') as typeof import('./interests');
+    return { ...(require('./checkin') as typeof import('./checkin')), setRegion };
   });
   return { ...loaded, send };
+}
+
+/** The app started by a reader with this region (null: none picked), and their choice if made. */
+async function withRegion(
+  region: string | null,
+  choice?: 'on' | 'off',
+  send?: jest.Mock<Promise<void>, [boolean]>
+) {
+  const loaded = load(send);
+  await loaded.storage.setItem(INTERESTS, JSON.stringify({ region }));
+  if (choice) await loaded.storage.setItem(CHOICE, choice);
+  return loaded;
 }
 
 describe('weekStart', () => {
@@ -24,7 +37,7 @@ describe('weekStart', () => {
 
 describe('checkIn', () => {
   it('sends once a week, saying whether the reader came back from last week', async () => {
-    const { mod, storage, send } = load();
+    const { mod, storage, send } = await withRegion('us');
     await mod.checkIn(new Date('2026-12-04T12:00:00Z'));
     expect(send).toHaveBeenLastCalledWith(false); // first week
     await mod.checkIn(new Date('2026-12-05T12:00:00Z'));
@@ -37,7 +50,7 @@ describe('checkIn', () => {
   });
 
   it('sends once when the app checks in twice at the same moment', async () => {
-    const { mod, send } = load();
+    const { mod, send } = await withRegion('us');
     const now = new Date('2026-12-04T12:00:00Z');
     await Promise.all([mod.checkIn(now), mod.checkIn(now)]);
     expect(send).toHaveBeenCalledTimes(1);
@@ -46,7 +59,7 @@ describe('checkIn', () => {
   it('tries again next time when sending fails', async () => {
     const send = jest.fn<Promise<void>, [boolean]>();
     send.mockRejectedValueOnce(new Error('offline')).mockResolvedValue();
-    const { mod, storage } = load(send);
+    const { mod, storage } = await withRegion('us', undefined, send);
     const now = new Date('2026-12-04T12:00:00Z');
     await expect(mod.checkIn(now)).resolves.toBeUndefined(); // silent
     expect(await storage.getItem(KEY)).toBeNull();
@@ -59,19 +72,25 @@ describe('checkIn', () => {
 describe('the off switch (#421)', () => {
   const now = new Date('2026-12-04T12:00:00Z');
 
-  async function withRegion(region: string | null, choice?: 'on' | 'off') {
-    const loaded = load();
-    await loaded.storage.setItem(INTERESTS, JSON.stringify({ region }));
-    if (choice) await loaded.storage.setItem(CHOICE, choice);
-    return loaded;
-  }
-
-  it('is off by default in the UK and the EU, and on elsewhere and with no region', () => {
+  it('is off by default in the UK and the EU and with no region, and on elsewhere', () => {
     const { mod } = load();
-    for (const region of ['gb', 'ie', 'fr', 'de-by']) expect(mod.onByDefault(region)).toBe(false);
-    for (const region of ['us', 'us-oh-columbus', 'ca', 'au', 'nz', 'in', null]) {
+    for (const region of ['gb', 'ie', 'fr', 'de-by', null]) {
+      expect(mod.onByDefault(region)).toBe(false);
+    }
+    for (const region of ['us', 'us-oh-columbus', 'ca', 'au', 'nz', 'in']) {
       expect(mod.onByDefault(region)).toBe(true);
     }
+  });
+
+  it('sends nothing on a new install, until the reader picks a region (#493)', async () => {
+    const { mod, storage, send } = load();
+    await mod.checkIn(now);
+    expect(send).not.toHaveBeenCalled();
+    expect(await storage.getItem(KEY)).toBeNull();
+    await mod.setRegion('us-oh');
+    await mod.checkIn(now);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(false); // their first week
   });
 
   it('sends nothing for a UK or Irish reader who hasn’t turned it on', async () => {
@@ -83,21 +102,31 @@ describe('the off switch (#421)', () => {
     }
   });
 
-  it('sends for a reader elsewhere, or with no region, who hasn’t turned it off', async () => {
-    for (const region of ['us-oh', null]) {
-      const { mod, send } = await withRegion(region);
-      await mod.checkIn(now);
-      expect(send).toHaveBeenCalledTimes(1);
-    }
+  it('stops for a reader with no region who was counted before (#493)', async () => {
+    const { mod, storage, send } = await withRegion(null);
+    await storage.setItem(KEY, '2026-11-23');
+    await mod.checkIn(now);
+    expect(send).not.toHaveBeenCalled();
+    expect(await storage.getItem(KEY)).toBe('2026-11-23');
+  });
+
+  it('sends for a reader elsewhere who hasn’t turned it off', async () => {
+    const { mod, send } = await withRegion('us-oh');
+    await mod.checkIn(now);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('follows the reader’s own choice over the default', async () => {
-    const on = await withRegion('gb', 'on');
-    await on.mod.checkIn(now);
-    expect(on.send).toHaveBeenCalledTimes(1);
-    const off = await withRegion('us', 'off');
-    await off.mod.checkIn(now);
-    expect(off.send).not.toHaveBeenCalled();
+    for (const region of ['gb', null]) {
+      const on = await withRegion(region, 'on');
+      await on.mod.checkIn(now);
+      expect(on.send).toHaveBeenCalledTimes(1);
+    }
+    for (const region of ['us', null]) {
+      const off = await withRegion(region, 'off');
+      await off.mod.checkIn(now);
+      expect(off.send).not.toHaveBeenCalled();
+    }
   });
 
   it('stops at once when turned off, and keeps the choice', async () => {

@@ -3,9 +3,10 @@
  * the backend whether it also checked in the week before. Nothing else is sent: no id, no time,
  * nothing about what was read. The last week sent is kept on this device.
  *
- * The reader can turn it off on the About screen (#421). Until they choose, it is off for a
+ * The reader can turn it on or off on the About screen (#421). Until they choose, it is off for a
  * reader whose region is in the UK or the EU, where counting returning readers may need their
- * consent first, and on for everyone else, a reader with no region included.
+ * consent first, and on for a region elsewhere. With no region it is off too: the reader may be in
+ * the UK or the EU, and a new install has no region yet (#493).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
@@ -28,9 +29,12 @@ export const UK_AND_EU = new Set([
   'lv', 'lt', 'lu', 'mt', 'nl', 'pl', 'pt', 'ro', 'sk', 'si', 'es', 'se',
 ]);
 
-/** Whether the check-in is on for a reader who hasn't chosen: off in the UK and the EU. */
+/**
+ * Whether the check-in is on for a reader who hasn't chosen: off in the UK and the EU, and until
+ * they pick a region.
+ */
 export function onByDefault(region: string | null): boolean {
-  return !(region && UK_AND_EU.has(region.split('-')[0]));
+  return region !== null && !UK_AND_EU.has(region.split('-')[0]);
 }
 
 type Choice = boolean | null;
