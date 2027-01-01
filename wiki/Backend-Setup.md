@@ -183,7 +183,9 @@ league in those months. They're written up like the other scores, with no AI cal
 the main Sports feed. The NBA's play-in and NBA Cup final aren't included, nor is an NFL playoff
 game whose sides aren't both NFL clubs, such as the Pro Bowl. The Super Bowl is written up without
 "at home" or "on the road", since its stadium is picked years ahead, whichever teams play
-([#486](https://github.com/JustinGOrefice/NoNews/issues/486)). All four filters were
+([#486](https://github.com/JustinGOrefice/NoNews/issues/486)). So is any other NFL game that isn't
+at the home team's own stadium, such as the ones played abroad. A team's own stadium is the one
+where the season's schedule puts more than half of its home games. All four filters were
 checked with real answers on 2026-12-26, and the NBA's left out the play-in's days
 ([#423](https://github.com/JustinGOrefice/NoNews/issues/423)). The Champions League's knockout
 rounds are a postseason source too, from football-data.org. So are the College Football Playoff,
@@ -194,7 +196,8 @@ The free tier covers game results for those four leagues, at 5 requests a minute
 requests 13 seconds apart and asks each source at most once an hour, for yesterday and today
 (UTC): the four regular-season sources all year, and each playoff source in its months. That's
 4 requests an hour, 5 in a month with one league's playoffs (January, February, April to June,
-November), and 6 in September and October, when the WNBA's and MLB's overlap. A source can take
+November), and 6 in September and October, when the WNBA's and MLB's overlap. When an NFL game has
+finished, it's 3 more, for the season's schedule (above). A source can take
 up to three pages (`MAX_PAGES` in `results.py`), but two days of any league's games fit in one.
 Its terms allow commercial use on the free plan, with no attribution required. Other leagues
 cost $9.99 a month each (the NWSL isn't covered).
