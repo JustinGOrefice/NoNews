@@ -46,6 +46,14 @@ jobs:
       contents: read
       pull-requests: write
       id-token: write
+    # Claude Code strips credentials from the environment of the commands it starts
+    # (its Bash commands and the inline comment tool), so a command can't read the
+    # subscription token or the job's other secrets from its own environment. It keeps
+    # GH_TOKEN and GITHUB_TOKEN, so `gh` and the comment tool still work: the job's
+    # permissions above are what limit that token. The action reads this from the job's
+    # env, and turns it on by itself only when allowed_non_write_users is set.
+    env:
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
