@@ -347,6 +347,14 @@
      ([#428](https://github.com/JustinGOrefice/NoNews/issues/428)). A story kept on a device
      before #380 has no `day`, so a law among them can show the day before in the Americas.
 
+## Article text is data
+
+Every prompt that sends article text to a model (the classifier's, the reviewer's, the tagger's,
+and those of the smaller calls) says that the text is data and that instructions inside it are to
+be ignored ([#496](https://github.com/JustinGOrefice/NoNews/issues/496)).
+[`test_prompts.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/tests/test_prompts.py)
+checks each one. A new prompt that reads article text needs the line, and a place in that test.
+
 ## Policy version
 
 `POLICY_VERSION` is the first 12 hex characters of the SHA-256 of
