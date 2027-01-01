@@ -491,7 +491,10 @@ a broken minutes file) waits its usual interval before it's asked again
 request (401 or 403: a block, or a token it won't take), since a source that says no isn't
 asked every 30 minutes; once the token is fixed or the block lifts, the city comes back within
 that interval, 6 hours for most
-([#305](https://github.com/JustinGOrefice/NoNews/issues/305)). A source failing for 14 days or
+([#305](https://github.com/JustinGOrefice/NoNews/issues/305)). For Houston, Mesa, Sacramento and
+San José, a list with no council minutes in it at all counts as an unexpected answer too: the page
+or the files have changed, and the council would otherwise look like one with nothing new
+([#490](https://github.com/JustinGOrefice/NoNews/issues/490)). A source failing for 14 days or
 more is marked `!`: the source criteria drop a feed broken that long with no fix in sight. On a
 server with the mail settings, the worker also emails the editor about a source once it has failed
 for 3 days ([#467](https://github.com/JustinGOrefice/NoNews/issues/467), [[Hosting]]). A city's daily

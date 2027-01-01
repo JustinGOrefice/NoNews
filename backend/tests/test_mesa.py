@@ -11,6 +11,7 @@ from pypdf import PdfReader
 from nonews import pipeline
 from nonews.cities import Councils, Legistar
 from nonews.mesa import MesaMinutes, decisions, minutes_links, minutes_motions
+from nonews.national_laws import UnexpectedAnswerError
 from nonews.sources import CITIES_BY_SLUG, SOURCES_BY_ID
 from tests.conftest import NOW
 from tests.test_houston import Recorder, make_pdf
@@ -304,6 +305,27 @@ def test_mesa_failures(caplog):
     with caplog.at_level(logging.INFO):
         assert client.passed(MESA, date(2026, 8, 1), date(2026, 9, 1)) == []
     assert "no adopted ordinances or resolutions" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<html>The archive has moved.</html>",
+        f'<a href="{AUG31.replace("RGL", "REG")}">',  # the files' names changed
+        f'<a href="{AUG31.replace("RGL", "STY")}">',  # study sessions only
+    ],
+)
+def test_an_archive_page_without_minutes_is_an_unexpected_answer(page):
+    """#490: it used to look like a council with nothing new."""
+    client, _ = mesa({INDEX: page})
+    with pytest.raises(UnexpectedAnswerError, match="the archive page lists no council minutes"):
+        client.passed(MESA, date(2026, 8, 1), date(2026, 9, 1))
+
+
+def test_minutes_older_than_the_look_back_are_a_quiet_council():
+    client, requests = mesa({INDEX: f'<a href="{AUG31}">'})
+    assert client.passed(MESA, date(2026, 10, 1), date(2026, 12, 2)) == []
+    assert requests == [INDEX]
 
 
 def test_councils_send_mesa_to_its_minutes():

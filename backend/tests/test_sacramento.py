@@ -455,7 +455,8 @@ def test_sacramento_failures(caplog):
     with pytest.raises(httpx.DecodingError, match="Legistar answered no JSON"):
         client.passed(SACRAMENTO, date(2026, 10, 1), date(2026, 12, 2))
     client, _ = sacramento({f"{API}/matters": {"Message": "An error has occurred."}})
-    assert client.passed(SACRAMENTO, date(2026, 10, 1), date(2026, 12, 2)) == []
+    with pytest.raises(UnexpectedAnswerError, match="lists no council minutes"):
+        client.passed(SACRAMENTO, date(2026, 10, 1), date(2026, 12, 2))
 
     for bad in (b"not a pdf", 404):
         client, _ = sacramento({**LISTING, NEW: bad})
@@ -463,6 +464,30 @@ def test_sacramento_failures(caplog):
             assert client.passed(SACRAMENTO, date(2026, 8, 1), date(2026, 12, 2)) == []
         assert "a minutes file was skipped" in caplog.text
         assert "legistar1.com" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("matters", "attachments"),
+    [
+        ([], []),  # no such item
+        ([minutes_matter(21984, "Approval of Council Minutes")], [attachment(NEW)]),  # renamed
+        ([minutes_matter(21984)], []),
+        ([minutes_matter(21984)], [attachment(NEW, name="2026-01967 MINUTES")]),
+    ],
+)
+def test_no_minutes_at_all_is_an_unexpected_answer(matters, attachments):
+    """#490: it used to look like a council with nothing new."""
+    client, _ = sacramento(
+        {f"{API}/matters": matters, f"{API}/matters/21984/attachments": attachments}
+    )
+    with pytest.raises(UnexpectedAnswerError, match=r"^Sacramento minutes: Legistar lists no"):
+        client.passed(SACRAMENTO, date(2026, 10, 1), date(2026, 12, 2))
+
+
+def test_minutes_older_than_the_look_back_are_a_quiet_council():
+    old = {k: LISTING[k] for k in (f"{API}/matters", f"{API}/matters/21717/attachments")}
+    client, _ = sacramento({**old, f"{API}/matters/21984/attachments": []})
+    assert client.passed(SACRAMENTO, date(2026, 10, 1), date(2026, 12, 2)) == []
 
 
 def test_councils_send_sacramento_to_its_minutes():
