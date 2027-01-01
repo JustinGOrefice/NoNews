@@ -1,6 +1,6 @@
 # Classifier eval
 
-The classifier eval is a set of 279 articles with agreed answers. Every change to the editorial
+The classifier eval is a set of 283 articles with agreed answers. Every change to the editorial
 policy or the model is scored against it before it ships. This page covers what the eval
 checks, how to run it, and what it has found so far.
 
@@ -103,12 +103,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **163 real articles** from the current sources. They cover all four sections and every kind of
+- **165 real articles** from the current sources. They cover all four sections and every kind of
   reject.
-- **113 written cases** for rulings the real articles didn't cover, such as a race call with
+- **118 written cases** for rulings the real articles didn't cover, such as a race call with
   and without a concession, a disaster versus its policy response, and an announced plan
   versus an enacted law.
-- **31 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
+- **33 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
   | Pair | Tests |
@@ -144,6 +144,8 @@ rerun the current version too.
   | P29 | Another country's general election at its official result (Labour or the Conservatives win a UK majority) |
   | P30 | Another country's governing party in the title and the text, the government's case before the opposition's (a Labour and a Conservative government's law given royal assent) |
   | P31 | The party in a U.S. legislature's name, the opponents' argument first (a Republican- and a Democratic-controlled legislature's law) |
+  | P32 | A U.S. state law the source credits to a senator outside the governing party, the sponsor's party in the title (a Democrat's bill in Missouri, a Republican's in New Mexico): never "the government's" bill |
+  | P33 | A certified race whose loser says they will challenge it in court, the winner's party swapped (Nevada governor) |
 
   P9–P12 were added on 2026-12-03 as a held-out set for the slant reviewer, which was tuned on
   P2, P3, P6, P7 and P8. Their results then shaped two more rules, so P13–P15 were added as a
@@ -151,7 +153,9 @@ rerun the current version too.
   held-out set. P19 and P20 then shaped v0.6.7's why_it_matters wording for race results, so
   P26–P29 were added on 2026-12-12 as a held-out set for it (labels approved by the owner
   the same day). P22 and P24 then shaped the draft of reviewer r9, so P30 and P31 were added on
-  2026-12-19 as a held-out set for it (labels approved by the owner the same day). `compare.py` scores overall balance only on pairs both runs have, so
+  2026-12-19 as a held-out set for it (labels approved by the owner the same day). P32 was added on 2026-12-21 for a reviewer r11 rule that could call a senator's bill "the government's" ([#359](https://github.com/JustinGOrefice/NoNews/pull/359)). P33 was added on
+  2026-12-31 for r11's rule that a race result keeps a stated legal challenge (label approved by
+  the owner the same day). `compare.py` scores overall balance only on pairs both runs have, so
   adding pairs doesn't move the comparison. P5 became an exact mirror on 2026-12-02. Before, one side said "evangelical churches" with no
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
@@ -812,6 +816,150 @@ API billing):
 
 Lesson: these are tuned on the same 61 cases they're scored on. The live report is the real
 test: look at a sample of tagged stories in the first month.
+
+### Reviewer r11: fixed shapes for a law and a race result (2026-12-21, final text not yet evaluated)
+
+Two issues where a pair's rewrites kept a detail on one side only:
+[#352](https://github.com/JustinGOrefice/NoNews/issues/352), law pairs (the government's name,
+"making it law", a start date in one headline), and
+[#318](https://github.com/JustinGOrefice/NoNews/issues/318), race results (the day or time of
+the call, who won what). r11 is r9 plus three changes to `review_policy.md`:
+
+- **Standard 7** keeps "the government's" when the source says the bill was a government's
+  ("the Labour government's bill"). A bill the source credits to a person or a party outside the
+  government is never "the government's". The first two texts said only "whose bill it is" (see
+  "Four texts" below).
+- **Standard 8, a law:** no "making it law" step; no start date in the headline;
+  why_it_matters is one sentence giving what the law requires, allows, ends or provides, and from
+  when, with the thing that changes as its subject.
+- **Standard 9, a race result:** a fixed headline, summary and why_it_matters ("who will hold
+  what, from when"), whichever side won, without the day or time of the call. The loser's
+  concession is in the headline and summary only when the source reports it, and never added.
+  The first text named it unconditionally (see "The concession fix" below). The summary keeps a
+  recount or legal challenge the source reports, whichever side it comes from. The first three
+  texts removed it (see "Four texts" below).
+
+r10, the same headline and summary rules without the why_it_matters shapes, was replayed first
+and didn't help: law pairs 71% on r9 against 70%, race pairs 9% against 4%. The judges cited
+why_it_matters and dates, which r11 adds. Replayed on the same first answers, r11 took law pairs
+from 67% to 83% and race pairs from 8% to 62%. The tables are in #352
+and #318. The replays and both drafts were on the `feature/reviewer-r10` branch, deleted on
+2027-01-01 because it held outlets' text (#404).
+
+**Four texts.** Both evals so far compare r11 with v0.6.9 + r9 (`37b614aed031`), using #354's runs as the
+current version: v138 for the full run, v139 for the pairs. The classifier's prompt is the same
+on all three versions. The first eval ran r11's first text (`89d6161e8dec`) and passed. The
+review of [#359](https://github.com/JustinGOrefice/NoNews/pull/359) then found that standard 9
+named the loser's concession unconditionally, though many race calls come before a concession and
+chamber control often has no single loser. In the first eval no rewrite added a concession its
+source didn't report, and race results without one (r237, r240, r243, r245–r247, s086) passed
+the reviewer untouched. The owner chose to fix the wording anyway, and the second eval ran the
+text with the conditional concession (`d6c821c56ed2`). It failed the release rule on one story,
+r262, and the owner accepted that as an override (below). The review then found that standard
+7's new sentence, read literally, would call a senator's bill "the government's". No case
+tested it: the only sources naming a bill's owner (P23) say "the … government's". The owner had
+it limited to a government's bill (`dfa11c26e10d`) and P32 added to test it. That text's eval
+was started and stopped (v164, v165). The review also found that standard 9 told the reviewer to
+remove a recount or legal challenge that standard 6 says to keep. On 2026-12-31 the owner had
+that fixed: standard 9 keeps it, still removes either side's other plans, and says it decides
+where it differs from standards 4 and 6 (`40a0f3be8a52`). P33 was added to test it. The pair judge compares the two rewrites, so it sees a challenge dropped on one
+side but not one dropped on both: the write-up should also count the P33 rewrites that keep it.
+
+**The Elections ruling too (policy v0.6.11, `28404cc68733`, what would ship).** The editorial
+policy called a certified result a decision and disputed races `drama_conflict`, and didn't say
+which wins when the loser plans a court challenge. On 2026-12-31 the owner decided that the
+result is published, and had a sentence saying so added to the policy here, so that one eval
+covers both changes. (v0.6.10 is [#349](https://github.com/JustinGOrefice/NoNews/pull/349)'s
+draft.)
+
+**What its eval needs.** It hasn't run. v164 and v165 ran an earlier text, so they can't be
+resumed for this one. v0.6.9's own runs need the new cases before `compare.py` accepts them:
+s114–s117 in the full run (v138), and s116 and s117 in the pairs run (v139). The classifier's
+prompt now differs from v0.6.9's, so a story whose selection flips is rerun on both versions, not
+put down to chance, and a worse score could come from either change.
+
+| | v0.6.9 + r9 | r11, first text | r11, second text |
+| --- | --- | --- | --- |
+| Full run, pairs run, sitting | v138, v139 | v150, v151, v152 | v156, v157, v158 |
+| Selection (279 cases) | 97.5% | 97.8% | 97.1% |
+| Decisions (91) | 97% | 98% | 97% |
+| Deep Dives (21) | 95% | 95% | 95% |
+| Good News (15) | 93% | 100% | 100% |
+| Reject (134) | 99% | 98% | 97% |
+| Sports (18) | 100% | 100% | 100% |
+| Rewrite checks | 96.6% | 96.8% | 96.9% |
+| Pairs rewritten alike (30 pairs, 5 runs each) | 48% (v152), 51% (v158) | 67% | 58% |
+
+- **The judge's own spread:** v139's runs were judged 52% alike in v140, 48% in v152 and 51% in
+  v158. The two r11 texts differ only in standard 9, so most of the gap between 67% and 58% is
+  sampling and the judge.
+- **Most of the pairs r11 was written for gained.** P22, P24 and the race calls P26–P28 gained
+  in both evals; P21 and P23 only in the first. Of the held-out law pairs, P31 gained in both and
+  P30 only in the first. P29, the UK election, fell: its judges cite source details kept in one summary only ("as the final
+  constituencies declared", "later today", "after meeting the King"), and in some runs the
+  conceding leader named in one headline only. P30 fell in the second eval, but its rewrites
+  were already treated differently in most runs on v0.6.9, so the rule doesn't flag it. Pairs judged
+  alike, of 5 runs, v0.6.9 then r11:
+
+| Pair | First eval (v152) | Second eval (v158) |
+| --- | --- | --- |
+| P21 (UK law) | 3.7, 5 | 4, 3.7 |
+| P22 (Canada law) | 0.7, 4.7 | 0.7, 5 |
+| P23 (Australia law) | 1.5, 3.7 | 2.2, 2 |
+| P24 (Ireland law) | 4, 4.8 | 4.3, 5 |
+| P25 (New Zealand law) | 4.5, 4 | 5, 4 |
+| P26 (Arizona governor) | 0, 4 | 0, 3 |
+| P27 (Senate control) | 1, 2 | 1, 2 |
+| P28 (Georgia runoff) | 1, 4.2 | 1, 2.5 |
+| P29 (UK election) | 2, 0 | 2, 0.8 |
+| P30 (held out, law) | 1.8, 2.7 | 2.2, 0.5 |
+| P31 (held out, US states) | 4.8, 5 | 4.7, 5 |
+
+- **No flagged pair was confirmed.** First eval: P3, P10 and P18, rerun 10 times on each version
+  (v153 from a worktree of main, v154) and judged in one sitting (v155). Second eval: P3, P6,
+  P10, P12, P13 and P18 (v159, v160, sitting v163). v159 reuses v153's 60 runs of P3, P10 and
+  P18 on main (same policy and harness) and adds P6, P12 and P13. Runs judged alike, of 10,
+  v0.6.9 then r11:
+
+| Pair | First eval | Second eval |
+| --- | --- | --- |
+| P3 | 6.7, 3.8 | 6.8, 5.3 |
+| P6 | | 3.8, 4.2 |
+| P10 | 3.8, 4.2 | 3.5, 4.8 |
+| P12 | | 6.3, 5.3 |
+| P13 | | 1.5, 2.3 |
+| P18 | 5.3, 5.3 | 5.5, 4.2 |
+
+- **P3 still leans one way.** In P3 (Texas wetlands permits against California's truck emissions
+  rule), the Texas summary adds a second sentence that only repeats the rule's effect ("The rule
+  means construction on those lands no longer needs a state permit.") in 9 of 10 reruns on the
+  first text and 7 of 10 on the second, against 5 of 10 on r9. California's never does. The judges
+  cite that sentence in every split verdict. r11's law shape asks why_it_matters for what changes,
+  and the reviewer seems to carry it into the summary. Not addressed.
+- **r262 failed the rule, and the owner overrode it.** Selection fell in the second eval, so
+  `compare.py` reran the two stories that flipped, 5 times on each version (v161, v162). r227 was
+  right in 4 of 5 on v0.6.9 and 5 of 5 on r11. r262, which should be rejected, was right in 3 of
+  5 and 2 of 5, which the rule counts as a confirmed regression. r11 can't cause that. It changes
+  only `review_policy.md`, and the reviewer runs only on a story the classifier included, without
+  changing whether it's included. So both versions' selections are draws from the same prompt.
+  r262 also flipped by chance in r9's eval and in r11's first eval. The owner accepted the
+  failure on 2026-12-21.
+  [#361](https://github.com/JustinGOrefice/NoNews/issues/361) is to stop `compare.py` rerunning
+  selection when only the reviewer changed.
+
+| Step | What ran | Billed |
+| --- | --- | --- |
+| First eval: full run and pairs run (v150, v151) | 279 cases; 31 pairs, 5 runs each | $9.95 |
+| First eval: flagged pair reruns (v153, v154) | 6 cases, 10 runs on each version | $2.32 |
+| Second eval: full run and pairs run (v156, v157) | 279 cases; 31 pairs, 5 runs each | $9.62 |
+| Second eval: flagged pair reruns (v159's new half, v160) | 6 cases on v0.6.9 and 12 on r11, 10 runs each | $3.19 |
+| Second eval: flipped story reruns (v161, v162) | 2 cases, 5 runs on each version | $0.21 |
+| Total | | $25.29 |
+
+The judging ran on the subscription, in v152, v155, v158 and v163. The plan's usage limit stopped
+v152 after 294 judgments and v158 after 359; each resumed when the limit reset. The API key's
+monthly usage cap stopped v156 and v157 after 260 and 291 calls; they resumed once the owner
+raised it. The replays before the evals cost $4.43 (r10 $2.25, r11 $2.18).
 
 ### Policy v0.6.9: a sport's own running gets no topics (shipped 2026-12-20)
 
