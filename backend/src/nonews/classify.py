@@ -24,7 +24,15 @@ import httpx
 from anthropic.types import CacheControlEphemeralParam
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import ACCOUNT_ERRORS, Meter, Task, Usage, account_problem
+from .costs import (
+    ACCOUNT_ERRORS,
+    Meter,
+    Task,
+    Usage,
+    account_problem,
+    claude_call,
+    out_of_credit,
+)
 from .env import flag
 from .fetch import RawArticle
 from .interests import MAX_TAGS, League, Topic, clean_names, clean_regions
@@ -225,6 +233,11 @@ class BatchUnreadable(Exception):  # noqa: N818 - reads naturally at raise sites
     network error, a 5xx). It stays saved, so the next run collects it without paying again."""
 
 
+# In a batch's answers: a request the API accepted in the batch and then refused because the
+# account can't pay for it (#510). Its article waits, as if it hadn't been sent.
+UNPAID = object()
+
+
 class VerdictClassifier(Protocol):
     """What the pipeline needs from a classifier backend."""
 
@@ -417,13 +430,14 @@ class Classifier:
         """Return a Verdict, or None if Claude declined or the output was unusable. `short`
         overrides the classifier's setting for this call (see _classify_params)."""
         try:
-            response = self.client.beta.messages.create(
-                betas=["server-side-fallback-2026-07-01"],
-                # If a safety classifier declines (e.g. an article about a weapons
-                # program), the API retries on a fallback model in the same call.
-                fallbacks="default",
-                **self._classify_params(article, source, short=short),
-            )
+            with claude_call():
+                response = self.client.beta.messages.create(
+                    betas=["server-side-fallback-2026-07-01"],
+                    # If a safety classifier declines (e.g. an article about a weapons
+                    # program), the API retries on a fallback model in the same call.
+                    fallbacks="default",
+                    **self._classify_params(article, source, short=short),
+                )
         except anthropic.RateLimitError:
             raise  # Let the pipeline back off; the SDK has already retried.
         except ACCOUNT_ERRORS as e:
@@ -447,9 +461,10 @@ class Classifier:
         """Run the slant reviewer on an included rewrite. A failure keeps the rewrite as is,
         except an account error, which leaves the article pending (ClassifierUnavailable)."""
         try:
-            response = self.client.beta.messages.create(
-                **self._review_params(article, source, verdict)
-            )
+            with claude_call():
+                response = self.client.beta.messages.create(
+                    **self._review_params(article, source, verdict)
+                )
         except ACCOUNT_ERRORS as e:
             raise ClassifierUnavailable(account_problem(e)) from None
         except anthropic.APIError as e:
@@ -512,6 +527,8 @@ class Classifier:
         to_review: dict[str, Verdict] = {}
         single: dict[str, bool | None] = {}  # sent again as a single call: its `short`
         for aid, message in answers.items():
+            if message is UNPAID:
+                continue
             verdict = self._verdict_from(by_id[aid][0], message) if message is not None else None
             stop = getattr(message, "stop_reason", None)
             if verdict is None and stop in _SINGLE_CALL:
@@ -522,21 +539,44 @@ class Classifier:
                 final(aid, verdict)
         for aid, short in single.items():
             final(aid, self.classify(*by_id[aid], short=short))  # includes the review
+        reviewed = self._review_batch(to_review, by_id, ledger)
+        for aid, verdict in reviewed.items():
+            final(aid, verdict)
+        unpaid = UNPAID in answers.values() or len(reviewed) < len(to_review)
+        self._finish_batches(ledger, unpaid=unpaid)
+        return out
+
+    @staticmethod
+    def _finish_batches(ledger: BatchLedger | None, *, unpaid: bool) -> None:
+        """Every verdict is stored by now, so the saved batches go. So does one this run didn't
+        need (its articles were stored or dropped since), and one with `unpaid` requests: kept,
+        its refusals would be read again rather than the requests sent again."""
+        if ledger is not None:
+            ledger.clear_batches()
+        if unpaid:
+            raise ClassifierUnavailable("Claude API refused a batch's requests (out of credit)")
+
+    def _review_batch(
+        self,
+        rewrites: dict[str, Verdict],
+        by_id: dict[str, tuple[RawArticle, Source]],
+        ledger: BatchLedger | None,
+    ) -> dict[str, Verdict]:
+        """The included rewrites after the slant reviewer. One whose review failed is kept as
+        classified. One whose review the account couldn't pay for is left out: it's never
+        published without it, and the article is classified again on a later run."""
         reviews = self._run_batch(
             "review",
-            {aid: self._review_params(*by_id[aid], v) for aid, v in to_review.items()},
+            {aid: self._review_params(*by_id[aid], v) for aid, v in rewrites.items()},
             ledger,
         )
-        for aid, classified in to_review.items():
-            message = reviews.get(aid)  # none (the review batch failed): kept as classified
+        out = {}
+        for aid, classified in rewrites.items():
+            message = reviews.get(aid)  # none: the review batch failed
             if message is None:
-                final(aid, classified)
-            else:
-                final(aid, self._apply_review(by_id[aid][0], classified, message))
-        if ledger is not None:
-            # Every verdict is stored by now. A batch this run didn't need (its articles
-            # were stored or dropped since) goes too.
-            ledger.clear_batches()
+                out[aid] = classified
+            elif message is not UNPAID:
+                out[aid] = self._apply_review(by_id[aid][0], classified, message)
         return out
 
     def _run_batch(
@@ -545,8 +585,9 @@ class Classifier:
         """Answer one task's requests through batches: first any batch an earlier run saved
         that answers some of them, then a new batch for the rest. A saved answer counts only
         for the request it was given to: an article the source revised since is asked again,
-        from its new text. Returns each succeeded request's message, or None for a request
-        that errored or expired; ids missing from the result weren't run."""
+        from its new text. Returns each succeeded request's message, UNPAID for one refused
+        for lack of credit, or None for one that errored otherwise or expired; ids missing
+        from the result weren't run."""
         if not requests:
             return {}
         # Which requests each saved batch answers. A batch that holds only answers to old
@@ -592,7 +633,8 @@ class Classifier:
             return {}
         aid, params = next(iter(requests.items()))
         try:
-            message = self.client.beta.messages.create(**params)
+            with claude_call():
+                message = self.client.beta.messages.create(**params)
         except anthropic.RateLimitError:
             raise
         except ACCOUNT_ERRORS:
@@ -625,9 +667,10 @@ class Classifier:
         self, task: Task, requests: dict[str, dict[str, Any]], ledger: BatchLedger | None
     ) -> SavedBatch | None:
         try:
-            created = self.client.messages.batches.create(
-                requests=cast(Any, [{"custom_id": i, "params": p} for i, p in requests.items()])
-            )
+            with claude_call():
+                created = self.client.messages.batches.create(
+                    requests=cast(Any, [{"custom_id": i, "params": p} for i, p in requests.items()])
+                )
         except anthropic.RateLimitError:
             raise
         except ACCOUNT_ERRORS:
@@ -696,7 +739,8 @@ class Classifier:
     def _retrieve(self, batch_id: str) -> Any:
         """One poll: the batch's status, or None if the poll failed for a passing reason."""
         try:
-            return self.client.messages.batches.retrieve(batch_id)
+            with claude_call():
+                return self.client.messages.batches.retrieve(batch_id)
         except anthropic.NotFoundError, anthropic.RateLimitError:
             raise
         except ACCOUNT_ERRORS:
@@ -714,7 +758,8 @@ class Classifier:
         if not self._wait(batch):
             return {}
         try:
-            results = list(self.client.messages.batches.results(batch.id))
+            with claude_call():
+                results = list(self.client.messages.batches.results(batch.id))
         except anthropic.RateLimitError:
             raise
         except ACCOUNT_ERRORS:
@@ -728,11 +773,19 @@ class Classifier:
                 if not batch.collected:
                     self._record(batch.task, result.result.message, batch=True)
             elif result.result.type in ("errored", "expired"):
-                out[result.custom_id] = None
+                out[result.custom_id] = UNPAID if _unpaid(result.result) else None
             # canceled: not run, stays pending
         if ledger is not None and not batch.collected:
             ledger.mark_batch_collected(batch.id)
         return out
+
+
+def _unpaid(result: Any) -> bool:
+    """Whether a batch's request errored because the account can't pay for it."""
+    if result.type != "errored":
+        return False
+    error = result.error.error
+    return error.type == "billing_error" or out_of_credit(error.message)
 
 
 def _normalize(v: Verdict) -> Verdict:

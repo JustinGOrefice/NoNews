@@ -16,7 +16,7 @@ from typing import Protocol
 import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from .costs import Meter
+from .costs import Meter, claude_call
 from .fetch import RawArticle
 from .sources import CITY_SOURCES
 
@@ -129,16 +129,17 @@ class HaikuScreen:
     def significant(self, article: RawArticle) -> bool:
         payload = {"title": article.title, "summary": article.description}
         city = article.source_id in CITY_SOURCE_IDS
-        message = self.client.messages.create(
-            model=self.model,
-            max_tokens=200,
-            system=CITY_SCREEN_PROMPT if city else SCREEN_PROMPT,
-            output_config={
-                "effort": "low",
-                "format": {"type": "json_schema", "schema": Screened.model_json_schema()},
-            },
-            messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
-        )
+        with claude_call():
+            message = self.client.messages.create(
+                model=self.model,
+                max_tokens=200,
+                system=CITY_SCREEN_PROMPT if city else SCREEN_PROMPT,
+                output_config={
+                    "effort": "low",
+                    "format": {"type": "json_schema", "schema": Screened.model_json_schema()},
+                },
+                messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+            )
         if self.meter is not None:
             self.meter.record("screen", self.model, message)
         text = next((b.text for b in message.content if b.type == "text"), None)

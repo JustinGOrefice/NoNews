@@ -594,10 +594,14 @@ The on/off settings (`NONEWS_BATCH`, `NONEWS_WARM_CACHE`, `NONEWS_REVIEW`,
 Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
 start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
 
-If the API refuses the account itself (a bad or revoked key, a billing problem or spend limit,
-a key without access, an organization on hold), `ingest` stops calling Claude for that run and
-reports `classifier_error`. No article is marked failed for it, so nothing is lost once the
-account is fixed.
+If the API refuses the account itself (a bad or revoked key, no credit left, a billing problem or
+spend limit, a key without access, an organization on hold), `ingest` stops calling Claude for
+that run and reports `classifier_error`. No article is marked failed for it, and no story is
+published without its review, so nothing is lost once the account is fixed. For lack of credit or
+a spend limit set in the Console, the API answers with the same 400 error as for a request it
+can't use, so NoNews tells it by how the message starts (`OUT_OF_CREDIT` in `costs.py`,
+[#510](https://github.com/JustinGOrefice/NoNews/issues/510)). If Anthropic changes that wording,
+update it there: until then, the refusals count against articles again.
 
 ## Classifying with a local model (Ollama)
 
