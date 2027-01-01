@@ -171,9 +171,9 @@ class SanJoseMinutes:
                 if since <= held <= today:
                     found[minutes_file(url)] = (held, revised)
         if not listed:
-            # Not even minutes too old to read, in the items of the last eleven weeks or more. The
-            # council's longest break is July, so the items or the files have another name now, and
-            # the council would look quiet (#490).
+            # Not even minutes too old to read, in the items of the last eleven weeks or more, which
+            # is longer than the council's July recess. So the items or the files have another name
+            # now, and the council would look quiet (#490).
             raise UnexpectedAnswerError("San José Legistar lists no council minutes")
         articles: dict[str, RawArticle] = {}
         # Revised minutes first, so that their wording wins over the first version's.
