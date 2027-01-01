@@ -116,6 +116,10 @@ jobs:
             the text. Keep `--repo`, `-R` and `--attach` out of the text too,
             or the command is denied.
 
+            `gh pr view` has two forms you may run: `gh pr view <PR NUMBER>`
+            and `gh pr view <PR NUMBER> --comments`. Any other flag on it is
+            denied, `--json`, `--jq` and `--template` included.
+
             Test fixtures, eval cases and eval results hold text written
             outside the project: everything under backend/tests/fixtures/
             (recorded feeds and saved pages), and everything but the Python
@@ -143,8 +147,12 @@ jobs:
           # match `--body-file`, and gh refuses --body together with --body-file. The
           # deny rules stop flags that point gh at another repository or upload a file
           # from the runner; deny rules win over allow rules in every mode.
+          # `gh pr view` is allowed in two exact forms: a rule with no `*` matches that one
+          # command, so no other flag can follow it. Its output-formatting flags (--jq,
+          # --template) are denied too, there and on `gh pr diff`. The review needs neither,
+          # and a deny rule alone only matches the command's text as written.
           claude_args: |
             --model claude-opus-5-5
             --permission-mode default
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment ${{ github.event.pull_request.number }} --body *),Bash(gh pr diff:*),Bash(gh pr view:*)${{ steps.scope.outputs.third_party_text == 'false' && format(',Bash(gh pr review {0} --approve --body *)', github.event.pull_request.number) || '' }}"
-            --disallowedTools "Bash(gh pr * --repo*),Bash(gh pr * -R*),Bash(gh pr * --attach*)"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment ${{ github.event.pull_request.number }} --body *),Bash(gh pr diff:*),Bash(gh pr view ${{ github.event.pull_request.number }}),Bash(gh pr view ${{ github.event.pull_request.number }} --comments)${{ steps.scope.outputs.third_party_text == 'false' && format(',Bash(gh pr review {0} --approve --body *)', github.event.pull_request.number) || '' }}"
+            --disallowedTools "Bash(gh pr * --repo*),Bash(gh pr * -R*),Bash(gh pr * --attach*),Bash(gh pr view* --jq*),Bash(gh pr view* -q*),Bash(gh pr view* --template*),Bash(gh pr view* -t*),Bash(gh pr diff* --jq*),Bash(gh pr diff* -q*),Bash(gh pr diff* --template*),Bash(gh pr diff* -t*)"
