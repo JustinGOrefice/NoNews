@@ -598,7 +598,8 @@ If the API refuses the account itself (a bad or revoked key, no credit left, a b
 spend limit set in the Console, a key without access, an organization on hold), each step of
 `ingest` stops calling Claude for that run. The classifier reports it as `classifier_error`; the
 other steps only log it. No article is marked failed for it, and no story is published without its
-review, so nothing is lost once the account is fixed.
+review, so nothing is lost once the account is fixed, except that a story over a week old by then
+gets no link to its official document.
 
 - **Lack of credit, or a limit set in the Console,** gets the same 400 error as a request the API
   can't use, so NoNews tells it by how the message starts (`OUT_OF_CREDIT` in `costs.py`,
@@ -606,7 +607,8 @@ review, so nothing is lost once the account is fixed.
   update it there: until then, the refusals count against articles again.
 - **The monthly spend cap of the account's tier** gets a 429, as a rate limit does. That stops the
   classifier too, without a `classifier_error`. But if it comes at a review sent as a single call
-  (`NONEWS_BATCH=0`, or a story Claude declined in a batch), the story is published without it.
+  (`NONEWS_BATCH=0`, or a story asked about again after its batch), the story is published without
+  that review.
 
 ## Classifying with a local model (Ollama)
 

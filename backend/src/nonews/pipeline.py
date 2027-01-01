@@ -643,8 +643,10 @@ def _screen(
 ) -> list[RawArticle]:
     """Reject what needs no classifier call; return the rest. Once the screen is rate limited
     or refused for the account, the local laws it would have screened wait for the next run
-    rather than all going to the classifier (#173); their free title rules still apply."""
+    rather than all going to the classifier (#173); their free title rules still apply. One that
+    is already in a saved batch passed the screen, and its answer is paid for."""
     out = []
+    sent = {i for batch in store.saved_batches("classify") for i in batch.custom_ids}
     screen_stopped = False
     for article in pending:
         source = SOURCES_BY_ID.get(article.source_id)
@@ -659,7 +661,7 @@ def _screen(
         # too. The Haiku screen is written for U.S. states and cities, and fails national Acts
         # that matter (all three of the UK's, 2026-12-17), so those get only the title rules.
         if source.scope and not source.feed_url and not reason:
-            haiku = screen if us_local(source.scope) else None
+            haiku = screen if us_local(source.scope) and article.id not in sent else None
             try:
                 reason = _local_reason(article, None if screen_stopped else haiku)
             except anthropic.RateLimitError:

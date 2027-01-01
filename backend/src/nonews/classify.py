@@ -241,9 +241,6 @@ class Refused:
     reason: str
 
 
-# One that the API took in a batch, and then refused because the account can't pay for it.
-UNPAID = Refused("Claude API refused a batch's requests (out of credit)")
-
 # How long a saved batch's results are counted on. The API keeps them for 29 days after the batch
 # was created, then still lists the batch.
 # https://platform.claude.com/docs/en/build-with-claude/batch-processing
@@ -305,9 +302,9 @@ class BatchLedger(Protocol):
     def mark_batch_collected(self, batch_id: str) -> None:
         """Note that a batch's results were read and their cost recorded."""
 
-    def clear_batches(self, keep: Collection[str] = ()) -> None:
-        """Forget every saved batch, as its verdicts are stored, but for the classify answers of
-        the articles in `keep`."""
+    def forget_answers(self, task: Task, *, keep: Collection[str] = ()) -> None:
+        """Forget the task's saved batches, but for what they answer about the articles in
+        `keep`."""
 
 
 @runtime_checkable
@@ -518,7 +515,7 @@ class Classifier:
         """
         try:
             return self._classify_batch(items, ledger, on_verdict)
-        except ACCOUNT_ERRORS as e:  # submitting, polling or reading a batch
+        except ACCOUNT_ERRORS as e:  # polling or reading a batch
             raise ClassifierUnavailable(account_problem(e)) from None
 
     def _classify_batch(
@@ -552,14 +549,17 @@ class Classifier:
                 to_review[aid] = verdict
             else:
                 final(aid, verdict)
+        # Only these answers are still needed. Kept, the others would be read again by a later run
+        # if this one is stopped: a refusal as if it were new, a failed request counted twice.
+        if ledger is not None:
+            ledger.forget_answers("classify", keep={*to_review, *single})
         held = self._ask_again(single, by_id, final)
         held |= self._review_batch(to_review, by_id, ledger, final)
-        # Every other verdict is stored by now, so only the held articles' answers are still
-        # needed. Anything else kept would be read again: a refusal as if it were new, rather than
-        # its request sent again, or a failed request counted twice.
         if ledger is not None:
-            ledger.clear_batches(keep=held)
-        # Raised only here: a refusal doesn't keep answers already paid for from being used.
+            ledger.forget_answers("classify", keep=held)
+            ledger.forget_answers("review")
+        # Raised after the verdicts are stored, so that a refused request doesn't hold back
+        # answers already paid for. (A refusal to poll or read a batch ends the run at once.)
         if reason := next(iter([*refusals, *held.values()]), None):
             raise ClassifierUnavailable(reason)
         return out
@@ -804,19 +804,22 @@ class Classifier:
                 if not batch.collected:
                     self._record(batch.task, result.result.message, batch=True)
             elif result.result.type in ("errored", "expired"):
-                out[result.custom_id] = UNPAID if _unpaid(result.result) else None
+                out[result.custom_id] = _refusal(result.result)
             # canceled: not run, stays pending
         if ledger is not None and not batch.collected:
             ledger.mark_batch_collected(batch.id)
         return out
 
 
-def _unpaid(result: Any) -> bool:
-    """Whether a batch's request errored because the account can't pay for it."""
+def _refusal(result: Any) -> Refused | None:
+    """Why a request failed that the API took in a batch and then refused because the account
+    can't pay for it. None for one that failed by itself."""
     if result.type != "errored":
-        return False
+        return None
     error = result.error.error
-    return error.type == "billing_error" or out_of_credit(error.message)
+    if error.type != "billing_error" and not out_of_credit(error.message):
+        return None
+    return Refused(f"Claude API refused a batch's requests: {error.message}")
 
 
 def _normalize(v: Verdict) -> Verdict:

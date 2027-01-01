@@ -30,8 +30,9 @@ class OutOfCreditError(anthropic.BadRequestError):
 # and no error code, so only the message tells them apart. The SDK advises against matching on
 # it, since the wording can change: then a refusal counts against the article again, as any other
 # 400 does. Treating every 400 as the account's would be worse, as one article that is always
-# refused would stop every run.
-# https://platform.claude.com/docs/en/api/rate-limits
+# refused would stop every run. Anthropic documents the two limits' wording
+# (https://platform.claude.com/docs/en/api/rate-limits) but not the first, which is from the
+# answers we got on 2026-12-26 (#510).
 OUT_OF_CREDIT = (
     "Your credit balance is too low",
     "You have reached your specified API usage limits",
@@ -83,8 +84,10 @@ def server_down(e: anthropic.APIError) -> bool:
 
 
 def account_problem(e: anthropic.APIStatusError) -> str:
-    """A log line for an account error, without the response body."""
-    return f"Claude API refused the account ({e.status_code} {type(e).__name__})"
+    """A log line for an account error, without the response body. For lack of credit, with the
+    API's message: it says whether credit or a limit ran out, and when a limit resets."""
+    problem = f"Claude API refused the account ({e.status_code} {type(e).__name__})"
+    return f"{problem}: {e.api_message}" if isinstance(e, OutOfCreditError) else problem
 
 
 def daily_budget() -> float | None:

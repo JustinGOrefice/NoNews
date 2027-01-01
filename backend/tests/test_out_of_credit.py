@@ -5,15 +5,17 @@ Claude has to stop and wait then: nothing given up on, and nothing published wit
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import anthropic
 import httpx
 import pytest
 
 from nonews import pipeline
-from nonews.classify import Classifier, ClassifierUnavailable
+from nonews.classify import REVIEW_PROMPT, Classifier, ClassifierUnavailable
 from nonews.costs import ACCOUNT_ERRORS, OutOfCreditError, account_problem, claude_call
 from nonews.documents import DocumentFinder, link_documents
+from nonews.fetch import RawArticle
 from nonews.local_screen import HaikuScreen
 from nonews.merge import ClaudeMatcher, group_stories
 from nonews.store import MAX_ATTEMPTS
@@ -32,7 +34,7 @@ WORKSPACE_LIMIT = (
     "You have reached your specified workspace API usage limits. You will regain access on "
     "2027-01-01 at 00:00 UTC."
 )
-REFUSED = "Claude API refused the account (400 OutOfCreditError)"
+REFUSED = "Claude API refused the account (400 OutOfCreditError): "
 RUNS = MAX_ATTEMPTS + 1  # more runs than an article's attempts
 REVIEWED = "Water rates rise 4%."
 
@@ -72,10 +74,27 @@ def classifier(client, **kwargs):
     return c
 
 
-def classify(store, client, **kwargs):
+def classify(store, client, screen=None, **kwargs):
     report = pipeline.IngestReport()
-    pipeline.classify_pending(store, classifier(client, **kwargs), 50, report)
+    pipeline.classify_pending(store, classifier(client, **kwargs), 50, report, screen)
     return report
+
+
+def stop_in_review(store, client):
+    """A run stopped while it waits for the review batch, as by a deploy."""
+    stopped = classifier(client)
+
+    def stop(_):
+        if sum(is_review(batch) for batch in client.batches):
+            raise RestartedError
+
+    stopped.sleep = stop
+    with pytest.raises(RestartedError):
+        pipeline.classify_pending(store, stopped, 50, pipeline.IngestReport())
+
+
+def is_review(batch):
+    return batch[0]["params"]["system"][0]["text"] == REVIEW_PROMPT
 
 
 def column(store, name, aid):
@@ -98,10 +117,10 @@ def waiting(store, raw_articles):
 @pytest.mark.parametrize("message", [NO_CREDIT, LIMIT, WORKSPACE_LIMIT])
 def test_a_refusal_for_lack_of_credit_is_an_account_error(message):
     with pytest.raises(ACCOUNT_ERRORS) as raised, claude_call():
-        raise bad_request(message)
+        Mock(side_effect=bad_request(message))()
     assert isinstance(raised.value, OutOfCreditError)
     assert raised.value.api_message == message
-    assert account_problem(raised.value) == REFUSED
+    assert account_problem(raised.value) == REFUSED + message
 
 
 @pytest.mark.parametrize(
@@ -116,7 +135,7 @@ def test_a_refusal_for_lack_of_credit_is_an_account_error(message):
 )
 def test_any_other_error_passes_as_it_is(error):
     with pytest.raises(anthropic.BadRequestError) as raised, claude_call():
-        raise error
+        Mock(side_effect=error)()
     assert raised.value is error
 
 
@@ -135,7 +154,7 @@ def test_an_ordinary_400_still_counts_against_the_article(store, waiting):
 def test_single_calls_leave_the_article_pending(store, waiting, message):
     for _ in range(RUNS):
         report = classify(store, Refusing(message), batch=False)
-        assert (report.failed, report.classifier_error) == (0, REFUSED)
+        assert (report.failed, report.classifier_error) == (0, REFUSED + message)
     assert classify(store, FakeClient(), batch=False, review=False).included == 1
     assert column(store, "attempts", waiting) == 1
 
@@ -147,7 +166,7 @@ def test_a_story_whose_review_is_refused_isnt_published(store, waiting):
 
     for _ in range(RUNS):
         report = classify(store, ReviewRefused(), batch=False)
-        assert (report.included, report.classifier_error) == (0, REFUSED)
+        assert (report.included, report.classifier_error) == (0, REFUSED + NO_CREDIT)
     assert column(store, "status", waiting) == "pending"
 
 
@@ -158,7 +177,11 @@ def test_a_refused_batch_stops_the_run(store, waiting, step):
     setattr(client.messages.batches, step, refuse)
     for _ in range(RUNS):
         report = classify(store, client)
-        assert (report.included, report.failed, report.classifier_error) == (0, 0, REFUSED)
+        assert (report.included, report.failed, report.classifier_error) == (
+            0,
+            0,
+            REFUSED + NO_CREDIT,
+        )
     setattr(client.messages.batches, step, works)
     assert classify(store, client).included == 1
     # One classify batch and one review batch in all: a batch already sent is read, not sent
@@ -185,7 +208,7 @@ def test_credit_that_ends_before_the_review_batch_holds_the_story_back(store, wa
     )
     for _ in range(RUNS):
         report = classify(store, client)
-        assert (report.included, report.classifier_error) == (0, REFUSED)
+        assert (report.included, report.classifier_error) == (0, REFUSED + NO_CREDIT)
     assert column(store, "status", waiting) == "pending"
 
     client.messages.batches.create = create
@@ -203,7 +226,7 @@ def test_requests_refused_inside_a_batch_leave_the_article_pending(store, waitin
     for _ in range(RUNS):
         report = classify(store, client)
         assert (report.included, report.failed) == (0, 0)
-        assert "out of credit" in report.classifier_error
+        assert report.classifier_error == f"Claude API refused a batch's requests: {unpaid[1]}"
     assert classify(store, client).included == 1  # sent again, not read from the refused batch
     assert column(store, "attempts", waiting) == 1
 
@@ -214,7 +237,7 @@ def test_a_review_refused_inside_a_batch_holds_the_story_back(store, waiting, un
     client = FakeBatchClient(answers=[{}, {waiting: unpaid}, {waiting: fixed}])
     report = classify(store, client)
     assert (report.included, report.failed) == (0, 0)
-    assert "out of credit" in report.classifier_error
+    assert report.classifier_error == f"Claude API refused a batch's requests: {unpaid[1]}"
     assert column(store, "status", waiting) == "pending"
 
     assert classify(store, client).included == 1
@@ -230,7 +253,7 @@ def test_the_answers_paid_for_in_a_partly_refused_batch_are_kept(source, raw_art
     client = FakeBatchClient(
         answers=[{a.id: ("errored", NO_CREDIT), b.id: ("succeeded", "end_turn", rejected)}]
     )
-    with pytest.raises(ClassifierUnavailable, match="out of credit"):
+    with pytest.raises(ClassifierUnavailable, match="credit balance"):
         classifier(client).classify_batch([(a, source), (b, source)], on_verdict=stored.__setitem__)
     assert list(stored) == [b.id]
 
@@ -246,11 +269,11 @@ def add_newer(store):
     return "newer"
 
 
-def end_credit(client, after=0):
+def end_credit(client, after=0, how=refuse):
     """No batch is taken any more, once `after` more are in. Returns the way back."""
     batches, create = client.messages.batches, client.messages.batches.create
     most = len(client.batches) + after
-    batches.create = lambda requests: create(requests) if len(client.batches) < most else refuse()
+    batches.create = lambda requests: create(requests) if len(client.batches) < most else how()
     return lambda: setattr(batches, "create", create)
 
 
@@ -278,15 +301,53 @@ def test_the_first_run_with_credit_sends_what_was_refused(store, waiting):
     assert store.saved_batches("classify") == []
 
 
-def test_a_request_that_failed_by_itself_counts_once(store, waiting):
-    """Its batch is kept for another story's sake, and read again on every run."""
+def rate_limited(**kwargs):
+    response = httpx.Response(429, request=bad_request("").request)
+    raise anthropic.RateLimitError("slow down", response=response, body=None)
+
+
+@pytest.mark.parametrize("ends", [refuse, rate_limited, "stopped"])
+def test_a_request_that_failed_by_itself_counts_once(store, waiting, ends):
+    """However the run ends at the review: its batch is kept for the other story's sake, and read
+    again on every run."""
     newer = add_newer(store)
-    client = FakeBatchClient(answers=[{newer: ("errored",)}])
-    end_credit(client, after=1)
-    for _ in range(RUNS):
-        classify(store, client)
+    client = FakeBatchClient(answers=[{newer: ("errored",)}], polls=2)
+    if ends == "stopped":
+        stop_in_review(store, client)
+        assert [b.custom_ids for b in store.saved_batches("classify")] == [[waiting]]
+    else:
+        end_credit(client, after=1, how=ends)
+        for _ in range(RUNS):
+            classify(store, client)
+        assert {a.id for a in store.pending(50)} == {waiting, newer}
     assert column(store, "attempts", newer) == 1
-    assert {a.id for a in store.pending(50)} == {waiting, newer}
+
+
+def test_a_run_stopped_in_its_review_doesnt_report_old_refusals(store, waiting):
+    newer = add_newer(store)
+    client = FakeBatchClient(answers=[{newer: ("errored", NO_CREDIT)}], polls=2)
+    stop_in_review(store, client)
+    report = classify(store, client)  # credit is back
+    assert (report.included, report.classifier_error) == (2, None)
+
+
+def test_a_local_law_in_a_saved_batch_isnt_screened_again(store, waiting):
+    """Refused, the screen would leave the law out of the run, and its paid answer would go."""
+    now = datetime.now(UTC)  # by the real clock, as classify_pending reads it
+    title, url = "Ohio HB 96: Caps insulin copays", "https://legislature.ohio.gov/oh1"
+    store.add_raw([RawArticle("oh1", "oh-legislature", url, title, "", now)], now)
+    store.want({"us-oh"}, now)
+    client = FakeBatchClient()
+    credit_back = end_credit(client, after=1)
+    classify(store, client, test_states.FakeScreen(True))
+    refused = Refusing()
+    for _ in range(RUNS):
+        report = classify(store, client, HaikuScreen(refused))
+        assert (report.included, report.classifier_error) == (0, REFUSED + NO_CREDIT)
+    credit_back()
+    assert classify(store, client, HaikuScreen(refused)).included == 2
+    assert sent(client) == [{waiting, "oh1"}] * 2  # classified once, reviewed once
+    assert refused.calls == 0
 
 
 @pytest.mark.parametrize("step", ["batch", "single call"])
@@ -294,22 +355,14 @@ def test_a_refusal_doesnt_hold_back_what_is_paid_for(store, waiting, step):
     """An earlier run was stopped while it waited for a review. Credit then ends at a newer
     article's batch, or at the single call after the model declined it."""
     client = FakeBatchClient(answers=[{}, {}, {"newer": ("succeeded", "refusal", "")}], polls=2)
-    stopped = classifier(client)
-
-    def stop_in_review(_):
-        if len(client.batches) == 2:
-            raise RestartedError
-
-    stopped.sleep = stop_in_review
-    with pytest.raises(RestartedError):
-        pipeline.classify_pending(store, stopped, 50, pipeline.IngestReport())
+    stop_in_review(store, client)
 
     newer = add_newer(store)
     single, client.beta = client.beta, Refusing().beta
     if step == "batch":
         end_credit(client)
     report = classify(store, client)
-    assert (report.included, report.failed, report.classifier_error) == (1, 0, REFUSED)
+    assert (report.included, report.failed, report.classifier_error) == (1, 0, REFUSED + NO_CREDIT)
     assert column(store, "status", waiting) == "included"
     assert [a.id for a in store.pending(50)] == [newer]
 
