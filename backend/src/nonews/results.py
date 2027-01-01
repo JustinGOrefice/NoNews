@@ -42,8 +42,8 @@ API = "https://api.balldontlie.io"
 HOMEPAGE = "https://www.balldontlie.io/"
 HTTP_TIMEOUT_S = 30
 PER_PAGE = 100  # the most the API returns at once
-# Per league per run. A full NBA or MLB slate over two days fits in one, and the longest catch-up
-# after an outage (pipeline.RESULTS_GAP_MAX) in two.
+# Per list of games asked for. A full NBA or MLB slate over two days fits in one, the longest
+# catch-up after an outage (pipeline.RESULTS_GAP_MAX) in two, and an NFL season (272) in three.
 MAX_PAGES = 3
 # 5 requests a minute on the free tier. A 429 waits once, then fails until the next run.
 REQUEST_GAP_S = 13.0
@@ -129,8 +129,9 @@ LEAGUES: dict[str, LeagueApi] = {
         frozenset({1, 2}),  # wild card weekend to the Super Bowl
         # The wild card round, the divisional round and the conference championships. The Super
         # Bowl comes after them (week 5 in February 2026's real answer), at a stadium picked years
-        # ahead: the home team's own, if that team reaches it. The service has no field that says a
-        # site is neutral (its published definition, read 2027-01-01).
+        # ahead. That can turn out to be the listed home team's own, so the week decides, not the
+        # stadium. The service has no field that says a site is neutral (its published definition,
+        # read 2027-01-01).
         home_weeks=frozenset({1, 2, 3}),
         season="seasons[]",
     ),
@@ -205,7 +206,7 @@ class BallDontLie:
             return games
         kind = api.playoffs if source.postseason else api.regular
         for game in self._games(api, *(("dates[]", d.isoformat()) for d in days), kind):
-            neutral = is_final(game) and self._neutral(league, api, game)
+            neutral = is_final(game) and self._neutral(source, league, api, game)
             written = write_up(source, league, api, game, neutral=neutral)
             if written:
                 games.append(written)
@@ -225,9 +226,11 @@ class BallDontLie:
             if cursor is None:
                 break
 
-    def _neutral(self, league: str, api: LeagueApi, game: dict[str, Any]) -> bool:
+    def _neutral(self, source: Source, league: str, api: LeagueApi, game: dict[str, Any]) -> bool:
         """Whether a game wasn't at the home team's own stadium, or that can't be told (#486): the
-        NFL's games abroad, and one moved by a storm or a fire."""
+        Super Bowl, the NFL's games abroad, and one moved by a storm or a fire."""
+        if source.postseason and api.home_weeks and game.get("week") not in api.home_weeks:
+            return True
         if api.season is None:
             return False
         season: int | None = game.get("season")
@@ -235,8 +238,12 @@ class BallDontLie:
         if season is None or not venue:
             return True
         if (league, season) not in self.stadiums:  # asked once a run: the reader is made for it
-            schedule = self._games(api, (api.season, season), api.regular)
-            self.stadiums[league, season] = own_stadiums(api, schedule)
+            self.stadiums[league, season] = {}
+            try:
+                schedule = self._games(api, (api.season, season), api.regular)
+                self.stadiums[league, season] = own_stadiums(api, schedule)
+            except httpx.HTTPError as e:  # the scores matter more than who was at home
+                log.warning("%s scores written without home or road: no schedule: %s", league, e)
         return self.stadiums[league, season].get(_dig(game, (api.home, api.name))) != venue
 
 
@@ -356,11 +363,7 @@ def write_up(
         winner, loser = (home, away) if won_home else (away, home)
         high, low = max(home_score, away_score), min(home_score, away_score)
         headline = f"{winner} beat {loser} {high}-{low}"
-        where = " at home" if won_home else " on the road"
-        if source.postseason and api.home_weeks and game.get("week") not in api.home_weeks:
-            neutral = True  # or it can't be told
-        if neutral:
-            where = ""
+        where = "" if neutral else " at home" if won_home else " on the road"
         summary = f"The {winner} beat the {loser} {high}-{low}{where} on {day}."
     summary += f" {label} {'playoffs' if source.postseason else 'regular season'}, final score."
     return scored(

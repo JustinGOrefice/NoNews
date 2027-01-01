@@ -708,10 +708,12 @@ NFL_PLAYOFFS = SOURCES_BY_ID["playoffs-nfl"]
     [(1, " on the road"), (2, " on the road"), (3, " on the road"), (4, ""), (5, ""), (None, "")],
 )
 def test_the_super_bowl_is_written_without_home_or_road(week, where):
-    """#486: every reader gets it. February 2026's was week 5 in the service's real answer, which
-    had no week 4."""
+    """#486: every reader gets it, even at the listed home team's own stadium. February 2026's was
+    week 5 in the service's real answer, which had no week 4."""
     game = {**REAL_PLAYOFF_GAMES["nfl"], "week": week, "date": "2027-02-14T23:30:00.000Z"}
-    _, verdict = write_up(NFL_PLAYOFFS, "nfl", LEAGUES["nfl"], game)
+    client, requests = with_schedule([game], [home_game("Carolina Panthers", game["venue"])])
+    [(_, verdict)] = client.finals(NFL_PLAYOFFS, [date(2027, 2, 14)])
+    assert len(requests) == (2 if where else 1)  # its week is enough: no schedule needed
     assert verdict.summary == (
         f"The Los Angeles Rams beat the Carolina Panthers 34-31{where} on February 14. "
         "NFL playoffs, final score."
@@ -720,7 +722,8 @@ def test_the_super_bowl_is_written_without_home_or_road(week, where):
 
 def test_a_regular_season_week_keeps_its_home_team():
     game = {**REAL_PLAYOFF_GAMES["nfl"], "week": 17, "postseason": False}
-    _, verdict = write_up(SOURCES_BY_ID["results-nfl"], "nfl", LEAGUES["nfl"], game)
+    client, _ = with_schedule([game], [home_game("Carolina Panthers", game["venue"])])
+    [(_, verdict)] = client.finals(NFL, DAYS)
     assert "34-31 on the road on January 10. NFL regular season" in verdict.summary
 
 
@@ -791,10 +794,19 @@ def test_the_nfl_schedule_is_asked_for_only_once_a_game_is_over():
     assert len(requests) == 1
 
 
-@pytest.mark.parametrize("change", [{"venue": None}, {"venue": ""}, {"season": None}])
-def test_an_nfl_game_whose_stadium_cant_be_told_says_neither(change):
+@pytest.mark.parametrize(
+    ("change", "schedule"),
+    [
+        ({"venue": None}, nfl_schedule()),
+        ({"venue": ""}, nfl_schedule()),
+        ({"season": None}, nfl_schedule()),
+        ({}, []),
+        ({"venue": None}, []),
+    ],
+)
+def test_an_nfl_game_whose_stadium_cant_be_told_says_neither(change, schedule):
     game = {**nfl_game("Buffalo Bills", "Buffalo Bills Stadium"), **change}
-    client, _ = with_schedule([game], nfl_schedule())
+    client, _ = with_schedule([game], schedule)
     [(_, verdict)] = client.finals(NFL, DAYS)
     assert "beat the Buffalo Bills 34-31 on January 10." in verdict.summary
 
@@ -813,18 +825,24 @@ def test_a_teams_own_stadium_has_more_than_half_its_home_games(venues, own):
     assert own_stadiums(LEAGUES["nfl"], schedule).get("Seattle Seahawks") == own
 
 
-def test_a_schedule_that_cant_be_read_leaves_the_scores_for_the_next_run():
-    """A stored score is never reworded, so it isn't stored with words nobody could check."""
+@pytest.mark.parametrize("failing_page", [None, "100"])
+def test_a_schedule_that_cant_be_read_costs_the_words_not_the_scores(failing_page, caplog):
+    games = [nfl_game("Buffalo Bills", "Buffalo Bills Stadium", id=n) for n in (1, 2)]
+    asked = []
 
     def handler(request):
-        if "seasons[]" in request.url.params:
+        if "seasons[]" not in request.url.params:
+            return httpx.Response(200, json={"data": games})
+        asked.append(request.url.params.get("cursor"))
+        if asked[-1] == failing_page:
             return httpx.Response(500)
-        return httpx.Response(200, json={"data": [nfl_game("Buffalo Bills", "Ford Field")]})
+        return httpx.Response(200, json={"data": nfl_schedule(), "meta": {"next_cursor": 100}})
 
     http = httpx.Client(transport=httpx.MockTransport(handler))
-    client = BallDontLie("secret", http, sleep=lambda s: None)
-    with pytest.raises(httpx.HTTPStatusError):
-        client.finals(NFL, DAYS)
+    written = BallDontLie("secret", http, sleep=lambda s: None).finals(NFL, DAYS)
+    assert ["34-31 on January 10." in verdict.summary for _, verdict in written] == [True, True]
+    assert asked == [None, "100"][: 2 if failing_page else 1]  # not again for the second game
+    assert "nfl scores written without home or road" in caplog.text
 
 
 def test_the_pro_bowl_is_not_a_playoff_game(caplog):
