@@ -12,6 +12,7 @@ from nonews import pipeline
 from nonews.cities import Councils, Legistar
 from nonews.fetch import http_client
 from nonews.houston import HoustonMinutes, decisions, minutes_links, session_end
+from nonews.national_laws import UnexpectedAnswerError
 from nonews.sources import SOURCES_BY_ID
 from tests.conftest import NOW
 
@@ -141,6 +142,27 @@ def test_minutes_links_come_from_the_archive_page():
     assert minutes_links(index) == [(NEW, date(2026, 11, 10)), (OLD, date(2026, 9, 15))]
 
 
+def test_relative_minutes_links_stay_on_the_citys_own_site():
+    """#495: a relative link was joined to the site's address as text, so ".evil.example/..."
+    pointed at www.houstontx.gov.evil.example."""
+    index = """
+        <a href="2026/20261103.pdf">minutes</a>
+        <a href=".evil.example/20261104.pdf">minutes</a>
+        <a href="@evil.example/20261105.pdf">minutes</a>
+        <a href="//evil.example/20261106.pdf">minutes</a>
+        <a href="//www.houstontx.gov/a/20261107.pdf">minutes</a>
+        <a href="//[x/20261108.pdf">minutes</a>
+        <a href="https://[www.houstontx.gov/a/20261109.pdf">minutes</a>
+    """
+    folder = f"{SITE}/citysec/agenda"  # the archive page's own
+    assert minutes_links(index) == [
+        (f"{SITE}/a/20261107.pdf", date(2026, 11, 7)),
+        (f"{folder}/@evil.example/20261105.pdf", date(2026, 11, 5)),
+        (f"{folder}/.evil.example/20261104.pdf", date(2026, 11, 4)),
+        (f"{folder}/2026/20261103.pdf", date(2026, 11, 3)),
+    ]
+
+
 def houston(files: dict[str, object]):
     """A Houston client whose site answers each URL from `files`: bytes, text, or a status."""
     requests = []
@@ -208,6 +230,39 @@ def test_houston_failures(caplog):
     with caplog.at_level(logging.INFO):
         assert client.passed(HOUSTON, date(2026, 10, 1), date(2026, 12, 2)) == []
     assert "no adopted ordinances or resolutions" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<html>The archive has moved.</html>",
+        f'<a href="{NEW}">view the record</a>',  # the links' text changed
+        '<a href="/citysec/2026/november-10.pdf">minutes</a>',  # the files' names did
+        '<a href="https://evil.example/citysec/2026/20261110.pdf">minutes</a>',
+    ],
+)
+def test_an_archive_page_without_minutes_is_an_unexpected_answer(store, page):
+    """#490: it used to look like a council with nothing new."""
+    client, _ = houston({INDEX: page})
+    with pytest.raises(UnexpectedAnswerError, match="the archive page lists no council minutes"):
+        client.passed(HOUSTON, date(2026, 10, 1), date(2026, 12, 2))
+
+    class OnlyHouston(Recorder):
+        def passed(self, source, since, today):
+            if source.id == "houston-council":
+                return client.passed(source, since, today)
+            return super().passed(source, since, today)
+
+    report = pipeline.IngestReport()
+    pipeline.fetch_city_decisions(store, OnlyHouston(), report, NOW)
+    assert list(report.source_errors) == ["houston-council"]
+    assert [f["source_id"] for f in store.failing_sources()] == ["houston-council"]
+
+
+def test_minutes_older_than_the_look_back_are_a_quiet_council():
+    client, requests = houston({INDEX: f'<a href="{OLD}">minutes</a>'})
+    assert client.passed(HOUSTON, date(2026, 10, 1), date(2026, 12, 2)) == []
+    assert requests == [INDEX]
 
 
 def test_a_refused_redirect_says_where_it_went():

@@ -11,6 +11,7 @@ from pypdf import PdfReader
 
 from nonews import pipeline
 from nonews.cities import Councils, Legistar
+from nonews.national_laws import UnexpectedAnswerError
 from nonews.sanjose import SanJoseMinutes, decisions, minutes_attachments
 from nonews.sources import SOURCES_BY_ID
 from tests.conftest import NOW
@@ -314,6 +315,50 @@ def test_sanjose_decisions_become_articles(caplog):
     assert again.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2))[0].id == free.id
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/sanjose/attachments/fc3e34f0.pdf",
+        "http://evil.example/fc3e34f0.pdf",
+        "https://legistar.granicus.com.evil.example/fc3e34f0.pdf",
+        "ftp://legistar.granicus.com/fc3e34f0.pdf",
+    ],
+)
+def test_minutes_on_another_site_are_an_unexpected_answer(url):
+    """#495: read, the file could be anyone's; skipped, the council would look quiet."""
+    client, requests = sanjose(
+        {
+            f"{API}/matters": [{"MatterId": 16491}],
+            f"{API}/matters/16491/attachments": [
+                attachment("(a) 11/10/2026 CC Minutes", NOV10),
+                attachment("(b) 11/03/2026 CC Minutes", url),
+            ],
+            NOV10: make_pdf(REVISED),
+            url: make_pdf(REVISED),
+        }
+    )
+    with pytest.raises(UnexpectedAnswerError, match=r"not https://legistar\.granicus\.com$"):
+        client.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2))
+    assert {r.url.host for r in requests} == {"webapi.legistar.com"}  # no file was fetched
+
+
+def test_only_minutes_that_would_be_read_are_checked():
+    elsewhere = "https://evil.example/file.pdf"
+    client, _ = sanjose(
+        {
+            f"{API}/matters": [{"MatterId": 16491}],
+            f"{API}/matters/16491/attachments": [
+                attachment("(a) 11/10/2026 CC Minutes", NOV10.replace("https://", "http://")),
+                attachment("(b) 10/06/2026 CC Minutes", elsewhere),  # before the look-back
+                attachment("Letter from the Public", elsewhere),
+            ],
+            NOV10: make_pdf(REVISED),
+        }
+    )
+    articles = client.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2))
+    assert [a.url for a in articles] == [f"{NOV10}#page=1", f"{NOV10}#page=2"]  # over HTTPS
+
+
 def test_sanjose_failures(caplog):
     client, _ = sanjose({f"{API}/matters": 500})
     with pytest.raises(httpx.HTTPStatusError, match=r"^San José Legistar answered 500$"):
@@ -347,6 +392,35 @@ def test_sanjose_failures(caplog):
     with caplog.at_level(logging.INFO):
         assert client.passed(SANJOSE, date(2026, 10, 1), date(2026, 12, 2)) == []
     assert "no adopted ordinances or resolutions in the 2026-11-03 minutes" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("matters", "attachments"),
+    [
+        ([], []),  # no such item
+        ([{"MatterId": 16491}], []),
+        ([{"MatterId": 16491}], [attachment("Nov 10 CC Mins", NOV10)]),  # renamed
+        ([{"MatterId": 16491}], [attachment("Letter from the Public", f"{FILES}/letter.pdf")]),
+    ],
+)
+def test_no_minutes_at_all_is_an_unexpected_answer(matters, attachments):
+    """#490: it used to look like a council with nothing new."""
+    client, _ = sanjose(
+        {f"{API}/matters": matters, f"{API}/matters/16491/attachments": attachments}
+    )
+    with pytest.raises(UnexpectedAnswerError, match=r"^San José Legistar lists no council"):
+        client.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2))
+
+
+def test_minutes_older_than_the_look_back_are_a_quiet_council():
+    client, requests = sanjose(
+        {
+            f"{API}/matters": [{"MatterId": 16491}],
+            f"{API}/matters/16491/attachments": [attachment("(c) 10/06/2026 CC Minutes", OCT06)],
+        }
+    )
+    assert client.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2)) == []
+    assert OCT06 not in {str(r.url) for r in requests}
 
 
 def test_councils_send_sanjose_to_its_minutes():

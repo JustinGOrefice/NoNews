@@ -178,23 +178,36 @@ dashboard. Set it as `BALLDONTLIE_API_KEY`. Without it, ingest skips those four 
 Playoff scores are their own sources (`playoffs-nba` and so on, `POSTSEASON_SOURCES` in
 `sources.py`), asked for with each league's postseason filter, and only in the months its
 playoffs can have games: the NFL in January and February, the NBA April to June, the WNBA
-September and October, MLB September to November. That adds at most one request an hour per
-league in those months. They're written up like the other scores, with no AI call, and shown in
-the main Sports feed. The NBA's play-in and NBA Cup final aren't included. All four filters were
-checked with real answers on 2026-12-26, and the NBA's left out the play-in's days
+September and October, MLB September to November. That adds one request an hour per league in
+those months, and for the NFL its schedule's (below). They're written up like the other scores,
+with no AI call, and shown in the main Sports feed. The NBA's play-in and NBA Cup final aren't
+included, nor is an NFL playoff game whose sides aren't both NFL clubs, such as the Pro Bowl. All
+four filters were checked with real answers on 2026-12-26, and the NBA's left out the play-in's days
 ([#423](https://github.com/JustinGOrefice/NoNews/issues/423)). The Champions League's knockout
 rounds are a postseason source too, from football-data.org. So are the College Football Playoff,
 from College Football Data, and the men's NCAA basketball tournament, from College Basketball Data
 (all below).
 
+The Super Bowl is written up without "at home" or "on the road", since its stadium is picked years
+ahead, whichever teams play ([#486](https://github.com/JustinGOrefice/NoNews/issues/486)). So is any
+other NFL game that isn't at the home team's own stadium, such as the ones played abroad. A team's
+own stadium is the one where the season's schedule puts more than half of its home games. If the
+schedule can't be read, the scores are published without those words.
+
 The free tier covers game results for those four leagues, at 5 requests a minute. Ingest spaces
 requests 13 seconds apart and asks each source at most once an hour, for yesterday and today
 (UTC): the four regular-season sources all year, and each playoff source in its months. That's
 4 requests an hour, 5 in a month with one league's playoffs (January, February, April to June,
-November), and 6 in September and October, when the WNBA's and MLB's overlap. A source can take
-up to three pages (`MAX_PAGES` in `results.py`), but two days of any league's games fit in one.
-Its terms allow commercial use on the free plan, with no attribution required. Other leagues
-cost $9.99 a month each (the NWSL isn't covered).
+November), and 6 in September and October, when the WNBA's and MLB's overlap. While a finished NFL
+game is among those two days', it's 3 more an hour, for the season's schedule (above). A list of
+games can take up to three pages (`MAX_PAGES` in `results.py`): two days of any league's games fit
+in one, and the NFL's schedule needs all three. Its terms allow commercial use on the free plan,
+with no attribution required. Other leagues cost $9.99 a month each (the NWSL isn't covered).
+
+After an outage, the service's or the worker's, a source is asked from the day before it last
+answered, up to 7 days back (`RESULTS_GAP_MAX` in `pipeline.py`), so the scores in between still
+come in ([#487](https://github.com/JustinGOrefice/NoNews/issues/487)). So are football-data.org's
+sources (below). The two college services' readers look back a week on every run instead.
 
 Scores are written from the game data with no AI call, so they add nothing to the Claude bill.
 Each regular-season request asks for the regular season only, since by default MLB's includes
@@ -217,8 +230,8 @@ Readers who follow a Premier League club get its league results the same way
 football-data.org/client/register (it asks for an email address), then set the key it sends as
 `FOOTBALL_DATA_API_KEY`. Without it, ingest skips both leagues. The free tier has the
 Premier League at 10 requests a minute, with scores "delayed" (it doesn't say by how long), so
-ingest asks once an hour for the finished matches from two days back to today: 1 request an
-hour.
+ingest asks once an hour for the finished matches from two days back to today (further back after
+an outage, as above): 1 request an hour.
 
 Every reader gets the Champions League's knockout scores, from the play-offs in February to the
 final ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). They're a source of their
@@ -483,7 +496,10 @@ a broken minutes file) waits its usual interval before it's asked again
 request (401 or 403: a block, or a token it won't take), since a source that says no isn't
 asked every 30 minutes; once the token is fixed or the block lifts, the city comes back within
 that interval, 6 hours for most
-([#305](https://github.com/JustinGOrefice/NoNews/issues/305)). A source failing for 14 days or
+([#305](https://github.com/JustinGOrefice/NoNews/issues/305)). For Houston, Mesa, Sacramento and
+San José, a list with no council minutes in it at all counts as an unexpected answer too: the page
+or the files have changed, and the council would otherwise look like one with nothing new
+([#490](https://github.com/JustinGOrefice/NoNews/issues/490)). A source failing for 14 days or
 more is marked `!`: the source criteria drop a feed broken that long with no fix in sight. On a
 server with the mail settings, the worker also emails the editor about a source once it has failed
 for 3 days ([#467](https://github.com/JustinGOrefice/NoNews/issues/467), [[Hosting]]). A city's daily
@@ -492,7 +508,10 @@ decisions are read. If they fail too, only the city is listed. A check whose lat
 days old, because the city was down or its token was removed, isn't listed until it fails again.
 Two things don't count as a source failing:
 - **An API's rate limit (429).** NoNews used up its own quota, so the error is in that run's report
-  only. A feed that answers 429 does count: NoNews has no quota there, so it's being turned away.
+  only. A feed or a city that answers 429 does count: NoNews has no quota there, so it's being
+  turned away. The run then asks nothing more of that city's service, and goes on to the cities on
+  other services. The next run asks again, unlike after a 401 or 403, and starts with the cities
+  that weren't failing ([#489](https://github.com/JustinGOrefice/NoNews/issues/489)).
 - **A source NoNews stopped asking**, for example after its city token or API key was removed.
   When its latest failure is more than two days old, it's listed apart, under "Not asked since
   failing", and never marked.
@@ -575,10 +594,21 @@ The on/off settings (`NONEWS_BATCH`, `NONEWS_WARM_CACHE`, `NONEWS_REVIEW`,
 Empty means the default. Anything else, such as `true` or `yes`, stops `ingest` or the API at
 start with an error, instead of quietly reading as off ([#176](https://github.com/JustinGOrefice/NoNews/issues/176)).
 
-If the API refuses the account itself (a bad or revoked key, a billing problem or spend limit,
-a key without access, an organization on hold), `ingest` stops calling Claude for that run and
-reports `classifier_error`. No article is marked failed for it, so nothing is lost once the
-account is fixed.
+If the API refuses the account itself (a bad or revoked key, no credit left, a billing problem, a
+spend limit set in the Console, a key without access, an organization on hold), each step of
+`ingest` stops calling Claude for that run. The classifier reports it as `classifier_error`; the
+other steps only log it. No article is marked failed for it, and no story is published without its
+review, so nothing is lost once the account is fixed, except that a story over a week old by then
+gets no link to its official document.
+
+- **Lack of credit, or a limit set in the Console,** gets the same 400 error as a request the API
+  can't use, so NoNews tells it by how the message starts (`OUT_OF_CREDIT` in `costs.py`,
+  [#510](https://github.com/JustinGOrefice/NoNews/issues/510)). If Anthropic changes that wording,
+  update it there: until then, the refusals count against articles again.
+- **The monthly spend cap of the account's tier** gets a 429, as a rate limit does. That stops the
+  classifier too, without a `classifier_error`. But if it comes at a review sent as a single call
+  (`NONEWS_BATCH=0`, or a story asked about again after its batch), the story is published without
+  that review.
 
 ## Classifying with a local model (Ollama)
 

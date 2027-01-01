@@ -112,7 +112,8 @@ class FakeBatchClient(FakeClient):
     """Also serves client.messages.batches. Each batch answers every request with a
     verdict (a clean review, for a review request), unless `answers`
     gives that batch an entry for the id: ("succeeded", stop_reason, text), the same with the
-    stop sequence that ended it, ("errored",), or ("canceled",). The batch reports
+    stop sequence that ended it, ("errored",), ("errored", message) with the message and
+    optionally the type of the API's error, or ("canceled",). The batch reports
     "in_progress" for `polls` retrieves, then "ended";
     with polls=None it never ends, unless `cancel_ends`: then it ends on the retrieve after a
     cancel. Batch ids in `gone` are not found, as with another account's batch."""
@@ -170,4 +171,8 @@ class FakeBatchClient(FakeClient):
             result = SimpleNamespace(type=kind)
             if kind == "succeeded":
                 result.message = _message(rest[1], rest[0], *rest[2:])
+            elif kind == "errored":
+                message, type_ = (*rest, *("bad request", "invalid_request_error")[len(rest) :])
+                error = SimpleNamespace(type=type_, message=message)
+                result.error = SimpleNamespace(type="error", error=error)
             yield SimpleNamespace(custom_id=req["custom_id"], result=result)

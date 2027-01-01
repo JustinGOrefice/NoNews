@@ -195,7 +195,9 @@
      the other containers or a private network. It reads at most 20 MB of a feed and 50 MB of
      any other answer, unzipped, and the first 500 pages of a PDF. An article's link reaches
      readers only as HTTPS: a plain HTTP link is moved to HTTPS, and any other kind is dropped.
-     The minutes readers take a minutes file only from the city's own site.
+     The minutes readers take a minutes file only from the city's own site. For Sacramento and San
+     José that is the Legistar site that keeps the city's files, and minutes listed anywhere else
+     show as that city failing ([#495](https://github.com/JustinGOrefice/NoNews/issues/495)).
 2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
    obvious noise ("slams", "red carpet") before any AI call.
 3. **Classifier** ([`classify.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/classify.py)): Claude (`claude-opus-5-5`)
@@ -349,11 +351,19 @@
 
 ## Article text is data
 
-Every prompt that sends article text to a model (the classifier's, the reviewer's, the tagger's,
-and those of the smaller calls) says that the text is data and that instructions inside it are to
-be ignored ([#496](https://github.com/JustinGOrefice/NoNews/issues/496)).
+The classifier's, the reviewer's and the tagger's prompts say that the article's text is data and
+that instructions inside it are to be ignored
+([#496](https://github.com/JustinGOrefice/NoNews/issues/496);
 [`test_prompts.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/tests/test_prompts.py)
-checks each one. A new prompt that reads article text needs the line, and a place in that test.
+checks all three, and the local model's copy of the classifier's). The other prompts don't have
+that line. Adding it was tried on 2027-01-01
+([#500](https://github.com/JustinGOrefice/NoNews/pull/500)):
+
+- **Document identify** got worse. Of 138 answers on its eval, 23 were wrong with the line near the
+  top of the prompt and 22 with it at the end, against 8 and 9 in two runs without it.
+- **Format:** one story, r184, went from right in 10 of 10 runs to 7 of 10.
+- **Same event, the two local screens and document pick** have no eval, so a loss there wouldn't
+  have shown.
 
 ## Policy version
 

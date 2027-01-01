@@ -17,13 +17,17 @@ from nonews.football_data import COMPETITIONS, FootballData
 from nonews.merge import group_stories
 from nonews.results import (
     LEAGUES,
+    MAX_PAGES,
+    PER_PAGE,
     RESULTS_EVERY,
     WHY_PLAYOFFS,
     BallDontLie,
     is_final,
+    own_stadiums,
     write_up,
 )
 from nonews.sources import POSTSEASON_SOURCES, RESULTS_SOURCES, SOURCES_BY_ID
+from nonews.teams import TEAMS
 from tests.conftest import NOW
 from tests.test_merge import add
 
@@ -51,6 +55,11 @@ def nba_game(gid, home, away, home_score, away_score, **extra):
     }
 
 
+def home_game(home, venue):
+    """One game of a season's schedule."""
+    return {"home_team": team(home), "venue": venue}
+
+
 def balldontlie(pages):
     """A client whose API answers with `pages` (one list of games per page)."""
     requests = []
@@ -65,6 +74,24 @@ def balldontlie(pages):
         "secret", httpx.Client(transport=httpx.MockTransport(handler)), sleep=lambda s: None
     )
     return client, requests
+
+
+def with_schedule(games, schedule):
+    """A client whose API answers a request for a season with `schedule`, page by page, and any
+    other with `games`."""
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if "seasons[]" not in request.url.params:
+            return httpx.Response(200, json={"data": games, "meta": {}})
+        start = int(request.url.params.get("cursor", 0))
+        end = start + int(request.url.params["per_page"])
+        meta = {"next_cursor": end} if end < len(schedule) else {}
+        return httpx.Response(200, json={"data": schedule[start:end], "meta": meta})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    return BallDontLie("secret", http, sleep=lambda s: None), requests
 
 
 def test_final_regular_season_games_are_written_up():
@@ -243,6 +270,7 @@ class FakeResults:
     leagues = frozenset(LEAGUES)
     every = RESULTS_EVERY
     failures_wait = False
+    catches_up = True
 
     def __init__(self, fail_on=(), status=500):
         self.fail_on, self.status, self.calls = set(fail_on), status, []
@@ -283,6 +311,95 @@ def test_fetch_stores_results_hourly_and_stops_at_the_rate_limit(store):
     assert "results-nba" not in {f["source_id"] for f in store.failing_sources()}
     pipeline.fetch_results(store, [results], again, later + RESULTS_EVERY)
     assert again.results == 0  # a game already stored is not stored twice
+
+
+class ByDate(FakeResults):
+    """Answers as the service does: with the finished games listed on the days asked for. One
+    game a day, an evening one in the Americas, so it ends at 3:30 UTC the day after."""
+
+    def __init__(self, first, days):
+        super().__init__()
+        self.now, self.games = NOW, []
+        for n in range(days):
+            played = first + timedelta(days=n)
+            start = datetime.combine(played + timedelta(days=1), datetime.min.time(), UTC)
+            self.games.append(
+                nba_game(
+                    n, "Boston Celtics", "New York Knicks", 100 + n, 90,
+                    date=played.isoformat(), datetime=(start + timedelta(minutes=30)).isoformat(),
+                )
+            )  # fmt: skip
+
+    def finals(self, source, days):
+        self.calls.append((source.id, days))
+        if source.id in self.fail_on:
+            raise httpx.ConnectError("down")
+        if source.id != "results-nba":
+            return []
+        asked = {d.isoformat() for d in days}
+        over = (self.now - timedelta(hours=3)).isoformat()
+        games = [g for g in self.games if g["date"] in asked and g["datetime"] <= over]
+        return [write_up(source, "nba", LEAGUES["nba"], g) for g in games]
+
+    def poll(self, store, now):
+        self.now, report = now, pipeline.IngestReport()
+        pipeline.fetch_results(store, [self], report, now)
+        return report.results
+
+
+def asked_days(results, source="results-nba"):
+    return [days for s, days in results.calls if s == source][-1]
+
+
+@pytest.mark.parametrize("down", ["service", "worker"])
+def test_scores_missed_in_an_outage_are_read_afterwards(store, down):
+    """#487: a league was only ever asked for yesterday and today."""
+    results = ByDate(date(2026, 11, 30), 6)
+    start = NOW + timedelta(hours=4)  # 4:00 UTC on December 2: December 1's game is over
+    assert results.poll(store, start) == 1
+
+    if down == "service":
+        results.fail_on = {"results-nba"}
+        for hours in range(6, 73, 6):
+            assert results.poll(store, start + timedelta(hours=hours)) == 0
+        results.fail_on = set()
+    back = start + timedelta(hours=73)
+    assert results.poll(store, back) == 3  # the games of December 2, 3 and 4
+    assert asked_days(results) == [date(2026, 12, d) for d in range(1, 6)]
+
+    # Then yesterday and today again.
+    assert results.poll(store, back + RESULTS_EVERY) == 0
+    assert asked_days(results) == [date(2026, 12, 4), date(2026, 12, 5)]
+
+
+def test_a_catch_up_goes_back_a_week_at_most(store):
+    results = FakeResults()
+    store.fetch_ok("results-nba", NOW - timedelta(days=30))
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW)
+    days = asked_days(results)
+    assert (days[0], days[-1], len(days)) == (date(2026, 11, 25), date(2026, 12, 2), 8)
+    # MLB plays at most 15 games a day, and a few more when it makes up postponed ones.
+    assert len(days) * 20 <= MAX_PAGES * PER_PAGE
+
+
+def test_a_reader_that_looks_back_by_itself_is_asked_as_usual(store):
+    """The college readers' answers hold the whole season, and share a monthly allowance."""
+    results = FakeResults()
+    results.catches_up = False
+    store.fetch_ok("results-nba", NOW - timedelta(days=5))
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW)
+    assert asked_days(results) == [date(2026, 12, 1), date(2026, 12, 2)]
+    assert not CollegeFootball.catches_up
+    assert not CollegeBasketball.catches_up
+
+
+def test_a_league_that_never_answered_counts_from_its_first_failure(store):
+    results = FakeResults(fail_on={"results-nba"})
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW)
+    assert asked_days(results) == [date(2026, 12, 1), date(2026, 12, 2)]  # never asked before
+    results.fail_on.clear()
+    pipeline.fetch_results(store, [results], pipeline.IngestReport(), NOW + timedelta(days=3))
+    assert asked_days(results) == [date(2026, 12, d) for d in range(1, 6)]
 
 
 def test_results_reach_only_readers_who_ask_and_stay_out_of_everything_else(store):
@@ -332,6 +449,9 @@ def test_a_corrected_final_score_replaces_the_old_one_as_a_public_correction(sto
     reworded = replace(article, description="The Celtics won.")  # new wording, same score
     assert store.add_results([(reworded, verdict)], NOW, "balldontlie") == 0
     assert store.get(gid)["corrections"] == []
+    other = nba_game(2, "Utah Jazz", "Denver Nuggets", 99, 120, datetime=NOW.isoformat())
+    assert poll(other, NOW) == 1
+    assert [g["corrected"] for g in store.results(["nba"])] == [False, False]
 
     later = NOW + timedelta(hours=1)
     assert poll({**game, "visitor_team_score": 114}, later) == 0  # the service corrects it
@@ -341,7 +461,14 @@ def test_a_corrected_final_score_replaces_the_old_one_as_a_public_correction(sto
     [correction] = item["corrections"]
     assert correction["kind"] == "source_correction"
     assert correction["before"]["headline"] == "Boston Celtics beat New York Knicks 112-104"
-    assert store.stats() == {"included": 1}
+    assert store.stats() == {"included": 2}
+    # Its card says "Corrected" among the followers' scores too (#488).
+    params = {"leagues": ["nba"], "since": NOW.isoformat()}
+    answer = TestClient(create_app(store)).get("/v1/feed/sports/results", params=params).json()
+    assert {g["id"]: g["corrected"] for g in answer["items"]} == {
+        gid: True,
+        write_up(NBA, "nba", LEAGUES["nba"], other)[0].id: False,
+    }
 
     # A score the editor retracted stays as it was.
     store.retract(gid, "wrong game", later)
@@ -486,7 +613,8 @@ def test_a_playoff_game_is_written_up_for_everyone():
 
 
 # One real answer to each league's playoff filter, read with NoNews's key on 2026-12-26 (#423), less
-# the fields nothing reads. Only MLB's games name a season_type. The NBA's answer covered the
+# the fields nothing reads. The NFL's `venue` was left out then and is filled in here: the Panthers'
+# own stadium. Only MLB's games name a season_type. The NBA's answer covered the
 # play-in's days as well (April 14 to 17) and had no game before April 18.
 FINAL = {"postseason": True, "status_state": "final"}
 REAL_PLAYOFF_GAMES = {
@@ -508,6 +636,7 @@ REAL_PLAYOFF_GAMES = {
         "date": "2026-01-10T21:30:00.000Z",
         "season": 2025,
         "week": 1,
+        "venue": "Bank of America Stadium",
         "status": "Final",
         "home_team": {"full_name": "Carolina Panthers"},
         "visitor_team": {"full_name": "Los Angeles Rams"},
@@ -561,13 +690,169 @@ REAL_PLAYOFF_GAMES = {
 def test_a_playoff_game_as_the_service_gives_it(league, summary):
     game = REAL_PLAYOFF_GAMES[league]
     day = date.fromisoformat(game["date"][:10])
-    client, _ = balldontlie([[game]])
+    client, _ = with_schedule([game], [home_game("Carolina Panthers", "Bank of America Stadium")])
     source = SOURCES_BY_ID[f"playoffs-{league}"]
     [(article, verdict)] = client.finals(source, [day, day + timedelta(days=1)])
     assert verdict.summary == f"{summary} playoffs, final score."
     assert article.source_id == source.id
     # The same game is never a regular-season score as well.
     assert write_up(SOURCES_BY_ID[f"results-{league}"], league, LEAGUES[league], game) is None
+
+
+NFL = SOURCES_BY_ID["results-nfl"]
+NFL_PLAYOFFS = SOURCES_BY_ID["playoffs-nfl"]
+
+
+@pytest.mark.parametrize(
+    ("week", "where"),
+    [(1, " on the road"), (2, " on the road"), (3, " on the road"), (4, ""), (5, ""), (None, "")],
+)
+def test_the_super_bowl_is_written_without_home_or_road(week, where):
+    """#486: every reader gets it, even at the listed home team's own stadium. February 2026's was
+    week 5 in the service's real answer, which had no week 4."""
+    game = {**REAL_PLAYOFF_GAMES["nfl"], "week": week, "date": "2027-02-14T23:30:00.000Z"}
+    client, requests = with_schedule([game], [home_game("Carolina Panthers", game["venue"])])
+    [(_, verdict)] = client.finals(NFL_PLAYOFFS, [date(2027, 2, 14)])
+    assert len(requests) == (2 if where else 1)  # its week is enough: no schedule needed
+    assert verdict.summary == (
+        f"The Los Angeles Rams beat the Carolina Panthers 34-31{where} on February 14. "
+        "NFL playoffs, final score."
+    )
+
+
+def test_a_regular_season_week_keeps_its_home_team():
+    game = {**REAL_PLAYOFF_GAMES["nfl"], "week": 17, "postseason": False}
+    client, _ = with_schedule([game], [home_game("Carolina Panthers", game["venue"])])
+    [(_, verdict)] = client.finals(NFL, DAYS)
+    assert "34-31 on the road on January 10. NFL regular season" in verdict.summary
+
+
+def nfl_game(home, venue, **extra):
+    game = {**REAL_PLAYOFF_GAMES["nfl"], "season": 2026, "week": 9, "postseason": False}
+    return {**game, "home_team": team(home), "venue": venue, **extra}
+
+
+# 2026's games abroad, as the service gave them on 2027-01-01 (#486): the visitors, the home team
+# and the stadium.
+ABROAD = [
+    ("San Francisco 49ers", "Los Angeles Rams", "Melbourne Cricket Ground"),
+    ("Baltimore Ravens", "Dallas Cowboys", "Maracanã Stadium"),
+    ("Indianapolis Colts", "Washington Commanders", "Tottenham Hotspur Stadium"),
+    ("Philadelphia Eagles", "Jacksonville Jaguars", "Tottenham Hotspur Stadium"),
+    ("Houston Texans", "Jacksonville Jaguars", "Wembley Stadium"),
+    ("Pittsburgh Steelers", "New Orleans Saints", "Stade de France"),
+    ("Cincinnati Bengals", "Atlanta Falcons", "Santiago Bernabéu"),
+    ("New England Patriots", "Detroit Lions", "FC Bayern Munich Stadium"),
+    ("Minnesota Vikings", "San Francisco 49ers", "Estadio Banorte"),
+]
+
+
+def nfl_schedule():
+    """A season, in three pages: every team's 8 home games, the ones abroad among them."""
+    games = [home_game(home, venue) for _, home, venue in ABROAD]
+    for name, _, _ in TEAMS["nfl"]:
+        abroad = sum(home == name for _, home, _ in ABROAD)
+        games += [home_game(name, f"{name} Stadium")] * (8 - abroad)
+    return games
+
+
+@pytest.mark.parametrize("won_home", [True, False])
+@pytest.mark.parametrize(("away", "home", "venue"), ABROAD)
+def test_an_nfl_game_abroad_is_written_without_home_or_road(away, home, venue, won_home):
+    """#486: the other games of the same teams keep the words."""
+    score = {"home_team_score": 24 if won_home else 17, "visitor_team_score": 20}
+    abroad = nfl_game(home, venue, id=1, visitor_team=team(away), **score)
+    at_home = nfl_game(home, f"{home} Stadium", id=2, visitor_team=team(away), **score)
+    client, requests = with_schedule([abroad, at_home], nfl_schedule())
+    [(_, first), (_, second)] = client.finals(NFL, DAYS)
+    who = f"The {home} beat the {away} 24-20" if won_home else f"The {away} beat the {home} 20-17"
+    assert first.summary == f"{who} on January 10. NFL regular season, final score."
+    where = "at home" if won_home else "on the road"
+    assert second.summary == f"{who} {where} on January 10. NFL regular season, final score."
+    # The schedule is asked for once, whole, and only the regular season's.
+    assert len(requests) == 1 + 3
+    for request in requests[1:]:
+        assert request.url.params.get_list("seasons[]") == ["2026"]
+        assert request.url.params.get_list("season_types[]") == ["2"]
+        assert "dates[]" not in request.url.params
+
+
+def test_an_nfl_playoff_game_moved_to_another_stadium_says_neither():
+    moved = nfl_game("Buffalo Bills", "Ford Field", week=1, postseason=True)
+    client, requests = with_schedule([moved], nfl_schedule())
+    [(_, verdict)] = client.finals(NFL_PLAYOFFS, [date(2027, 1, 10)])
+    assert "beat the Buffalo Bills 34-31 on January 10. NFL playoffs" in verdict.summary
+    # In the same run, the regular season's source has the schedule already.
+    client.finals(NFL, [date(2027, 1, 10)])
+    assert len(requests) == 1 + 3 + 1
+
+
+def test_the_nfl_schedule_is_asked_for_only_once_a_game_is_over():
+    playing = nfl_game("Buffalo Bills", "Ford Field", status="3rd", status_state="in_progress")
+    client, requests = with_schedule([playing], nfl_schedule())
+    assert client.finals(NFL, DAYS) == []
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("change", "schedule"),
+    [
+        ({"venue": None}, nfl_schedule()),
+        ({"venue": ""}, nfl_schedule()),
+        ({"season": None}, nfl_schedule()),
+        ({}, []),
+        ({"venue": None}, []),
+    ],
+)
+def test_an_nfl_game_whose_stadium_cant_be_told_says_neither(change, schedule):
+    game = {**nfl_game("Buffalo Bills", "Buffalo Bills Stadium"), **change}
+    client, _ = with_schedule([game], schedule)
+    [(_, verdict)] = client.finals(NFL, DAYS)
+    assert "beat the Buffalo Bills 34-31 on January 10." in verdict.summary
+
+
+@pytest.mark.parametrize(
+    ("venues", "own"),
+    [
+        (["Lumen Field"] * 7 + ["Wembley Stadium"], "Lumen Field"),
+        (["Lumen Field"] * 4 + ["Wembley Stadium"] * 4, None),  # half isn't enough
+        (["Lumen Field"] * 3 + [None] * 5, None),  # a schedule with most stadiums still missing
+        ([None] * 8, None),
+    ],
+)
+def test_a_teams_own_stadium_has_more_than_half_its_home_games(venues, own):
+    schedule = [home_game("Seattle Seahawks", venue) for venue in venues]
+    assert own_stadiums(LEAGUES["nfl"], schedule).get("Seattle Seahawks") == own
+
+
+@pytest.mark.parametrize("failing_page", [None, "100"])
+def test_a_schedule_that_cant_be_read_costs_the_words_not_the_scores(failing_page, caplog):
+    games = [nfl_game("Buffalo Bills", "Buffalo Bills Stadium", id=n) for n in (1, 2)]
+    asked = []
+
+    def handler(request):
+        if "seasons[]" not in request.url.params:
+            return httpx.Response(200, json={"data": games})
+        asked.append(request.url.params.get("cursor"))
+        if asked[-1] == failing_page:
+            return httpx.Response(500)
+        return httpx.Response(200, json={"data": nfl_schedule(), "meta": {"next_cursor": 100}})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    written = BallDontLie("secret", http, sleep=lambda s: None).finals(NFL, DAYS)
+    assert ["34-31 on January 10." in verdict.summary for _, verdict in written] == [True, True]
+    assert asked == [None, "100"][: 2 if failing_page else 1]  # not again for the second game
+    assert "nfl scores written without home or road" in caplog.text
+
+
+def test_the_pro_bowl_is_not_a_playoff_game(caplog):
+    game = {
+        **REAL_PLAYOFF_GAMES["nfl"],
+        "home_team": {"full_name": "NFC"},
+        "visitor_team": {"full_name": "AFC"},
+    }
+    assert write_up(NFL_PLAYOFFS, "nfl", LEAGUES["nfl"], game) is None
+    assert "AFC and NFC aren't both clubs" in caplog.text
 
 
 @pytest.mark.parametrize(
