@@ -180,7 +180,10 @@ Playoff scores are their own sources (`playoffs-nba` and so on, `POSTSEASON_SOUR
 playoffs can have games: the NFL in January and February, the NBA April to June, the WNBA
 September and October, MLB September to November. That adds at most one request an hour per
 league in those months. They're written up like the other scores, with no AI call, and shown in
-the main Sports feed. The NBA's play-in and NBA Cup final aren't included. All four filters were
+the main Sports feed. The NBA's play-in and NBA Cup final aren't included, nor is an NFL playoff
+game whose sides aren't both NFL clubs, such as the Pro Bowl. The Super Bowl is written up without
+"at home" or "on the road", since its stadium is picked years ahead, whichever teams play
+([#486](https://github.com/JustinGOrefice/NoNews/issues/486)). All four filters were
 checked with real answers on 2026-12-26, and the NBA's left out the play-in's days
 ([#423](https://github.com/JustinGOrefice/NoNews/issues/423)). The Champions League's knockout
 rounds are a postseason source too, from football-data.org. So are the College Football Playoff,
@@ -195,6 +198,11 @@ November), and 6 in September and October, when the WNBA's and MLB's overlap. A 
 up to three pages (`MAX_PAGES` in `results.py`), but two days of any league's games fit in one.
 Its terms allow commercial use on the free plan, with no attribution required. Other leagues
 cost $9.99 a month each (the NWSL isn't covered).
+
+After an outage, the service's or the worker's, a source is asked from the day before it last
+answered, up to 7 days back (`RESULTS_GAP_MAX` in `pipeline.py`), so the scores in between still
+come in ([#487](https://github.com/JustinGOrefice/NoNews/issues/487)). So are football-data.org's
+sources (below). The two college services' readers look back a week on every run instead.
 
 Scores are written from the game data with no AI call, so they add nothing to the Claude bill.
 Each regular-season request asks for the regular season only, since by default MLB's includes
@@ -217,8 +225,8 @@ Readers who follow a Premier League club get its league results the same way
 football-data.org/client/register (it asks for an email address), then set the key it sends as
 `FOOTBALL_DATA_API_KEY`. Without it, ingest skips both leagues. The free tier has the
 Premier League at 10 requests a minute, with scores "delayed" (it doesn't say by how long), so
-ingest asks once an hour for the finished matches from two days back to today: 1 request an
-hour.
+ingest asks once an hour for the finished matches from two days back to today (further back after
+an outage, as above): 1 request an hour.
 
 Every reader gets the Champions League's knockout scores, from the play-offs in February to the
 final ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)). They're a source of their

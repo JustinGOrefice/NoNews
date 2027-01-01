@@ -509,12 +509,36 @@ def with_summaries(
 
 
 # Final scores: each source at most hourly (results.RESULTS_EVERY), for yesterday and today (UTC),
-# which covers evening games in the Americas that end after midnight UTC. One request a source, up
-# to results.MAX_PAGES, though two days of a league's games fit in one: to BALLDONTLIE, 4 an hour,
-# 5 in a month with one league's playoffs and 6 in September and October (the WNBA's and MLB's),
-# and 1 to football-data.org, 2 from February to June (the Champions League's knockout rounds).
+# which covers evening games in the Americas that end after midnight UTC, and after an outage for
+# the days it missed too (_results_days). One request a source, up to results.MAX_PAGES, though
+# two days of a league's games fit in one: to BALLDONTLIE, 4 an hour, 5 in a month with one
+# league's playoffs and 6 in September and October (the WNBA's and MLB's), and 1 to
+# football-data.org, 2 from February to June (the Champions League's knockout rounds).
 # College Football Data and College Basketball Data share an allowance by the month, so they're
 # asked less often (college_football.py, college_basketball.py).
+#
+# The furthest back a scores source is asked after an outage. An older score is hardly news: the
+# app's Sports shows the last three days, and only a playoff's under "Show earlier stories". Eight
+# days of the busiest league's games (MLB's, 15 on a full day) fit well within results.MAX_PAGES.
+RESULTS_GAP_MAX = timedelta(days=7)
+
+
+def _results_days(store: Store, reader: ResultsReader, source: Source, now: datetime) -> list[date]:
+    """The days (UTC) a poll asks a scores source about: the day before it last answered, to
+    today. So a game that ended while the service or the worker was down is read once the source
+    answers again (#487). On a normal run that's yesterday and today, and for the first poll after
+    midnight UTC the day before too.
+
+    A source that has never answered counts from its first failure (a rate limit isn't kept as
+    one, see `failed`), and one never asked before from now. So does one whose reader looks back
+    by itself."""
+    answered = now
+    if reader.catches_up:
+        answered = store.last_ok(source.id) or store.failing_since(source.id) or now
+    first = max(answered - timedelta(days=1), now - RESULTS_GAP_MAX).date()
+    return [first + timedelta(days=n) for n in range((now.date() - first).days + 1)]
+
+
 def fetch_results(
     store: Store,
     results: Sequence[ResultsReader],
@@ -524,7 +548,6 @@ def fetch_results(
     """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74), and the
     playoffs and knockout rounds everyone sees (#404, #461, #464)."""
     now = now or datetime.now(UTC)
-    days = [(now - timedelta(days=1)).date(), now.date()]
     for reader in results:
         for source in (*RESULTS_SOURCES, *POSTSEASON_SOURCES):
             if source.league not in reader.leagues:
@@ -534,7 +557,7 @@ def fetch_results(
             if last is not None and now - last < reader.every:
                 continue
             try:
-                games = reader.finals(source, days)
+                games = reader.finals(source, _results_days(store, reader, source, now))
             except httpx.HTTPError as e:
                 failed(store, report, source.id, e, now)
                 log.warning("%s failed for %s: %s", reader.name, source.id, e)

@@ -714,7 +714,7 @@ class Store:
                         json.dumps(v.regions),
                         classified_by,
                         a.id,
-                        a.published_at.isoformat(),  # scores are never late
+                        a.published_at.isoformat(),  # the game's time, even when read late (#487)
                     ),
                 )
                 added += cur.rowcount
