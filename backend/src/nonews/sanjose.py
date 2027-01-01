@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from pypdf.errors import PdfReadError
@@ -32,13 +33,18 @@ from .fetch import (
     article_id,
     clean_text,
     http_client,
+    own_link,
     pdf_pages,
 )
+from .national_laws import UnexpectedAnswerError
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
 
 API = "https://webapi.legistar.com/v1/sanjose"
+# Where Legistar keeps the city's files (seen 2026-12-06, #104). Minutes are read from nowhere
+# else (#495).
+FILE_SITE = "https://legistar.granicus.com"
 HTTP_TIMEOUT_S = 60
 # Minutes are attached to the approval item of a later meeting, which is created up to about a
 # week before the meetings whose minutes it collects: look for items this much further back.
@@ -142,7 +148,8 @@ class SanJoseMinutes:
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions in the minutes of meetings held between `since` and today. Raises
-        httpx.HTTPError when Legistar fails; a minutes file that fails is skipped."""
+        httpx.HTTPError when Legistar fails, and UnexpectedAnswerError when it lists minutes on
+        another site than FILE_SITE; a minutes file that fails is skipped."""
         today = today or datetime.now(UTC).date()
         city = CITIES_BY_SLUG[source.id.removesuffix("-council")]
         items = self._list(
@@ -160,7 +167,7 @@ class SanJoseMinutes:
             attached = self._list(f"{API}/matters/{int(item['MatterId'])}/attachments")
             for url, held, revised in minutes_attachments(attached):
                 if since <= held <= today:
-                    found[url] = (held, revised)
+                    found[minutes_file(url)] = (held, revised)
         articles: dict[str, RawArticle] = {}
         # Revised minutes first, so that their wording wins over the first version's.
         for url, (held, _) in sorted(found.items(), key=lambda f: (f[1][1], f[1][0]), reverse=True):
@@ -209,7 +216,7 @@ def minutes_attachments(attachments: list[dict[str, Any]]) -> list[tuple[str, da
         name = str(a.get("MatterAttachmentName") or "")
         url = str(a.get("MatterAttachmentHyperlink") or "")
         m = _ATTACHMENT.search(name)
-        if not m or not url.startswith("https://") or re.search(r"\bCommittee\b", name, re.I):
+        if not m or not url or re.search(r"\bCommittee\b", name, re.I):
             continue
         month, day, year = (int(g) for g in m.groups())
         try:
@@ -218,6 +225,18 @@ def minutes_attachments(attachments: list[dict[str, Any]]) -> list[tuple[str, da
             continue
         found.append((url, held, bool(_REVISED.search(name[m.end() :]))))
     return found
+
+
+def minutes_file(url: str) -> str:
+    """The link of a minutes file, over HTTPS. One on another site raises UnexpectedAnswerError:
+    skipped, it would look like a council with nothing new if Legistar moved its files (#495)."""
+    link = own_link(url, FILE_SITE)
+    if link is None:
+        at = urlsplit(url)
+        raise UnexpectedAnswerError(
+            f"San José minutes: a file is at {at.scheme}://{at.hostname}, not {FILE_SITE}"
+        )
+    return link
 
 
 def minutes_articles(

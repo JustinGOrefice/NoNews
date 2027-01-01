@@ -141,6 +141,25 @@ def test_minutes_links_come_from_the_archive_page():
     assert minutes_links(index) == [(NEW, date(2026, 11, 10)), (OLD, date(2026, 9, 15))]
 
 
+def test_relative_minutes_links_stay_on_the_citys_own_site():
+    """#495: a relative link was joined to the site's address as text, so ".evil.example/..."
+    pointed at www.houstontx.gov.evil.example."""
+    index = """
+        <a href="2026/20261103.pdf">minutes</a>
+        <a href=".evil.example/20261104.pdf">minutes</a>
+        <a href="@evil.example/20261105.pdf">minutes</a>
+        <a href="//evil.example/20261106.pdf">minutes</a>
+        <a href="//www.houstontx.gov/a/20261107.pdf">minutes</a>
+    """
+    folder = f"{SITE}/citysec/agenda"  # the archive page's own
+    assert minutes_links(index) == [
+        (f"{SITE}/a/20261107.pdf", date(2026, 11, 7)),
+        (f"{folder}/@evil.example/20261105.pdf", date(2026, 11, 5)),
+        (f"{folder}/.evil.example/20261104.pdf", date(2026, 11, 4)),
+        (f"{folder}/2026/20261103.pdf", date(2026, 11, 3)),
+    ]
+
+
 def houston(files: dict[str, object]):
     """A Houston client whose site answers each URL from `files`: bytes, text, or a status."""
     requests = []

@@ -10,6 +10,7 @@ from pypdf import PdfReader
 
 from nonews import pipeline
 from nonews.cities import Councils, Legistar
+from nonews.national_laws import UnexpectedAnswerError
 from nonews.sacramento import (
     SacramentoMinutes,
     decisions,
@@ -296,6 +297,40 @@ def test_minutes_files_are_staff_reports_changed_since():
         attachment(f"{FILES}/undated.pdf", changed=None),
     ]
     assert minutes_pdfs(attachments, date(2026, 10, 1)) == [NEW, f"{FILES}/undated.pdf"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/sacramento/attachments/new-bundle.pdf",
+        "http://evil.example/new-bundle.pdf",
+        "https://sacramento.legistar1.com.evil.example/new-bundle.pdf",
+        "ftp://sacramento.legistar1.com/new-bundle.pdf",
+    ],
+)
+def test_minutes_on_another_site_are_an_unexpected_answer(url):
+    """#495: read, the file could be anyone's; skipped, the council would look quiet."""
+    client, requests = sacramento(
+        {
+            f"{API}/matters": [minutes_matter(21984)],
+            f"{API}/matters/21984/attachments": [attachment(NEW), attachment(url)],
+            NEW: make_pdf(MINUTES),
+            url: make_pdf(MINUTES),
+        }
+    )
+    with pytest.raises(UnexpectedAnswerError, match=r"not https://sacramento\.legistar1\.com$"):
+        client.passed(SACRAMENTO, date(2026, 9, 10), date(2026, 12, 2))
+    assert {r.host for r in requests} == {"webapi.legistar.com"}  # no file was fetched
+
+
+def test_only_minutes_that_would_be_read_are_checked():
+    elsewhere = "https://evil.example/file.pdf"
+    attachments = [
+        attachment(elsewhere, name="2026-01967 AGENDA ITEM"),
+        attachment(elsewhere, changed="2026-09-16T20:39:12.417"),  # older than the look-back
+        attachment(NEW.replace("https://", "http://")),
+    ]
+    assert minutes_pdfs(attachments, date(2026, 10, 1)) == [NEW]  # moved to HTTPS
 
 
 def minutes_matter(mid, title="Approval of City Council Meeting Minutes"):
