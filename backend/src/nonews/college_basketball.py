@@ -84,6 +84,7 @@ class CollegeBasketball:
     leagues = frozenset({LEAGUE})
     every = EVERY
     failures_wait = True
+    catches_up = False  # LOOK_BACK does
 
     def __init__(self, api_key: str, http: httpx.Client | None = None) -> None:
         self.http = http or http_client(HTTP_TIMEOUT_S)

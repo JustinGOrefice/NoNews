@@ -40,7 +40,9 @@ API = "https://api.balldontlie.io"
 HOMEPAGE = "https://www.balldontlie.io/"
 HTTP_TIMEOUT_S = 30
 PER_PAGE = 100  # the most the API returns at once
-MAX_PAGES = 3  # per league per run; a full NBA or MLB slate over two days fits in one
+# Per league per run. A full NBA or MLB slate over two days fits in one, and the longest catch-up
+# after an outage (pipeline.RESULTS_GAP_MAX) in two.
+MAX_PAGES = 3
 # 5 requests a minute on the free tier. A 429 waits once, then fails until the next run.
 REQUEST_GAP_S = 13.0
 RATE_LIMIT_WAIT_S = 60.0
@@ -65,6 +67,10 @@ class ResultsReader(Protocol):
     # Whether a failed request waits that long too, not only until the next run: for a service
     # with a monthly allowance, which a long failure could otherwise use up.
     failures_wait: bool
+    # Whether it's asked for the days an outage missed too (pipeline.RESULTS_GAP_MAX). Not a reader
+    # that looks back a week by itself, in an answer that holds the whole season: a longer window
+    # would only make it ask for longer after its season ends.
+    catches_up: bool
 
     def finals(self, source: Source, days: list[date]) -> list[tuple[RawArticle, Verdict]]:
         """The league's games that finished on these days (UTC), written up. Raises
@@ -85,7 +91,7 @@ class LeagueApi:
     # way. Without it MLB returns spring training, and the NBA its play-in and NBA Cup final.
     regular: tuple[str, str | int]
     # The request filter for postseason games only (#404), and the months (UTC) the league's
-    # postseason can have games in. Outside them no request is made.
+    # postseason can have games in. No request is made when none of the days asked about is in them.
     playoffs: tuple[str, str | int]
     playoff_months: frozenset[int]
 
@@ -143,6 +149,7 @@ class BallDontLie:
     leagues = frozenset(LEAGUES)
     every = RESULTS_EVERY
     failures_wait = False
+    catches_up = True
 
     def __init__(
         self,
