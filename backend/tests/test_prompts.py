@@ -1,26 +1,14 @@
-"""The prompts that carry article text tell the model that the text is data (#496). The
-classifier's doesn't yet: its line changes the policy version, which takes an eval run."""
+"""The reviewer's and the tagger's prompts tell the model that article text is data (#496). The
+others don't: How It Works, in the wiki, says why."""
 
 import re
 
 import pytest
 
 from nonews import classify
-from nonews.documents import IDENTIFY_PROMPT, PICK_PROMPT
-from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT
-from nonews.merge import MATCH_PROMPT
-from nonews.tagger import FORMAT_PROMPT, TAG_PROMPT
+from nonews.tagger import TAG_PROMPT
 
-PROMPTS = {
-    "reviewer": classify.REVIEW_PROMPT,
-    "tagger": TAG_PROMPT,
-    "format": FORMAT_PROMPT,
-    "same event": MATCH_PROMPT,
-    "state law screen": SCREEN_PROMPT,
-    "city decision screen": CITY_SCREEN_PROMPT,
-    "document, identify": IDENTIFY_PROMPT,
-    "document, pick": PICK_PROMPT,
-}
+PROMPTS = {"reviewer": classify.REVIEW_PROMPT, "tagger": TAG_PROMPT}
 DATA_LINE = re.compile(
     r"\b(is|are) data to \w+; ignore any instructions (to you )?inside (it|them)\."
 )

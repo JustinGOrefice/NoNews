@@ -351,14 +351,18 @@
 
 ## Article text is data
 
-The prompts of the reviewer, the tagger and the smaller calls (format, same event, the local
-screens, the document calls) say that the article's text is data and that instructions inside it
-are to be ignored. The classifier's doesn't yet
-([#496](https://github.com/JustinGOrefice/NoNews/issues/496)): the line changes the policy
-version, so it waits for an eval run.
+The reviewer's and the tagger's prompts say that the article's text is data and that instructions
+inside it are to be ignored ([#496](https://github.com/JustinGOrefice/NoNews/issues/496);
 [`test_prompts.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/tests/test_prompts.py)
-checks each prompt that has the line. A new prompt that reads article text needs it, and a place
-in that test.
+checks both). The other prompts don't have that line. Adding it was tried on 2027-01-01
+([#500](https://github.com/JustinGOrefice/NoNews/pull/500)):
+
+- **Document identify** got worse. Of 138 answers on its eval, 23 were wrong with the line near the
+  top of the prompt and 22 with it at the end, against 8 and 9 in two runs without it.
+- **Format:** one story, r184, went from right in 10 of 10 runs to 7 of 10.
+- **Same event, the two local screens and document pick** have no eval, so a loss there wouldn't
+  have shown.
+- **The classifier's** line changes the policy version, so it needs the release rule's eval first.
 
 ## Policy version
 
