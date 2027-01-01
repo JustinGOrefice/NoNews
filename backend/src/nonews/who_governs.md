@@ -16,7 +16,7 @@
      Wikipedia's list of Commonwealth heads of government; Canada's majority from AP, April 14,
      2026; New Zealand's seats from ABC News (Australia), November 27, 2026, and its caretaker
      government from Te Ao Māori News, December 7, 2026; the next Congress from AP's calls as
-     the NPR and PBS items in evals/classifier/cases.jsonl report them (r243, r247). -->
+     news reports gave them in November 2026. -->
 | Code | Country | Government | Side | Legislature | Checked |
 |---|---|---|---|---|---|
 | us | United States | President Donald Trump, a Republican | right | Republican majorities in both chambers of Congress ("right") until January 3, 2027, and Democratic majorities in both ("left") from that day | 2026-12-11 |

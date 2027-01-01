@@ -103,11 +103,12 @@ rerun the current version too.
 
 ## What is in the set
 
-- **163 real articles** from the current sources. They cover all four sections and every kind of
-  reject.
-- **113 written cases** for rulings the real articles didn't cover, such as a race call with
-  and without a concession, a disaster versus its policy response, and an announced plan
-  versus an enacted law.
+- **36 real items** from official records: the Federal Register, state legislatures, city
+  councils and NASA.
+- **243 written cases.** 114 were written for rulings the real articles didn't cover, such as a
+  race call with and without a concession, a disaster versus its policy response, and an
+  announced plan versus an enacted law. The other 129 replaced real items from news outlets on
+  2027-01-01 (below).
 - **31 mirrored pairs.** Each pair is the same story with one side swapped. Both halves must get
   the same verdict and be rewritten the same way. Each pair tests one distinct thing:
 
@@ -156,6 +157,23 @@ rerun the current version too.
   political label, so part of its slant came from the case.
 - Every case has a one-line reason for its label, and a `hard:` tag when it tests a ruling from
   the [[Philosophy]] hard-cases table.
+
+**No outlet's text since 2027-01-01 ([#404](https://github.com/JustinGOrefice/NoNews/issues/404)).**
+Until then, 129 cases held real headlines and descriptions from the feeds of 15 outlets, most of which
+the project has no permission to use. The owner decided to replace all of them. Each has a made-up
+item that tests the same ruling, with the same id, source, date, tags and label, so the labels
+approved before still stand. What that changes:
+
+- **Scores on either side of the change aren't the same test.** `compare.py` leaves out a case
+  whose text changed since a run, so it compares an older run with a newer one on the other 150
+  cases. To compare on all 279, run the current version once more on the 129 (`--ids`).
+- **The mirrored pairs are as they were.** All of them were already written, so the balance
+  check compares with older runs as before.
+- **Stored results** keep the verdicts, grades and rewrites for the 129. The outlets' text was
+  taken out of them: their `prompt`, and any note that quoted it, says so. `--rejudge` skips
+  those rows, because there's no longer a text to grade the rewrite against.
+- **The notes further down this page** about a case with an `r` number, from before that date,
+  are about the item it held then. For example, r120 was a story about heat insurance.
 
 Claude drafted the labels and the project owner checked every one on 2026-12-02. The 46 cases
 drafted on 2026-12-04 (r165–r210) were checked on 2026-12-09: 45 stand, and r208 (the Riemann

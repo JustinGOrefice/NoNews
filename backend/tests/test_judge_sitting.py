@@ -25,6 +25,7 @@ CASES = [
 PAIRED = ["m1", "m2", "n1", "n2"]
 YES = {"include": True, "category": "decisions", "reject_reason": "none"}
 NO = {"include": False, "category": "none", "reject_reason": "trivial"}
+UNGRADED = {"grade": {"rewrite": None}, "meta": {"verdict": NO}}
 
 
 @pytest.fixture
@@ -183,3 +184,20 @@ def test_a_sitting_does_not_write_into_another_run(flow, monkeypatch, capsys):
     Judge(monkeypatch)
     assert sit(monkeypatch) == 2
     assert "v3 holds another run or sitting" in capsys.readouterr().err
+
+
+def test_a_rejudge_leaves_out_a_case_whose_text_changed_since(flow, monkeypatch):
+    # Its stored rewrite was written from the older text, so grading it against the new one
+    # would fail it for nothing (#404 replaced the text of 129 cases).
+    write_run(flow, "v1", ids=["c1"], text="Older\n\ntext")
+    with (flow / "v1" / "results.jsonl").open("a") as f:
+        f.write(json.dumps({"prompt_id": "m1", "rep": 0, "prompt": "Left\n\nl"} | UNGRADED) + "\n")
+    Judge(monkeypatch)
+    judged = []
+    monkeypatch.setattr(run_eval, "Backend", lambda args: None)
+    monkeypatch.setattr(
+        run_eval.Runner, "rejudge_case", lambda self, case, *_: judged.append(case["id"]) or "ok"
+    )
+    monkeypatch.setattr(sys, "argv", ["run_eval.py", "--rejudge", "v1", "--variant", "v3"])
+    run_eval.main()
+    assert judged == ["m1"]
