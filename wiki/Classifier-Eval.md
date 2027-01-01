@@ -842,8 +842,9 @@ the call, who won what). r11 is r9 plus three changes to `review_policy.md`:
 r10, the same headline and summary rules without the why_it_matters shapes, was replayed first
 and didn't help: law pairs 71% on r9 against 70%, race pairs 9% against 4%. The judges cited
 why_it_matters and dates, which r11 adds. Replayed on the same first answers, r11 took law pairs
-from 67% to 83% and race pairs from 8% to 62%. The replays and both drafts are kept on the
-`feature/reviewer-r10` branch, with tables in #352 and #318.
+from 67% to 83% and race pairs from 8% to 62%. The tables are in #352
+and #318. The replays and both drafts were on the `feature/reviewer-r10` branch, deleted on
+2027-01-01 because it held outlets' text (#404).
 
 **Four texts.** Both evals so far compare r11 with v0.6.9 + r9 (`37b614aed031`), using #354's runs as the
 current version: v138 for the full run, v139 for the pairs. The classifier's prompt is the same
