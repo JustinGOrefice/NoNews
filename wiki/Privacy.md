@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective 26 December 2026.** This is the privacy policy of the NoNews app for iPhone and
+**Effective 1 January 2027.** This is the privacy policy of the NoNews app for iPhone and
 Android, and of its web version at `nonews.dev`.
 
 **Who runs NoNews.** NoNews is run by the NoNews editor, who decides what NoNews keeps and why.
@@ -48,7 +48,7 @@ a page there tells the server which page you asked for. It keeps no record of th
 | Requests for stories, with your region if you set one (for example `us-oh`) | When you read | Nothing about you. If your region has its own local sources (a state, city or country), the server notes that someone asked for that region that day, so it keeps preparing its stories: only the region and the date, no time, count or anything else. Those notes are deleted after 30 days. |
 | "This was useful" or "not for me" (with the reason, and the topic, sport or team when you choose to see less of it), and whether a section had the right amount of stories | When you tap them | The story or section, your answer and the time |
 | A problem report: the reason and an optional note | When you send one | The story, the reason, the note and the time. The editor reads every report, and gets an email when new ones come in. The email names the story, the reason and the time, and says whether there is a note, but the note itself stays on the server. Please don't put personal information in the note. |
-| The weekly check-in: only whether the app was also opened the week before | At most once a week, on its own, unless you turn it off | The week and that yes or no |
+| The weekly check-in: only whether the app was also opened the week before | At most once a week, on its own, while it is on (below) | The week and that yes or no |
 
 Feedback, reports and check-ins are counted for the editor, to see whether NoNews is useful.
 They never change which stories you see. Because none of it is tied to you, the server can't
@@ -56,8 +56,8 @@ tell which answers are yours.
 
 **The weekly check-in** is NoNews's own count of returning readers, kept on NoNews's server. No
 analytics service is involved. You can turn it on or off on the About screen, under "Weekly
-check-in". Until you choose, it is off if your region is in the United Kingdom or the European
-Union, and on otherwise, including if you haven't set a region. While it is off, the app sends
+check-in". Until you choose, it is off if you haven't set a region, or if your region is in the
+United Kingdom or the European Union, and on for any other region. While it is off, the app sends
 no check-in at all.
 
 **Your internet address.** Every connection to a server shows it your internet address. The
