@@ -186,7 +186,7 @@ What decides the answers:
   (answer, reason, the see-less interest, time), problem reports (reason, optional note, time),
   and the weekly check-in (week, yes or no). Each row is deleted after 12 months, leaving only
   weekly counts (#421). The check-in can be turned off on the About screen, and starts off for a
-  region in the UK or the EU.
+  reader who has picked no region, or one in the UK or the EU.
 - **Sent and used, never tied to a reader:** the region in feed requests. For a region with
   local sources, the server stores that the region was asked for that day (scope and date only,
   for 30 days).

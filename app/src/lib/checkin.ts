@@ -73,15 +73,22 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Whether the check-in is on, and whether that's the reader's choice or the default. */
-export function useCheckins(): { on: boolean; chosen: boolean } {
+/**
+ * Whether the check-in is on, whether that's the reader's choice or the default, and whether
+ * they have picked a region, which sets the default.
+ */
+export function useCheckins(): { on: boolean; chosen: boolean; hasRegion: boolean } {
   const chosen = useSyncExternalStore(
     subscribe,
     () => choice,
     () => choice
   );
   const { region } = useInterests();
-  return { on: chosen ?? onByDefault(region), chosen: chosen !== null };
+  return {
+    on: chosen ?? onByDefault(region),
+    chosen: chosen !== null,
+    hasRegion: region !== null,
+  };
 }
 
 /** The Monday (UTC) that starts the week `when` falls in, as "2026-11-30". */
