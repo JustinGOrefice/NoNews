@@ -233,13 +233,53 @@ def test_a_city_that_refuses_waits_its_usual_interval(store, status):
     assert "boston-council" in later.calls
 
 
-def test_a_rate_limit_stops_the_other_cities(store):
+ELSEWHERE = ["chicago-council", "houston-council", "mesa-council"]  # not read from Legistar
+
+
+def test_a_rate_limit_stops_only_the_cities_on_that_service(store):
+    """#489: it used to stop Chicago, Houston and Mesa too."""
     cities = FakeCities(fail_on={"boston-council"}, status=429)
     report = pipeline.IngestReport()
     pipeline.fetch_city_decisions(store, cities, report, NOW)
-    assert cities.calls == ["baltimore-council", "boston-council"]
+    # Sacramento's and San José's minutes are in Legistar too, so they wait with the others.
+    assert cities.calls == ["baltimore-council", "boston-council", *ELSEWHERE]
     assert list(report.source_errors) == ["boston-council"]
-    assert store.failing_sources() == []  # a rate limit isn't the city failing
+    # No city's service publishes a quota, so this one is turning NoNews away.
+    assert [f["source_id"] for f in store.failing_sources()] == ["boston-council"]
+
+    other = FakeCities(fail_on={"houston-council"}, status=429)
+    pipeline.fetch_city_decisions(store, other, pipeline.IngestReport(), NOW + timedelta(days=1))
+    assert other.calls == [c for c in OPEN if c != "boston-council"] + ["boston-council"]
+
+
+def test_a_city_over_its_limit_every_time_doesnt_hold_up_the_rest(store):
+    """It was asked first again on every run, and stopped the same cities again (#489)."""
+    for run in range(2):
+        cities = FakeCities(fail_on={"boston-council"}, status=429)
+        now = NOW + timedelta(minutes=30 * run)
+        pipeline.fetch_city_decisions(store, cities, pipeline.IngestReport(), now)
+    assert cities.calls == [
+        c for c in OPEN if c not in {"baltimore-council", "boston-council", *ELSEWHERE}
+    ] + ["boston-council"]
+
+
+def test_a_service_over_its_limit_is_asked_once_a_run_and_every_city_is_listed(store):
+    """One request a run, to another city each time, so that the editor learns of them all."""
+    legistar = [c for c in OPEN if c not in ELSEWHERE]
+    asked = []
+    for run in range(2 * len(legistar)):
+        cities = FakeCities(fail_on=legistar, status=429)
+        now = NOW + timedelta(minutes=30 * run)
+        pipeline.fetch_city_decisions(store, cities, pipeline.IngestReport(), now)
+        [city] = [c for c in cities.calls if c not in ELSEWHERE]
+        asked.append(city)
+    assert asked == legistar * 2
+    assert [f["source_id"] for f in store.failing_sources()] == legistar
+
+    back = FakeCities()
+    pipeline.fetch_city_decisions(store, back, pipeline.IngestReport(), NOW + timedelta(days=1))
+    assert set(legistar) <= set(back.calls)
+    assert store.failing_sources() == []
 
 
 @pytest.mark.parametrize(

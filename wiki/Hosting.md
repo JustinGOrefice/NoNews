@@ -206,8 +206,8 @@ a service that takes many sources down is one or two emails. One Open States key
 legislature, and NoNews stops at the first state that refuses it, so that email names one state and
 says that none is being read.
 
-It covers the sources under "Failing now" ([[Backend Setup]]), so not an API's rate limit, a paused
-source, or one NoNews hasn't asked for 2 days, for example because its key was removed. A city's
+It covers the sources under "Failing now" ([[Backend Setup]]), so not an API's rate limit (a city's
+counts), a paused source, or one NoNews hasn't asked for 2 days, for example because its key was removed. A city's
 daily check for vetoes, or for overrides, is counted by itself: if it fails for 3 days while the
 city's decisions are read, the email names the check. Until the veto check works, a decision the
 mayor vetoed can stay up as passed. Until the override check works, one the council then passed over

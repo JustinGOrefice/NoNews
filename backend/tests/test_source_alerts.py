@@ -156,6 +156,24 @@ def test_an_apis_rate_limit_isnt_a_failing_source(store, alert):
     assert not alert.check(START + 4 * DAY)
 
 
+def test_a_city_rate_limited_for_days_is_a_failing_source(store, alert, outbox):
+    """#489: its service publishes no quota, so like a feed it's turning NoNews away. So is one
+    that does it to a city's veto check alone."""
+    request = httpx.Request("GET", "https://example.org")
+    limited = httpx.HTTPStatusError(
+        "Legistar boston answered 429", request=request, response=httpx.Response(429)
+    )
+    for hours in range(0, 78, 6):
+        now = START + hours * HOUR
+        pipeline.failed(store, IngestReport(), "boston-council", limited, now)
+        pipeline.failed(
+            store, IngestReport(), "denver-council", limited, now, check="veto:denver-council"
+        )
+    assert alert.check(START + 3 * DAY)
+    assert "Legistar boston answered 429" in body(outbox.sent[0])
+    assert "denver-council veto check" in body(outbox.sent[0])
+
+
 def test_a_feed_that_answers_429_is_a_failing_source(store, alert, outbox):
     """NoNews has no quota at a feed, so the site is turning it away."""
     for hours in range(0, 78, 6):
