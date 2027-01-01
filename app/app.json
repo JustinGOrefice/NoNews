@@ -8,13 +8,13 @@
     "scheme": "nonews",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.justingorefice.nonews",
+      "bundleIdentifier": "dev.nonews.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.justingorefice.nonews",
+      "package": "dev.nonews.app",
       "adaptiveIcon": {
         "backgroundColor": "#F4F1EA",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
