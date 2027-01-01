@@ -362,9 +362,10 @@ PAUSED_SOURCES: tuple[Source, ...] = (
     # Paused 2026-12-24 (#404): ABC Australia's terms keep its content to "personal,
     # non-commercial use", with no derivative works without its written permission. Knowable's
     # republishing rules ask for its approval before a headline is changed, and allow no
-    # "automatic or wholesale" republishing. CBC's help page says other uses of its text need a
-    # licence; CBC's terms page itself is still unread. Their words are in the wiki (Editorial
-    # Policy Review). With these, every country's public broadcaster is paused.
+    # "automatic or wholesale" republishing. CBC's terms (section 2b, read 2027-01-01) say any
+    # use of its feeds "other than for private purposes" needs an agreement with it. Their words
+    # are in the wiki (Editorial Policy Review). With these, every country's public broadcaster is
+    # paused.
     Source(
         id="cbc-politics",
         name="CBC News: Politics",

@@ -195,7 +195,9 @@
      the other containers or a private network. It reads at most 20 MB of a feed and 50 MB of
      any other answer, unzipped, and the first 500 pages of a PDF. An article's link reaches
      readers only as HTTPS: a plain HTTP link is moved to HTTPS, and any other kind is dropped.
-     The minutes readers take a minutes file only from the city's own site.
+     The minutes readers take a minutes file only from the city's own site. For Sacramento and San
+     José that is the Legistar site that keeps the city's files, and minutes listed anywhere else
+     show as that city failing ([#495](https://github.com/JustinGOrefice/NoNews/issues/495)).
 2. **Prefilter** ([`prefilter.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/prefilter.py)): cheap keyword rules reject
    obvious noise ("slams", "red carpet") before any AI call.
 3. **Classifier** ([`classify.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/src/nonews/classify.py)): Claude (`claude-opus-5-5`)
