@@ -150,6 +150,8 @@ def test_relative_minutes_links_stay_on_the_citys_own_site():
         <a href="@evil.example/20261105.pdf">minutes</a>
         <a href="//evil.example/20261106.pdf">minutes</a>
         <a href="//www.houstontx.gov/a/20261107.pdf">minutes</a>
+        <a href="//[x/20261108.pdf">minutes</a>
+        <a href="https://[www.houstontx.gov/a/20261109.pdf">minutes</a>
     """
     folder = f"{SITE}/citysec/agenda"  # the archive page's own
     assert minutes_links(index) == [
