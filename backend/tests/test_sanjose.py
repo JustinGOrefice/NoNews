@@ -394,6 +394,35 @@ def test_sanjose_failures(caplog):
     assert "no adopted ordinances or resolutions in the 2026-11-03 minutes" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("matters", "attachments"),
+    [
+        ([], []),  # no such item
+        ([{"MatterId": 16491}], []),
+        ([{"MatterId": 16491}], [attachment("Nov 10 CC Mins", NOV10)]),  # renamed
+        ([{"MatterId": 16491}], [attachment("Letter from the Public", f"{FILES}/letter.pdf")]),
+    ],
+)
+def test_no_minutes_at_all_is_an_unexpected_answer(matters, attachments):
+    """#490: it used to look like a council with nothing new."""
+    client, _ = sanjose(
+        {f"{API}/matters": matters, f"{API}/matters/16491/attachments": attachments}
+    )
+    with pytest.raises(UnexpectedAnswerError, match=r"^San José Legistar lists no council"):
+        client.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2))
+
+
+def test_minutes_older_than_the_look_back_are_a_quiet_council():
+    client, requests = sanjose(
+        {
+            f"{API}/matters": [{"MatterId": 16491}],
+            f"{API}/matters/16491/attachments": [attachment("(c) 10/06/2026 CC Minutes", OCT06)],
+        }
+    )
+    assert client.passed(SANJOSE, date(2026, 10, 20), date(2026, 12, 2)) == []
+    assert OCT06 not in {str(r.url) for r in requests}
+
+
 def test_councils_send_sanjose_to_its_minutes():
     client, requests = sanjose({**LEGISTAR, NOV10: make_pdf(REVISED)})
     councils = Councils(Legistar(), minutes={"sanjose": client})

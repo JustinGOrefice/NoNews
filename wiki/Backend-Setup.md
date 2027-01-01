@@ -479,7 +479,10 @@ outcome, so this outlasts the run's own report and Docker's logs. One source fai
 stops the run: the others are still fetched and everything is still classified. A state, city
 or scores source that answers with something unexpected (a maintenance page in place of JSON,
 a broken minutes file) waits its usual interval before it's asked again
-([#164](https://github.com/JustinGOrefice/NoNews/issues/164)). So does a city that refuses the
+([#164](https://github.com/JustinGOrefice/NoNews/issues/164)). For Houston, Mesa, Sacramento and
+San José, so is an answer that lists no council minutes at all, not even old ones: the page or the
+files have changed, and the council would otherwise look like one with nothing new
+([#490](https://github.com/JustinGOrefice/NoNews/issues/490)). So does a city that refuses the
 request (401 or 403: a block, or a token it won't take), since a source that says no isn't
 asked every 30 minutes; once the token is fixed or the block lifts, the city comes back within
 that interval, 6 hours for most

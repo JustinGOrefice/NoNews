@@ -130,8 +130,8 @@ class SacramentoMinutes:
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions from meetings between `since` and today. Raises httpx.HTTPError when
-        Legistar fails, and UnexpectedAnswerError when it lists minutes on another site than
-        FILE_SITE; a minutes file that fails is skipped."""
+        Legistar fails, and UnexpectedAnswerError when it lists no minutes at all or some on
+        another site than FILE_SITE; a minutes file that fails is skipped."""
         today = today or datetime.now(UTC).date()
         city = CITIES_BY_SLUG[source.id.removesuffix("-council")]
         articles: dict[str, RawArticle] = {}
@@ -147,19 +147,28 @@ class SacramentoMinutes:
         return list(articles.values())
 
     def minutes_files(self, city: City, since: date) -> list[str]:
-        """The council's minutes files that may hold meetings since `since`, newest first."""
+        """The council's minutes files that may hold meetings since `since`, newest first. None
+        in any item filed since FILED_BEFORE that day raises UnexpectedAnswerError: that is five
+        months on a normal run, and minutes lag their meetings by eleven weeks at most, so the
+        items or the files have another name now, and the council would look quiet (#490)."""
         params = {
             "$filter": f"substringof('{MINUTES_TITLE}',MatterTitle) and MatterIntroDate ge "
             f"datetime'{(since - FILED_BEFORE).isoformat()}'",
             "$orderby": "MatterIntroDate desc",
         }
         urls = []
+        listed = False
         for matter in self._json(f"{API}/{city.client}/matters", params):
             title = str(matter.get("MatterTitle") or "")
             if not is_council_minutes(title) or not matter.get("MatterId"):
                 continue
-            attachments = f"{API}/{city.client}/matters/{matter['MatterId']}/attachments"
-            urls += minutes_pdfs(self._json(attachments), since)
+            attachments = self._json(
+                f"{API}/{city.client}/matters/{matter['MatterId']}/attachments"
+            )
+            listed = listed or any(is_minutes_file(a) for a in attachments)
+            urls += minutes_pdfs(attachments, since)
+        if not listed:
+            raise UnexpectedAnswerError("Sacramento minutes: Legistar lists no council minutes")
         return urls
 
     def _json(self, url: str, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
@@ -189,17 +198,23 @@ def is_council_minutes(title: str) -> bool:
     return _COUNCIL_MINUTES.fullmatch(title) is not None
 
 
+def is_minutes_file(attachment: dict[str, Any]) -> bool:
+    """Whether a minutes item's attachment is the minutes: its staff report PDF."""
+    name = str(attachment.get("MatterAttachmentName") or "")
+    url = str(attachment.get("MatterAttachmentHyperlink") or "")
+    return "STAFF REPORT" in name.upper() and url.lower().endswith(".pdf")
+
+
 def minutes_pdfs(attachments: list[dict[str, Any]], since: date) -> list[str]:
     """The item's minutes: its staff report PDF, unless it last changed before `since` (then
     every meeting in it is older). One on another site raises UnexpectedAnswerError: skipped,
     it would look like a council with nothing new if Legistar moved its files (#495)."""
     urls = []
     for a in attachments:
-        url = str(a.get("MatterAttachmentHyperlink") or "")
-        name = str(a.get("MatterAttachmentName") or "")
-        changed = str(a.get("MatterAttachmentLastModifiedUtc") or "")[:10]
-        if "STAFF REPORT" not in name.upper() or not url.lower().endswith(".pdf"):
+        if not is_minutes_file(a):
             continue
+        url = str(a["MatterAttachmentHyperlink"])
+        changed = str(a.get("MatterAttachmentLastModifiedUtc") or "")[:10]
         if changed and changed < since.isoformat():
             continue
         link = own_link(url, FILE_SITE)

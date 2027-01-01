@@ -148,8 +148,8 @@ class SanJoseMinutes:
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions in the minutes of meetings held between `since` and today. Raises
-        httpx.HTTPError when Legistar fails, and UnexpectedAnswerError when it lists minutes on
-        another site than FILE_SITE; a minutes file that fails is skipped."""
+        httpx.HTTPError when Legistar fails, and UnexpectedAnswerError when it lists no minutes
+        at all or some on another site than FILE_SITE; a minutes file that fails is skipped."""
         today = today or datetime.now(UTC).date()
         city = CITIES_BY_SLUG[source.id.removesuffix("-council")]
         items = self._list(
@@ -161,13 +161,20 @@ class SanJoseMinutes:
             },
         )
         found: dict[str, tuple[date, bool]] = {}
+        listed = False
         for item in items:
             if not item.get("MatterId"):
                 continue
             attached = self._list(f"{API}/matters/{int(item['MatterId'])}/attachments")
             for url, held, revised in minutes_attachments(attached):
+                listed = True
                 if since <= held <= today:
                     found[minutes_file(url)] = (held, revised)
+        if not listed:
+            # Not even minutes too old to read, in the items of the last eleven weeks or more. The
+            # council's longest break is July, so the items or the files have another name now, and
+            # the council would look quiet (#490).
+            raise UnexpectedAnswerError("San José Legistar lists no council minutes")
         articles: dict[str, RawArticle] = {}
         # Revised minutes first, so that their wording wins over the first version's.
         for url, (held, _) in sorted(found.items(), key=lambda f: (f[1][1], f[1][0]), reverse=True):

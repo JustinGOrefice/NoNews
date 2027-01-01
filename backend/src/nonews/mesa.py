@@ -31,6 +31,7 @@ import httpx
 from pypdf.errors import PdfReadError
 
 from .fetch import RawArticle, article_id, clean_text, http_client, own_link, pdf_pages
+from .national_laws import UnexpectedAnswerError
 from .sources import CITIES_BY_SLUG, City, Source
 
 log = logging.getLogger(__name__)
@@ -145,11 +146,19 @@ class MesaMinutes:
 
     def passed(self, source: Source, since: date, today: date | None = None) -> list[RawArticle]:
         """Decisions in the minutes of meetings held between `since` and today. Raises
-        httpx.HTTPError when the archive page fails; a minutes file that fails is skipped."""
+        httpx.HTTPError when the archive page fails, and UnexpectedAnswerError when it lists no
+        minutes at all; a minutes file that fails is skipped."""
         today = today or datetime.now(UTC).date()
         city = CITIES_BY_SLUG[source.id.removesuffix("-council")]
         articles: list[RawArticle] = []
-        for url, held in minutes_links(self._get(INDEX).text):
+        links = minutes_links(self._get(INDEX).text)
+        if not links:
+            # The page always lists past meetings, over a year of them. Without any it has changed,
+            # and the council would look like one with nothing new (#490).
+            raise UnexpectedAnswerError(
+                "Mesa City Clerk: the archive page lists no council minutes"
+            )
+        for url, held in links:
             if not since <= held <= today:
                 continue
             try:
