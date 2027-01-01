@@ -96,6 +96,8 @@ class IngestReport:
     revised_meanwhile: int = 0  # the source text changed while its answer was awaited: pending
     busy: list[str] = field(default_factory=list)  # parts another ingest was running: skipped
     source_errors: dict[str, str] = field(default_factory=dict)
+    # The cities' services (City.service) that answered 429: not asked again this run.
+    limited: list[str] = field(default_factory=list)
 
 
 def failed(  # noqa: PLR0913
@@ -110,7 +112,7 @@ def failed(  # noqa: PLR0913
     """A source's fetch failed: in this run's report, and kept until it next works. A rate
     limit is in the report only: NoNews used up its own quota, and the source isn't broken. A
     city's is kept, though, as a feed's is: the cities' services publish no quota, so one that
-    answers 429 is turning NoNews away (#489).
+    answers 429 is turning NoNews away, and nothing more is asked of it this run (#489).
 
     `check` is the key of a city's veto or override check, when that is what failed. It's kept
     apart from the city's decisions: each good read of those would clear it. While the decisions
@@ -122,8 +124,10 @@ def failed(  # noqa: PLR0913
         # whole, and emailed to the editor through a mail service (alerts.py).
         error = "LocalProtocolError: the request couldn't be sent: check its API key in .env"
     report.source_errors[source_id] = error
-    if rate_limited(e) and source_id not in CITY_SOURCE_IDS:
-        return
+    if rate_limited(e):
+        if source_id not in CITY_SOURCE_IDS:
+            return
+        report.limited.append(city_of(ALL_SOURCES_BY_ID[source_id]).service)
     if check and store.failing_since(source_id) is not None:
         return
     store.fetch_failed(check or source_id, error, now)
@@ -308,11 +312,15 @@ def _city_since(store: Store, source: Source, now: datetime) -> date:
 
 def _cities_in_turn(store: Store) -> list[Source]:
     """The cities, in the order a run asks them: those that work first, then the failing ones,
-    the one that failed longest ago first. A rate limit ends the run's requests to that service,
-    so in a fixed order one city turned away every time would keep those after it from ever
-    being asked (#489). When the whole service turns NoNews away, each run asks another city, so
-    each is listed as failing within a day."""
-    failed_at = {f["source_id"]: f["last_failed"] for f in store.failing_sources()}
+    the one that failed longest ago first. A city whose veto or override check fails counts as
+    failing. A rate limit ends the run's requests to that service, so in a fixed order one city
+    turned away every time would keep those after it from ever being asked (#489). When the whole
+    service turns NoNews away, each run asks another city, so each is listed as failing within
+    about a day."""
+    failed_at: dict[str, datetime] = {}
+    for failing in store.failing_sources():
+        city = failing["source_id"].rpartition(":")[2]  # a check's key is "veto:<source id>"
+        failed_at[city] = max(failing["last_failed"], failed_at.get(city, failing["last_failed"]))
     never = datetime.min.replace(tzinfo=UTC)
     return sorted(CITY_SOURCES, key=lambda s: failed_at.get(s.id, never))
 
@@ -321,10 +329,9 @@ def fetch_city_decisions(
     store: Store, cities: Councils, report: IngestReport, now: datetime | None = None
 ) -> None:
     now = now or datetime.now(UTC)
-    limited: set[str] = set()  # the services that answered 429: not asked again this run
     for source in _cities_in_turn(store):
         city = city_of(source)
-        if not cities.ready(source) or city.service in limited:
+        if not cities.ready(source) or city.service in report.limited:
             continue  # a city that needs a token, without one, or whose service is over its limit
         key = f"{city.system}:{source.id}"
         last = store.last_polled(key)
@@ -335,8 +342,6 @@ def fetch_city_decisions(
             except httpx.HTTPError as e:
                 failed(store, report, source.id, e, now)
                 log.warning("City council fetch failed for %s: %s", source.id, e)
-                if rate_limited(e):
-                    limited.add(city.service)
                 if refused(e):
                     store.mark_polled(key, now)
                 continue  # nor its vetoes: the service is failing
@@ -355,7 +360,8 @@ def fetch_city_decisions(
             store.mark_polled(key, now)
         if city.system in VETO_SYSTEMS:  # each on its own schedule
             withdraw_vetoed(store, cities, source, report, now)
-            restore_overridden(store, cities, source, report, now)
+            if city.service not in report.limited:
+                restore_overridden(store, cities, source, report, now)
 
 
 def withdraw_vetoed(

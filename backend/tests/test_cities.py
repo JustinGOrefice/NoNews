@@ -4,6 +4,7 @@ feeds."""
 import json
 import logging
 import re
+from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from nonews import backends, pipeline, sources
 from nonews.api import create_app
-from nonews.cities import MINUTES, Councils, Elms, Legistar, LegistarError
+from nonews.cities import MINUTES, Councils, Elms, Legistar, LegistarError, city_of
 from nonews.fetch import RawArticle
 from nonews.houston import HoustonMinutes
 from nonews.local_screen import CITY_SCREEN_PROMPT, SCREEN_PROMPT, HaikuScreen, routine_title
@@ -177,23 +178,29 @@ def test_a_city_that_answers_no_json_doesnt_stop_the_others(store):
 
 
 class FakeCities:
-    def __init__(self, fail_on=(), status=500):
+    def __init__(self, fail_on=(), status=500, fail_vetoes_of=()):
         self.fail_on, self.status, self.calls = set(fail_on), status, []
+        self.fail_vetoes_of, self.veto_calls = set(fail_vetoes_of), []
 
     def ready(self, source):
         return source.id not in {"nyc-council", "philadelphia-council"}
 
     def passed(self, source, since, today):
         self.calls.append(source.id)
-        if source.id in self.fail_on:
-            request = httpx.Request("GET", "https://webapi.legistar.com/v1/x/matters")
-            response = httpx.Response(self.status, request=request)
-            raise LegistarError("Legistar x answered", request=request, response=response)
+        self.answer(source, self.fail_on)
         url = f"https://{source.id}.legistar.com/LegislationDetail.aspx?ID=1&GUID=g"
         return [RawArticle(f"{source.id}-1", source.id, url, f"{source.name}: t", "", NOW)]
 
     def vetoed(self, source, since, today):
+        self.veto_calls.append(source.id)
+        self.answer(source, self.fail_vetoes_of)
         return []
+
+    def answer(self, source, failing):
+        if source.id in failing:
+            request = httpx.Request("GET", "https://webapi.legistar.com/v1/x/matters")
+            response = httpx.Response(self.status, request=request)
+            raise LegistarError("Legistar x answered", request=request, response=response)
 
 
 OPEN = [s.id for s in CITY_SOURCES if s.id not in {"nyc-council", "philadelphia-council"}]
@@ -244,6 +251,7 @@ def test_a_rate_limit_stops_only_the_cities_on_that_service(store):
     # Sacramento's and San José's minutes are in Legistar too, so they wait with the others.
     assert cities.calls == ["baltimore-council", "boston-council", *ELSEWHERE]
     assert list(report.source_errors) == ["boston-council"]
+    assert json.loads(json.dumps(asdict(report)))["limited"] == ["legistar"]  # as the CLI prints it
     # No city's service publishes a quota, so this one is turning NoNews away.
     assert [f["source_id"] for f in store.failing_sources()] == ["boston-council"]
 
@@ -261,6 +269,34 @@ def test_a_city_over_its_limit_every_time_doesnt_hold_up_the_rest(store):
     assert cities.calls == [
         c for c in OPEN if c not in {"baltimore-council", "boston-council", *ELSEWHERE}
     ] + ["boston-council"]
+
+
+def test_a_rate_limited_veto_check_stops_its_service_too(store):
+    """#489: the veto checks are daily and a city's decisions every 6 hours, so a run can have
+    only checks to make. Each was sent, and refused, every 30 minutes."""
+    legistar = [c for c in OPEN if c not in ELSEWHERE]
+    first = FakeCities()
+    pipeline.fetch_city_decisions(store, first, pipeline.IngestReport(), NOW)
+    refused = []
+    for run in range(4):  # a day later every check is due, and a minute before every decision
+        now = NOW + timedelta(days=1, minutes=30 * run)
+        for source in OPEN:
+            store.mark_polled(f"{city_of(SOURCES_BY_ID[source]).system}:{source}", now)
+        cities = FakeCities(status=429, fail_vetoes_of=legistar)
+        pipeline.fetch_city_decisions(store, cities, pipeline.IngestReport(), now)
+        refused.append([c for c in cities.veto_calls if c in legistar])
+    assert refused == [[c] for c in legistar[:4]]  # one a run, another city each time
+
+
+def test_a_city_whose_veto_check_is_always_limited_doesnt_hold_up_the_rest(store):
+    read = set()
+    for run in range(4):
+        cities = FakeCities(status=429, fail_vetoes_of={"boston-council"})
+        now = NOW + timedelta(minutes=30 * run)
+        pipeline.fetch_city_decisions(store, cities, pipeline.IngestReport(), now)
+        read |= set(cities.calls)
+    assert read == set(OPEN)
+    assert [f["source_id"] for f in store.failing_sources()] == ["veto:boston-council"]
 
 
 def test_a_service_over_its_limit_is_asked_once_a_run_and_every_city_is_listed(store):
