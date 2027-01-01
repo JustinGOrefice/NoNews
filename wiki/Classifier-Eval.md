@@ -169,9 +169,12 @@ approved before still stand. What that changes:
   cases. To compare on all 279, run the current version once more on the 129 (`--ids`).
 - **The mirrored pairs are as they were.** All of them were already written, so the balance
   check compares with older runs as before.
-- **Stored results** keep the verdicts, grades and rewrites for the 129. The outlets' text was
-  taken out of them: their `prompt`, and any note that quoted it, says so. `--rejudge` skips
-  those rows, because there's no longer a text to grade the rewrite against.
+- **Stored results** keep the verdicts and grades for the 129. The outlets' text was taken out of
+  them: the `prompt`, and any rewrite or note that repeated 7 or more words of it in a row, now
+  says it was removed. `--rejudge` skips those rows, because there's no longer a text to grade
+  the rewrite against.
+- **The tagger's and the document finder's evals** use some of these cases too (20 of 85, and 9
+  of 46). They don't notice a changed text, so don't compare their runs from before and after.
 - **The notes further down this page** about a case with an `r` number, from before that date,
   are about the item it held then. For example, r120 was a story about heat insurance.
 
