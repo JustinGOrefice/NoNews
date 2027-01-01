@@ -173,6 +173,7 @@ class FakeFootball:
     leagues = frozenset({"premier-league"})
     every = RESULTS_EVERY
     failures_wait = False
+    catches_up = True
 
     def __init__(self, status=None):
         self.status, self.calls = status, []

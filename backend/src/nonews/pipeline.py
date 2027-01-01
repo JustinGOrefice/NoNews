@@ -96,6 +96,8 @@ class IngestReport:
     revised_meanwhile: int = 0  # the source text changed while its answer was awaited: pending
     busy: list[str] = field(default_factory=list)  # parts another ingest was running: skipped
     source_errors: dict[str, str] = field(default_factory=dict)
+    # The cities' services (City.service) that answered 429: not asked again this run.
+    limited: list[str] = field(default_factory=list)
 
 
 def failed(  # noqa: PLR0913
@@ -108,7 +110,9 @@ def failed(  # noqa: PLR0913
     check: str | None = None,
 ) -> None:
     """A source's fetch failed: in this run's report, and kept until it next works. A rate
-    limit is in the report only: NoNews used up its own quota, and the source isn't broken.
+    limit is in the report only: NoNews used up its own quota, and the source isn't broken. A
+    city's is kept, though, as a feed's is: the cities' services publish no quota, so one that
+    answers 429 is turning NoNews away, and nothing more is asked of it this run (#489).
 
     `check` is the key of a city's veto or override check, when that is what failed. It's kept
     apart from the city's decisions: each good read of those would clear it. While the decisions
@@ -120,11 +124,17 @@ def failed(  # noqa: PLR0913
         # whole, and emailed to the editor through a mail service (alerts.py).
         error = "LocalProtocolError: the request couldn't be sent: check its API key in .env"
     report.source_errors[source_id] = error
-    if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
-        return
+    if rate_limited(e):
+        if source_id not in CITY_SOURCE_IDS:
+            return
+        report.limited.append(city_of(ALL_SOURCES_BY_ID[source_id]).service)
     if check and store.failing_since(source_id) is not None:
         return
     store.fetch_failed(check or source_id, error, now)
+
+
+def rate_limited(e: Exception) -> bool:
+    return isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY
 
 
 def unexpected(  # noqa: PLR0913
@@ -300,14 +310,29 @@ def _city_since(store: Store, source: Source, now: datetime) -> date:
     return (max(answered, now - CITY_GAP_MAX) - lookback).date()
 
 
+def _cities_in_turn(store: Store) -> list[Source]:
+    """The cities, in the order a run asks them: those that work first, then the failing ones,
+    the one that failed longest ago first. A city whose veto or override check fails counts as
+    failing. A rate limit ends the run's requests to that service, so in a fixed order one city
+    turned away every time would keep those after it from ever being asked (#489). When the whole
+    service turns NoNews away, each run asks another city, so each is listed as failing within
+    about a day."""
+    failed_at: dict[str, datetime] = {}
+    for failing in store.failing_sources():
+        city = failing["source_id"].rpartition(":")[2]  # a check's key is "veto:<source id>"
+        failed_at[city] = max(failing["last_failed"], failed_at.get(city, failing["last_failed"]))
+    never = datetime.min.replace(tzinfo=UTC)
+    return sorted(CITY_SOURCES, key=lambda s: failed_at.get(s.id, never))
+
+
 def fetch_city_decisions(
     store: Store, cities: Councils, report: IngestReport, now: datetime | None = None
 ) -> None:
     now = now or datetime.now(UTC)
-    for source in CITY_SOURCES:
-        if not cities.ready(source):
-            continue  # a city that needs a token, without one
+    for source in _cities_in_turn(store):
         city = city_of(source)
+        if not cities.ready(source) or city.service in report.limited:
+            continue  # a city that needs a token, without one, or whose service is over its limit
         key = f"{city.system}:{source.id}"
         last = store.last_polled(key)
         if last is None or now - last >= (city.every or CITY_EVERY):
@@ -317,8 +342,6 @@ def fetch_city_decisions(
             except httpx.HTTPError as e:
                 failed(store, report, source.id, e, now)
                 log.warning("City council fetch failed for %s: %s", source.id, e)
-                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
-                    break  # over a rate limit: the other cities wait for a later run
                 if refused(e):
                     store.mark_polled(key, now)
                 continue  # nor its vetoes: the service is failing
@@ -337,7 +360,8 @@ def fetch_city_decisions(
             store.mark_polled(key, now)
         if city.system in VETO_SYSTEMS:  # each on its own schedule
             withdraw_vetoed(store, cities, source, report, now)
-            restore_overridden(store, cities, source, report, now)
+            if city.service not in report.limited:
+                restore_overridden(store, cities, source, report, now)
 
 
 def withdraw_vetoed(
@@ -509,12 +533,36 @@ def with_summaries(
 
 
 # Final scores: each source at most hourly (results.RESULTS_EVERY), for yesterday and today (UTC),
-# which covers evening games in the Americas that end after midnight UTC. One request a source, up
-# to results.MAX_PAGES, though two days of a league's games fit in one: to BALLDONTLIE, 4 an hour,
-# 5 in a month with one league's playoffs and 6 in September and October (the WNBA's and MLB's),
-# and 1 to football-data.org, 2 from February to June (the Champions League's knockout rounds).
+# which covers evening games in the Americas that end after midnight UTC, and after an outage for
+# the days it missed too (_results_days). One request a source, up to results.MAX_PAGES, though
+# two days of a league's games fit in one: to BALLDONTLIE, 4 an hour, 5 in a month with one
+# league's playoffs and 6 in September and October (the WNBA's and MLB's), and 1 to
+# football-data.org, 2 from February to June (the Champions League's knockout rounds).
 # College Football Data and College Basketball Data share an allowance by the month, so they're
 # asked less often (college_football.py, college_basketball.py).
+#
+# The furthest back a scores source is asked after an outage. An older score is hardly news: the
+# app's Sports shows the last three days, and only a playoff's under "Show earlier stories". Eight
+# days of the busiest league's games (MLB's, 15 on a full day) fit well within results.MAX_PAGES.
+RESULTS_GAP_MAX = timedelta(days=7)
+
+
+def _results_days(store: Store, reader: ResultsReader, source: Source, now: datetime) -> list[date]:
+    """The days (UTC) a poll asks a scores source about: the day before it last answered, to
+    today. So a game that ended while the service or the worker was down is read once the source
+    answers again (#487). On a normal run that's yesterday and today, and for the first poll after
+    midnight UTC the day before too.
+
+    A source that has never answered counts from its first failure (a rate limit isn't kept as
+    one, see `failed`), and one never asked before from now. So does one whose reader looks back
+    by itself."""
+    answered = now
+    if reader.catches_up:
+        answered = store.last_ok(source.id) or store.failing_since(source.id) or now
+    first = max(answered - timedelta(days=1), now - RESULTS_GAP_MAX).date()
+    return [first + timedelta(days=n) for n in range((now.date() - first).days + 1)]
+
+
 def fetch_results(
     store: Store,
     results: Sequence[ResultsReader],
@@ -524,7 +572,6 @@ def fetch_results(
     """Each scores service's leagues: BALLDONTLIE's and football-data.org's (#74), and the
     playoffs and knockout rounds everyone sees (#404, #461, #464)."""
     now = now or datetime.now(UTC)
-    days = [(now - timedelta(days=1)).date(), now.date()]
     for reader in results:
         for source in (*RESULTS_SOURCES, *POSTSEASON_SOURCES):
             if source.league not in reader.leagues:
@@ -534,14 +581,14 @@ def fetch_results(
             if last is not None and now - last < reader.every:
                 continue
             try:
-                games = reader.finals(source, days)
+                games = reader.finals(source, _results_days(store, reader, source, now))
             except httpx.HTTPError as e:
                 failed(store, report, source.id, e, now)
                 log.warning("%s failed for %s: %s", reader.name, source.id, e)
                 if reader.failures_wait:
                     store.mark_polled(key, now)
-                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == TOO_MANY:
-                    break  # over its rate limit: its other leagues wait for the next run
+                if rate_limited(e):
+                    break  # its other leagues wait for the next run
                 continue
             except Exception as e:  # noqa: BLE001 - one broken league must not stop the run
                 unexpected(store, report, source.id, e, now, key=key)
