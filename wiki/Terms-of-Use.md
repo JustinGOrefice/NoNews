@@ -1,7 +1,9 @@
 # Terms of Use
 
-> **Draft of 31 December 2026. Not in force.** A lawyer hasn't read it yet. The parts in
-> [square brackets] are for the owner or the lawyer to fill in.
+> **Draft of 31 December 2026. Not in force.** No lawyer has reviewed it yet, and one has to
+> before it takes effect
+> ([#421](https://github.com/JustinGOrefice/NoNews/issues/421)). The parts in [square brackets]
+> are for the owner or the lawyer to fill in.
 
 **Effective [date].** These are the terms for using the NoNews app for iPhone and Android, and
 its web version at `nonews.dev`. By using NoNews, you agree to them. If you don't agree, please
