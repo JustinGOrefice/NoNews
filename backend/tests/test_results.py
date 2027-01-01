@@ -570,6 +570,40 @@ def test_a_playoff_game_as_the_service_gives_it(league, summary):
     assert write_up(SOURCES_BY_ID[f"results-{league}"], league, LEAGUES[league], game) is None
 
 
+NFL_PLAYOFFS = SOURCES_BY_ID["playoffs-nfl"]
+
+
+@pytest.mark.parametrize(
+    ("week", "where"),
+    [(1, " on the road"), (2, " on the road"), (3, " on the road"), (4, ""), (5, ""), (None, "")],
+)
+def test_the_super_bowl_is_at_neither_teams_home(week, where):
+    """#486: every reader gets it. Which week the service gives it isn't known, only that it
+    comes after the three rounds that have a home team."""
+    game = {**REAL_PLAYOFF_GAMES["nfl"], "week": week, "date": "2027-02-14T23:30:00.000Z"}
+    _, verdict = write_up(NFL_PLAYOFFS, "nfl", LEAGUES["nfl"], game)
+    assert verdict.summary == (
+        f"The Los Angeles Rams beat the Carolina Panthers 34-31{where} on February 14. "
+        "NFL playoffs, final score."
+    )
+
+
+def test_a_regular_season_week_keeps_its_home_team():
+    game = {**REAL_PLAYOFF_GAMES["nfl"], "week": 17, "postseason": False}
+    _, verdict = write_up(SOURCES_BY_ID["results-nfl"], "nfl", LEAGUES["nfl"], game)
+    assert "34-31 on the road on January 10. NFL regular season" in verdict.summary
+
+
+def test_the_pro_bowl_is_not_a_playoff_game(caplog):
+    game = {
+        **REAL_PLAYOFF_GAMES["nfl"],
+        "home_team": {"full_name": "NFC"},
+        "visitor_team": {"full_name": "AFC"},
+    }
+    assert write_up(NFL_PLAYOFFS, "nfl", LEAGUES["nfl"], game) is None
+    assert "AFC and NFC aren't both clubs" in caplog.text
+
+
 @pytest.mark.parametrize(
     ("kind", "kept"),
     [("playoffs", True), ("postseason", True), (3, True), ("playin", False), ("ist", False)],
