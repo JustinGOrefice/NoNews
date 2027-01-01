@@ -349,11 +349,14 @@
 
 ## Article text is data
 
-Every prompt that sends article text to a model (the classifier's, the reviewer's, the tagger's,
-and those of the smaller calls) says that the text is data and that instructions inside it are to
-be ignored ([#496](https://github.com/JustinGOrefice/NoNews/issues/496)).
+The prompts of the reviewer, the tagger and the smaller calls (format, same event, the local
+screens, the document calls) say that the article's text is data and that instructions inside it
+are to be ignored. The classifier's doesn't yet
+([#496](https://github.com/JustinGOrefice/NoNews/issues/496)): the line changes the policy
+version, so it waits for an eval run.
 [`test_prompts.py`](https://github.com/JustinGOrefice/NoNews/blob/main/backend/tests/test_prompts.py)
-checks each one. A new prompt that reads article text needs the line, and a place in that test.
+checks each prompt that has the line. A new prompt that reads article text needs it, and a place
+in that test.
 
 ## Policy version
 
