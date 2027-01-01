@@ -183,8 +183,12 @@ def pdf_pages(pdf: bytes, what: str) -> list[str]:
 
 def https_link(url: str) -> str | None:
     """An article's link as readers get it: HTTPS, with a plain HTTP link moved to HTTPS, and
-    None for any other scheme (javascript:, data:, a relative link), which no reader gets."""
-    parts = urlsplit(url.strip())
+    None for any other scheme (javascript:, data:, a relative link) or an address that can't be
+    read, which no reader gets."""
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:  # "https://[example.org/"
+        return None
     if parts.scheme.lower() == "http" and parts.netloc:
         return urlunsplit(("https", *parts[1:]))
     return url if parts.scheme.lower() == "https" and parts.netloc else None
