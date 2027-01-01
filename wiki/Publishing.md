@@ -12,7 +12,7 @@ You'll need:
   ([Play Console Help](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)),
   and NoNews has no testers yet. The Google Play parts of this page wait for that.
 
-The app's ID in both stores is `com.justingorefice.nonews`, set as `ios.bundleIdentifier` and
+The app's ID in both stores is `dev.nonews.app`, set as `ios.bundleIdentifier` and
 `android.package` in `app/app.json`. It can't change once the app is published.
 
 The iOS app is iPhone-only for now: `ios.supportsTablet` is not set, so on an iPad it runs as
